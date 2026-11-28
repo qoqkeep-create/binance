@@ -26,6 +26,8 @@ Web K 线工具栏移除刷新按钮，新增带图标的“交易”按钮和�
 
 提交 **`95dbd7a`** 已推送到 `codex/integrated-ios`，Web 静态 release `trade-web-20261129-trade-drawer-history-95dbd7a` 已部署到 **47.80.22.243（首尔服务器）**。IP 与 `ba.wow211.com` 双入口的 index/JS/CSS 哈希前 16 位分别为 `6c23189e3fe38ef5`、`87021bda44054f83`、`80462fbd31ef10cc`，健康接口 database、migrations、scheduler 均为 true。上一版 `trade-web-20261129-trade-drawer-history-05ad966` 保留回滚。
 
+提交 **`a8f6f61`** 修正历史标题网格缺少“时间”列导致的错位和换行，标题列现在与历史内容列在桌面、窄屏和移动布局保持一致。Web 静态 release `trade-web-20261129-trade-drawer-history-a8f6f61` 已部署到 **47.80.22.243（首尔服务器）**，IP 与 `ba.wow211.com` 双入口资源返回 200，健康接口继续通过。
+
 ## 2026-11-28：Web 静态同步发布
 
 提交 `22065f2` 对应的 Web 静态包已发布到 **47.80.22.243（首尔服务器）** 的 `trade-web-20261128-iosrt-22065f2`，原子切换 `/integrated/market/`。IP 与 `ba.wow211.com` 双入口返回 200，资源 hash 为 index `aec9d54a…`、JS `7ca4ae9b…`、CSS `e0fe3ed4…`，健康检查三项通过。上一版 `trade-web-20261128-linehit-97cda87` 保留回滚。

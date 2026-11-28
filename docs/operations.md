@@ -20,6 +20,10 @@ IP 与 `ba.wow211.com` 双入口均返回 200，index/JS/CSS SHA-256 前 16 位�
 
 IP 与 `ba.wow211.com` 双入口均返回 200，index/JS/CSS SHA-256 前 16 位分别为 `6c23189e3fe38ef5`、`87021bda44054f83`、`80462fbd31ef10cc`。`/integrated/v1/health` 的 database、migrations、scheduler 均为 true，Nginx 配置检查和 reload 通过。
 
+## Web 历史标题列对齐发布（2026-11-29，北京时间）
+
+提交 **`a8f6f61`** 修复历史列表标题网格少一列造成的标题与内容错位，补齐“时间”列并同步桌面、窄屏、移动端列数。静态 release **`trade-web-20261129-trade-drawer-history-a8f6f61`** 已原子切换到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。IP 与 `ba.wow211.com` 双入口均返回 200，Nginx 配置检查和 reload 通过，后端未切换，上一版 `trade-web-20261129-trade-drawer-history-95dbd7a` 保留回滚。
+
 ## Web 静态同步发布（2026-11-28，北京时间）
 
 提交 `22065f2` 对应的静态包已部署到 **47.80.22.243（首尔服务器）** 的 `trade-web-20261128-iosrt-22065f2`，通过 `/opt/trade-tools-integrated/web/integrated/market` 原子切换。IP 与 `ba.wow211.com` 双入口 index/JS/CSS 哈希分别为 `aec9d54a…`、`7ca4ae9b…`、`e0fe3ed4…`，页面与资源均返回 200，`/integrated/v1/health` 的 database、migrations、scheduler 均为 true。上一版 `trade-web-20261128-linehit-97cda87` 保留回滚。
