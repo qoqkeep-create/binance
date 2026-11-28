@@ -1,0 +1,21 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const source = readFileSync(fileURLToPath(new URL("../src/PositionsDock.tsx", import.meta.url)), "utf8");
+const api = readFileSync(fileURLToPath(new URL("../src/lib/tradeApi.ts", import.meta.url)), "utf8");
+const styles = readFileSync(fileURLToPath(new URL("../src/styles.css", import.meta.url)), "utf8");
+
+const assert = (condition, message) => {
+  if (!condition) throw new Error(message);
+};
+
+assert(source.includes('tradeApi.history("all", 1, signal, 10, true)'), "History drawer must use the local snapshot fast path");
+assert(source.includes('tradeApi.history("all", nextPage, undefined, 10, true)'), "History pagination must keep using the local snapshot fast path");
+assert(source.includes("pagination.has_next"), "History drawer must follow the backend has_next pagination field");
+assert(source.includes("onScroll"), "History drawer must load additional pages while scrolling");
+assert(source.includes("positions-dock-card-head is-order") && source.includes("positions-dock-card-head\""), "Orders and history need column headings");
+assert(source.includes("<small>/usdt</small>"), "Transaction drawer symbols must use the compact /usdt quote label");
+assert(styles.includes(".pd-side.long") && styles.includes(".pd-side.short") && styles.includes("width: 18px; height: 18px"), "Long and short badges must be green/red rounded squares");
+assert(styles.includes(".positions-dock-card-head.is-order"), "Order headings must share the order card grid");
+
+console.log("transaction drawer: pagination, local snapshot, headings and side badges passed");

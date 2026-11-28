@@ -42,7 +42,7 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
         const data = await tradeApi.orders(1, signal);
         setOrders(data.items.slice(0, 4));
       } else {
-        const data = await tradeApi.history("all", 1, signal, 10);
+        const data = await tradeApi.history("all", 1, signal, 10, true);
         setHistory(data.items);
         setHistoryPage(data.pagination.page);
         setHistoryHasMore(data.pagination.has_next);
@@ -60,7 +60,7 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
     setHistoryLoadingMore(true);
     try {
       const nextPage = historyPage + 1;
-      const data = await tradeApi.history("all", nextPage, undefined, 10);
+      const data = await tradeApi.history("all", nextPage, undefined, 10, true);
       setHistory((current) => [...current, ...data.items]);
       setHistoryPage(data.pagination.page);
       setHistoryHasMore(data.pagination.has_next);
@@ -131,7 +131,7 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
           const pnl = entry > 0 && Number.isFinite(mark) ? (mark - entry) / entry * notional * (long ? 1 : -1) : num(row.pnl);
           const ratio = entry > 0 ? (mark - entry) / entry * 100 * (long ? 1 : -1) : num(row.pnl_ratio) * 100;
           return <div key={row.id} className="positions-dock-row" role="row">
-            <span className="pd-symbol"><button type="button" onClick={() => onOpenSymbol(row.symbol)} aria-label={`查看 ${row.symbol} K线`}>{row.symbol.replace(/USDT$/, "")}</button><em className={`pd-side ${long ? "long" : "short"}`}>{long ? "多" : "空"}</em><small>x{row.leverage}</small></span>
+            <span className="pd-symbol"><button type="button" className="pd-symbol-name" onClick={() => onOpenSymbol(row.symbol)} aria-label={`查看 ${row.symbol} K线`}><strong>{row.symbol.replace(/USDT$/, "")}</strong><small>/usdt</small></button><em className={`pd-side ${long ? "long" : "short"}`}>{long ? "多" : "空"}</em><small>x{row.leverage}</small></span>
             <span>{fmt(notional)} U</span><span>{fmt(row.margin)} U</span><span>{fmt(entry, 4)}</span><span>{fmt(mark, 4)}</span>
             <span className={pnl >= 0 ? "pd-up" : "pd-down"}>{pnl >= 0 ? "+" : "-"}{fmt(Math.abs(pnl))} U（{ratio >= 0 ? "+" : "-"}{fmt(Math.abs(ratio))}%）</span>
             <span>{row.market_stop_price ? fmt(row.market_stop_price, 4) : "未设置"}</span><span>{row.manual_take_profit_price ? fmt(row.manual_take_profit_price, 4) : "未设置"}</span>
@@ -139,26 +139,32 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
           </div>;
         })}
       </div></>}
-      {tab === "orders" && <div className="positions-dock-list positions-dock-cards">
+      {tab === "orders" && <>
+        <div className="positions-dock-head positions-dock-card-head is-order" role="row"><span>币种/方向</span><span>状态</span><span>类型</span><span>杠杆</span><span>委托价</span><span>成交均价</span><span>委托金额</span><span>时间</span><span>操作</span></div>
+        <div className="positions-dock-list positions-dock-cards">
         {listState === "loading" && <p className="positions-dock-empty"><LoaderCircle size={14} className="spin" /> 正在加载委托…</p>}
         {listState === "error" && <p className="positions-dock-empty">委托加载失败，请切换页签重试</p>}
         {listState === "ready" && orders.length === 0 && <p className="positions-dock-empty">暂无委托</p>}
         {listState === "ready" && orders.map((row) => <article key={row.id} className="positions-dock-card is-order">
-          <header><span className="pd-card-symbol"><button type="button" className="pd-card-symbol-name" onClick={() => onOpenSymbol(row.symbol)}><strong>{row.symbol.replace(/USDT$/, "")}</strong><small>/USDT</small></button><span className={`pd-side ${isLongSide(row.side) ? "long" : "short"}`}>{isLongSide(row.side) ? "多" : "空"}</span></span><span className="pg-tag">{row.status_text}</span></header>
+          <header><span className="pd-card-symbol"><button type="button" className="pd-card-symbol-name" onClick={() => onOpenSymbol(row.symbol)}><strong>{row.symbol.replace(/USDT$/, "")}</strong><small>/usdt</small></button><span className={`pd-side ${isLongSide(row.side) ? "long" : "short"}`}>{isLongSide(row.side) ? "多" : "空"}</span></span><span className="pg-tag">{row.status_text}</span></header>
           <div className="positions-dock-card-grid"><span>类型 <strong>{orderKind(row.kind)}</strong></span><span>杠杆 <strong>x{row.leverage}</strong></span><span>委托价 <strong>{fmt(row.price, 4)}</strong></span><span>成交均价 <strong>{row.avg_price ? fmt(row.avg_price, 4) : "—"}</strong></span><span>委托金额 <strong>{fmt(row.amount)} U</strong></span><span>时间 <strong>{row.created_at}</strong></span></div>
           <footer>{row.can_cancel && <button type="button" className="order-action is-danger" disabled={actionId === row.id} onClick={() => void runOrderAction(row, "limit-cancel")}>{actionId === row.id ? "处理中…" : "撤单"}</button>}{row.can_chase && <button type="button" className="order-action" disabled={actionId === row.id} onClick={() => void runOrderAction(row, "limit-chase")}>追单</button>}</footer>
         </article>)}
-      </div>}
-      {tab === "history" && <div className="positions-dock-list positions-dock-cards" onScroll={(event) => { const element = event.currentTarget; if (element.scrollTop + element.clientHeight >= element.scrollHeight - 24) void loadMoreHistory(); }}>
+        </div>
+      </>}
+      {tab === "history" && <>
+        <div className="positions-dock-head positions-dock-card-head" role="row"><span>币种/方向</span><span>盈亏</span><span>盈亏比</span><span>开仓价</span><span>平仓价</span><span>持仓额</span><span>手续费</span><span>时间</span></div>
+        <div className="positions-dock-list positions-dock-cards" onScroll={(event) => { const element = event.currentTarget; if (element.scrollTop + element.clientHeight >= element.scrollHeight - 24) void loadMoreHistory(); }}>
         {listState === "loading" && <p className="positions-dock-empty"><LoaderCircle size={14} className="spin" /> 正在加载历史…</p>}
         {listState === "error" && <p className="positions-dock-empty">历史加载失败，请切换页签重试</p>}
         {listState === "ready" && history.length === 0 && <p className="positions-dock-empty">暂无历史记录</p>}
         {listState === "ready" && history.map((row) => { const pnl = num(row.pnl); return <article key={row.id} className="positions-dock-card">
-          <header><span className="pd-card-symbol"><button type="button" className="pd-card-symbol-name" onClick={() => onOpenSymbol(row.symbol)}><strong>{row.symbol.replace(/USDT$/, "")}</strong><small>/USDT</small></button><span className={`pd-side ${isLongSide(row.side) ? "long" : "short"}`}>{isLongSide(row.side) ? "多" : "空"}</span></span><span className={pnl >= 0 ? "pd-up" : "pd-down"}>{pnl >= 0 ? "+" : "-"}{fmt(Math.abs(pnl))} U</span></header>
+          <header><span className="pd-card-symbol"><button type="button" className="pd-card-symbol-name" onClick={() => onOpenSymbol(row.symbol)}><strong>{row.symbol.replace(/USDT$/, "")}</strong><small>/usdt</small></button><span className={`pd-side ${isLongSide(row.side) ? "long" : "short"}`}>{isLongSide(row.side) ? "多" : "空"}</span></span><span className={pnl >= 0 ? "pd-up" : "pd-down"}>{pnl >= 0 ? "+" : "-"}{fmt(Math.abs(pnl))} U</span></header>
           <div className="positions-dock-card-grid"><span>盈亏比 <strong>{fmt(num(row.pnl_ratio) * 100)}%</strong></span><span>开仓价 <strong>{fmt(row.open_price, 4)}</strong></span><span>平仓价 <strong>{fmt(row.close_price, 4)}</strong></span><span>持仓额 <strong>{fmt(row.position_amount)} U</strong></span><span>手续费 <strong>{fmt(num(row.fee) + num(row.funding_fee))} U</strong></span><span>时间 <strong>{row.closed_at}</strong></span></div>
         </article>; })}
         {historyLoadingMore && <p className="positions-dock-loading-more"><LoaderCircle size={13} className="spin" /> 加载更多…</p>}
-      </div>}
+        </div>
+      </>}
       {notice && <p className="positions-dock-notice">{notice}</p>}
     </div>
     {confirmRow && <div className="pg-confirm-backdrop"><div className="pg-confirm" role="dialog" aria-modal="true"><header><strong>确认平仓</strong><button type="button" aria-label="关闭" onClick={() => setConfirmRow(null)}><X size={15} /></button></header><p>将以市价平掉 {confirmRow.symbol.replace(/USDT$/, "")}/USDT 持仓，实际成交以交易所为准。确认继续？</p><footer><button type="button" onClick={() => setConfirmRow(null)}>取消</button><button type="button" className="is-danger" disabled={closing} onClick={() => void closePosition(confirmRow)}>{closing ? "平仓中…" : "确认平仓"}</button></footer></div></div>}
