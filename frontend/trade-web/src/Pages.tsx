@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { RefreshCw, ShieldAlert, X } from "lucide-react";
+import { RefreshCw, X } from "lucide-react";
 import { useAccount } from "./AccountProvider";
 import { AccountRow, StopLossDialog, StrategyDialog } from "./AccountDialogs";
-import { tradeApi, isLongSide, type PositionRow, type PositionStrategyLevel, type MarginInfo, type HistoryRow, type OrderRow, type AccountInfo, type Profile, type ApiInfo } from "./lib/tradeApi";
+import { tradeApi, isLongSide, type PositionStrategyLevel, type HistoryRow, type OrderRow, type AccountInfo, type Profile, type ApiInfo } from "./lib/tradeApi";
 
 const num = (value: number | string | null | undefined) => {
   const parsed = typeof value === "number" ? value : Number(value);
@@ -26,142 +26,6 @@ export function TpLevels({ levels }: { levels: PositionStrategyLevel[] }) {
     <span>减仓 {level.reducePosition}%</span>
     <span>{level.stopLossType === "none" ? "止损不动" : level.stopLossType === "fixedRR" ? `止损固定RR ${level.stopLossRR}` : `止损绝对RR ${level.stopLossAbsoluteRR}`}</span>
   </div>)}</div>;
-}
-
-export function PositionsPage({ onOpenSymbol, prices }: { onOpenSymbol: (symbol: string) => void; prices: Record<string, number> }) {
-  const [rows, setRows] = useState<PositionRow[]>([]);
-  const [margin, setMargin] = useState<MarginInfo | null>(null);
-  const [state, setState] = useState<"loading" | "ready" | "error">("loading");
-  const [error, setError] = useState("");
-  const [confirmId, setConfirmId] = useState<number | null>(null);
-  const [closing, setClosing] = useState(false);
-  const [notice, setNotice] = useState("");
-  const [tpRow, setTpRow] = useState<PositionRow | null>(null);
-  const [marginOpen, setMarginOpen] = useState(false);
-  const [activeStrategy, setActiveStrategy] = useState<{ name: string; levels: PositionStrategyLevel[] } | null>(null);
-
-  const load = useCallback(async (signal?: AbortSignal) => {
-    try {
-      const [list, marginInfo, strategies] = await Promise.all([
-        tradeApi.positions(signal),
-        tradeApi.margin(signal).catch(() => null),
-        tradeApi.strategyList(signal).catch(() => []),
-      ]);
-      setRows(list);
-      setMargin(marginInfo);
-      const active = strategies.find((row) => row.is_active);
-      setActiveStrategy(active ? { name: active.name, levels: active.levels as PositionStrategyLevel[] } : null);
-      setState("ready");
-    } catch (err) {
-      if (signal?.aborted) return;
-      setError(err instanceof Error ? err.message : "持仓加载失败");
-      setState("error");
-    }
-  }, []);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void load(controller.signal);
-    const timer = window.setInterval(() => void load(controller.signal), 5000);
-    return () => { controller.abort(); window.clearInterval(timer); };
-  }, [load]);
-
-  async function closePosition(id: number) {
-    setClosing(true);
-    setNotice("");
-    try {
-      const commandId = await tradeApi.submitCommand("position-close", { position_id: id });
-      const result = await tradeApi.pollCommand(commandId);
-      setNotice(result.status === "SUCCEEDED" ? "平仓命令已确认" : result.status === "FAILED" ? `平仓失败：${result.result?.message ?? "请重试"}` : "平仓结果待确认，已刷新持仓");
-      setConfirmId(null);
-      await load();
-    } catch (err) {
-      setNotice(err instanceof Error ? err.message : "平仓请求失败");
-    } finally {
-      setClosing(false);
-    }
-  }
-
-  const ratio = num(margin?.margin_ratio_percent);
-  return <div className="pg-wrap">
-    <header className="pg-head">
-      <h2>持仓</h2>
-      {margin && <button type="button" className={`pg-margin ${ratio >= 80 ? "is-danger" : ratio >= 50 ? "is-warn" : ""}`} onClick={() => setMarginOpen(true)} aria-label="查看保证金详情"><ShieldAlert size={13} /> 保证金率 {fmt(ratio)}%</button>}
-      <button type="button" className="pg-refresh" onClick={() => void load()} aria-label="刷新持仓"><RefreshCw size={14} /></button>
-    </header>
-    {notice && <div className="pg-notice">{notice}</div>}
-    {state === "loading" && <div className="pg-empty"><RefreshCw size={14} className="spin" /> 正在加载持仓…</div>}
-    {state === "error" && <ErrorNote message={error} onRetry={() => void load()} />}
-    {state === "ready" && rows.length === 0 && <div className="pg-empty"><span>暂无持仓</span></div>}
-    {state === "ready" && rows.map((row) => {
-      const live = prices[row.symbol];
-      const current = live ?? num(row.current_price);
-      const pnl = num(row.pnl);
-      return <article key={row.id} className="pg-card">
-        <header>
-          <SideBadge side={row.side} />
-          <button type="button" className="pg-symbol" onClick={() => onOpenSymbol(row.symbol)}>{row.symbol.replace(/USDT$/, "")}/USDT</button>
-          <span className="pg-lev">x{row.leverage}</span>
-          {row.position_origin === "exchange_external" && <span className="pg-tag">手动仓</span>}
-        </header>
-        <div className="pg-grid">
-          <div><span>持仓盈亏</span><strong className={pnl >= 0 ? "up" : "down"}>{fmt(pnl)} U</strong></div>
-          <div><span>盈亏比</span><strong className={pnl >= 0 ? "up" : "down"}>{fmt(num(row.pnl_ratio) * 100)}%</strong></div>
-          <div><span>开仓价格</span><strong>{fmt(row.open_price, 4)}</strong></div>
-          <div><span>当前价格</span><strong>{fmt(current, 4)}</strong></div>
-          <div><span>保证金</span><strong>{fmt(row.margin)} U</strong></div>
-          <div><span>持仓额</span><strong>{fmt(row.position_amount)} U</strong></div>
-          <div><span>市价止损</span><strong>{row.market_stop_price ? fmt(row.market_stop_price, 4) : "未设置"}</strong></div>
-          <div><span>市价止盈</span><strong>{row.manual_take_profit_price ? fmt(row.manual_take_profit_price, 4) : "未设置"}</strong></div>
-        </div>
-        <footer>
-          <button type="button" className={`pg-tp-btn ${row.strategy_status === 1 ? "is-running" : ""}`} onClick={() => setTpRow(row)}>
-            {row.strategy_status === 1 ? "自动止盈中" : "自动止盈"}
-          </button>
-          <button type="button" className="pg-close-btn" onClick={() => setConfirmId(row.id)}>立即平仓</button>
-        </footer>
-      </article>;
-    })}
-    {confirmId !== null && <div className="pg-confirm-backdrop">
-      <div className="pg-confirm" role="dialog" aria-modal="true">
-        <header><strong>确认平仓</strong><button type="button" aria-label="关闭" onClick={() => setConfirmId(null)}><X size={15} /></button></header>
-        <p>将以市价平掉该持仓，实际成交以交易所为准。确认继续？</p>
-        <footer>
-          <button type="button" onClick={() => setConfirmId(null)}>取消</button>
-          <button type="button" className="is-danger" disabled={closing} onClick={() => void closePosition(confirmId)}>{closing ? "平仓中…" : "确认平仓"}</button>
-        </footer>
-      </div>
-    </div>}
-    {tpRow && <div className="pg-confirm-backdrop">
-      <div className="pg-confirm" role="dialog" aria-modal="true">
-        <header><strong>自动止盈策略</strong><button type="button" aria-label="关闭" onClick={() => setTpRow(null)}><X size={15} /></button></header>
-        {tpRow.strategy_config?.length ? <>
-          <p className="pg-tp-name">{tpRow.strategy_name || "自动止盈"}{tpRow.strategy_status === 1 ? "（运行中）" : tpRow.strategy_status === 2 ? "（已取消）" : ""}</p>
-          <TpLevels levels={tpRow.strategy_config} />
-        </> : <>
-          <p>该持仓未绑定自动止盈策略。</p>
-          {activeStrategy ? <>
-            <p className="pg-tp-name">当前启用：{activeStrategy.name}</p>
-            <TpLevels levels={activeStrategy.levels} />
-          </> : <p>账户尚未启用止盈策略，可在账户页新建并启用。</p>}
-        </>}
-        <footer><button type="button" onClick={() => setTpRow(null)}>关闭</button></footer>
-      </div>
-    </div>}
-    {marginOpen && margin && <div className="pg-confirm-backdrop">
-      <div className="pg-confirm" role="dialog" aria-modal="true">
-        <header><strong>保证金详情</strong><button type="button" aria-label="关闭" onClick={() => setMarginOpen(false)}><X size={15} /></button></header>
-        <div className="pg-grid">
-          <div><span>保证金率</span><strong className={num(margin.margin_ratio_percent) >= 80 ? "down" : num(margin.margin_ratio_percent) >= 50 ? "" : "up"}>{fmt(num(margin.margin_ratio_percent))}%</strong></div>
-          <div><span>钱包余额</span><strong>{fmt(num(margin.wallet_balance))} U</strong></div>
-          <div><span>保证金余额</span><strong>{fmt(num(margin.margin_balance))} U</strong></div>
-          <div><span>可用余额</span><strong>{fmt(num(margin.available_balance))} U</strong></div>
-        </div>
-        {margin.liquidation_reached && <p className="pg-tp-name">已触及强平警示线，请尽快减仓或追加保证金。</p>}
-        <footer><button type="button" onClick={() => setMarginOpen(false)}>关闭</button></footer>
-      </div>
-    </div>}
-  </div>;
 }
 
 const HISTORY_FILTERS = [["all", "全部"], ["1d", "一天内"], ["3d", "三天"], ["1w", "一周"]] as const;

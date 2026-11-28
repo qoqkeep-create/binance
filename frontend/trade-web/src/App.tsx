@@ -30,7 +30,7 @@ import { marketRealtime } from "./lib/realtime";
 import KlineChart from "./KlineChart";
 import TradePanel from "./TradePanel";
 import { tradeApi, isLongSide, type PositionRow } from "./lib/tradeApi";
-import { PositionsPage, HistoryPage, AccountPage } from "./Pages";
+import { HistoryPage, AccountPage } from "./Pages";
 import { PositionsDock } from "./PositionsDock";
 import { prefetchKlines } from "./lib/klineCache";
 import { priceScaleFormatter } from "./lib/priceFormat";
@@ -40,7 +40,7 @@ import ContractAnalysisAssistant from "./ContractAnalysisAssistant";
 import { AccountProvider, useAccount, usePreference } from "./AccountProvider";
 import { AccountControl, AccountGate } from "./AccountDialog";
 
-type NavItem = "行情" | "持仓" | "历史" | "账户" | "信号" | "引擎";
+type NavItem = "行情" | "历史" | "账户" | "信号" | "引擎";
 type MarketGroup = "top20" | "alts" | "gainers" | "losers";
 
 const money = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
@@ -65,7 +65,7 @@ function formatPointChange(value?: number) {
 }
 
 const isTheme = (value: unknown): value is "dark" | "light" => value === "dark" || value === "light";
-const isNav = (value: unknown): value is NavItem => value === "行情" || value === "持仓" || value === "历史" || value === "账户" || value === "信号" || value === "引擎";
+const isNav = (value: unknown): value is NavItem => value === "行情" || value === "历史" || value === "账户" || value === "信号" || value === "引擎";
 const isGroup = (value: unknown): value is MarketGroup => value === "top20" || value === "alts" || value === "gainers" || value === "losers";
 const isSymbol = (value: unknown): value is string => typeof value === "string" && /^[A-Z0-9]{1,30}USDT$/.test(value);
 const isQuery = (value: unknown): value is string => typeof value === "string" && [...value].length <= 80 && !/\p{C}/u.test(value);
@@ -85,7 +85,6 @@ function TerminalApp() {
   const [marketAttempt, setMarketAttempt] = useState(0);
   const [connection, setConnection] = useState<"connecting" | "live" | "disconnected">("connecting");
   const [latency, setLatency] = useState<number | null>(null);
-  const [positionCount, setPositionCount] = useState(0);
   const [dockOpen, setDockOpen] = useState(false);
   const wsRef = useRef<HTMLElement | null>(null);
   const [dockPositions, setDockPositions] = useState<PositionRow[]>([]);
@@ -175,7 +174,7 @@ function TerminalApp() {
     const ms = Math.min(999, Math.max(0, Math.round(latency)));
     return { text: `${ms} ms`, tone: ms < 200 ? "good" : ms < 500 ? "fair" : "bad" };
   })();
-  const refreshPositions = useCallback(() => tradeApi.positions().then((rows) => { setPositionCount(rows.length); setDockPositions(rows); }).catch(() => undefined), []);
+  const refreshPositions = useCallback(() => tradeApi.positions().then((rows) => { setDockPositions(rows); }).catch(() => undefined), []);
   useEffect(() => {
     if (!user) return;
     let cancelled = false;
@@ -265,7 +264,7 @@ function TerminalApp() {
       <header className="topbar">
         <div className="brand-lockup"><img className="brand-logo" src={`${import.meta.env.BASE_URL}favicon.png`} alt="ORBITAL" /><div><div className="brand-name">ORBITAL</div><div className="brand-sub">MARKET INTELLIGENCE</div></div></div>
         <nav className="main-nav" aria-label="主导航" ref={navRef}>
-          {(["行情", "信号", "引擎", "持仓", "历史", "账户"] as NavItem[]).map((item) => <button key={item} className={`nav-item ${activeNav === item ? "active" : ""}`} onClick={() => setActiveNav(item)}>{item}{item === "信号" && <span className="nav-badge">LIVE</span>}{item === "持仓" && positionCount > 0 && <span className="nav-pos-count" aria-label={`${positionCount} 个持仓`}>{positionCount}</span>}</button>)}
+          {(["行情", "信号", "引擎", "历史", "账户"] as NavItem[]).map((item) => <button key={item} className={`nav-item ${activeNav === item ? "active" : ""}`} onClick={() => setActiveNav(item)}>{item}{item === "信号" && <span className="nav-badge">LIVE</span>}</button>)}
         </nav>
         <div className="top-actions">
           <div className={`connection-status is-${latencyInfo.tone}`} role="button" tabIndex={0} title="点击查看连接分层诊断" onClick={() => setDiagOpen((open) => !open)} onKeyDown={(event) => { if (event.key === "Enter") setDiagOpen((open) => !open); }}><span className={`status-light ${connection === "live" ? "is-live" : ""}`} /> {connectionLabel}<span className="conn-latency">{latencyInfo.text}</span></div>
@@ -374,7 +373,6 @@ function TerminalApp() {
           </div>
         </aside>}
       </div>
-      {activeNav === "持仓" && <div className="pg-scroll"><PositionsPage prices={priceMap} onOpenSymbol={(symbol) => { setSelectedSymbol(symbol); setActiveNav("行情"); }} /></div>}
       {activeNav === "历史" && <div className="pg-scroll"><HistoryPage /></div>}
       {activeNav === "账户" && <div className="pg-scroll"><AccountPage focus={accountFocus} /></div>}
       {(activeNav === "信号" || activeNav === "引擎") && <section className="empty-state"><div className="empty-orbit"><Cpu size={34} /></div><h1>{activeNav}模块即将上线</h1><p>核心数据层已连接 Binance Futures。切换回行情查看实时盘面。</p><button onClick={() => setActiveNav("行情")}><LayoutDashboard size={15} /> 返回行情</button></section>}

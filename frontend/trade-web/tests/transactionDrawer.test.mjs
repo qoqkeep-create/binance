@@ -15,7 +15,9 @@ assert(source.includes("pagination.has_next"), "History drawer must follow the b
 assert(source.includes("onScroll"), "History drawer must load additional pages while scrolling");
 assert(source.includes("positions-dock-card-head is-order") && source.includes("positions-dock-card-head\""), "Orders and history need column headings");
 assert(source.includes("<small>/usdt</small>"), "Transaction drawer symbols must use the compact /usdt quote label");
+assert(source.includes('className="pd-symbol"><em className={`pd-side') && source.includes('className="pd-card-symbol"><span className={`pd-side'), "Side badges must precede symbols in all transaction tabs");
 assert(styles.includes(".pd-side.long") && styles.includes(".pd-side.short") && styles.includes("width: 18px; height: 18px"), "Long and short badges must be green/red rounded squares");
+assert(styles.includes('html[data-theme="light"] .pd-side.long { color: #fff; }'), "Light theme long badges must use white text on the green square");
 assert(styles.includes(".positions-dock-card-head.is-order"), "Order headings must share the order card grid");
 
 console.log("transaction drawer: pagination, local snapshot, headings and side badges passed");

@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 const panel = readFileSync(fileURLToPath(new URL("../src/TradePanel.tsx", import.meta.url)), "utf8");
 const api = readFileSync(fileURLToPath(new URL("../src/lib/tradeApi.ts", import.meta.url)), "utf8");
 const app = readFileSync(fileURLToPath(new URL("../src/App.tsx", import.meta.url)), "utf8");
+const dock = readFileSync(fileURLToPath(new URL("../src/PositionsDock.tsx", import.meta.url)), "utf8");
 
 if (!panel.includes("const FEE_RATE = 0.001") || !panel.includes("risk / (ratio + (includeFee ? FEE_RATE : 0))")) {
   throw new Error("Position estimate must mirror iOS: risk / (ratio + fee only when include-fee on)");
@@ -53,14 +54,8 @@ const styles = readFileSync(fileURLToPath(new URL("../src/styles.css", import.me
 if (!styles.includes(".trade-type-row button.active::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 2px; height: 2px; border-radius: 1px; background: var(--green); }")) {
   throw new Error("Market/limit selection must use the timeframe-style green underline, not a bordered chip");
 }
-if (!pages.includes("pg-tp-btn") || !pages.includes("自动止盈") || !pages.includes("TpLevels") || !pages.includes("strategy_config")) {
-  throw new Error("Position card footer must expose 自动止盈 button (left of 立即平仓) showing the bound strategy levels");
-}
-if (!pages.includes("marginOpen") || !styles.includes(".pg-card footer { justify-content: flex-end; }") || !styles.includes(".pg-close-btn { padding: 2px 6px; border: 0; border-radius: 0; background: transparent; color: var(--green); font: 700 11px")) {
-  throw new Error("Margin ratio needs a detail modal; 立即平仓 sits bottom-right in green");
-}
-if (!styles.includes(".nav-item.active .nav-pos-count { background: color-mix(in srgb, var(--text) 92%, transparent); color: var(--green); }")) {
-  throw new Error("Position count badge must invert when the nav item is selected");
+if (!dock.includes("pg-tp-btn") || !dock.includes("自动止盈") || !dock.includes("TpLevels") || !dock.includes("strategy_config")) {
+  throw new Error("Transaction drawer position tab must expose 自动止盈 button (left of 立即平仓) showing the bound strategy levels");
 }
 for (const marker of ["strategy_id", "strategy_name", "strategy_config", "include_fee: includeFee", "payload, attemptKeyRef.current)", "pollCommand(id)"]) {
   if (!panel.includes(marker)) throw new Error(`Open command payload/flow missing ${marker}`);

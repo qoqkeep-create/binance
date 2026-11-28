@@ -351,7 +351,7 @@ html[data-theme="light"] .nav-item.active .nav-badge { border-color: color-mix(i
   }
 }
 
-/* 持仓／历史／账户 页 */
+/* 历史／账户 页 */
 .pg-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 18px; }
 .pg-wrap { max-width: 860px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
 .pg-head { display: flex; align-items: center; gap: 10px; }
@@ -422,10 +422,9 @@ html[data-theme="light"] .trade-submit { color: #ffffff; }
 .pg-confirm footer button.is-long { background: var(--green); border-color: var(--green); color: #06281c; }
 html[data-theme="light"] .pg-confirm footer button.is-long { color: #ffffff; }
 
-/* 主导航加宽至约 K 线区一半 + 持仓绿点 + 连接延迟 */
+/* 主导航加宽至约 K 线区一半 + 连接延迟 */
 .main-nav { flex: 0 1 auto; width: clamp(320px, calc((100vw - 480px) / 2), 860px); justify-content: space-between; }
 .main-nav .nav-item { flex: 1; justify-content: center; }
-.nav-pos-count { display: inline-grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px; margin-left: 6px; border-radius: 8px; background: var(--green); color: #0b1220; font: 600 10px var(--font-ui); }
 .connection-status .conn-latency { margin-left: 6px; font-variant-numeric: tabular-nums; }
 .connection-status.is-good .conn-latency { color: var(--green); }
 .connection-status.is-fair .conn-latency { color: #f0b90b; }
@@ -470,7 +469,7 @@ html[data-theme="light"] .pg-confirm footer button.is-long { color: #ffffff; }
 .conn-diag-detail { margin-left: auto; color: var(--muted); }
 .conn-diag-detail.bad { color: var(--red); }
 
-/* 持仓卡：止盈模块／平仓右下角绿色／保证金弹窗／导航计数反色 */
+/* 持仓卡：止盈模块／平仓右下角绿色／保证金弹窗 */
 .pg-tp-btn { padding: 2px 6px; border: 0; border-radius: 0; background: transparent; color: #F5B942; font: 700 11px var(--font-ui); }.pg-tp-btn:hover { text-decoration: underline; }
 .pg-tp-btn.is-running { color: #F5B942; border-color: transparent; background: transparent; }
 .pg-tp-name { color: var(--text); font: 600 12px var(--font-ui); }
@@ -482,7 +481,6 @@ html[data-theme="light"] .pg-confirm footer button.is-long { color: #ffffff; }
 .pg-close-btn:hover { background: transparent; text-decoration: underline; }
 html[data-theme="light"] .pg-close-btn { color: #ffffff; }
 .pg-margin { cursor: pointer; background: transparent; }
-.nav-item.active .nav-pos-count { background: color-mix(in srgb, var(--text) 92%, transparent); color: var(--green); }
 .trade-field > span:first-child { flex: none; white-space: nowrap; }
 .trade-input-wrap { position: relative; width: 100%; display: flex; }
 .trade-input-wrap input { width: 100%; padding-right: 30px; }
@@ -525,6 +523,7 @@ html[data-theme="light"] .pg-close-btn { color: #ffffff; }
 .pd-side { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 4px; font: 600 10px/1 var(--font-ui); }
 .pd-side.long { color: #06281c; background: var(--green); }
 .pd-side.short { color: #fff; background: var(--red); }
+html[data-theme="light"] .pd-side.long { color: #fff; }
 .positions-dock-card header > .pd-up, .positions-dock-card header > .pd-down { margin-left: 0; font: 600 12px var(--font-ui); }
 .positions-dock-card-grid { display: contents; color: var(--muted-dark); font: 11px var(--font-ui); }
 .positions-dock-card-grid span { display: flex; flex-direction: row; align-items: baseline; gap: 4px; min-width: 0; white-space: nowrap; }
