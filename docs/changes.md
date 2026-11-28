@@ -18,6 +18,14 @@ Web K 线工具栏移除刷新按钮，新增带图标的“交易”按钮和�
 
 提交 `05ad966` 已推送到 `codex/integrated-ios`，Web 静态 release `trade-web-20261129-trade-drawer-history-05ad966` 已部署到 **47.80.22.243（首尔服务器）**。IP 与 `ba.wow211.com` 双入口的 index/JS/CSS 哈希分别为 `c6efe8efbdb3e3e6`、`7b97002acc79aac2`、`057874dd24bcd9bb`，健康接口 database、migrations、scheduler 均为 true。后端保持上一版，旧 Web release 保留回滚。
 
+## 2026-11-29：Web 交易抽屉侧标记、列标题与历史快照加载
+
+持仓、委托、历史三类列表的多空标记统一为 18px 红绿圆角方块。持仓交易对改为主币种加缩小的 `/usdt`。委托和历史补充与持仓对应的列标题，并保持卡片内容与标题的响应式列布局。
+
+历史加载慢的原因是抽屉原先调用完整历史接口，服务端会同步补查每条历史记录的 Binance 成交和账单，结算刷新也在同一 HTTP 请求内执行，浏览器 15 秒超时后会显示加载失败。抽屉改用已有 `snapshot=local` 路径，先读取本地已入库快照并继续分页，打开列表不再等待交易所补查。后端交易逻辑未改动。
+
+提交 **`95dbd7a`** 已推送到 `codex/integrated-ios`，Web 静态 release `trade-web-20261129-trade-drawer-history-95dbd7a` 已部署到 **47.80.22.243（首尔服务器）**。IP 与 `ba.wow211.com` 双入口的 index/JS/CSS 哈希前 16 位分别为 `6c23189e3fe38ef5`、`87021bda44054f83`、`80462fbd31ef10cc`，健康接口 database、migrations、scheduler 均为 true。上一版 `trade-web-20261129-trade-drawer-history-05ad966` 保留回滚。
+
 ## 2026-11-28：Web 静态同步发布
 
 提交 `22065f2` 对应的 Web 静态包已发布到 **47.80.22.243（首尔服务器）** 的 `trade-web-20261128-iosrt-22065f2`，原子切换 `/integrated/market/`。IP 与 `ba.wow211.com` 双入口返回 200，资源 hash 为 index `aec9d54a…`、JS `7ca4ae9b…`、CSS `e0fe3ed4…`，健康检查三项通过。上一版 `trade-web-20261128-linehit-97cda87` 保留回滚。

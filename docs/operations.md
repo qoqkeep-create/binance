@@ -14,6 +14,12 @@
 
 IP 与 `ba.wow211.com` 双入口均返回 200，index/JS/CSS SHA-256 前 16 位分别为 `c6efe8efbdb3e3e6`、`7b97002acc79aac2`、`057874dd24bcd9bb`。`/integrated/v1/health` 的 database、migrations、scheduler 均为 true，Nginx 配置检查和 reload 通过。
 
+## Web 交易抽屉快照加载与列表标题发布（2026-11-29，北京时间）
+
+提交 **`95dbd7a`** 已推送 `codex/integrated-ios`，静态 release **`trade-web-20261129-trade-drawer-history-95dbd7a`** 已原子切换到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。持仓、委托、历史的多空标记统一为红绿圆角方块，持仓交易对显示为主币种＋缩小 `/usdt`，委托和历史增加列标题。历史抽屉首屏和分页使用已有 `snapshot=local` 快照接口，避开同步 Binance 成交／账单补查导致的长耗时与 15 秒浏览器超时。后端容器和交易逻辑未切换，上一版 `trade-web-20261129-trade-drawer-history-05ad966` 保留回滚。
+
+IP 与 `ba.wow211.com` 双入口均返回 200，index/JS/CSS SHA-256 前 16 位分别为 `6c23189e3fe38ef5`、`87021bda44054f83`、`80462fbd31ef10cc`。`/integrated/v1/health` 的 database、migrations、scheduler 均为 true，Nginx 配置检查和 reload 通过。
+
 ## Web 静态同步发布（2026-11-28，北京时间）
 
 提交 `22065f2` 对应的静态包已部署到 **47.80.22.243（首尔服务器）** 的 `trade-web-20261128-iosrt-22065f2`，通过 `/opt/trade-tools-integrated/web/integrated/market` 原子切换。IP 与 `ba.wow211.com` 双入口 index/JS/CSS 哈希分别为 `aec9d54a…`、`7ca4ae9b…`、`e0fe3ed4…`，页面与资源均返回 200，`/integrated/v1/health` 的 database、migrations、scheduler 均为 true。上一版 `trade-web-20261128-linehit-97cda87` 保留回滚。
