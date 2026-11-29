@@ -1,3 +1,9 @@
+## MACD/StochRSI 图例数值＋持仓免确认平仓 Web 发布（2026-11-30，北京时间）
+
+提交 **`ddf0b92`**（本地提交，未推送 GitHub）静态 release **`trade-web-20261130-legends-ddf0b92`** 原子切换（绝对路径 `ln -sfn`＋`mv -Tf`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。两项功能：① 附图图例显示数值——MACD 图例 `MACD(12,26,9) DIF −12.739 DEA −14.073 MACD 2.669`（DIF/DEA 用各自线色、柱按正负涨绿跌红），StochRSI 图例 `StochRSI(14,14,3,3) %K 80.50 %D 70.10`（K 绿 D 紫），数值随十字线显示所在 K 线、离开后回落到最新一根，实时 tick 刷新，空值显示 `--`；② 持仓列表「操作」列新增「无需确认」勾选框（会话内生效，勾选后立即平仓跳过二次确认，未勾选保持原确认弹窗）。含并发会话的免确认平仓改动（PositionsDock/styles/transactionDrawer 测试）。
+
+**验证**：构建取自提交树（`git worktree` 独立检出 ddf0b92 后打包，未掺入未提交改动，排除调试遗留 `klines1500.slim.json`）；tar sha256 `a41cc5fc…` 上传前后一致；线上 index `7b8773a4…`／JS `index-CiPmtF4X.js` sha256 `52881633…`／CSS `index-BCffNz-y.css` sha256 `28e528a5…` 与本地单链构建一致，IP 与 `ba.wow211.com` 双入口 `?cb=` 复核同哈希，线上 JS 含 `DIF` 标记、CSS 含 `.pane-legend span` 规则；`/integrated/v1/health` database/migrations/scheduler 全 true，scheduler 心跳正常。后端不切换，旧 release `trade-web-20261129-chanlun-whitespace-cc1f01f` 备份至 `backups/previous-web-market-20261130-legends-ddf0b92` 可回退。iOS 新包未上传 TestFlight；未推送 GitHub。
+
 ## 缠论数据窗口修复 Web 发布（2026-11-29，北京时间）
 
 提交 **`b66899b`**（本地提交，未推送 GitHub）静态 release **`trade-web-20261129-chanlun-window-b66899b`** 原子切换（绝对路径 `ln -s`＋`mv -Tf`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。缠论模式按 1500 根加载（普通模式 300 根只够笔与线段，1500 根才稳定产出走势/中枢/买卖点/背驰）：开启/切币/刷新按 `CHANLUN_LIMIT=1500` 加载，缓存不足 1500 不直接渲染，开启与关闭瞬间各触发一次重新加载。本版本基于提交树构建，含信号页（113d30f）与缠论全套代码，比并发会话发布的 `integrated-web-4bda4a4`（基于当时未提交工作树）更新。
