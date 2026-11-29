@@ -5,7 +5,7 @@ import {
   createChart, ColorType, CrosshairMode, LineStyle,
   CandlestickSeries, LineSeries,
   type IChartApi, type ISeriesApi, type IPriceLine, type Logical, type Time as ChartTime,
-  type CandlestickData, type LineData, type WhitespaceData, type CustomData,
+  type CandlestickData, type LineData, type WhitespaceData,
 } from "lightweight-charts";
 import { useAccount, usePreference } from "./AccountProvider";
 import { getKlines, type Candle } from "./lib/binance";
@@ -58,6 +58,8 @@ type CandlePoint = CandlestickData<Time> | WhitespaceData<Time>;
 type BandDataPoint = BandPoint | WhitespaceData<Time>;
 type MacdDataPoint = MacdBarPoint | WhitespaceData<Time>;
 type StLineDataPoint = SupertrendLinePoint | WhitespaceData<Time>;
+// 缠论/信号标记自定义系列需带 value 才被库纳入渲染管线（纯 whitespace 系列 update/draw 从不被调用）。
+type ChanlunPoint = WhitespaceData<Time> & { value: number };
 
 // 右轴价格标尺分档：<1 四位、1–99 三位、100–9999 两位、≥10000 一位。
 // 右轴价格分档与 minMove 见 lib/priceFormat（tiny 价格需足小数位，否则刻度抹平）。
@@ -129,11 +131,11 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   const macdDeaRef = useRef<ISeriesApi<"Line"> | null>(null);
   const stochKRef = useRef<ISeriesApi<"Line"> | null>(null);
   const stochDRef = useRef<ISeriesApi<"Line"> | null>(null);
-  const chanlunRef = useRef<ISeriesApi<"Custom", Time, CustomData<Time>> | null>(null);
+  const chanlunRef = useRef<ISeriesApi<"Custom", Time, ChanlunPoint> | null>(null);
   const chanlunViewRef = useRef<ReturnType<typeof createChanlunView> | null>(null);
   const chanlunOnRef = useRef(false);
   const signalViewRef = useRef<ReturnType<typeof createSignalMarkerView> | null>(null);
-  const signalSeriesRef = useRef<ISeriesApi<"Custom", Time, CustomData<Time>> | null>(null);
+  const signalSeriesRef = useRef<ISeriesApi<"Custom", Time, ChanlunPoint> | null>(null);
   const markersRef = useRef(markers);
   const candlesLoadingRef = useRef(false);
   const candlesRef = useRef<Candle[]>([]);
