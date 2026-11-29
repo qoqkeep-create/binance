@@ -1,3 +1,9 @@
+## Web 自绘色盘替换原生色盘发布（2026-11-30，北京时间）
+
+源码提交 **`d16fd52`**；静态 release **`trade-web-20261130-web-palette-d16fd52`** 已原子切换（绝对路径 `ln -sfn`＋`mv -Tf`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。移除 Web 原生 `<input type="color">`，改为页面内 HSV 色盘，系统色盘下方的 RGB 数字框不再出现；HEX/RGB 编辑、复制、确定和取消流程保留。后端交易容器未切换。
+
+**验证**：`npm test`、`npm run build`、`git diff --check` 通过；发布包 SHA-256 为 `b370207c560bd548754fbd89e1614d73b3c2ca3a8ffdeac944aad86a014757a1`，`index.html` 为 `98f814f23515b04ed0db204b57bfaa394bd7042222a9b40012f4c0645451f671`，JS 为 `2a8578b42ba9dec691f028bd88db84e5c3f41d1e825530dbbd036b422cc5ee78`，CSS 为 `147d245ede5078bddbf677cb8a69bab325520326d2cf2605568d79cf20697575`。IP 与 `ba.wow211.com` 双入口资源均 200 且哈希一致，`/integrated/v1/health` 返回 200，database/migrations/scheduler 均为 true。旧 release 保留可回退。
+
 ## 指标颜色控件布局 Web 发布（2026-11-30，北京时间）
 
 源码提交 **`7524d4d`**；静态 release **`trade-web-20261130-color-controls-7524d4d`** 已原子切换（绝对路径 `ln -sfn`＋`mv -Tf`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。色盘按钮移到 HEX/RGB 切换左侧；HEX 输入可删除和粘贴并拉长；RGB 通道输入加宽；两种模式的复制按钮等宽、靠右；色盘增加描边。后端交易容器未切换。
