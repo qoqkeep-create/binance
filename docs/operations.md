@@ -20,6 +20,16 @@
 
 **验证**：代理 GET `config`/`list` 均返回 200 JSON（scope=all）；内置浏览器实测信号页完整渲染（类型导航/周期筛选/扫描范围/空态列表「暂无触发信号」/轮询「秒前更新」），切换 4 小时周期触发 `interval=4h` 请求，页面内 fetch 200；网络记录 5 次 `/v1/signal/list` 请求全部 200。当前市况无触发信号（counts 全 0），列表空态符合预期。旧 Web release `integrated-web-113d30f`（若存在）备份可回退；本次构建包含并发会话未提交的缠论改动（KlineChart/chanlun.ts 等，见 [变更记录](changes.md#2026-11-29web-k线新增「缠论」模式)），随本次一并发布，该部分原标注「未部署（等待发布指令）」，如需回退可单独切换旧 release。
 
+## 信号验证：历史溯源＋页签重构＋K 线倒三角标记（2026-11-30，北京时间）
+
+**日本后端（历史溯源，release `integrated-signal-3655177`，8.216.45.0）**：`signal_engine/ema.py` 新增 `history_scan()`（回看 `HISTORY_DAYS=365`＋`LOOKBACK_BARS=220`，按 `trigger_time >= 今天-365d` 过滤），新增 API `GET /v1/signal/history?symbol=&interval=`（校验 USDT 后缀与周期，返回过去一年全部匹配信号，时间倒序）；`backfill_signal_history` 管理命令经 `repair.schedule()` 排队 maintenance 任务（2088 个＝522 币×4 周期）由 market 容器消费补齐 365 天历史；`retention.py` 在 `SIGNAL_MODULE_ONLY` 下把 15m/1h/4h 保留窗口覆盖为 365 天，超出滚动清理。
+
+**首尔 Web（release `trade-web-20261130-signal-tabs-ed90204`，47.80.22.243）**：信号页左侧导航重构为两个页签——「信号类型」（信号名称列表＋右侧真实信号列表，保留周期/扫描范围/刷新/描述布局）与「信号验证」（回测工具：币种搜索＋周期选择＋「开始验证」按钮）。首次点击「开始验证」在右侧显示该币种该周期过去一年识别出的全部信号；再次点击，在当前界面弹出 K 线（复用 KlineChart，`intervalOverride` 固定周期并隐藏周期切换按钮，`key=symbol-interval` 重建实例），把全部信号点位用**倒三角▼标记**（多头绿色画在 K 线底部、空头红色画在顶部，附 `EMA{level}` 标签；`signalMarkerView.ts` 三角顶点改向为尖端朝下）；点击结果列表单条信号同样弹 K 线并聚焦该触发点。历史点位在数据窗口外时自动分页回填（`beforeOpenTime` 分页，上限 3000 根）并居中定位。原「信号验证」弹窗与跳转行情页的 `onOpenSignal` 链路移除，App 的 `signalMarkers` 死代码清理。本次构建包含并发会话未提交改动（PositionToolOverlay/position-tools.css 等，见 [变更记录](changes.md)），一并发布；并发会话 release `trade-web-20261130-legends-ddf0b92` 备份至 `backups/previous-web-market-20261130-legends-ddf0b92` 可回退。
+
+**验证**：tsc 与生产构建通过；内置浏览器实测：两个页签切换、「信号类型」页布局（类型列表＋周期＋扫描范围＋刷新＋表头）、「信号验证」页（币种搜索过滤、周期选择、开始验证）全部符合；首次点击出 45 条结果列表（BTCUSDT 1h，最老 39 天前），再次点击弹出 K 线（标题「BTC/USDT · 1 小时 · 45 个信号标记」、静态周期标签「1H」），网络记录 8 轮 `beforeOpenTime` 分页回填请求全部 200（服务器分页正常）。倒三角视觉绘制因内置浏览器面板隐藏（页面 `visibilityState=hidden` 时 canvas 冻结）未能截图复核，标记绘制逻辑与二期一致、仅顶点方向变更，待面板可见后人工复核。
+
+**线上状态（01:57 更新）**：并发会话在 01:49/01:57 提交划线轴标签对齐（`023f411`）与缠论恒可见修复（`2e199f2`）并重新构建发布 `trade-web-20261130-chanlun-fix-2e199f2`（基于本信号页签提交 `4cf11e6` 之后构建，包含本页签全部改动），经 `web/integrated/market` symlink 原子切换为当前线上版本（`index-ZT4TFv45.js`，检出 `intervalOverride`／`signal-verify` 特征确认含信号验证页签）；本 release `trade-web-20261130-signal-tabs-ed90204` 保留于 releases 目录可单独回退。market 入口 symlink（`web/market`）仍指向旧 `integrated-web-4bda4a4` 但 nginx 实际路由 `web/integrated/market`，双入口（IP 与 `ba.wow211.com`）均加载 chanlun-fix 版本。
+
 ## 完整版本发布：maker 弹窗＋活跃优先＋overlay 修复（2026-11-29，北京时间）
 
 提交 **`4e2bf2f`**（Maker 等待弹窗与委托撤单/追单）＋**`e393551`**（market_stream 活跃查看者优先补缺口）＋**`3160bbc`**（PositionToolOverlay 类型修复）＋**`5027df8`**（docs）与并发会话 **`4ecb9c0`**（自动按钮宽度）合为完整同源版本部署到 **47.80.22.243（首尔服务器）**：后端 release **`integrated-quick-4ecb9c0`**（`quick_deploy` 快路径，无新 migration；切换前活动命令 0／持仓 1；四容器 healthy；health database/migrations/scheduler 全 true，scheduler 心跳正常）。Web 静态 release **`trade-web-20261129-full-4ecb9c0`** 原子切换（`ln -s`＋`mv -Tf`）：tar sha256 `f330be8e…` 上传前后一致；IP 与 `ba.wow211.com` 双入口 index/JS/CSS 哈希 `81578240…`／`8858210e…`／`4c7ca684…` 与本地单链构建一致（构建取自提交树 worktree，未掺入未提交改动）。旧 Web release `trade-web-20261129-axisbtn-smaller-37839bc` 备份至 `backups/previous-web-market-20261129-full-4ecb9c0` 可回退；旧后端 `integrated-quick-04c31e1` 保留。iOS 新包未上传 TestFlight；未推送 GitHub。
