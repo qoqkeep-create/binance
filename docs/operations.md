@@ -1,3 +1,9 @@
+## 信号页视觉统一与色盘按钮收尾 Web 发布（2026-11-30，北京时间）
+
+源码提交 **`bcda161`**（包含上一轮色盘按钮等宽收尾提交 `70b21c9`）；静态 release **`trade-web-20261130-signal-unified-bcda161`** 已原子切换（绝对路径 `ln -sfn`＋`mv -Tf`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。信号页保留左右框架，统一字体、字号、间距、圆角、边框、绿色选中态和多空色，并限定页面样式作用域，避免覆盖盘面速览同名组件；色盘底部确定／取消按钮保持等宽填充。后端交易容器未切换。
+
+**验证**：`npm test`、`npm run build`、`git diff --check` 通过；发布包 SHA-256 为 `dabede782d4a4d6d42d6a225b364c0d5971a6f129438c2c3e485c4c812f827be`，`index.html` 为 `9ccb17e014f9b61e7a7746b0780f50267e75e7f0ea3bc00efc31030ebbe55e07`，JS 为 `2a8578b42ba9dec691f028bd88db84e5c3f41d1e825530dbbd036b422cc5ee78`，CSS 为 `3bd409f5c423e4e0e31ef0c9b97ed7077e3ac18e16341f3e034e2f6c969f96f1`。IP 与 `ba.wow211.com` 双入口资源均 200 且哈希一致，`/integrated/v1/health` 返回 200，database/migrations/scheduler 均为 true。旧 release 保留可回退。
+
 ## Web 自绘色盘替换原生色盘发布（2026-11-30，北京时间）
 
 源码提交 **`d16fd52`**；静态 release **`trade-web-20261130-web-palette-d16fd52`** 已原子切换（绝对路径 `ln -sfn`＋`mv -Tf`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。移除 Web 原生 `<input type="color">`，改为页面内 HSV 色盘，系统色盘下方的 RGB 数字框不再出现；HEX/RGB 编辑、复制、确定和取消流程保留。后端交易容器未切换。
