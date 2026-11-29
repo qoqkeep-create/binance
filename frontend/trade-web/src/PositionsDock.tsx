@@ -91,11 +91,13 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
     if (!open || !event.isPrimary || !dockRef.current) return;
     event.preventDefault();
     const currentHeight = dockRef.current.getBoundingClientRect().height;
-    resizeRef.current = { pointerId: event.pointerId, startY: event.clientY, startHeight: currentHeight };
-    setDockHeight(Math.round(currentHeight));
+    const { min, max } = dockBounds();
+    const startHeight = Math.round(Math.min(max, Math.max(min, currentHeight)));
+    resizeRef.current = { pointerId: event.pointerId, startY: event.clientY, startHeight };
+    setDockHeight(startHeight);
     setResizing(true);
     event.currentTarget.setPointerCapture(event.pointerId);
-  }, [open]);
+  }, [dockBounds, open]);
 
   const moveResize = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     const active = resizeRef.current;
