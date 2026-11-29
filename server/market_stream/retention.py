@@ -8,14 +8,17 @@ manage.py purge_retention 手动执行首次清理。
 import time
 from datetime import timedelta
 
+from django.conf import settings
 from django.db import connection
 from django.utils import timezone
 
 from market_stream.models import ChartLoadReport, MarketCandle
 
-try:
+# 信号模块部署不包含 mobile 应用；按 INSTALLED_APPS 判断，
+# 避免导入 mobile.models 时模型类定义抛 RuntimeError（非 ImportError）。
+if "mobile" in settings.INSTALLED_APPS:
     from mobile.models import AccountInbox, AccountOutbox
-except ImportError:  # 信号模块部署不包含 mobile 应用
+else:
     AccountInbox = AccountOutbox = None
 
 # 客户端图表接口最多返回 1500 根，各周期保留窗口按客户端够用设定；
@@ -86,13 +89,11 @@ def purge_old_auth_artifacts() -> int:
 
     total = 0
     now = timezone.now()
-    from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken
+    if "rest_framework_simplejwt" in settings.INSTALLED_APPS:
+        from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken
 
-    expired_ids = list(
-        BlacklistedToken.objects.filter(token__expires_at__lt=now).values_list("token_id", flat=True)
-    )
-    total += BlacklistedToken.objects.filter(token__expires_at__lt=now).count()
-    BlacklistedToken.objects.filter(token__expires_at__lt=now).delete()
+        total += BlacklistedToken.objects.filter(token__expires_at__lt=now).count()
+        BlacklistedToken.objects.filter(token__expires_at__lt=now).delete()
     total += Session.objects.filter(expire_date__lt=now).count()
     Session.objects.filter(expire_date__lt=now).delete()
     return total

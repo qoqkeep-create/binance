@@ -5,7 +5,7 @@ MarketAnalysisSignal 表。规则在此模块内演进；首尔只接收结果�
 """
 
 import logging
-from datetime import timedelta
+from datetime import timedelta, timezone as dt_timezone
 
 from django.db import close_old_connections
 from django.utils import timezone
@@ -56,7 +56,7 @@ def run_signal_scan() -> dict:
         if direction == "neutral":
             continue
         candle_close_time = timezone.datetime.fromtimestamp(
-            candles[-1].close_time / 1000, tz=timezone.utc
+            candles[-1].close_time / 1000, tz=dt_timezone.utc
         )
         defaults = {
             "direction": direction,
