@@ -1,3 +1,9 @@
+## 指标颜色编辑器 Web 发布（2026-11-30，北京时间）
+
+功能源码提交 **`1ecb897`**；静态 release **`trade-web-20261130-color-1ecb897`** 已原子切换（绝对路径 `ln -sfn`＋`mv -Tf`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。指标设置颜色入口改为紧凑弹窗，默认 HEX，可切换 RGB，支持复制 HEX 以及确定／取消草稿；后端交易容器未切换。
+
+**验证**：本地 `npm ci`、`npm test`、`npm run build`、`git diff --check` 通过；发布包 SHA-256 为 `69a98fb5e43e5f1de8a7331a0b316f7ca46a6d7f552fae3947cca0e953c9d96c`，`index.html` 为 `286477a1ce7daeac48b6988febc88901a9892e249c3efa1879905a8a95034a8a`，JS 为 `c107e06e38846ccacc718fc5d76f12a1b7776843b1a516b522fddb66d18a04f4`，CSS 为 `c877dca7ab0a01c1efcda3c1442ab443218666aed83f26d0f7e233dae0d7d1ae`。IP 与 `ba.wow211.com` 双入口资源均 200 且哈希一致，`/integrated/v1/health` 返回 200，database/migrations/scheduler 均为 true。旧 release 保留可回退。
+
 ## 指标组浅底框＋紧贴交易按钮 Web 发布（2026-11-30，北京时间）
 
 提交（见 changes.md 对应条目，本地提交未推送 GitHub）静态 release **`trade-web-20261130-indicator-group-d395e473`** 原子切换（绝对路径 `ln -sfn`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。指标（ST/EMA/BOLL/MACD/RSI 开关＋指标设置）从交易按钮右侧移到其左侧，整体置入浅色底框（`var(--line)` 40% 半透明圆角底）与交易按钮区分；开关与设置按钮去掉底色边框只留文字，未选中 muted、选中加粗变绿（移除原选中浅绿底）；盘面速览仍最右。
