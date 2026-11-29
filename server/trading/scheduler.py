@@ -301,57 +301,6 @@ def start_scheduler():
 
     now = datetime.now()
 
-    if settings.SCHEDULER_MARKET_ONLY:
-        # 行情+信号模式：只注册行情辅助与信号任务，跳过全部交易任务（独立行情探测机）。
-        _scheduler.add_job(
-            _scheduler_heartbeat_job,
-            trigger=IntervalTrigger(seconds=15),
-            id="scheduler_heartbeat",
-            name="调度器健康心跳",
-            replace_existing=True,
-            next_run_time=now + timedelta(seconds=15),
-            max_instances=1,
-            coalesce=True,
-        )
-        if settings.MARKET_STREAM_ENABLED:
-            _scheduler.add_job(
-                _prewarm_major_histories_job,
-                trigger=IntervalTrigger(seconds=60),
-                id='prewarm_major_histories',
-                name='主要币种历史预热',
-                replace_existing=True,
-                next_run_time=now + timedelta(seconds=20),
-                jitter=5,
-                max_instances=1,
-                coalesce=True,
-            )
-        if settings.MARKET_SNAPSHOT_PREWARM_ENABLED:
-            _scheduler.add_job(
-                _prewarm_market_snapshots_job,
-                trigger=IntervalTrigger(seconds=15),
-                id='prewarm_market_snapshots',
-                name='公开快照CDN预热',
-                replace_existing=True,
-                next_run_time=now + timedelta(seconds=58),
-                jitter=5,
-                max_instances=1,
-                coalesce=True,
-            )
-        _scheduler.add_job(
-            _purge_retention_job,
-            trigger=CronTrigger(hour=3, minute=30, timezone="Asia/Shanghai"),
-            id="purge_retention",
-            name="数据库保留窗口清理",
-            replace_existing=True,
-            next_run_time=now + timedelta(minutes=2),
-            jitter=120,
-            max_instances=1,
-            coalesce=True,
-        )
-        _scheduler.start()
-        logger.info("定时任务调度器以行情模式启动（跳过交易任务）")
-        return
-
     # Reuse the same execution code, with separate batches and workers so a
     # slow lead portfolio cannot occupy ordinary protection's execution slot.
     # Keep running even when new lead entries are disabled: existing positions
