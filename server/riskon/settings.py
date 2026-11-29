@@ -48,7 +48,6 @@ INSTALLED_APPS = [
     "rest_framework_simplejwt",
     "rest_framework_simplejwt.token_blacklist",
     "users",
-    "invites",
     "api_bindings",
     "accounts",
     "trading",
@@ -57,8 +56,6 @@ INSTALLED_APPS = [
     "common",
     "market_stream",
     "mobile",
-    "experiences",
-    "plans",
     "web",
 ]
 

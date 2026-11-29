@@ -216,6 +216,18 @@ def _purge_tradingview_messages_job():
 
 
 @_with_database_connections
+def _purge_retention_job():
+    """每日按保留窗口清理行情与业务日志数据，控制数据库增长与 IO 压力"""
+    try:
+        from market_stream.retention import purge_all
+
+        counts = purge_all()
+        logger.info("每日保留窗口清理完成: %s", counts)
+    except Exception as e:
+        logger.error("每日保留窗口清理失败: %s", safe_error_summary(e))
+
+
+@_with_database_connections
 def _warm_market_klines_job():
     """后台预热公开 K 线缓存，让用户切换币种/周期时直接命中缓存"""
     try:
@@ -554,6 +566,19 @@ def start_scheduler():
         id="sync_transfer_history",
         name="增量同步转账历史",
         replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
+
+    # 每天北京时间 03:30 按保留窗口清理行情/诊断/投递/认证残留数据。
+    _scheduler.add_job(
+        _purge_retention_job,
+        trigger=CronTrigger(hour=3, minute=30, timezone="Asia/Shanghai"),
+        id="purge_retention",
+        name="数据库保留窗口清理",
+        replace_existing=True,
+        next_run_time=now + timedelta(minutes=2),
+        jitter=120,
         max_instances=1,
         coalesce=True,
     )

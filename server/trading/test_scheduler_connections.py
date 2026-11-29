@@ -43,6 +43,7 @@ class SchedulerConnectionTests(SimpleTestCase):
         ("_balance_cap_cycle_job", "trading.balance_cap.run_capital_reminder_cycle"),
         ("_sync_transfer_history_job", "accounts.transfer_history.sync_all_transfer_histories"),
         ("_dispatch_margin_alerts_job", "positions.margin_alerts.dispatch_margin_alerts"),
+        ("_purge_retention_job", "market_stream.retention.purge_all"),
     )
 
     def test_every_business_job_discards_stale_connections_before_and_after_work(self):
@@ -53,7 +54,12 @@ class SchedulerConnectionTests(SimpleTestCase):
                 ) as cleanup, patch(service_name) as service, patch(
                     "positions.external_trade_signals.dispatch_pending_external_trade_signals", return_value=0
                 ), patch("trading.scheduler.logger"):
-                    service.return_value = {"checked": 0} if job_name == "_prewarm_market_snapshots_job" else 0
+                    service.return_value = (
+                        {"checked": 0}
+                        if job_name
+                        in ("_prewarm_market_snapshots_job", "_purge_retention_job")
+                        else 0
+                    )
                     if failure:
                         service.side_effect = RuntimeError("synthetic database disconnect")
 
