@@ -2,6 +2,8 @@
 
 提交 **`4e2bf2f`**（Maker 等待弹窗与委托撤单/追单）＋**`e393551`**（market_stream 活跃查看者优先补缺口）＋**`3160bbc`**（PositionToolOverlay 类型修复）＋**`5027df8`**（docs）与并发会话 **`4ecb9c0`**（自动按钮宽度）合为完整同源版本部署到 **47.80.22.243（首尔服务器）**：后端 release **`integrated-quick-4ecb9c0`**（`quick_deploy` 快路径，无新 migration；切换前活动命令 0／持仓 1；四容器 healthy；health database/migrations/scheduler 全 true，scheduler 心跳正常）。Web 静态 release **`trade-web-20261129-full-4ecb9c0`** 原子切换（`ln -s`＋`mv -Tf`）：tar sha256 `f330be8e…` 上传前后一致；IP 与 `ba.wow211.com` 双入口 index/JS/CSS 哈希 `81578240…`／`8858210e…`／`4c7ca684…` 与本地单链构建一致（构建取自提交树 worktree，未掺入未提交改动）。旧 Web release `trade-web-20261129-axisbtn-smaller-37839bc` 备份至 `backups/previous-web-market-20261129-full-4ecb9c0` 可回退；旧后端 `integrated-quick-04c31e1` 保留。iOS 新包未上传 TestFlight；未推送 GitHub。
 
+**活跃查看者优先补缺口——生产端到端验证（2026-11-29）**：容器内五项检查全 True（`ACTIVE_SYMBOLS_KEY=market:active-symbols`、`ACTIVE_SYMBOLS_WINDOW=90`、`active_symbols_from_topics`、`active_viewed_symbols`、`_sweep_batch`）；真实用户订阅已写入活跃集合——Redis `market:active-symbols` 含 **BTWUSDT**（score 距验证时约 1 分钟，新鲜）；生产调用 `active_viewed_symbols()` 返回 `['BTWUSDT']`，`_sweep_batch(symbols, 0)` 构造批次 40 个且 BTWUSDT 居首、其余按目录顺序补足；BTWUSDT 24h 窗口 1m 共 1439 行、0 缺口，日志无 sweep 异常。本地回归：新增 `ActiveViewerPriorityTests` 5 项全过；market_stream 全量 128 项除两项基线例外（并发会话半成品测试＋本地缺 `MARKET_TEST_REDIS_BINARY`）全绿；trading 497 项全过；`manage.py check`、`makemigrations --check`、`git diff --check` 均通过。
+
 # 整合环境部署与运维
 
 ## 自动按钮宽度跟随价格轴左对齐 Web 发布（2026-11-29，北京时间）
