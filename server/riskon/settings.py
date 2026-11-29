@@ -259,6 +259,8 @@ MARKET_WS_ATTEMPTS_PER_MINUTE = int(os.getenv("MARKET_WS_ATTEMPTS_PER_MINUTE", "
 MARKET_WS_CONNECT_SPACING_SECONDS = float(os.getenv("MARKET_WS_CONNECT_SPACING_SECONDS", "1"))
 MARKET_REDIS_URL = os.getenv("MARKET_REDIS_URL", os.getenv("REDIS_URL", "redis://127.0.0.1:6379/0"))
 MARKET_STREAM_ENABLED = os.getenv("MARKET_STREAM_ENABLED", "true").lower() == "true"
+# 行情+信号模式：调度器只注册行情辅助与信号任务，跳过交易任务（用于独立行情探测机）。
+SCHEDULER_MARKET_ONLY = os.getenv("SCHEDULER_MARKET_ONLY", "false").lower() == "true"
 ACCOUNT_WS_URL = os.getenv("ACCOUNT_WS_URL", "wss://fstream.binance.com/private")
 ACCOUNT_STREAM_ENABLED = os.getenv("ACCOUNT_STREAM_ENABLED", "false").lower() == "true"
 CACHES["default"]["KEY_PREFIX"] = os.getenv("CACHE_KEY_PREFIX", "trade-integrated")
