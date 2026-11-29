@@ -137,7 +137,7 @@ def main() -> int:
                         "-f", str(release / "deploy/integrated/Dockerfile"),
                         "-t", image, str(release),
                     ], output=log)
-                files = [release / "compose.signal.yaml"]
+                files = [release / "deploy/integrated/compose.signal.yaml"]
                 env = dict(os.environ, INTEGRATED_RELEASE=release_name)
                 command(compose(files) + ["config", "--quiet"], env=env, output=log)
                 checks = compose(files) + [
