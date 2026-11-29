@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import type { IndicatorSettings } from "./lib/indicatorSettings";
-import { hexToRgb, normalizeHex, parseRgbDraft, rgbToHex } from "./lib/colorFormat";
+import { hexToHsv, hexToRgb, hsvToHex, normalizeHex, parseRgbDraft, rgbToHex, type HsvColor } from "./lib/colorFormat";
 
 type TabKey = "st" | "ema" | "boll" | "macd" | "rsi";
 
@@ -24,6 +24,7 @@ function NumberField({ label, value, min = 1, max = 500, step = 1, onChange }: {
 
 type ColorFormat = "hex" | "rgb";
 type RgbDraft = { r: string; g: string; b: string };
+const DEFAULT_HSV: HsvColor = { h: 0, s: 0, v: 0 };
 
 const rgbDraftFrom = (value: string): RgbDraft => {
   const rgb = hexToRgb(value) ?? { r: 0, g: 0, b: 0 };
@@ -60,6 +61,8 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
   const [rgbDraft, setRgbDraft] = useState<RgbDraft>(() => rgbDraftFrom(value));
   const [error, setError] = useState("");
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [paletteHsv, setPaletteHsv] = useState<HsvColor>(() => hexToHsv(value) ?? DEFAULT_HSV);
   const [pickerPosition, setPickerPosition] = useState<{ top: number; left: number } | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const pickerRef = useRef<HTMLDivElement>(null);
@@ -96,7 +99,7 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
       window.removeEventListener("resize", updatePickerPosition);
       window.removeEventListener("scroll", updatePickerPosition, true);
     };
-  }, [copyState, error, format, open]);
+  }, [copyState, error, format, open, paletteOpen]);
 
   function openPicker() {
     setHexDraft(currentHex);
@@ -104,6 +107,8 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
     setFormat("hex");
     setError("");
     setCopyState("idle");
+    setPaletteOpen(false);
+    setPaletteHsv(hexToHsv(currentHex) ?? DEFAULT_HSV);
     setPickerPosition(null);
     setOpen(true);
   }
@@ -117,7 +122,10 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
   function updateHex(next: string) {
     setHexDraft(next);
     const normalized = normalizeHex(next);
-    if (normalized) setRgbDraft(rgbDraftFrom(normalized));
+    if (normalized) {
+      setRgbDraft(rgbDraftFrom(normalized));
+      setPaletteHsv(hexToHsv(normalized) ?? DEFAULT_HSV);
+    }
     setError("");
     setCopyState("idle");
   }
@@ -126,18 +134,29 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
     const updated = { ...rgbDraft, [channel]: next };
     setRgbDraft(updated);
     const rgb = parseRgbDraft(updated);
-    if (rgb) setHexDraft(rgbToHex(rgb) ?? hexDraft);
+    if (rgb) {
+      const nextHex = rgbToHex(rgb) ?? hexDraft;
+      setHexDraft(nextHex);
+      setPaletteHsv(hexToHsv(nextHex) ?? DEFAULT_HSV);
+    }
     setError("");
     setCopyState("idle");
   }
 
-  function updateNativeColor(next: string) {
-    const normalized = normalizeHex(next);
-    if (!normalized) return;
-    setHexDraft(normalized);
-    setRgbDraft(rgbDraftFrom(normalized));
+  function updatePalette(next: HsvColor) {
+    const nextHex = hsvToHex(next);
+    setPaletteHsv(next);
+    setHexDraft(nextHex);
+    setRgbDraft(rgbDraftFrom(nextHex));
     setError("");
     setCopyState("idle");
+  }
+
+  function updateSaturationValue(element: HTMLDivElement, clientX: number, clientY: number) {
+    const rect = element.getBoundingClientRect();
+    const s = Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
+    const v = Math.max(0, Math.min(100, (1 - (clientY - rect.top) / rect.height) * 100));
+    updatePalette({ ...paletteHsv, s, v });
   }
 
   async function copyHex() {
@@ -160,7 +179,11 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
   return <div className="ind-field ind-color"><span>{label}</span><div className="ind-color-control">
     <button ref={triggerRef} type="button" className="ind-color-trigger" aria-label={`编辑${label}颜色`} aria-expanded={open} onClick={() => open ? closePicker() : openPicker()}><i className="ind-color-swatch" style={{ backgroundColor: currentHex }} aria-hidden="true" /><code>{currentHex}</code></button>
     {open && createPortal(<div ref={pickerRef} className="ind-color-picker" role="dialog" aria-label={`${label}颜色设置`} style={pickerPosition ? { top: pickerPosition.top, left: pickerPosition.left } : { visibility: "hidden" }} onPointerDown={(event) => event.stopPropagation()}>
-      <div className="ind-color-picker-toolbar"><input className="ind-color-palette" type="color" value={previewHex} aria-label="打开颜色色盘" onChange={(event) => updateNativeColor(event.target.value)} /><div className="ind-color-format" role="group" aria-label="颜色格式"><button type="button" className={format === "hex" ? "active" : ""} aria-pressed={format === "hex"} onClick={() => setFormat("hex")}>HEX</button><button type="button" className={format === "rgb" ? "active" : ""} aria-pressed={format === "rgb"} onClick={() => setFormat("rgb")}>RGB</button></div></div>
+      <div className="ind-color-picker-toolbar"><button type="button" className="ind-color-palette" aria-label="打开颜色色盘" aria-expanded={paletteOpen} onClick={() => setPaletteOpen((value) => !value)}><i style={{ backgroundColor: previewHex }} aria-hidden="true" /></button><div className="ind-color-format" role="group" aria-label="颜色格式"><button type="button" className={format === "hex" ? "active" : ""} aria-pressed={format === "hex"} onClick={() => setFormat("hex")}>HEX</button><button type="button" className={format === "rgb" ? "active" : ""} aria-pressed={format === "rgb"} onClick={() => setFormat("rgb")}>RGB</button></div></div>
+      {paletteOpen && <div className="ind-color-palette-popover" role="group" aria-label="颜色色盘">
+        <div className="ind-color-sv" style={{ background: `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(${paletteHsv.h} 100% 50%))` }} onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); updateSaturationValue(event.currentTarget, event.clientX, event.clientY); }} onPointerMove={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) updateSaturationValue(event.currentTarget, event.clientX, event.clientY); }}><i className="ind-color-sv-marker" style={{ left: `${paletteHsv.s}%`, top: `${100 - paletteHsv.v}%` }} aria-hidden="true" /></div>
+        <input className="ind-color-hue" type="range" min={0} max={360} step={1} value={paletteHsv.h} aria-label="色相" onChange={(event) => updatePalette({ ...paletteHsv, h: Number(event.target.value) })} />
+      </div>}
       {format === "hex" ? <div className="ind-color-value-row"><input type="text" className="ind-color-value" aria-label="十六进制色值" value={hexDraft} inputMode="text" autoComplete="off" spellCheck={false} onChange={(event) => updateHex(event.target.value)} placeholder="#RRGGBB" /><button type="button" className="ind-color-copy" onClick={() => void copyHex()}>{copyState === "copied" ? "已复制" : "复制"}</button></div> : <div className="ind-color-value-row ind-rgb-value-row">{(["r", "g", "b"] as const).map((channel) => <label key={channel}><span>{channel.toUpperCase()}</span><input type="number" min={0} max={255} inputMode="numeric" aria-label={`${channel.toUpperCase()} 色值`} value={rgbDraft[channel]} onChange={(event) => updateRgb(channel, event.target.value)} /></label>)}<button type="button" className="ind-color-copy" onClick={() => void copyHex()}>{copyState === "copied" ? "已复制" : "复制 HEX"}</button></div>}
       {error && <p className="ind-color-error" role="alert">{error}</p>}
       {copyState === "failed" && <p className="ind-color-error" role="status">复制失败，请手动选择色值。</p>}
