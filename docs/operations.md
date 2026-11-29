@@ -1,5 +1,11 @@
 # 整合环境部署与运维
 
+## 自动按钮宽度跟随价格轴左对齐 Web 发布（2026-11-29，北京时间）
+
+提交 **`4ecb9c0`**（本地提交，未推送 GitHub）静态 release 原子切换到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`（`ln -s`＋`mv -Tf`）。右下角"自动"按钮加长并与右侧价格轴数字列左对齐：按钮宽度不再固定，改为在 mount/resize/切币数据渲染时读取 `chart.priceScale("right", 0).width()` 同步 `axisW`，按钮 `style={{ width: axisW - 6 }}`（配合 `right: 6px` 使左边缘恰好落在价格轴左缘＝数字列左边缘），轴不可见时（`axisW<=6`）回退自然宽度。仅改 `KlineChart.tsx`（4 行），CSS 不变。
+
+**验证**：契约测试（`klineChart.test.mjs`）与 `tsc -b` 全过；构建取自提交树（`git worktree` 独立检出 4ecb9c0 后打包），未掺入其他会话未提交改动；tar sha256 `8ea330bb…` 上传前后一致，线上 JS `index-a52-9Z_A.js` 哈希 `63671a8a…`（含 `style:…{width:…-6}` 宽度同步逻辑）、CSS `index-C7A6X3SD.css` 哈希 `9c368ded…`、index `e2a2754e…` 与本地单链构建一致，IP 与 `ba.wow211.com` 双入口 `?cb=` 复核同哈希；`/integrated/v1/health` database/migrations/scheduler 全 true。后端不切换，上一 release 已备份至 `backups/previous-web-market-20261129-axisalign` 可回退。**注**：并发会话对同一提交 4ecb9c0 独立构建并切换了 release `trade-web-20261129-full-4ecb9c0`，其 index/JS/CSS 哈希与本次完全一致（同源同内容），线上 readlink 当前指向该 release，不影响交付内容。
+
 ## 自动按钮缩小并贴近右下角 Web 发布（2026-11-29，北京时间）
 
 提交 **`37839bc`**（本地提交，未推送 GitHub）静态 release **`trade-web-20261129-axisbtn-smaller-37839bc`** 原子切换到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`（`ln -s`＋`mv -Tf`）。右下角"自动"按钮略微缩小（高 28→25px、字 11→10px、内边距收窄）并更贴近角落（right/bottom 8→6px），与右侧价格轴数字拉开距离。仅改 `kline-chart.css`，JS 未变（`index-fTf1AwbS.js` 哈希 `934a8d9c…` 与上一 release 相同）。
