@@ -6,6 +6,12 @@
 
 # 整合环境部署与运维
 
+## 记事功能 Web 发布（2026-11-29，北京时间）
+
+提交 **`d62cd39`**（本地提交，未推送 GitHub）静态 release **`trade-web-20261129-notes-d62cd39`** 原子切换（`ln -s`＋`mv -Tf`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。主导航「账户」右侧新增「记事」入口：输入框常驻顶部第一行、回车/确认新建、勾选切换完成/未完成、localStorage 独立 key 持久化；独立 `Notes.tsx`＋`notes.css` 两文件，App.tsx 仅四处引用，便于后期整体移除。顺带修复 6 项导航在窄窗口溢出与顶部连接状态重叠（nav-item `min-width:0`＋1180px 断点压缩内边距）。
+
+**验证**：构建取自提交树（`git worktree` 独立检出 d62cd39 后打包），未掺入未提交改动；tar sha256 `bd6ac32b…` 上传前后一致，线上 JS `index-CLpubv8B.js` 哈希 `62f43b79…`、CSS `index-C8ux1M7v.css` 哈希 `a677f8e9…` 与本地单链构建一致，IP 与 `ba.wow211.com` 双入口 `?cb=` 复核同哈希；`/integrated/v1/health` database/migrations/scheduler 全 true。后端不切换，旧 release `trade-web-20261129-crosshair-hide-8623200` 备份至 `backups/previous-web-market-20261129-notes-*` 可回退。**教训**：切换 symlink 必须用绝对路径（`ln -sfn /opt/trade-tools-integrated/web/releases/$REL …`），相对路径 symlink 会相对 `integrated/` 解析导致 nginx 内部重定向循环 500，本次已修正。
+
 ## K线鼠标移入右侧价格标尺不显示十字线 Web 发布（2026-11-29，北京时间）
 
 提交 **`8623200`**（本地已提交并推送 GitHub）静态 release **`trade-web-20261129-crosshair-hide-8623200`** 原子切换（`ln -s`＋`mv -Tf`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。自绘十字线在鼠标进入右侧价格轴区域时清除（`onCrosshairMove` 用 `priceScale("right", 0).width()` 判宽），价格轴由库独占显示价格标签；契约测试新增断言锁定 `rect.width - axisWidth` 清除分支。
