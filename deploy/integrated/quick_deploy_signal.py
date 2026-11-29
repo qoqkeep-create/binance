@@ -99,15 +99,13 @@ def archive_source(repo: Path, staging: Path) -> tuple[Path, dict[str, object]]:
 
 def _expect_body(spawn_line: str) -> str:
     # spawn_line 为 expect spawn 的 Tcl 命令行；参数需用 Tcl 双引号包裹，
-    # 否则 expect 将整行视为单一程序名。password 由 expect 自动应答。
-    import shlex
-
-    password = shlex.quote(EXPECT_PASSWORD)
+    # 否则 expect 将整行视为单一程序名。password 由 expect 自动应答；
+    # Tcl 中单引号是普通字符，密码必须原样（不经过 shlex 加引号）。
     return (
         f"set timeout 300\n"
         f"spawn {spawn_line}\n"
         f"expect {{\n"
-        f"    -re {{[Pp]assword:}} {{send {password}\\r; exp_continue}}\n"
+        f"    -re {{[Pp]assword:}} {{send \"{EXPECT_PASSWORD}\\r\"; exp_continue}}\n"
         f"    -re {{yes/no}} {{send yes\\r; exp_continue}}\n"
         f"    eof\n"
         f"}}\n"
