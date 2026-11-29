@@ -1,3 +1,9 @@
+## 指标设置面板高度收紧 Web 发布（2026-11-30，北京时间）
+
+源码提交 **`dccccd5`**；静态 release **`trade-web-20261130-color-panel-dccccd5`** 已原子切换（绝对路径 `ln -sfn`＋`mv -Tf`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。指标设置面板收回到约原高度一半（`height: min(50vh, 420px)`），当前指标内容优先一屏显示，窄窗口才使用内部滚动；颜色 portal 浮层保持独立展示。后端交易容器未切换。
+
+**验证**：`npm test`、`npm run build`、`git diff --check` 通过；发布包 SHA-256 为 `f7a9a187484350497c453e26ef2166b8c468859628f857cff31d36ab4e3df7c8`，`index.html` 为 `cdda74901c4b96579e972869e6fcb5c24b46392e34c51481d7f436e3c62c5300`，JS 为 `a37b2f9d9abff8c5e6a0b7ed81b2928269e17307bc88efa4cd44dc0d0bd4d9fe`，CSS 为 `5bfb1302e2b0b2d284a97f4ae04115b7da5320ce50eae9f2ad409303ed7c264c`。IP 与 `ba.wow211.com` 双入口资源均 200 且哈希一致，`/integrated/v1/health` 返回 200，database/migrations/scheduler 均为 true。旧 release 保留可回退。
+
 ## 指标颜色弹窗浮层与设置面板高度 Web 发布（2026-11-30，北京时间）
 
 源码提交 **`81c5afc`**；静态 release **`trade-web-20261130-color-popup-81c5afc`** 已原子切换（绝对路径 `ln -sfn`＋`mv -Tf`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。颜色弹窗改为 `document.body` portal 的 fixed 浮层，脱离指标设置滚动容器并按触发位置自动避让；指标设置面板高度提高至安全视口范围，内部保留滚动。后端交易容器未切换。
