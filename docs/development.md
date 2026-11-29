@@ -100,6 +100,8 @@ Web `KlineChart` 右上角加"自动／手动"二选一：滚轮缩放或拖动�
 
 颜色弹窗顶部按“色盘 → HEX/RGB”排列；Web 端改用页面内自绘色盘，移除原生 `<input type="color">`，因此不再出现系统色盘下方无法隐藏的 RGB 数字框。HEX 使用可删除、可粘贴的文本输入框，RGB 三个通道统一加宽，两个模式的复制按钮等宽并靠右对齐，色盘按钮使用独立描边。
 
+颜色设置弹窗底部“取消／确定”按钮改为两列等宽布局，各占弹窗可用宽度的一半，中间保留 8px 间距并填满按钮区域。
+
 ## 撑压线尾部断线根因：visibleRange 下标≠逻辑序号（2026-11-26）
 
 lightweight-charts v5 自定义系列 `PaneRendererCustomData.visibleRange` 的 from/to 是 **bars 数组下标**（`CustomBarItemData.time` 才是逻辑序号）。`supertrendLine.ts` 曾把下标范围与逻辑序号混用做右侧裁剪，Supertrend 预热空白根（约 9 根）造成偏移，尾部最新根被误删——表现为"填充在、撑压线没"（填充带 `supertrendBand.ts` 绘制时直读 `getVisibleLogicalRange()`，语义一致故正常）。现行规则：各自定义系列绘制裁剪与 autoscale 一律用实时逻辑范围（config.visibleRange 读取器），update 兜底范围须按 `data.bars` 把下标换算成逻辑序号；相邻同向连接判断继续用逻辑序号。复现方法：独立 harness 页仪表化 view.update/draw＋`chart.takeScreenshot()` 强制同步渲染（面板隐藏 rAF 暂停时异步布局不跑）＋canvas 像素探针断言尾部线段。契约测试 `klineChart.test.mjs` 锁定该模式。

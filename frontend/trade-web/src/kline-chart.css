@@ -160,8 +160,8 @@
 .ind-rgb-value-row label { display: flex; flex-direction: column; gap: 2px; color: var(--muted); font: 9px var(--font-ui); }
 .ind-rgb-value-row input { width: 46px; box-sizing: border-box; padding: 5px 3px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg-elevated); color: var(--text); font: 12px var(--font-ui); text-align: center; }
 .ind-color-error { margin: 6px 0 0; color: var(--red); font: 10px/1.4 var(--font-ui); }
-.ind-color-picker-footer { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
-.ind-color-picker-footer button { padding: 5px 10px; border: 1px solid var(--line); border-radius: 4px; background: transparent; color: var(--muted); font: 11px var(--font-ui); cursor: pointer; }
+.ind-color-picker-footer { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.ind-color-picker-footer button { width: 100%; box-sizing: border-box; padding: 5px 10px; border: 1px solid var(--line); border-radius: 4px; background: transparent; color: var(--muted); font: 11px var(--font-ui); cursor: pointer; }
 .ind-color-picker-footer button:hover { border-color: var(--line-bright); color: var(--text); }
 .ind-color-picker-footer button.is-primary { border-color: var(--green); background: var(--green); color: #06281c; }
 .ind-color-picker-footer button.is-primary:hover { filter: brightness(1.08); }
