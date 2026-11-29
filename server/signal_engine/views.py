@@ -35,6 +35,19 @@ def signal_list(request):
     return _json_ok({"interval": interval, "items": signals})
 
 
+@require_GET
+def signal_history(request):
+    """信号验证：单币种单周期历史溯源，返回过去 1 年全部匹配信号。"""
+    symbol = (request.GET.get("symbol") or "").strip().upper()
+    interval = request.GET.get("interval", "1h")
+    if not symbol or not symbol.endswith("USDT"):
+        return _json_fail("币种参数不正确，需为 USDT 合约（如 BTCUSDT）")
+    if interval not in ema.INTERVALS:
+        return _json_fail("周期参数不正确，可选：15m/1h/4h/1d")
+    items = ema.history_scan(symbol, interval)
+    return _json_ok({"symbol": symbol, "interval": interval, "window_days": ema.HISTORY_DAYS, "items": items})
+
+
 @csrf_exempt
 def signal_config(request):
     if request.method == "GET":

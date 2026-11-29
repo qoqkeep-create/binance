@@ -6,7 +6,7 @@ from django.core.cache import cache
 from django.test import Client, TestCase, override_settings
 
 from signal_engine import ema
-from signal_engine.ema import pullback_scan, scan_interval
+from signal_engine.ema import history_scan, pullback_hits, pullback_scan, scan_interval
 from market_stream.models import MarketCandle
 
 
@@ -102,6 +102,121 @@ class PullbackScanTests(TestCase):
         hit = pullback_scan("ETHUSDT", "1h", rows)
         self.assertIsNotNone(hit)
         self.assertEqual(hit["trigger_time"], rows[-1][0] + ema.INTERVAL_MS["1h"] - 1)
+
+
+class PullbackHitsTests(TestCase):
+    def _dip(self, rows, index, e55, e144):
+        """把第 index 根 K 线的最低点打到 EMA55/EMA144 之下，收盘保持在其上方。"""
+        last = list(rows[index])
+        level = e55[index - ema.MID + 1]
+        last[1] = level * 0.999
+        if last[2] <= level:
+            last[2] = level * 1.001
+        rows[index] = tuple(last)
+
+    def test_multiple_hits_with_min_gap(self):
+        rows = trend_rows(300, 0.01)
+        closes = [row[2] for row in rows]
+        e55 = ema.ema(closes, ema.MID)
+        # 220 与 225 间隔 5（≥3）都触发；222 与 220 间隔 2（<3）被去重。
+        for index in (220, 225):
+            self._dip(rows, index, e55, None)
+        self._dip(rows, 222, e55, None)
+        hits = pullback_hits("BTCUSDT", "15m", rows)
+        self.assertEqual(len(hits), 2)
+        self.assertTrue(all(h["trigger_time"] for h in hits))
+        self.assertEqual(hits[0]["trigger_time"], rows[220][0] + ema.INTERVAL_MS["15m"] - 1)
+        self.assertEqual(hits[1]["trigger_time"], rows[225][0] + ema.INTERVAL_MS["15m"] - 1)
+
+    def test_no_hits_before_30_aligned_bars(self):
+        rows = decline_then_rise(decline=235, rise=25)
+        rows = pullback_at(rows, ema.MID, 0.001)
+        hits = pullback_hits("BTCUSDT", "15m", rows)
+        self.assertEqual(hits, [])
+
+    def test_effective_break_yields_no_hit(self):
+        rows = trend_rows(260, 0.01)
+        closes = [row[2] for row in rows]
+        e144 = ema.ema(closes, ema.SLOW)
+        last = list(rows[-1])
+        last[1] = e144[-1] * 0.99
+        last[2] = e144[-1] * 0.999
+        rows[-1] = tuple(last)
+        hits = pullback_hits("BTCUSDT", "15m", rows)
+        self.assertEqual(hits, [])
+
+
+class HistoryScanTests(TestCase):
+    def setUp(self):
+        import time
+
+        rows = pullback_at(trend_rows(260, 0.01), ema.MID, 0.001)
+        base_open = int(time.time() * 1000) - 259 * 900_000
+        MarketCandle.objects.bulk_create([
+            MarketCandle(
+                symbol="BTCUSDT",
+                interval="15m",
+                open_time=base_open + i * 900_000,
+                close_time=base_open + i * 900_000 + 899_999,
+                open_price=Decimal(row[2]),
+                high_price=Decimal(row[2]),
+                low_price=Decimal(row[1]),
+                close_price=Decimal(row[2]),
+                volume=Decimal("0"),
+                quote_volume=Decimal("0"),
+            )
+            for i, row in enumerate(rows)
+        ])
+
+    def test_history_scan_returns_recent_hit(self):
+        hits = history_scan("BTCUSDT", "15m")
+        self.assertTrue(hits)
+        self.assertEqual(hits[0]["symbol"], "BTCUSDT")
+        self.assertEqual(hits[0]["interval"], "15m")
+
+    def test_history_scan_respects_window(self):
+        import time
+
+        old = int(time.time() * 1000) - (ema.HISTORY_DAYS + 1) * 86_400_000
+        MarketCandle.objects.create(
+            symbol="BTCUSDT", interval="15m",
+            open_time=old, close_time=old + 899_999,
+            open_price=Decimal("100"), high_price=Decimal("100"),
+            low_price=Decimal("100"), close_price=Decimal("100"),
+            volume=Decimal("0"), quote_volume=Decimal("0"),
+        )
+        hits = history_scan("BTCUSDT", "15m")
+        self.assertTrue(all(h["trigger_time"] >= int(time.time() * 1000) - ema.HISTORY_DAYS * 86_400_000 for h in hits))
+
+    def test_history_scan_unknown_symbol_returns_empty(self):
+        self.assertEqual(history_scan("NOPEUSDT", "15m"), [])
+
+
+class SignalHistoryApiTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.client = Client()
+
+    @override_settings(ROOT_URLCONF="riskon.urls_signal")
+    def test_history_rejects_bad_symbol(self):
+        response = self.client.get("/v1/signal/history", {"symbol": "BTC", "interval": "1h"})
+        self.assertEqual(response.status_code, 400)
+
+    @override_settings(ROOT_URLCONF="riskon.urls_signal")
+    def test_history_rejects_bad_interval(self):
+        response = self.client.get("/v1/signal/history", {"symbol": "BTCUSDT", "interval": "2h"})
+        self.assertEqual(response.status_code, 400)
+
+    @override_settings(ROOT_URLCONF="riskon.urls_signal")
+    def test_history_returns_envelope(self):
+        response = self.client.get("/v1/signal/history", {"symbol": "BTCUSDT", "interval": "1h"})
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["code"], 200)
+        self.assertEqual(body["data"]["symbol"], "BTCUSDT")
+        self.assertEqual(body["data"]["interval"], "1h")
+        self.assertEqual(body["data"]["window_days"], ema.HISTORY_DAYS)
+        self.assertEqual(body["data"]["items"], [])
 
 
 class ScanIntervalTests(TestCase):

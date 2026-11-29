@@ -23,6 +23,7 @@ import { createSupertrendLineView, type SupertrendLinePoint, type SupertrendLine
 import { createMacdHistogramView, type MacdBarPoint, type MacdHistogramConfig } from "./lib/macdHistogram";
 import { buildChanlun } from "./lib/chanlun";
 import { createChanlunView } from "./lib/chanlunView";
+import { createSignalMarkerView } from "./lib/signalMarkerView";
 import IndicatorSettingsPanel from "./IndicatorSettingsPanel";
 import PositionToolOverlay, { type ChartLineOrientation } from "./PositionToolOverlay";
 import type { PositionDirection } from "./lib/positionTools";
@@ -98,7 +99,7 @@ const formatCrosshairTime = (seconds: number) => {
   return `${crosshairWeekdays[d.getDay()]} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
-export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDrawer, theme = "dark", onStopPrice }: {
+export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDrawer, theme = "dark", onStopPrice, markers = [] }: {
   symbol: string;
   insightToggle?: ReactNode;
   tradeToggle?: ReactNode;
@@ -106,6 +107,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   theme?: "dark" | "light";
   onSymbolChange?: (symbol: string) => void;
   onStopPrice?: (price: number) => void;
+  markers?: import("./lib/signalMarkerView").SignalMarker[];
 }) {
   const { hydrating, user } = useAccount();
   const [preference, setPreference] = usePreference("chart", defaultChartPreference, validChartPreference);
@@ -130,6 +132,9 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   const chanlunRef = useRef<ISeriesApi<"Custom", Time, WhitespaceData<Time>> | null>(null);
   const chanlunViewRef = useRef<ReturnType<typeof createChanlunView> | null>(null);
   const chanlunOnRef = useRef(false);
+  const signalViewRef = useRef<ReturnType<typeof createSignalMarkerView> | null>(null);
+  const signalSeriesRef = useRef<ISeriesApi<"Custom", Time, WhitespaceData<Time>> | null>(null);
+  const markersRef = useRef(markers);
   const candlesLoadingRef = useRef(false);
   const candlesRef = useRef<Candle[]>([]);
   const paneLegendRefs = useRef<Array<HTMLDivElement | null>>([null, null]);
@@ -151,8 +156,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   const candlesSymbolRef = useRef<string | null>(null);
   const themeRef = useRef(theme);
   const settingsRef = useRef(settings);
-  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
-  const [crosshair, setCrosshair] = useState<{ x: number; y: number; price: number; pane: number; time: number } | null>(null);
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");  const [crosshair, setCrosshair] = useState<{ x: number; y: number; price: number; pane: number; time: number } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [viewMode, setViewMode] = useState<"auto" | "manual">("auto");
@@ -367,6 +371,11 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       chanlunRef.current?.setData(times.map((time) => ({ time: time as Time })));
       chanlunRef.current?.applyOptions({ visible: chanlunOnRef.current });
     }
+    if (signalViewRef.current) {
+      signalViewRef.current.setMarkers(markersRef.current);
+      signalSeriesRef.current?.setData(times.map((time) => ({ time: time as Time })));
+      signalSeriesRef.current?.applyOptions({ visible: markersRef.current.length > 0 });
+    }
     macdConfigRef.current.upColor = config.macd.upColor;
     macdConfigRef.current.downColor = config.macd.downColor;
     macdConfigRef.current.zeroColor = t.zero;
@@ -411,6 +420,16 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   }, []);
 
   useEffect(() => {
+    markersRef.current = markers;
+    if (signalViewRef.current) signalViewRef.current.setMarkers(markers);
+    const series = signalSeriesRef.current;
+    series?.applyOptions({ visible: markers.length > 0 });
+    // markers 变化不经过 renderData：用尾根 update 触发一次重绘。
+    const candles = candlesRef.current;
+    if (series && candles.length) series.update({ time: candles[candles.length - 1].time as Time });
+  }, [markers]);
+
+  useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
     const t = THEMES[theme];
@@ -450,6 +469,9 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     const chanlunView = createChanlunView({ visibleRange: liveRange });
     chanlunViewRef.current = chanlunView;
     chanlunRef.current = chart.addCustomSeries(chanlunView.view, { priceLineVisible: false, lastValueVisible: false, ...NO_CROSSHAIR_MARKER, priceFormat: MAIN_PRICE_FORMAT, autoscaleInfoProvider: () => visiblePriceScale(chanlunView.visiblePriceRange()), visible: false }, 0);
+    const signalView = createSignalMarkerView({ visibleRange: liveRange });
+    signalViewRef.current = signalView;
+    signalSeriesRef.current = chart.addCustomSeries(signalView.view, { priceLineVisible: false, lastValueVisible: false, ...NO_CROSSHAIR_MARKER, priceFormat: MAIN_PRICE_FORMAT, autoscaleInfoProvider: () => visiblePriceScale(signalView.visiblePriceRange()), visible: markersRef.current.length > 0 }, 0);
     macdHistRef.current = chart.addCustomSeries(createMacdHistogramView(macdConfigRef.current), { priceLineVisible: false, lastValueVisible: false, ...NO_CROSSHAIR_MARKER }, 1);
     // 慢线先加、快线后加：DIF 压在 DEA 之上（后加者绘制在上）。
     macdDeaRef.current = chart.addSeries(LineSeries, { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, ...NO_CROSSHAIR_MARKER }, 1);

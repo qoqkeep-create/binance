@@ -37,6 +37,11 @@ CANDLE_RETENTION_DAYS = {
     "16h": 365,
 }
 
+# 信号模块（日本探测机）需要滚动保留 1 年数据供历史溯源筛查，
+# 覆盖信号周期保留窗口为 365 天；首尔看盘不受影响。
+if getattr(settings, "SIGNAL_MODULE_ONLY", False):
+    CANDLE_RETENTION_DAYS = {**CANDLE_RETENTION_DAYS, "15m": 365, "1h": 365, "4h": 365}
+
 # 已完成的历史任务由 market_stream.repair 每日清理（保留 1 天），此处不再重复。
 CHART_REPORT_RETENTION_DAYS = 7
 

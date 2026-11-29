@@ -22,6 +22,10 @@ INTERVALS = ("15m", "1h", "4h", "1d")
 INTERVAL_MS = {"15m": 900_000, "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000}
 # 覆盖 EMA144 完整热身 + 排列窗口 + 回踩判断；220 根足够且留出余量。
 LOOKBACK_BARS = 220
+# 历史溯源的最小信号间隔：同一排列段内连续回踩至少隔 3 根才算新信号，
+# 避免一次下影回踩被拆成多个密集触发点。
+MIN_GAP_BARS = 3
+HISTORY_DAYS = 365
 
 LIST_CACHE_KEY = "signal:list"
 LIST_CACHE_TTL = 90
@@ -49,50 +53,25 @@ def _at(series, period, index):
     return series[index - period + 1]
 
 
-def pullback_scan(symbol, interval, rows):
-    """rows: [(open_time_ms, low, close)] 升序。返回单个信号 dict 或 None。"""
-    lows = [float(row[1]) for row in rows]
-    closes = [float(row[2]) for row in rows]
-    n = len(closes)
-    if n < SLOW + ALIGNMENT_BARS:
-        return None
-    e21 = ema(closes, FAST)
-    e55 = ema(closes, MID)
-    e144 = ema(closes, SLOW)
-    if e21 is None or e55 is None or e144 is None:
-        return None
-
-    last_break = None
-    for index in range(SLOW - 1, n):
-        if _at(e21, FAST, index) <= _at(e55, MID, index) or _at(e55, MID, index) <= _at(e144, SLOW, index):
-            last_break = index
-    alignment_start = SLOW - 1 if last_break is None else last_break + 1
-    if n - alignment_start < ALIGNMENT_BARS:
-        return None
-
-    last = n - 1
-    hit_level = None
-    e55_value = _at(e55, MID, last)
-    if lows[last] <= e55_value < closes[last]:
-        hit_level = 55
-    else:
-        e144_value = _at(e144, SLOW, last)
-        if lows[last] <= e144_value < closes[last]:
-            hit_level = 144
-    if hit_level is None:
-        return None
-
-    price = closes[last]
-    if hit_level == 55:
+def _hit(symbol, interval, rows, index, e21, e55, e144):
+    """构建 index 处回踩信号 dict；不满足返回 None。"""
+    e55_value = _at(e55, MID, index)
+    e144_value = _at(e144, SLOW, index)
+    low = lows_at(rows, index)
+    close = closes_at(rows, index)
+    if low <= e55_value < close:
         level_value = e55_value
-        mid_value = _at(e21, FAST, last)
-    else:
+        mid_value = _at(e21, FAST, index)
+        hit_level = 55
+    elif low <= e144_value < close:
         level_value = e144_value
         mid_value = e55_value
+        hit_level = 144
+    else:
+        return None
     strength = (mid_value - level_value) / level_value if level_value else 0.0
-    depth = (price - level_value) / level_value if level_value else 0.0
+    depth = (close - level_value) / level_value if level_value else 0.0
     score = min(100, max(1, int((strength * 500 + depth * 300 + 20))))
-
     return {
         "symbol": symbol,
         "interval": interval,
@@ -100,10 +79,60 @@ def pullback_scan(symbol, interval, rows):
         "signal_type": "ema-pullback",
         "name": "EMA 多头回踩",
         "level": hit_level,
-        "price": round(price, 8),
-        "trigger_time": rows[last][0] + INTERVAL_MS[interval] - 1,
+        "price": round(close, 8),
+        "trigger_time": rows[index][0] + INTERVAL_MS[interval] - 1,
         "score": score,
     }
+
+
+def pullback_hits(symbol, interval, rows):
+    """rows: [(open_time_ms, low, close)] 升序。返回全部匹配信号（按时间升序）。
+
+    遍历每根 K 线：EMA 排列自 last_break 之后连续成立满 ALIGNMENT_BARS 根，
+    且当前根出现下影回踩（low 触及/穿过 EMA55 或 EMA144、收盘仍在其上方）。
+    同一排列段内触发点至少间隔 MIN_GAP_BARS 根，避免一次回踩重复计数。
+    """
+    lows = [float(row[1]) for row in rows]
+    closes = [float(row[2]) for row in rows]
+    n = len(closes)
+    if n < SLOW + ALIGNMENT_BARS:
+        return []
+    e21 = ema(closes, FAST)
+    e55 = ema(closes, MID)
+    e144 = ema(closes, SLOW)
+    if e21 is None or e55 is None or e144 is None:
+        return []
+
+    hits = []
+    last_break = -1
+    last_hit_index = -SLOW
+    for index in range(SLOW - 1, n):
+        if _at(e21, FAST, index) <= _at(e55, MID, index) or _at(e55, MID, index) <= _at(e144, SLOW, index):
+            last_break = index
+            continue
+        if index - last_break - 1 < ALIGNMENT_BARS:
+            continue
+        if index - last_hit_index < MIN_GAP_BARS:
+            continue
+        hit = _hit(symbol, interval, rows, index, e21, e55, e144)
+        if hit is not None:
+            hits.append(hit)
+            last_hit_index = index
+    return hits
+
+
+def lows_at(rows, index):
+    return float(rows[index][1])
+
+
+def closes_at(rows, index):
+    return float(rows[index][2])
+
+
+def pullback_scan(symbol, interval, rows):
+    """rows: [(open_time_ms, low, close)] 升序。返回最近一个信号 dict 或 None。"""
+    hits = pullback_hits(symbol, interval, rows)
+    return hits[-1] if hits else None
 
 
 def _scope_symbols(scope):
@@ -149,6 +178,26 @@ def scan_all():
         counts[interval] = len(signals)
     logger.info("EMA 回踩扫描完成 scope=%s counts=%s", scope, counts)
     return counts
+
+
+def history_scan(symbol, interval, days=HISTORY_DAYS):
+    """单币种单周期历史溯源：返回过去 days 天内全部匹配信号（时间倒序）。
+
+    查询窗口为 days + LOOKBACK_BARS 根回看，保证窗口起点的排列与回踩判断准确。
+    """
+    from market_stream.models import MarketCandle
+
+    since = int(time.time() * 1000) - (days * 86_400_000 + LOOKBACK_BARS * INTERVAL_MS[interval])
+    rows = list(
+        MarketCandle.objects.filter(symbol=symbol, interval=interval, open_time__gte=since)
+        .values_list("open_time", "low_price", "close_price")
+    )
+    rows.sort(key=lambda row: row[0])
+    hits = pullback_hits(symbol, interval, rows)
+    cutoff = int(time.time() * 1000) - days * 86_400_000
+    hits = [hit for hit in hits if hit["trigger_time"] >= cutoff]
+    hits.sort(key=lambda hit: hit["trigger_time"], reverse=True)
+    return hits
 
 
 def load_config():
