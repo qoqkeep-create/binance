@@ -1,5 +1,11 @@
 # 整合环境部署与运维
 
+## K线自动/手动按钮右下角＋去描边 Web 发布（2026-11-29，北京时间）
+
+提交 **`d4d4c5f`**（本地提交，未推送 GitHub）静态 release **`trade-web-20261129-autobtn-d4d4c5f`** 原子切换到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`（`ln -s`＋`mv -Tf`）。自动/手动按钮从顶部工具栏移入图表 stage 右下角（价格条×时间条交叉区，`position:absolute; right:8px; bottom:8px; z-index:5`），去掉描边（`border:0`），选中态只留浅绿（绿字加粗＋12% 绿底）、未选中透明底灰字。构建取自提交树（`git worktree` 独立检出后打包），不掺入其他会话未提交改动；tar sha256 `c62cfdd3…` 上传前后一致，index/JS/CSS 哈希 `fd31baa8…`／`47cf70ef…`／`5954b4c1…` 与本地单链构建一致，IP 与 `ba.wow211.com` 双入口 `?cb=` 复核同哈希，线上 CSS 含 `.view-mode{…border:0;…position:absolute;bottom:8px;right:8px}`、JS 含新 title 文案；`/integrated/v1/health` database/migrations/scheduler 均 true。后端不切换，上一 release `trade-web-20261129-drawer-nav-83a4a4a` 已备份至 `backups/previous-web-market-20261129-autobtn` 可回退。
+
+**未随本次上线（阻塞项，待其会话完成后另行发布）**：另一会话在本地未提交的后端在制品 `server/market_stream/{collector,repair,service,tests}.py`（1m 缺口快速修复＋父周期重聚合）与 `server/signal_engine/scan.py`（timezone 引用保护，17:14 仍在编辑），本次仅交付 Web 静态、未扫入提交，porcelain 门禁亦会拒绝 quick_deploy；其后端发布由其会话完成。
+
 ## 首尔服务器瘦身与部署状态修复发布（2026-11-29，北京时间）
 
 **背景**：用户拍板双服务器分工（日本 8.216.45.0 只做行情采集+信号发现+低频推送，首尔 47.80.22.243 只做交易执行+视觉看盘数据服务）；经澄清后确认"各采各的"方案：首尔保留行情采集（看盘需要行情，直连延迟最小），日本独立采集喂信号系统（后续推进），无跨服务器行情推送链路。本项为首尔瘦身/负载优化，日本暂不改动。
