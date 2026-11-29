@@ -435,6 +435,67 @@ class BackgroundRepairTests(TestCase):
         self.assertNotIn("tradingData", snapshot["items"][0])
 
 
+class ActiveViewerPriorityTests(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    def test_active_symbols_from_topics_keeps_only_kline_subscriptions(self):
+        from market_stream import fanout
+        topics = {
+            "integrated:market:v2:market.kline:BTCUSDT:1m",
+            "integrated:market:v2:market.kline:ETHUSDT:5m",
+            "integrated:market:v2:market.history:BTCUSDT:1h",
+            "integrated:market:v2:market.ticker.batch:all:-",
+            "integrated:events:v1",
+        }
+        self.assertEqual(fanout.active_symbols_from_topics(topics), {"BTCUSDT", "ETHUSDT"})
+
+    @patch("market_stream.service.time.time", return_value=1_000_000)
+    def test_active_viewed_symbols_reads_window_newest_first(self, _time):
+        from unittest.mock import Mock
+        from market_stream import bus, service
+        client = Mock()
+        client.zrevrangebyscore.return_value = [b"SOLUSDT", b"BTCUSDT"]
+        with patch.object(bus, "connection", return_value=client):
+            self.assertEqual(service.active_viewed_symbols(), ["SOLUSDT", "BTCUSDT"])
+        client.zrevrangebyscore.assert_called_once_with(
+            bus.ACTIVE_SYMBOLS_KEY, 1_000_000, 1_000_000 - bus.ACTIVE_SYMBOLS_WINDOW)
+
+    def test_active_viewed_symbols_survives_redis_failure(self):
+        from market_stream import service
+        with patch.object(service.bus, "connection", side_effect=RuntimeError):
+            self.assertEqual(service.active_viewed_symbols(), [])
+
+    def test_sweep_batch_leads_viewed_symbols_within_limit(self):
+        import asyncio
+        from market_stream import service
+        from market_stream.collector import MarketCollector
+        collector = MarketCollector()
+        symbols = sorted(["AAAUSDT", "BBBUSDT", "CCCUSDT", "DDDUSDT", "EEEUSDT", "FFFUSDT"])
+        with patch.object(service, "active_viewed_symbols",
+                          return_value=["EEEUSDT", "AAAUSDT", "ZZZUSDT"]):
+            batch = asyncio.run(collector._sweep_batch(symbols, 0))
+        # 活跃品种按最近查看倒序优先，目录外的 ZZZUSDT 被过滤，非活跃按目录顺序补足。
+        self.assertEqual(batch[:2], ["EEEUSDT", "AAAUSDT"])
+        self.assertEqual(len(batch), 6)
+        self.assertEqual(set(batch), set(symbols))
+
+    def test_sweep_batch_respects_size_limit_and_cursor(self):
+        import asyncio
+        from market_stream import service
+        from market_stream.collector import MarketCollector
+        collector = MarketCollector()
+        symbols = sorted([f"{chr(ord('A') + index)}USDT" for index in range(100)])
+        with patch.object(service, "active_viewed_symbols", return_value=["AUSDT", "ZUSDT"]):
+            batch = asyncio.run(collector._sweep_batch(symbols, 50))
+        self.assertEqual(len(batch), service.GAP_SWEEP_BATCH_SIZE)
+        self.assertEqual(batch[0], "AUSDT")
+        self.assertEqual(batch[1], "ZUSDT")
+        rotated = symbols[50:] + symbols[:50]
+        rest = [symbol for symbol in batch[2:] if symbol not in {"AUSDT", "ZUSDT"}]
+        self.assertEqual(rest, [symbol for symbol in rotated if symbol not in {"AUSDT", "ZUSDT"}][:38])
+
+
 class FastHistoryApiTests(TestCase):
     def setUp(self):
         from users.models import User

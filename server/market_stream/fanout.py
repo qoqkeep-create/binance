@@ -1,15 +1,29 @@
 """One Redis reader per ASGI event loop; connection queues remain independent."""
 import asyncio
 import json
+import time
 from weakref import WeakKeyDictionary
 
 from django.conf import settings
 import redis.asyncio as redis
 
-from market_stream.bus import BUS_CHANNEL
+from market_stream.bus import ACTIVE_SYMBOLS_KEY, ACTIVE_SYMBOLS_WINDOW, BUS_CHANNEL
 
 _fanouts = WeakKeyDictionary()
 CLOSE_TIMEOUT = 3
+
+
+def active_symbols_from_topics(topics):
+    """Symbols a client is actively viewing, from kline subscription topics."""
+    symbols = set()
+    for topic in topics:
+        parts = topic.rsplit(":", 2)
+        if len(parts) != 3 or not parts[1]:
+            continue
+        if parts[0].rsplit(":", 1)[-1] != "market.kline":
+            continue
+        symbols.add(parts[1])
+    return symbols
 
 
 class FanoutError(Exception):
@@ -97,6 +111,7 @@ class MarketFanout:
             elif member not in self._members:
                 raise FanoutError("cancelled")
             member.topics = topics
+            await self._mark_active(member)
             try:
                 async with asyncio.timeout(timeout):
                     if self._reader is None:
@@ -112,6 +127,23 @@ class MarketFanout:
             except redis.RedisError:
                 self._fail("redis_error")
                 raise FanoutError("redis_error") from None
+
+    async def _mark_active(self, member):
+        if self._client is None:
+            return
+        symbols = active_symbols_from_topics(member.topics)
+        if not symbols:
+            return
+        try:
+            now = int(time.time())
+            async with self._client.pipeline() as pipe:
+                for symbol in symbols:
+                    pipe.zadd(ACTIVE_SYMBOLS_KEY, {symbol: now})
+                pipe.zremrangebyscore(ACTIVE_SYMBOLS_KEY, 0, now - ACTIVE_SYMBOLS_WINDOW)
+                await pipe.execute()
+        except Exception:
+            # Best-effort viewer hint; a failed write must never break a subscription.
+            pass
 
     async def _reconcile(self, timeout):
         self._routes = {}

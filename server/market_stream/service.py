@@ -164,6 +164,17 @@ GAP_SWEEP_INTERVAL_SECONDS = 15
 GAP_SWEEP_BATCH_SIZE = 40
 
 
+def active_viewed_symbols():
+    """Symbols with a live kline subscription within the active window, newest first."""
+    try:
+        client = bus.connection()
+        now = int(time.time())
+        members = client.zrevrangebyscore(bus.ACTIVE_SYMBOLS_KEY, now, now - bus.ACTIVE_SYMBOLS_WINDOW)
+    except Exception:
+        return []
+    return [member.decode("utf-8") if isinstance(member, bytes) else str(member) for member in members]
+
+
 def sync_backfill(symbol, interval):
     """One bounded in-request exchange page so a stale first screen heals itself.
 

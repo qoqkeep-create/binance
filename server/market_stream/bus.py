@@ -7,6 +7,9 @@ import redis
 
 BUS_CHANNEL = "integrated:events:v1"
 MARKET_CHANNELS = {"market.kline", "market.ticker", "market.ticker.batch", "market.history"}
+# Sorted set of symbols with a live kline subscription; score = last seen epoch seconds.
+ACTIVE_SYMBOLS_KEY = "market:active-symbols"
+ACTIVE_SYMBOLS_WINDOW = 90
 PUBLISH_SEQUENCED = """
 local sequence = redis.call('INCR', KEYS[1])
 redis.call('EXPIRE', KEYS[1], 86400)

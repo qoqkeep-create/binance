@@ -152,7 +152,7 @@ class MarketCollector:
         while True:
             symbols = sorted(self.symbols)
             if symbols and rate_limit_cooldown_remaining("futures") <= 0:
-                batch = symbols[cursor:cursor + service.GAP_SWEEP_BATCH_SIZE]
+                batch = await self._sweep_batch(symbols, cursor)
                 for symbol in batch:
                     try:
                         await asyncio.to_thread(service.repair_recent_minute_gaps, symbol)
@@ -161,6 +161,18 @@ class MarketCollector:
                                     symbol, type(exc).__name__)
                 cursor = (cursor + len(batch)) % len(symbols) if batch else 0
             await asyncio.sleep(service.GAP_SWEEP_INTERVAL_SECONDS)
+
+    async def _sweep_batch(self, symbols, cursor):
+        """Viewed symbols lead the batch so their gaps close within one pass."""
+        try:
+            active = await asyncio.to_thread(service.active_viewed_symbols)
+        except Exception:
+            active = []
+        leading = [symbol for symbol in active if symbol in symbols]
+        known = set(leading)
+        rotated = symbols[cursor:] + symbols[:cursor]
+        rest = [symbol for symbol in rotated if symbol not in known]
+        return (leading + rest)[:service.GAP_SWEEP_BATCH_SIZE]
 
     async def warm(self):
         while True:
