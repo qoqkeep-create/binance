@@ -1,5 +1,11 @@
 # 整合环境部署与运维
 
+## 信号研究功能彻底删除·受控迁移发布（2026-11-29，北京时间）
+
+源码 **`b20f277`＋`d6ba62f`**（本地已提交，未推送 GitHub）发布到 **47.80.22.243（首尔服务器）**，release **`integrated-quick-d6ba62f`**（current 已指向）。删除 `server/signal_research/` 目录（空包与 0001–0004 历史迁移），新增 `market_stream.0006_drop_signal_research_tables` 在生产库 DROP 4 张空表（`signal_research_strategy`、`signal_research_sample`、`signal_research_ai_model`、`signal_research_researchaimodelselection`；删除前核对 0 行，`researchaimodelselection` 有 FK 引用 `ai_model`，先删引用方）。
+
+带 migration 未走快速路径：先做一致性备份 `integrated-20261129-research-drop-b20f277/integrated-before.sql.gz`（516MB，`gzip -t` 与 SHA-256 `08487009…` 校验通过，目录 0700／文件 600），切换前活动命令 0／持仓 1，新镜像 `tradetools-integrated:integrated-quick-d6ba62f` 执行 `migrate --noinput` 应用 0006 后切换四容器。验证：`signal_research%` 表计数 0、`django_migrations` 含 `market_stream 0006`、四容器 healthy、公网 health database／migrations／scheduler 全 true。迁移预检曾因 `migrate --check` 拒绝未应用迁移中止（快速路径不支持迁移），转为受控手动流程；镜像与 release 目录已清理失败中间产物，旧 release `integrated-quick-540d091` 保留可回退（含未删研究表的旧镜像）。
+
 ## 删除行情/信号判断→推送触发后端发布（2026-11-29，北京时间）
 
 源码 **`540d091`** 已推送并经 `quick_deploy.py` 发布到 **47.80.22.243（首尔服务器）**。移除 `market_analysis/trend.py`、scheduler `trend_signal_scan` job 与趋势测试；保留通知投递路径／通知模型／APNs dispatcher／iOS 通知管理器与信号历史页。发布后 scheduler 不再运行趋势信号扫描，不再产生新的内部行情/信号 APNs 推送；在途已入队投递按原有租约收敛。无新增 migration，快速路径未做数据库备份。`manage.py check` 无问题、`trading.test_scheduler_connections mobile.test_push market_analysis` 22 项通过；mobile 全量／TradingApiTests 本地挂起属环境问题（不引用被删模块），未作为本次断言依据。
