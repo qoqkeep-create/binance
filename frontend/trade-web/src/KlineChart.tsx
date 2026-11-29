@@ -376,6 +376,8 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       signalSeriesRef.current?.setData(times.map((time) => ({ time: time as Time })));
       signalSeriesRef.current?.applyOptions({ visible: markersRef.current.length > 0 });
     }
+    // 信号定位：数据加载后若尚未定位到信号触发位置，自动回填历史并居中。
+    revealMarkersRef.current?.();
     macdConfigRef.current.upColor = config.macd.upColor;
     macdConfigRef.current.downColor = config.macd.downColor;
     macdConfigRef.current.zeroColor = t.zero;
@@ -419,6 +421,52 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     }
   }, []);
 
+  // 信号定位：把信号触发位置居中显示。数据不足时先分页回填到触发点（上限 3000 根），
+  // 回填途中不重定位，完成后一次居中；同一组 markers 只定位一次，不干扰用户手动平移。
+  const markerRevealDoneRef = useRef(-1);
+  const markerBackfillRef = useRef(false);
+  const revealMarkers = useCallback(() => {
+    const chart = chartRef.current;
+    const markers = markersRef.current;
+    const candles = candlesRef.current;
+    if (!chart || !markers.length || !candles.length) return;
+    const earliest = Math.min(...markers.map((marker) => marker.time));
+    if (markerRevealDoneRef.current === earliest) return;
+    const centerOn = () => {
+      const candlesNow = candlesRef.current;
+      let index = candlesNow.length - 1;
+      for (let i = 0; i < candlesNow.length; i += 1) {
+        if (candlesNow[i].time >= earliest) { index = i; break; }
+      }
+      const range = chart.timeScale().getVisibleLogicalRange();
+      const count = Math.max(60, Math.round((range ? range.to - range.from : 120) / 2));
+      const from = Math.max(0, index - count);
+      chart.timeScale().setVisibleLogicalRange({ from, to: Math.min(candlesNow.length - 1, from + count * 2) });
+      markerRevealDoneRef.current = earliest;
+    };
+    if (earliest >= candles[0].time) { centerOn(); return; }
+    const symbol = symbolRef.current;
+    const interval = intervalRef.current;
+    if (!symbol || markerBackfillRef.current) return;
+    markerBackfillRef.current = true;
+    (async () => {
+      try {
+        while (candlesRef.current.length < 3000 && candlesRef.current[0].time > earliest) {
+          const older = await getKlines(symbol, interval, 300, undefined, candlesRef.current[0].time * 1000);
+          const fresh = older.filter((candle) => candle.time < candlesRef.current[0].time);
+          if (!fresh.length) break;
+          candlesRef.current = [...fresh, ...candlesRef.current];
+          putCachedKlines(symbol, interval, candlesRef.current);
+          renderData(candlesRef.current, false, false, true);
+        }
+      } catch { /* 回填失败保留现有数据 */ }
+      finally { markerBackfillRef.current = false; }
+      centerOn();
+    })();
+  }, [renderData]);
+  const revealMarkersRef = useRef(revealMarkers);
+  revealMarkersRef.current = revealMarkers;
+
   useEffect(() => {
     markersRef.current = markers;
     if (signalViewRef.current) signalViewRef.current.setMarkers(markers);
@@ -427,6 +475,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     // markers 变化不经过 renderData：用尾根 update 触发一次重绘。
     const candles = candlesRef.current;
     if (series && candles.length) series.update({ time: candles[candles.length - 1].time as Time });
+    revealMarkersRef.current?.();
   }, [markers]);
 
   useEffect(() => {
