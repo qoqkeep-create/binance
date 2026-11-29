@@ -1,5 +1,23 @@
 # 变更与验收记录
 
+## 2026-11-29：market_stream 活跃查看者优先补缺口（并发会话功能）
+
+有活跃 K 线订阅的品种在分钟缺口扫描批次中优先处理：fanout 订阅时把订阅币种写入 Redis sorted set `market:active-symbols`（90 秒窗口，最新优先），collector 的 `_sweep_batch` 让活跃品种排在批次前部，保证当前查看的币种缺口在一个扫描轮次（约 3.3 分钟）内闭合；Redis 故障时降级为原目录顺序。本地验证：新增 `ActiveViewerPriorityTests` 5 项通过（含主题解析、窗口读取、Redis 故障降级、批次前置与大小/游标约束）；market_stream 全量 128 项中该 5 项全绿（另有 1 项既有基线失败 `test_forming_bucket_survives_missing_source_minutes` 与 1 项本地缺 `MARKET_TEST_REDIS_BINARY` 环境性错误，均与本次改动无关）。
+
+## 2026-11-29：PositionToolOverlay 类型修复与初始止盈/止损距离逻辑
+
+修复接入遗留的类型错误：`estimateCandleRange` 接收 `candleSeries.data()` 联合类型（`CandlestickData|WhitespaceData`），`WhitespaceData` 无 `high/low`，调用前先按 `"high" in d` 过滤（该错误此前被陈旧 tsbuildinfo 掩盖，全量重建才暴露）。同提交还包含并发会话同期写入的初始止盈/止损距离逻辑（`estimateCandleRange` 可视窗口估算、`initialToolDistance` 按约 2.5 根个子计算初始距离、`sanitizeDraft` 支持 `minDistanceOverride`），该部分无配套测试与文档，待其会话补充。本地验证：Web `npm test` 全过、`npm run build`（tsc＋vite 全量重建）通过。
+
+## 2026-11-29：Web 市价开仓 Maker 等待弹窗与委托撤单/追单（iOS 对齐）
+
+实现 Web 端与 iOS 相同的市价开仓 Maker 流程（后端 maker 链路 `PENDING_MAKER`／`maker-status`／`maker-fallback` 此前已存在，本轮不改后端）：
+
+- **开仓弹窗**：市价开仓且开启“市价开仓用 Maker”时，开仓命令返回 `PENDING_MAKER` 后在开仓面板弹出 Maker 委托等待弹窗，显示市价、开仓价（只做 Maker）、等待成交中；每 3 秒轮询 `maker-status` 更新价格与已成交数量，成交或终态自动关闭；弹窗提供“取消”（`maker-fallback`＋`cancel_only`）与“追单”（`maker-fallback`，按当前市价重算仓位后以市价成交剩余数量）。
+- **委托界面**：历史页“委托”tab 与交易抽屉“委托”tab 修正为后端字段展示（`order_kind`／`limit_price`／`position_amount`／`average_price`），按委托类型提供操作：Maker 用 `client_request_id` 走 `maker-fallback`（取消/追单），限价用 `source_id` 走 `limit-cancel`/`limit-chase`；`OrderRow` 接口与 `pollCommand` 结果补齐后端字段与 `data`。
+- **iOS 文案对齐**：Maker 等待弹窗标签改为“开仓价（只做 Maker）”“市价”，正文明确“等待成交中”，按钮顺序改为“取消→追单”（原有追单/取消/监控逻辑不变）。
+
+本地验证：Web `npm test` 全过、`npm run build`（tsc＋vite）通过；iOS `TradeTool` 模拟器 Debug 编译通过（待复核）。**未部署**：Web 静态 release 与 iOS 新包均未上线，浏览器实操与实盘委托流程待验收；后端无改动。
+
 ## 2026-11-29：精简无引用 app 与数据库保留窗口清理
 
 按瘦身方案（2 核 4G 轻量化运行）执行：移除前端无引用且无路由的 `invites`／`experiences`／`plans`（INSTALLED_APPS、`/v1/experience/`、`/v1/plan/` 路由与目录全删），新增 `market_stream.0007_drop_legacy_apps_tables` 在生产库 DROP 3 张表（删除前 `trading_experience` 8 行已导出备份）。新增 `market_stream/retention.py` 保留窗口清理：K 线按周期保留（1m 7 天…16h 365 天，日线永久，按客户端图表 1500 根上限设定）、图表诊断 7 天、资金投递记录 90 天、过期 JWT 黑名单与 session；scheduler 每日北京时间 03:30 执行 `purge_retention` job，`manage.py purge_retention` 可手动触发，分批删除防锁表。本地验证：`manage.py check` 无问题、`makemigrations --check` 无漂移、退役回归＋scheduler 连接测试（含新 job）8 项通过、清理函数 sqlite 冒烟正常（users.tests 因本地 Redis 未启动环境性失败，与本次改动无关）。带迁移走受控发布：一致性备份（516M 校验通过）→ 新镜像 `migrate --noinput` 应用 0007 → 切换四容器，release **`integrated-quick-3953705`** 已上线 **47.80.22.243（首尔服务器）**，3 表计数 0、迁移记录存在、四容器 healthy、双入口 health 全 true，首次清理执行中，详见 [运维](operations.md)。提交 `3953705` 本地已提交，未推送 GitHub。
