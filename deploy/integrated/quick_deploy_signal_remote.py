@@ -21,7 +21,7 @@ from pathlib import Path, PurePosixPath
 
 
 ROOT = Path("/opt/trade-tools-integrated")
-SERVICES = ("market", "scheduler")
+SERVICES = ("market", "scheduler", "api")
 INFRA = ("mysql", "redis")
 ALL_SERVICES = SERVICES + INFRA
 PROJECT_NAME = "tradetools-signal"
@@ -96,7 +96,21 @@ def add_signal_mode_flag() -> None:
         return
     with env_path.open("a") as stream:
         stream.write("\nSIGNAL_MODULE_ONLY=true\n")
-    print("47.80.22.243（日本服务器）：server.env 已追加 SIGNAL_MODULE_ONLY=true", flush=True)
+    print("8.216.45.0（日本服务器）：server.env 已追加 SIGNAL_MODULE_ONLY=true", flush=True)
+
+
+def ensure_signal_api_key() -> None:
+    """配置写入密钥缺失时生成一次；首尔 nginx 反代注入同名头。"""
+    import secrets
+
+    env_path = ROOT / "server.env"
+    text = env_path.read_text()
+    if re.search(r"^SIGNAL_API_KEY=", text, re.MULTILINE):
+        return
+    key = secrets.token_urlsafe(32)
+    with env_path.open("a") as stream:
+        stream.write(f"\nSIGNAL_API_KEY={key}\n")
+    print(f"8.216.45.0（日本服务器）：已生成 SIGNAL_API_KEY={key}，请同步到首尔 nginx", flush=True)
 
 
 def main() -> int:
@@ -128,6 +142,7 @@ def main() -> int:
             extract(archive, release)
             (release / "server.env").symlink_to(ROOT / "server.env")
             add_signal_mode_flag()
+            ensure_signal_api_key()
             image = f"tradetools-integrated:{release_name}"
             with log_path.open("w") as log:
                 if subprocess.run(["docker", "image", "inspect", image], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 0:

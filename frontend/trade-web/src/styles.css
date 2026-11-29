@@ -578,3 +578,53 @@ html[data-theme="light"] .pd-side.long { color: #fff; }
 }
 
 .trade-static { flex-direction: row; align-items: center; justify-content: space-between; }.trade-static strong { color: var(--text); font: 600 14px var(--font-ui); font-variant-numeric: tabular-nums; }.trade-fee-row { padding: 2px 0; }.trade-info { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }.trade-info > div { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }.trade-info span { color: var(--muted-dark); font: 10px var(--font-ui); }.trade-info strong { color: var(--text); font: 500 12px var(--font-ui); font-variant-numeric: tabular-nums; }.insight-panel, .pg-scroll { scrollbar-width: none; }.insight-panel::-webkit-scrollbar, .pg-scroll::-webkit-scrollbar { display: none; }
+
+/* ---- 信号模块（SignalPage） ---- */
+.signal-layout { display: flex; flex-direction: row; height: 100%; }
+.signal-rail { width: 236px; flex: none; border-right: 1px solid var(--line); padding: 12px 10px; display: flex; flex-direction: column; gap: 10px; }
+.signal-type-list { display: flex; flex-direction: column; gap: 6px; }
+.signal-type { display: flex; flex-direction: row; align-items: center; gap: 8px; padding: 10px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); cursor: pointer; text-align: left; }
+.signal-type:hover { border-color: var(--line-strong); }
+.signal-type.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--bg)); }
+.signal-type-badge { flex: none; width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; font: 700 12px var(--font-ui); color: #fff; background: #e0484e; }
+.signal-type div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.signal-type strong { color: var(--text); font: 600 13px var(--font-ui); }
+.signal-type small { color: var(--muted-dark); font: 11px var(--font-ui); line-height: 1.4; }
+.signal-rail-note { margin-top: auto; display: flex; flex-direction: row; align-items: center; gap: 6px; color: var(--muted-dark); font: 11px var(--font-ui); padding: 8px; border-top: 1px solid var(--line); }
+.signal-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; }
+.signal-toolbar { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.signal-filters { display: flex; flex-direction: row; gap: 6px; }
+.signal-chip { padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--muted-dark); font: 500 12px var(--font-ui); cursor: pointer; }
+.signal-chip:hover { color: var(--text); }
+.signal-chip.active { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--bg)); }
+.signal-toolbar-actions { display: flex; flex-direction: row; align-items: center; gap: 8px; }
+.scope-select { position: relative; }
+.scope-popover { position: absolute; right: 0; top: calc(100% + 6px); width: 260px; z-index: 40; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .18); }
+.scope-popover-head { display: flex; flex-direction: row; align-items: center; justify-content: space-between; }
+.scope-popover-head strong { color: var(--text); font: 600 13px var(--font-ui); }
+.scope-popover p { color: var(--muted-dark); font: 11px var(--font-ui); line-height: 1.5; }
+.signal-refresh { display: flex; flex-direction: row; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: 500 12px var(--font-ui); cursor: pointer; }
+.signal-refresh:hover { border-color: var(--line-strong); }
+.signal-updated { color: var(--muted-dark); font: 11px var(--font-ui); white-space: nowrap; }
+.signal-table-head { display: grid; grid-template-columns: 1.2fr 2.2fr 1.4fr 1fr; gap: 10px; padding: 4px 8px; color: var(--muted-dark); font: 10px var(--font-ui); letter-spacing: .04em; }
+.signal-row { display: grid; grid-template-columns: 1.2fr 2.2fr 1.4fr 1fr; gap: 10px; align-items: center; width: 100%; padding: 10px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); cursor: pointer; text-align: left; }
+.signal-row:hover { border-color: var(--line-strong); background: color-mix(in srgb, var(--accent) 4%, var(--bg)); }
+.signal-symbol strong { color: var(--text); font: 600 13px var(--font-ui); }
+.signal-symbol small { color: var(--muted-dark); font: 11px var(--font-ui); }
+.signal-name { display: flex; flex-direction: row; align-items: center; gap: 8px; min-width: 0; }
+.signal-name div { display: flex; flex-direction: column; gap: 1px; }
+.signal-name strong { color: var(--text); font: 500 12px var(--font-ui); }
+.signal-name small { color: var(--muted-dark); font: 11px var(--font-ui); }
+.signal-badge { flex: none; width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; font: 700 12px var(--font-ui); color: #fff; background: #e0484e; }
+.signal-badge.long { background: #2e9e6b; }
+.signal-badge.short { background: #e0484e; }
+.signal-time { display: flex; flex-direction: column; gap: 1px; }
+.signal-time strong { color: var(--text); font: 500 12px var(--font-ui); font-variant-numeric: tabular-nums; }
+.signal-time small { color: var(--muted-dark); font: 11px var(--font-ui); }
+.signal-price { color: var(--text); font: 500 12px var(--font-ui); font-variant-numeric: tabular-nums; text-align: right; }
+.signal-empty { padding: 24px 8px; text-align: center; color: var(--muted-dark); font: 12px var(--font-ui); border: 1px dashed var(--line); border-radius: 8px; }
+@media (max-width: 900px) {
+  .signal-rail { width: 200px; }
+  .signal-table-head, .signal-row { grid-template-columns: 1fr 1.8fr 1.2fr; }
+  .signal-table-head > span:nth-child(4), .signal-row > span:nth-child(4) { display: none; }
+}

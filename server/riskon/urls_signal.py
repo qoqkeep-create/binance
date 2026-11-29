@@ -1,8 +1,11 @@
 from django.urls import path
 
 from common.health import deep_health
+from signal_engine.views import signal_config, signal_list
 
-# 信号模块最小路由：只暴露健康检查；行情采集与信号检测走管理命令，无 HTTP 接口。
+# 信号模块最小路由：健康检查 + 信号列表/扫描配置；行情采集与信号检测走管理命令。
 urlpatterns = [
     path("v1/health", deep_health),
+    path("v1/signal/list", signal_list),
+    path("v1/signal/config", signal_config),
 ]

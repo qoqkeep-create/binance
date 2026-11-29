@@ -63,6 +63,17 @@ services:
       timeout: 8s
       start_period: 60s
       retries: 3
+  api:
+    # 信号模块 HTTP 接口：uvicorn 默认 CMD 监听 8787，对外暴露 8000。
+    <<: *python
+    mem_limit: 256m
+    ports: ["8000:8787"]
+    healthcheck:
+      test: [CMD, python, manage.py, integration_health, api]
+      interval: 30s
+      timeout: 8s
+      start_period: 90s
+      retries: 3
   redis:
     image: redis:7.4-alpine
     profiles: [pro]

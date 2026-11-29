@@ -1,0 +1,56 @@
+"""信号模块 HTTP 接口（日本部署，精简模式无 DRF，用原生 JsonResponse）。
+
+列表接口公开；配置写入校验 X-Signal-Key，该头由首尔 nginx 反代时注入。
+"""
+
+import json
+
+from django.core.cache import cache
+from django.conf import settings
+from django.http import JsonResponse
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_GET
+
+from signal_engine import ema
+
+
+def _json_ok(data, message="成功"):
+    return JsonResponse({"code": 200, "message": message, "data": data})
+
+
+def _json_fail(message, code=400, status=400):
+    return JsonResponse({"code": code, "message": message, "data": None}, status=status)
+
+
+@require_GET
+def signal_list(request):
+    interval = request.GET.get("interval", "1h")
+    if interval not in ema.INTERVALS:
+        return _json_fail("周期参数不正确，可选：15m/1h/4h/1d")
+    signals = cache.get(f"{ema.LIST_CACHE_KEY}:{interval}")
+    if signals is None:
+        # 缓存缺失（调度器刚重启）时同步兜底扫一次，避免空列表误导。
+        signals = ema.scan_interval(interval, scope=ema.load_config()["scope"])
+        cache.set(f"{ema.LIST_CACHE_KEY}:{interval}", signals, timeout=ema.LIST_CACHE_TTL)
+    return _json_ok({"interval": interval, "items": signals})
+
+
+@csrf_exempt
+def signal_config(request):
+    if request.method == "GET":
+        return _json_ok(ema.load_config())
+    if request.method != "PUT":
+        return _json_fail("不支持的方法", code=405, status=405)
+    expected = getattr(settings, "SIGNAL_API_KEY", "")
+    provided = request.headers.get("X-Signal-Key", "")
+    if not expected or provided != expected:
+        return _json_fail("配置写入未授权", code=403, status=403)
+    try:
+        body = json.loads(request.body or b"{}")
+        scope = body.get("scope")
+    except (ValueError, AttributeError):
+        return _json_fail("请求体必须是 JSON")
+    if not isinstance(scope, str) or scope not in ema.SCOPES:
+        return _json_fail(f"扫描范围必须是 {ema.SCOPES} 之一")
+    config = ema.save_config(scope)
+    return _json_ok(config, message="扫描范围已更新")
