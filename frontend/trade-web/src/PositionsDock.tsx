@@ -258,7 +258,7 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
     ><span aria-hidden="true" /></div>
     <div className="positions-dock-body">
       {tab === "positions" && <><div className="positions-dock-head" role="row">
-        <span>方向/币种</span><span>仓位</span><span>保证金</span><span>开仓价</span><span>现价</span><span>浮盈浮亏</span><span>手续费</span><span>市价止损</span><span>市价止盈</span><span className="positions-dock-action-heading"><span>操作</span><label><input type="checkbox" checked={skipCloseConfirmation} onChange={(event) => setSkipCloseConfirmation(event.target.checked)} />无需确认</label></span>
+        <span>方向/币种</span><span>仓位</span><span>保证金</span><span>开仓价</span><span>现价</span><span>浮盈浮亏</span><span>手续费</span><span>市价止损</span><span>市价止盈</span><span className="positions-dock-action-heading"><span>操作/无需确认</span><label title="无需确认"><input type="checkbox" aria-label="无需确认" checked={skipCloseConfirmation} onChange={(event) => setSkipCloseConfirmation(event.target.checked)} /></label></span>
       </div><div className="positions-dock-list">
         {rows.length === 0 && <p className="positions-dock-empty">暂无持仓</p>}
         {rows.map((row) => {

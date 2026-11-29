@@ -22,7 +22,7 @@
 
 ## Web 绿色主题统一（2026-11-30）
 
-以“开始验证”按钮的 `#00A88F` 为唯一产品绿色：导航选中态、指标默认颜色、K 线多头/正值、持仓状态、信号标记、绘图工具和账户 CTA 统一到同一 token；`mergeIndicatorSettings` 与本地划线读取会把旧的 `#2DBD85`、`#28A473`、`#2EBD85` 映射为新色。`frontend/trade-web` 的 `npm test`、`npm run build` 和 `git diff --check` 通过。已发布到 **47.80.22.243（首尔服务器）**：Web release `trade-web-20261130-green-2f9776d`，双入口资源哈希一致，health 三项通过。
+以“开始验证”按钮的 `#00A88F` 为唯一产品绿色：导航选中态、指标默认颜色、K 线多头/正值、持仓状态、信号标记、绘图工具和账户 CTA 统一到同一 token；`mergeIndicatorSettings` 与本地划线读取会把旧的 `#2DBD85`、`#28A473`、`#2EBD85` 映射为新色。`frontend/trade-web` 的 `npm test`、`npm run build` 和 `git diff --check` 通过。已发布到 **47.80.22.243（首尔服务器）**：Web release `trade-web-20261130-trade-feedback-2f9776d`，双入口资源哈希一致，health 三项通过。
 
 ## Web 持仓免确认平仓（2026-11-29，本地）
 

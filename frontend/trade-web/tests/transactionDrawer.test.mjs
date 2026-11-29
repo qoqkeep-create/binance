@@ -26,6 +26,7 @@ assert(source.includes('row.order_kind === "maker" ? "取消" : "撤单"'), "Mak
 assert(source.includes("row.limit_price") && source.includes("row.position_amount") && source.includes("row.average_price"), "Order cards must display the backend field names");
 assert(source.includes("skipCloseConfirmation") && source.includes("useState(false)"), "Close confirmation bypass must default to off for each drawer session");
 assert(source.includes('type="checkbox"') && source.includes("checked={skipCloseConfirmation}") && source.includes("无需确认"), "Position actions heading must expose the no-confirm checkbox");
+assert(source.includes("操作/无需确认") && source.includes('aria-label="无需确认"'), "No-confirm checkbox must follow the combined actions heading");
 assert(source.includes("skipCloseConfirmation ? void closePosition(row) : setConfirmRow(row)"), "Checked no-confirm option must submit close without opening the confirmation dialog");
 assert(source.includes("confirmRow &&"), "Unchecked close actions must keep the confirmation dialog");
 assert(styles.includes(".positions-dock-action-heading") && styles.includes('input[type="checkbox"]'), "No-confirm checkbox must have compact heading styles");
