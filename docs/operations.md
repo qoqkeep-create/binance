@@ -12,6 +12,10 @@
 
 **验证**:构建取自提交树（`git worktree` 独立检出 6408402 后打包,JS 内容与 48f5e89 版一致,sha 均为 `71bdab06…`,仅文件名因构建环境哈希差异为 `index-BTIH58yz.js`）;tar sha256 `41948090…` 上传前后一致;线上 index/JS/CSS 哈希与本地单链构建一致;IP 与 `ba.wow211.com` 双入口 index/JS/CSS 全部 200。内置浏览器实测:宽屏 1589px 下 10 列全显示,手续费列宽 131.8px,文本 `-0.37 U（估 1.85 U）` 完整无截断;窄屏 803px 下隐藏「保证金」「市价止盈」,手续费列正常显示。旧 Web release `trade-web-20261129-position-fee-48f5e89` 备份至 `backups/previous-web-market-20261129-position-fee-6408402` 可回退;后端不切换。
 
+### 卡片标签去重 Web 发布（2026-11-29，北京时间）
+
+提交 **`cef1e1b`**（本地提交,未推送 GitHub）静态 release **`trade-web-20261129-position-fee-cef1e1b`** 原子切换到 **47.80.22.243（首尔服务器）**。历史/委托卡片式列表顶部已有列标题行,卡片内每格原先重复显示「盈亏比」「开仓价」「手续费」「类型」「委托价」等字段标签;改为只显示数值,由标题行标明列含义。持仓表格行本就是纯数值,无此问题。**验证**:tar sha256 `9c13b35c…` 上传前后一致;线上 index/JS/CSS 哈希与本地单链构建一致;双入口全部 200;新旧 JS 逐标签计数对比,每个字段标签在卡片内均减少 1 次（如「盈亏比」3→2、「手续费」8→7,剩余来自表头与其他页面）。旧 release `trade-web-20261129-position-fee-6408402` 备份至 `backups/previous-web-market-20261129-position-fee-cef1e1b` 可回退;后端不切换。
+
 ## 记事功能 Web 发布（2026-11-29，北京时间）
 
 提交 **`d62cd39`**（本地提交，未推送 GitHub）静态 release **`trade-web-20261129-notes-d62cd39`** 原子切换（`ln -s`＋`mv -Tf`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。主导航「账户」右侧新增「记事」入口：输入框常驻顶部第一行、回车/确认新建、勾选切换完成/未完成、localStorage 独立 key 持久化；独立 `Notes.tsx`＋`notes.css` 两文件，App.tsx 仅四处引用，便于后期整体移除。顺带修复 6 项导航在窄窗口溢出与顶部连接状态重叠（nav-item `min-width:0`＋1180px 断点压缩内边距）。
