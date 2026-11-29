@@ -202,7 +202,7 @@ function SignalVerifyModal({ defaultInterval, onClose, onOpenSignal }: {
   const [rows, setRows] = useState<SignalRow[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [requestId, setRequestId] = useState(0);
+  const requestIdRef = useRef(0);
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -215,20 +215,19 @@ function SignalVerifyModal({ defaultInterval, onClose, onOpenSignal }: {
 
   useEffect(() => {
     if (!symbol) return;
-    const id = requestId + 1;
-    setRequestId(id);
+    const id = ++requestIdRef.current;
     setLoading(true);
     setError(null);
     setRows(null);
     const controller = new AbortController();
     fetchSignalHistory(symbol, interval, controller.signal)
       .then((found) => {
-        if (controller.signal.aborted || id !== requestId) return;
+        if (controller.signal.aborted || id !== requestIdRef.current) return;
         setRows(found);
         setLoading(false);
       })
       .catch((cause: unknown) => {
-        if (controller.signal.aborted || id !== requestId) return;
+        if (controller.signal.aborted || id !== requestIdRef.current) return;
         setError(cause instanceof Error ? cause.message : "历史溯源失败");
         setLoading(false);
       });
