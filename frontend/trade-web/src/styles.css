@@ -162,6 +162,7 @@ html[data-theme="light"] .nav-item.active .nav-badge { border-color: color-mix(i
 .theme-toggle:hover { background: var(--panel-hover); border-color: var(--line-bright); }
 .theme-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+@media (max-width: 1180px) and (min-width: 701px) { .nav-item { padding: 0 10px; } }
 @media (max-width: 1180px) { .workspace { grid-template-columns: 235px minmax(420px, 1fr) 205px; }.ticker-strip { gap: 15px; }.ticker-stat:nth-of-type(4) { display: none; }.topbar { gap: 20px; } }
 @media (max-width: 920px) { .ticker-stat:nth-of-type(3) { display: none; }.ticker-price { min-width: 130px; }.brand-lockup { min-width: auto; }.brand-sub { display: none; } }
 @media (max-width: 700px) { .topbar { height: 60px; padding: 0 13px; gap: 14px; }.brand-name { font-size: 12px; }.main-nav { gap: 6px; padding: 6px 0; }.nav-item { padding: 0 10px; font-size: 13px; }.nav-badge, .connection-status, .top-actions .icon-btn { display: none; }.ticker-strip { height: auto; min-height: 86px; flex-wrap: wrap; padding: 12px; gap: 11px 17px; }.ticker-symbol { min-width: 190px; }.ticker-price { min-width: auto; }.ticker-stat { display: none; }.ticker-actions { margin-left: auto; }.market-rail { min-height: 300px; max-height: 350px; border-right: 0; border-bottom: 1px solid var(--line); }.chart-workspace { min-height: 430px; }.chart-toolbar { overflow-x: auto; }.toolbar-right { display: none; }.statusbar { padding: 0 10px; gap: 9px; }.statusbar-right { display: none !important; } }
@@ -441,7 +442,7 @@ html[data-theme="light"] .pg-confirm footer button.is-long { color: #ffffff; }
 
 /* 主导航加宽至约 K 线区一半 + 连接延迟 */
 .main-nav { flex: 0 1 auto; width: clamp(320px, calc((100vw - 480px) / 2), 860px); justify-content: space-between; }
-.main-nav .nav-item { flex: 1; justify-content: center; }
+.main-nav .nav-item { flex: 1; min-width: 0; justify-content: center; }
 .connection-status .conn-latency { margin-left: 6px; font-variant-numeric: tabular-nums; }
 .connection-status.is-good .conn-latency { color: var(--green); }
 .connection-status.is-fair .conn-latency { color: #f0b90b; }

@@ -1,0 +1,20 @@
+/* 记事模块独立样式，与主样式完全隔离，便于整模块移除 */
+
+.note-page { display: flex; flex-direction: column; gap: 12px; max-width: 720px; margin: 0 auto; padding-bottom: 24px; }
+.note-compose { display: flex; gap: 8px; position: sticky; top: 0; z-index: 1; padding: 6px 0 10px; background: var(--bg); }
+.note-input { flex: 1; min-width: 0; height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); font: 14px var(--font-ui); }
+.note-input:focus { outline: none; border-color: var(--accent); }
+.note-input::placeholder { color: var(--muted-dark); }
+.note-confirm { flex: none; height: 36px; padding: 0 18px; border: 0; border-radius: 6px; background: var(--accent); color: #0b1220; font: 600 14px var(--font-ui); letter-spacing: .04em; }
+.note-confirm:hover:not(:disabled) { filter: brightness(1.08); }
+.note-confirm:disabled { opacity: .45; cursor: default; }
+.note-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.note-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 6px; background: var(--panel); }
+.note-toggle { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex: none; border: 0; border-radius: 4px; background: transparent; color: var(--muted); cursor: pointer; }
+.note-toggle:hover { color: var(--text); }
+.note-row.is-done .note-toggle { color: var(--accent); }
+.note-row.is-done .note-text { color: var(--muted); text-decoration: line-through; }
+.note-text { flex: 1; min-width: 0; font: 14px var(--font-ui); color: var(--text); word-break: break-word; white-space: pre-wrap; }
+.note-delete { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex: none; border: 0; border-radius: 4px; background: transparent; color: var(--muted-dark); cursor: pointer; }
+.note-delete:hover { color: #e0453a; background: var(--panel-hover); }
+.note-empty { padding: 28px 0; text-align: center; color: var(--muted-dark); font: 13px var(--font-ui); }

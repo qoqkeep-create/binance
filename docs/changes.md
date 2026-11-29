@@ -1,5 +1,21 @@
 # 变更与验收记录
 
+## 2026-11-29：Web 主导航「记事」功能（独立模块，便于后期整体移除）
+
+主导航「账户」右侧新增「记事」入口（`frontend/trade-web/src/Notes.tsx`＋`notes.css` 两个独立文件，App.tsx 仅四处小改动：import、`NavItem` 类型与 `isNav` 校验、主导航数组追加「记事」、挂载点），与既有功能完全隔离：
+
+- **输入框常驻顶部第一行**：空内容时「确认」按钮禁用；回车或点击确认新建一条（未完成）。
+- **完成/未完成状态**：每条记事左侧圆点勾选切换（完成变实心勾＋删除线置灰），未完成排前、完成置后，新的在前。
+- **删除**：每条提供删除按钮。
+- **持久化**：`localStorage` 独立 key `orbital.notes.v1`（与账号/云端无关），刷新后保留。
+- **移除成本**：删除 `Notes.tsx`、`notes.css` 两文件＋App.tsx 四处引用即可，不动其他模块。
+
+顺带修复：主导航由 5 项增至 6 项后，窄窗口（≤1180px、nav 宽度 clamp 下限 320px）下按钮溢出容器与顶部连接状态重叠——`.main-nav .nav-item` 增加 `min-width: 0`，并新增 `@media (max-width: 1180px) and (min-width: 701px)` 档把 nav-item 内边距压至 10px，保证 6 项完整容纳。
+
+验证：浏览器实操通过——登录后主导航出现「记事」（账户右侧）；输入＋回车/确认新建；勾选切换完成/未完成；刷新后两条记录（含完成状态）完整恢复；空状态与禁用态正常。Web `npm test` 全过（导航契约断言同步更新为 6 项数组、`min-width: 0` 规则），`npm run build`（tsc＋vite 全量重建）通过。未部署（等待发布指令）。
+
+
+
 ## 2026-11-29：Web K线鼠标移入右侧价格标尺时不显示十字线
 
 自绘十字线（`kline-crosshair-v/h/tag`）在鼠标进入右侧价格标尺区域时不再显示：`onCrosshairMove` 在边界检查后追加 `priceScale("right", 0).width()` 判宽，`x > rect.width - axisWidth` 即清除十字线（判断与价格轴拖拽 `onPointerDown` 一致），价格轴区域由库独占呈现价格标签，移回图表区恢复。本地验证：Web `npm test`（新增契约断言锁定 `rect.width - axisWidth` 清除分支）与 `npm run build`（全量重建）通过。

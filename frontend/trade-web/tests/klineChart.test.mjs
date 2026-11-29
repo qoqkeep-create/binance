@@ -88,7 +88,7 @@ const app = readFileSync(fileURLToPath(new URL("../src/App.tsx", import.meta.url
 if (!app.includes("prefetchKlines(row.symbol, chartPreference.interval)")) {
   throw new Error("Market rows must prefetch klines on hover for instant switches");
 }
-if (!app.includes('(["行情", "信号", "引擎", "历史", "账户"] as NavItem[])') || app.includes("持仓") || app.includes("nav-index")) {
+if (!app.includes('(["行情", "信号", "引擎", "历史", "账户", "记事"] as NavItem[])') || app.includes("持仓") || app.includes("nav-index")) {
   throw new Error("Main nav must omit the standalone 持仓 page and keep the remaining order without index numbers");
 }
 const pages = readFileSync(fileURLToPath(new URL("../src/Pages.tsx", import.meta.url)), "utf8");
@@ -252,7 +252,7 @@ if (!app.includes("tradeDrawer={<PositionsDock") || !app.includes("chart-trade-t
 if (!app.includes("navRef") || !app.includes("chartRect.left - nav.getBoundingClientRect().left")) {
   throw new Error("Main nav first item must align vertically with the chart left edge");
 }
-if (!styles.includes(".main-nav .nav-item { flex: 1; justify-content: center; }") || !styles.includes("width: clamp(320px, calc((100vw - 480px) / 2), 860px)")) {
+if (!styles.includes(".main-nav .nav-item { flex: 1; min-width: 0; justify-content: center; }") || !styles.includes("width: clamp(320px, calc((100vw - 480px) / 2), 860px)")) {
   throw new Error("Nav items must stay stretched long (half-width clamp), not shrink to natural width");
 }
 const realtime = readFileSync(fileURLToPath(new URL("../src/lib/realtime.ts", import.meta.url)), "utf8");
