@@ -82,7 +82,7 @@ for (const marker of ["OpenSuccess", "openSuccess", "hasConfirmedPosition", "开
 if (!panel.includes('state !== "PENDING_MAKER"') || !panel.includes("filledSize > 0") || !panel.includes("showOpenSuccess(symbol, data.position_id)")) {
   throw new Error("Maker receipt must show success only after a confirmed fill, including a partial fill");
 }
-if (!app.includes("onOpenSuccess={(openedSymbol)") || !app.includes("onViewPosition={(openedSymbol)") || !app.includes("setDockOpen(true)") || !app.includes("void refreshPositions()")) {
+if (!app.includes("handleOpenSuccess") || !app.includes("handleViewPosition") || !app.includes("setDockOpen(true)") || !app.includes("void refreshPositions()")) {
   throw new Error("App must refresh positions after entry and open the transaction drawer for 查看仓位");
 }
 if (!api.includes("client_request_id: string") || !api.includes("result?: CommandResult")) {

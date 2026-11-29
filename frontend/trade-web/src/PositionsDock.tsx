@@ -76,14 +76,14 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
   const finishResize = useCallback((event?: ReactPointerEvent<HTMLDivElement>) => {
     const active = resizeRef.current;
     if (!active) return;
-    if (event && event.pointerId !== active.pointerId) return;
+    if (event && (!event.isPrimary || event.pointerId !== active.pointerId)) return;
     resizeRef.current = null;
     setResizing(false);
     if (event?.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   }, []);
 
   const startResize = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!open || !dockRef.current) return;
+    if (!open || !event.isPrimary || !dockRef.current) return;
     event.preventDefault();
     const currentHeight = dockRef.current.getBoundingClientRect().height;
     resizeRef.current = { pointerId: event.pointerId, startY: event.clientY, startHeight: currentHeight };
@@ -94,7 +94,7 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
 
   const moveResize = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     const active = resizeRef.current;
-    if (!active || event.pointerId !== active.pointerId) return;
+    if (!active || !event.isPrimary || event.pointerId !== active.pointerId) return;
     // The dock is above the chart, so moving up increases its height.
     updateDockHeight(active.startHeight + active.startY - event.clientY);
   }, [updateDockHeight]);
@@ -112,6 +112,19 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
     event.preventDefault();
     updateDockHeight(next);
   }, [dockBounds, dockHeight, open, updateDockHeight]);
+
+  useEffect(() => {
+    if (!open || dockHeight === null) return;
+    const constrainHeight = () => {
+      setDockHeight((current) => {
+        if (current === null) return null;
+        const { min, max } = dockBounds();
+        return Math.round(Math.min(max, Math.max(min, current)));
+      });
+    };
+    window.addEventListener("resize", constrainHeight);
+    return () => window.removeEventListener("resize", constrainHeight);
+  }, [dockBounds, dockHeight, open]);
 
   useEffect(() => {
     const wasOpen = prevOpenRef.current;

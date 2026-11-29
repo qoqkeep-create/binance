@@ -31,6 +31,7 @@ assert(source.includes("confirmRow &&"), "Unchecked close actions must keep the 
 assert(styles.includes(".positions-dock-action-heading") && styles.includes('input[type="checkbox"]'), "No-confirm checkbox must have compact heading styles");
 assert(source.includes("positions-dock-resize-handle") && source.includes("setDockHeight") && source.includes("onPointerMove={moveResize}"), "Transaction drawer must expose a pointer-resizable height handle");
 assert(source.includes('role="separator"') && source.includes('aria-orientation="horizontal"') && source.includes("onKeyDown={keyResize}"), "Drawer resize handle must be keyboard accessible");
+assert(source.includes("event.isPrimary") && source.includes('window.addEventListener("resize", constrainHeight)'), "Drawer resizing must ignore secondary pointers and clamp the saved height after viewport changes");
 assert(styles.includes("--positions-dock-min-height") && styles.includes("min-height: var(--positions-dock-min-height)") && styles.includes(".positions-dock.is-resizing"), "Drawer resizing must retain the existing minimum height and suppress transition jitter");
 
 console.log("transaction drawer: pagination, local snapshot, headings and side badges passed");
