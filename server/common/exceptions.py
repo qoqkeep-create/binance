@@ -1,11 +1,14 @@
 from rest_framework.response import Response
 from rest_framework.views import exception_handler
 
-from api_bindings.exceptions import ApiBindingConflictError
+try:
+    from api_bindings.exceptions import ApiBindingConflictError
+except ImportError:  # 信号模块部署不包含 api_bindings 应用
+    ApiBindingConflictError = None
 
 
 def custom_exception_handler(exc, context):
-    if isinstance(exc, ApiBindingConflictError):
+    if ApiBindingConflictError is not None and isinstance(exc, ApiBindingConflictError):
         return Response(
             {"code": 409, "message": str(exc), "data": None},
             status=409,

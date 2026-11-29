@@ -3,8 +3,13 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
-from api_bindings.models import ApiBinding
 from common.utils import aes_decrypt_with_metadata, aes_encrypt
+
+
+def _api_bindings():
+    from api_bindings.models import ApiBinding
+
+    return ApiBinding
 
 
 class Command(BaseCommand):
@@ -84,6 +89,7 @@ class Command(BaseCommand):
 
     def _process_api_bindings(self, counters: dict[str, int], *, write: bool) -> None:
         fields = ("api_key", "secret_key", "passphrase")
+        ApiBinding = _api_bindings()
         queryset = ApiBinding.objects.select_for_update().only("id", *fields)
         for binding in queryset.iterator():
             counters["records"] += 1

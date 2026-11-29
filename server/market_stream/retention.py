@@ -11,8 +11,12 @@ from datetime import timedelta
 from django.db import connection
 from django.utils import timezone
 
-from mobile.models import AccountInbox, AccountOutbox
 from market_stream.models import ChartLoadReport, MarketCandle
+
+try:
+    from mobile.models import AccountInbox, AccountOutbox
+except ImportError:  # 信号模块部署不包含 mobile 应用
+    AccountInbox = AccountOutbox = None
 
 # 客户端图表接口最多返回 1500 根，各周期保留窗口按客户端够用设定；
 # 1d/3d/1w 行数极少，永久保留。
@@ -66,6 +70,8 @@ def purge_old_diagnostics() -> int:
 
 
 def purge_old_account_flows() -> int:
+    if AccountInbox is None:
+        return 0
     cutoff = timezone.now() - timedelta(days=ACCOUNT_FLOW_RETENTION_DAYS)
     total = 0
     for model in (AccountOutbox, AccountInbox):

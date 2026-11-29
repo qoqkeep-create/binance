@@ -36,42 +36,69 @@ if DB_ENGINE == "mysql" and not DEBUG:
     if "*" in ALLOWED_HOSTS:
         raise ImproperlyConfigured("生产环境 ALLOWED_HOSTS 不得包含通配符")
 
-INSTALLED_APPS = [
-    "django.contrib.admin",
-    "django.contrib.auth",
-    "django.contrib.contenttypes",
-    "django.contrib.sessions",
-    "django.contrib.messages",
-    "django.contrib.staticfiles",
-    "corsheaders",
-    "rest_framework",
-    "rest_framework_simplejwt",
-    "rest_framework_simplejwt.token_blacklist",
-    "users",
-    "api_bindings",
-    "accounts",
-    "trading",
-    "positions",
-    "market_analysis",
-    "common",
-    "market_stream",
-    "mobile",
-    "web",
-]
+SIGNAL_MODULE_ONLY = os.getenv("SIGNAL_MODULE_ONLY", "false").lower() == "true"
 
-MIDDLEWARE = [
-    "corsheaders.middleware.CorsMiddleware",
-    "django.middleware.security.SecurityMiddleware",
-    "api_bindings.mode_middleware.TradingModeMiddleware",
-    "django.contrib.sessions.middleware.SessionMiddleware",
-    "django.middleware.common.CommonMiddleware",
-    "django.middleware.csrf.CsrfViewMiddleware",
-    "django.contrib.auth.middleware.AuthenticationMiddleware",
-    "django.contrib.messages.middleware.MessageMiddleware",
-    "django.middleware.clickjacking.XFrameOptionsMiddleware",
-]
-
-ROOT_URLCONF = "riskon.urls"
+if SIGNAL_MODULE_ONLY:
+    # 信号模块（日本独立行情探测机）：只安装行情采集、信号表与信号引擎，
+    # 不带交易/账户/推送应用；signal_engine 自备调度器与健康检查命令。
+    INSTALLED_APPS = [
+        "django.contrib.admin",
+        "django.contrib.auth",
+        "django.contrib.contenttypes",
+        "django.contrib.sessions",
+        "django.contrib.messages",
+        "django.contrib.staticfiles",
+        "users",
+        "market_analysis",
+        "common",
+        "market_stream",
+        "signal_engine",
+    ]
+    MIDDLEWARE = [
+        "django.middleware.security.SecurityMiddleware",
+        "django.contrib.sessions.middleware.SessionMiddleware",
+        "django.middleware.common.CommonMiddleware",
+        "django.middleware.csrf.CsrfViewMiddleware",
+        "django.contrib.auth.middleware.AuthenticationMiddleware",
+        "django.contrib.messages.middleware.MessageMiddleware",
+        "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    ]
+    ROOT_URLCONF = "riskon.urls_signal"
+else:
+    INSTALLED_APPS = [
+        "django.contrib.admin",
+        "django.contrib.auth",
+        "django.contrib.contenttypes",
+        "django.contrib.sessions",
+        "django.contrib.messages",
+        "django.contrib.staticfiles",
+        "corsheaders",
+        "rest_framework",
+        "rest_framework_simplejwt",
+        "rest_framework_simplejwt.token_blacklist",
+        "users",
+        "api_bindings",
+        "accounts",
+        "trading",
+        "positions",
+        "market_analysis",
+        "common",
+        "market_stream",
+        "mobile",
+        "web",
+    ]
+    MIDDLEWARE = [
+        "corsheaders.middleware.CorsMiddleware",
+        "django.middleware.security.SecurityMiddleware",
+        "api_bindings.mode_middleware.TradingModeMiddleware",
+        "django.contrib.sessions.middleware.SessionMiddleware",
+        "django.middleware.common.CommonMiddleware",
+        "django.middleware.csrf.CsrfViewMiddleware",
+        "django.contrib.auth.middleware.AuthenticationMiddleware",
+        "django.contrib.messages.middleware.MessageMiddleware",
+        "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    ]
+    ROOT_URLCONF = "riskon.urls"
 
 TEMPLATES = [
     {
@@ -261,6 +288,7 @@ MARKET_REDIS_URL = os.getenv("MARKET_REDIS_URL", os.getenv("REDIS_URL", "redis:/
 MARKET_STREAM_ENABLED = os.getenv("MARKET_STREAM_ENABLED", "true").lower() == "true"
 # 行情+信号模式：调度器只注册行情辅助与信号任务，跳过交易任务（用于独立行情探测机）。
 SCHEDULER_MARKET_ONLY = os.getenv("SCHEDULER_MARKET_ONLY", "false").lower() == "true"
+SIGNAL_SCAN_INTERVAL_SECONDS = int(os.getenv("SIGNAL_SCAN_INTERVAL_SECONDS", "60"))
 ACCOUNT_WS_URL = os.getenv("ACCOUNT_WS_URL", "wss://fstream.binance.com/private")
 ACCOUNT_STREAM_ENABLED = os.getenv("ACCOUNT_STREAM_ENABLED", "false").lower() == "true"
 CACHES["default"]["KEY_PREFIX"] = os.getenv("CACHE_KEY_PREFIX", "trade-integrated")
