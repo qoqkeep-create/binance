@@ -40,6 +40,7 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
   const [listState, setListState] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [actionId, setActionId] = useState<string | null>(null);
   const [confirmRow, setConfirmRow] = useState<PositionRow | null>(null);
+  const [skipCloseConfirmation, setSkipCloseConfirmation] = useState(false);
   const [tpRow, setTpRow] = useState<PositionRow | null>(null);
   const [closing, setClosing] = useState(false);
   const [notice, setNotice] = useState("");
@@ -161,7 +162,7 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
     </div>
     <div className="positions-dock-body">
       {tab === "positions" && <><div className="positions-dock-head" role="row">
-        <span>方向/币种</span><span>仓位</span><span>保证金</span><span>开仓价</span><span>现价</span><span>浮盈浮亏</span><span>手续费</span><span>市价止损</span><span>市价止盈</span><span>操作</span>
+        <span>方向/币种</span><span>仓位</span><span>保证金</span><span>开仓价</span><span>现价</span><span>浮盈浮亏</span><span>手续费</span><span>市价止损</span><span>市价止盈</span><span className="positions-dock-action-heading"><span>操作</span><label><input type="checkbox" checked={skipCloseConfirmation} onChange={(event) => setSkipCloseConfirmation(event.target.checked)} />无需确认</label></span>
       </div><div className="positions-dock-list">
         {rows.length === 0 && <p className="positions-dock-empty">暂无持仓</p>}
         {rows.map((row) => {
@@ -177,7 +178,7 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
             <span className={pnl >= 0 ? "pd-up" : "pd-down"}>{pnl >= 0 ? "+" : "-"}{fmt(Math.abs(pnl))} U（{ratio >= 0 ? "+" : "-"}{fmt(Math.abs(ratio))}%）</span>
             <span title={positionFeeText(row)}>{positionFeeText(row)}</span>
             <span>{row.market_stop_price ? fmt(row.market_stop_price, 4) : "未设置"}</span><span>{row.manual_take_profit_price ? fmt(row.manual_take_profit_price, 4) : "未设置"}</span>
-            <span className="pd-actions"><button type="button" className={`pg-tp-btn ${row.strategy_status === 1 ? "is-running" : ""}`} onClick={() => setTpRow(row)}>{row.strategy_status === 1 ? "自动止盈中" : "自动止盈"}</button><button type="button" className="pg-close-btn" onClick={() => setConfirmRow(row)}>立即平仓</button></span>
+            <span className="pd-actions"><button type="button" className={`pg-tp-btn ${row.strategy_status === 1 ? "is-running" : ""}`} onClick={() => setTpRow(row)}>{row.strategy_status === 1 ? "自动止盈中" : "自动止盈"}</button><button type="button" className="pg-close-btn" disabled={closing} onClick={() => skipCloseConfirmation ? void closePosition(row) : setConfirmRow(row)}>立即平仓</button></span>
           </div>;
         })}
       </div></>}

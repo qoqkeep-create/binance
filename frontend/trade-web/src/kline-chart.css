@@ -129,6 +129,10 @@
   color: var(--muted);
   font: 10px var(--font-ui);
   letter-spacing: .02em;
+  white-space: nowrap;
+}
+.pane-legend span {
+  margin-left: 8px;
 }
 
 .kline-loading {

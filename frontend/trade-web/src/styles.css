@@ -496,7 +496,7 @@ html[data-theme="light"] .pg-confirm footer button.is-long { color: #ffffff; }
 .pg-tp-level strong { color: var(--text); font-weight: 500; }
 .pg-card footer { justify-content: flex-end; }
 .pg-close-btn { padding: 2px 6px; border: 0; border-radius: 0; background: transparent; color: var(--green); font: 700 11px var(--font-ui); }
-.pg-close-btn:hover { background: transparent; text-decoration: underline; }
+.pg-close-btn:hover { background: transparent; text-decoration: underline; }.pg-close-btn:disabled { cursor: default; opacity: .55; text-decoration: none; }
 html[data-theme="light"] .pg-close-btn { color: #ffffff; }
 .pg-margin { cursor: pointer; background: transparent; }
 .trade-field > span:first-child { flex: none; white-space: nowrap; }
@@ -578,6 +578,7 @@ html[data-theme="light"] .pd-side.long { color: #fff; }
 }
 
 .trade-static { flex-direction: row; align-items: center; justify-content: space-between; }.trade-static strong { color: var(--text); font: 600 14px var(--font-ui); font-variant-numeric: tabular-nums; }.trade-fee-row { padding: 2px 0; }.trade-info { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }.trade-info > div { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }.trade-info span { color: var(--muted-dark); font: 10px var(--font-ui); }.trade-info strong { color: var(--text); font: 500 12px var(--font-ui); font-variant-numeric: tabular-nums; }.insight-panel, .pg-scroll { scrollbar-width: none; }.insight-panel::-webkit-scrollbar, .pg-scroll::-webkit-scrollbar { display: none; }
+.positions-dock-action-heading { display: flex; align-items: center; justify-content: space-between; gap: 5px; overflow: visible !important; }.positions-dock-action-heading > label { display: inline-flex; align-items: center; gap: 3px; color: var(--muted); font: 10px var(--font-ui); white-space: nowrap; cursor: pointer; }.positions-dock-action-heading input[type="checkbox"] { width: 12px; height: 12px; margin: 0; accent-color: var(--green); cursor: pointer; }
 
 /* ---- 信号模块（SignalPage） ---- */
 .signal-layout { display: flex; flex-direction: row; height: 100%; }

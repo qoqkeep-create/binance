@@ -1,5 +1,9 @@
 # 开发与验证
 
+## Web 持仓免确认平仓（2026-11-29，本地）
+
+持仓列表表头“操作”右侧新增小勾选框“无需确认”，默认不勾选且只在当前交易抽屉会话内生效。未勾选时“立即平仓”继续打开二次确认；勾选后直接复用现有 `position-close` 命令提交与结果轮询，不改后端交易安全链路，也未执行真实平仓。`frontend/trade-web` 的 `npm test`、`npm run build`、`git diff --check` 均通过；构建保留已有 JavaScript 包体积提示。
+
 ## Web 价格条拖拽后自动按钮降级手动（2026-11-29，本地→已发布）
 
 修复：auto 模式下拖拽/拉伸右侧价格条后，价格轴离开自动缩放（autoScale 关闭）、图表已可自由移动，但右下角"自动"按钮仍显示选中。改为在指针松开（window `pointerup`）时检查 `chart.priceScale("right", 0).options().autoScale`，若 auto 模式且已关闭则同步降级 `viewMode=manual` 并取消按钮选中（`viewModeApplyRef.current("manual")`）。简化实现：不检测按下位置（原方案按右侧价格条区域判定，在价格轴不可见环境下 `width()` 为 0 会失效）；auto 模式下唯一能关闭 autoScale 的指针操作就是拖拽价格条，因此只需在松手时查状态即可，无需轴拖拽标志。点击"自动"按钮仍走 `resetView()` 恢复全部 pane 的 autoScale 并回自动留白视口。

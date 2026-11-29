@@ -14,7 +14,7 @@ import { setCopiedPrice } from "./lib/priceClipboard";
 import { priceScaleFormatter, minMoveFor } from "./lib/priceFormat";
 import { intervalSeconds, isChartInterval, type ChartInterval } from "./lib/analysisIndicators";
 import { marketRealtime } from "./lib/realtime";
-import { buildChartIndicators } from "./lib/chartIndicators";
+import { buildChartIndicators, type ChartIndicatorSeries } from "./lib/chartIndicators";
 import { mergeCandle, mergeTicker, mergeBucketKline, sourceClosesBucket } from "./lib/candleMerge";
 import { getCachedKlines, putCachedKlines } from "./lib/klineCache";
 import { DEFAULT_INDICATORS, mergeIndicatorSettings, type IndicatorSettings } from "./lib/indicatorSettings";
@@ -141,6 +141,8 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   const candlesLoadingRef = useRef(false);
   const candlesRef = useRef<Candle[]>([]);
   const paneLegendRefs = useRef<Array<HTMLDivElement | null>>([null, null]);
+  const indicatorsRef = useRef<ChartIndicatorSeries | null>(null);
+  const crosshairActiveRef = useRef(false);
   const symbolRef = useRef<string | null>(null);
   const intervalRef = useRef<ChartInterval>("15m");
   const loadingOlderRef = useRef(false);
@@ -296,12 +298,46 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     };
   }, [symbol, syncPositionLines]);
 
+  // 附图图例数值：无十字线时显示最新一根，十字线移动时显示所在 K 线的指标值。
+  const refreshLegends = (barIndex: number) => {
+    const indicators = indicatorsRef.current;
+    if (!indicators || !indicators.times.length) return;
+    const config = settingsRef.current;
+    const index = Math.max(0, Math.min(barIndex, indicators.times.length - 1));
+    const fmt4 = (value: number | null) => (value === null ? "--" : value.toFixed(4));
+    const fmt2 = (value: number | null) => (value === null ? "--" : value.toFixed(2));
+    const macdLegend = paneLegendRefs.current[0];
+    if (macdLegend) {
+      const point = indicators.macd[index];
+      const histogram = point.histogram;
+      const histColor = histogram === null ? "" : histogram >= 0 ? config.macd.upColor : config.macd.downColor;
+      macdLegend.innerHTML = `${macdLegend.dataset.name ?? ""}`
+        + `<span style="color:${config.macd.difColor}">DIF ${fmt4(point.dif)}</span>`
+        + `<span style="color:${config.macd.deaColor}">DEA ${fmt4(point.dea)}</span>`
+        + `<span style="color:${histColor}">MACD ${fmt4(histogram)}</span>`;
+    }
+    const stochLegend = paneLegendRefs.current[1];
+    if (stochLegend) {
+      const point = indicators.stoch[index];
+      stochLegend.innerHTML = `${stochLegend.dataset.name ?? ""}`
+        + `<span style="color:${config.stoch.kColor}">%K ${fmt2(point.k)}</span>`
+        + `<span style="color:${config.stoch.dColor}">%D ${fmt2(point.d)}</span>`;
+    }
+  };
+  const clearCrosshair = () => {
+    crosshairActiveRef.current = false;
+    const indicators = indicatorsRef.current;
+    refreshLegends(indicators && indicators.times.length ? indicators.times.length - 1 : 0);
+    setCrosshair(null);
+  };
+
   const renderData = useCallback((candles: Candle[], resetView: boolean, tail = false, preserveView = false) => {
     const chart = chartRef.current;
     if (!chart || !candleRef.current || !candles.length) return;
     const t = THEMES[themeRef.current];
     const config = settingsRef.current;
     const indicators = buildChartIndicators(candles, config);
+    indicatorsRef.current = indicators;
     const times = indicators.times;
     const last = candles.length - 1;
     const emaValues = [indicators.ema21, indicators.ema55, indicators.ema144];
@@ -339,6 +375,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       macdDeaRef.current?.update(linePoint(times[last], indicators.macd[last].dea));
       stochKRef.current?.update(linePoint(times[last], indicators.stoch[last].k));
       stochDRef.current?.update(linePoint(times[last], indicators.stoch[last].d));
+      if (!crosshairActiveRef.current) refreshLegends(last);
       if (chanlunOnRef.current && chanlunViewRef.current) {
         chanlunViewRef.current.setModel(buildChanlun(candles), times);
         const point = { time: times[last] as Time, value: 0 };
@@ -417,9 +454,10 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
         host.appendChild(legend);
         paneLegendRefs.current[index] = legend;
       }
-      legend.textContent = spec.text;
+      legend.dataset.name = spec.text;
       legend.style.display = spec.enabled ? "" : "none";
     });
+    refreshLegends(last);
     if (resetView || (viewModeRef.current === "auto" && !preserveView)) {
       chart.timeScale().setVisibleLogicalRange(autoRange(candles.length));
     }
@@ -617,19 +655,19 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       const x = event.clientX - rect.left;
       const y = event.clientY - rect.top;
       // 十字线穿透全部 pane（含 MACD/StochRSI）：竖线全高，横线/价签取鼠标所在 pane 的价格轴。
-      if (y < 0 || y > rect.height || x < 0 || x > rect.width) { setCrosshair(null); return; }
+      if (y < 0 || y > rect.height || x < 0 || x > rect.width) { clearCrosshair(); return; }
       // 鼠标位于右侧价格标尺上时不显示十字线（价格轴区域由库独占呈现价格标签）。
       const axisWidth = api.priceScale("right", 0).width();
-      if (x > rect.width - axisWidth) { setCrosshair(null); return; }
+      if (x > rect.width - axisWidth) { clearCrosshair(); return; }
       const ts = api.timeScale();
       const logical = ts.coordinateToLogical(x);
-      if (logical === null) { setCrosshair(null); return; }
+      if (logical === null) { clearCrosshair(); return; }
       const barX = ts.logicalToCoordinate(Math.round(logical) as Logical);
-      if (barX === null) { setCrosshair(null); return; }
+      if (barX === null) { clearCrosshair(); return; }
       const gridData = candle.data();
+      const idx = Math.round(logical);
       let time = 0;
       if (gridData.length) {
-        const idx = Math.round(logical);
         if (idx >= 0 && idx < gridData.length) time = Number(gridData[idx].time);
         else {
           const lastIdx = gridData.length - 1;
@@ -654,10 +692,12 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
           break;
         }
       }
-      if (price === null) { setCrosshair(null); return; }
+      if (price === null) { clearCrosshair(); return; }
+      crosshairActiveRef.current = true;
+      refreshLegends(idx);
       setCrosshair({ x: barX, y, price, pane, time });
     };
-    const onCrosshairLeave = () => setCrosshair(null);
+    const onCrosshairLeave = () => clearCrosshair();
     // pointermove 不受 pointerdown preventDefault 抑制（兼容 mousemove 会停发），拖拽柄/工具期间十字线仍跟随鼠标。
     window.addEventListener("pointermove", onCrosshairMove);
     document.addEventListener("mouseleave", onCrosshairLeave);

@@ -16,7 +16,7 @@ if (source.includes("tv-advanced-chart") || source.includes("widgets.tradingview
 for (const marker of ["createChart", "CandlestickSeries", "LineSeries", 'from "lightweight-charts"', 'from "./lib/macdHistogram"', 'from "./lib/supertrendBand"']) {
   if (!source.includes(marker)) throw new Error(`K-line chart must use lightweight-charts: ${marker}`);
 }
-if (!source.includes('import { buildChartIndicators } from "./lib/chartIndicators"')) {
+if (!source.includes('buildChartIndicators, type ChartIndicatorSeries } from "./lib/chartIndicators"')) {
   throw new Error("K-line chart must reuse the shared indicator series");
 }
 for (const marker of ["ema21", "ema55", "ema144", "supertrend", "macd", "stoch"]) {
@@ -146,7 +146,7 @@ if (!source.includes("const gen = loadGenRef.current") || !source.includes("gen 
 if (!source.includes("Math.round(logical) as Logical") || !source.includes("kline-crosshair-v") || !source.includes("vertLine: { visible: false, labelVisible: false }") || !source.includes('window.addEventListener("pointermove", onCrosshairMove)')) {
   throw new Error("Crosshair must snap at bar midpoints (round), self-drawn, and follow pointermove even while dragging tools");
 }
-if (!source.includes("if (x > rect.width - axisWidth) { setCrosshair(null); return; }")) {
+if (!source.includes("if (x > rect.width - axisWidth) { clearCrosshair(); return; }")) {
   throw new Error("Crosshair must hide while the pointer is over the right price axis (axis owns its labels)");
 }
 if (!source.includes("if (!candles.length)") || !source.includes("retryTimer = setTimeout(() => fetchHistory(attemptNo + 1)") || !source.includes("if (retryTimer) clearTimeout(retryTimer)")) {

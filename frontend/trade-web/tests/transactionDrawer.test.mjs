@@ -24,5 +24,10 @@ assert(source.includes("client_request_id: row.client_request_id") && source.inc
 assert(source.includes("limit_order_id: row.source_id"), "Limit rows must cancel/chase by the numeric source id");
 assert(source.includes('row.order_kind === "maker" ? "取消" : "撤单"'), "Maker cancel button must read 取消 while limit reads 撤单");
 assert(source.includes("row.limit_price") && source.includes("row.position_amount") && source.includes("row.average_price"), "Order cards must display the backend field names");
+assert(source.includes("skipCloseConfirmation") && source.includes("useState(false)"), "Close confirmation bypass must default to off for each drawer session");
+assert(source.includes('type="checkbox"') && source.includes("checked={skipCloseConfirmation}") && source.includes("无需确认"), "Position actions heading must expose the no-confirm checkbox");
+assert(source.includes("skipCloseConfirmation ? void closePosition(row) : setConfirmRow(row)"), "Checked no-confirm option must submit close without opening the confirmation dialog");
+assert(source.includes("confirmRow &&"), "Unchecked close actions must keep the confirmation dialog");
+assert(styles.includes(".positions-dock-action-heading") && styles.includes('input[type="checkbox"]'), "No-confirm checkbox must have compact heading styles");
 
 console.log("transaction drawer: pagination, local snapshot, headings and side badges passed");
