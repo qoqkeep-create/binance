@@ -140,6 +140,11 @@ def main() -> int:
                 files = [release / "deploy/integrated/compose.signal.yaml"]
                 env = dict(os.environ, INTEGRATED_RELEASE=release_name)
                 command(compose(files) + ["config", "--quiet"], env=env, output=log)
+                print("8.216.45.0（日本服务器）：停旧容器并启动新 mysql/redis", flush=True)
+                changed = True
+                for old in OLD_PROJECT_CONTAINERS:
+                    subprocess.run(["docker", "stop", "--time", "60", old], stdout=log, stderr=subprocess.STDOUT, check=False)
+                command(compose(files) + ["up", "-d", "--no-deps", "--no-build", "--pull", "never", "--wait", "--wait-timeout", "180", *INFRA], env=env, output=log)
                 checks = compose(files) + [
                     "run", "--rm", "--no-deps", "-e", "RUN_SCHEDULER_IN_WEB=false",
                     "--entrypoint", "sh", "scheduler", "-c",
@@ -148,11 +153,8 @@ def main() -> int:
                     "python manage.py migrate --check",
                 ]
                 command(checks, env=env, output=log)
-                print("8.216.45.0（日本服务器）：切换 market/scheduler/mysql/redis 四个容器", flush=True)
-                changed = True
-                for old in OLD_PROJECT_CONTAINERS:
-                    subprocess.run(["docker", "stop", "--time", "60", old], stdout=log, stderr=subprocess.STDOUT, check=False)
-                command(compose(files) + ["up", "-d", "--no-deps", "--no-build", "--pull", "never", "--wait", "--wait-timeout", "180", *ALL_SERVICES], env=env, output=log)
+                print("8.216.45.0（日本服务器）：切换 market/scheduler 容器", flush=True)
+                command(compose(files) + ["up", "-d", "--no-deps", "--no-build", "--pull", "never", "--wait", "--wait-timeout", "180", *SERVICES], env=env, output=log)
 
                 for service in ALL_SERVICES:
                     state = inspect(service)
