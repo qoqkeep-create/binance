@@ -653,6 +653,11 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       chanlunViewRef.current.setModel(buildChanlun(candlesRef.current));
       chanlunRef.current?.setData(candlesRef.current.map((candle) => ({ time: candle.time as Time })));
       chartRef.current.priceScale("right", 0).applyOptions({ autoScale: true });
+    } else if (!on && candlesRef.current.length > HISTORY_LIMIT && !candlesLoadingRef.current) {
+      // 关闭缠论：数据窗缩回普通 300 根（缠论加载的 1500 根缓存不用于普通模式展示）。
+      candlesLoadingRef.current = true;
+      setAttempt((value) => value + 1);
+      return;
     }
     setChartTick((t) => t + 1);
   }, [preference.chanlun]);
