@@ -215,7 +215,8 @@ function SignalVerifyModal({ defaultInterval, onClose, onOpenSignal }: {
 
   useEffect(() => {
     if (!symbol) return;
-    const id = ++requestId;
+    const id = requestId + 1;
+    setRequestId(id);
     setLoading(true);
     setError(null);
     setRows(null);
