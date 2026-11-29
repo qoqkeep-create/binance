@@ -36,3 +36,25 @@ class WebSettingsTests(TestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 400)
+
+    def test_chart_indicator_enabled_state_is_persisted(self):
+        response = self.client.patch(
+            "/api/web/settings",
+            {"patch": {"chart": {"interval": "15m", "indicators": {
+                "ema": {"enabled": False, "periods": [21, 55, 144], "colors": ["#2DBD85", "#3860F6", "#71269C"]},
+                "macd": {"enabled": False, "fast": 12, "slow": 26, "signal": 9, "difColor": "#2DBD85", "deaColor": "#71269C", "upColor": "#28A473", "downColor": "#F63C55"},
+            }}}, "baseVersion": 0},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        stored = self.client.get("/api/web/settings")
+        self.assertFalse(stored.data["data"]["settings"]["chart"]["indicators"]["ema"]["enabled"])
+        self.assertFalse(stored.data["data"]["settings"]["chart"]["indicators"]["macd"]["enabled"])
+
+    def test_chart_accepts_web_lowercase_intervals(self):
+        response = self.client.patch(
+            "/api/web/settings",
+            {"patch": {"chart": {"interval": "15m"}}, "baseVersion": 0},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)

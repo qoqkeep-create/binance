@@ -24,12 +24,12 @@ def _visible_text(value: object, *, max_length: int, message: str, min_length: i
 
 
 def _validate_chart(value: object) -> dict:
-    if not isinstance(value, dict) or set(value) - {"interval", "timeFrame", "chartType", "studies"}:
+    if not isinstance(value, dict) or set(value) - {"interval", "timeFrame", "chartType", "studies", "indicators"}:
         raise SettingsValidationError("图表设置字段不正确。")
     result = {}
     for key, item in value.items():
         if key == "interval":
-            if not isinstance(item, str) or not re.fullmatch(r"(?:[1-9][0-9]{0,4}[SMHDW]?|[DWM])", item):
+            if not isinstance(item, str) or not re.fullmatch(r"(?:[1-9][0-9]{0,4}[SMHDWsmhdw]?|[DWMdwm])", item):
                 raise SettingsValidationError("图表周期无效。")
         elif key == "timeFrame":
             if not isinstance(item, str) or not (item == "all" or re.fullmatch(r"[1-9][0-9]{0,3}[smhdwMyY]", item)):
@@ -58,9 +58,67 @@ def _validate_chart(value: object) -> dict:
                             raise SettingsValidationError("图表指标参数过长。")
                         if type(setting) in (int, float) and (abs(setting) > 1e15 or not math.isfinite(setting)):
                             raise SettingsValidationError("图表指标参数数值无效。")
+        elif key == "indicators":
+            result[key] = _validate_indicator_settings(item)
+            continue
         result[key] = item
     if len(json.dumps(result, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")) > 32 * 1024:
         raise SettingsValidationError("图表设置不能超过 32KB。")
+    return result
+
+
+_INDICATOR_FIELDS = {
+    "ema": {"enabled", "periods", "colors"},
+    "supertrend": {"enabled", "period", "multiplier", "upColor", "downColor", "fillUpColor", "fillDownColor", "fillOpacity"},
+    "boll": {"enabled", "period", "multiplier", "upColor", "midColor", "lowColor"},
+    "macd": {"enabled", "fast", "slow", "signal", "difColor", "deaColor", "upColor", "downColor"},
+    "stoch": {"enabled", "rsi", "stoch", "k", "d", "kColor", "dColor"},
+}
+_HEX_COLOR = re.compile(r"#[0-9a-fA-F]{6}")
+
+
+def _indicator_number(value: object, *, minimum: float = 0, maximum: float = 500, integer: bool = False) -> object:
+    if type(value) not in (int, float) or not math.isfinite(value) or value < minimum or value > maximum or (integer and not isinstance(value, int)):
+        raise SettingsValidationError("指标参数数值无效。")
+    return value
+
+
+def _indicator_color(value: object) -> str:
+    if not isinstance(value, str) or not _HEX_COLOR.fullmatch(value):
+        raise SettingsValidationError("指标颜色值无效。")
+    return value
+
+
+def _validate_indicator_settings(value: object) -> dict:
+    if not isinstance(value, dict) or set(value) - set(_INDICATOR_FIELDS):
+        raise SettingsValidationError("指标设置格式不正确。")
+    result = {}
+    for group, raw in value.items():
+        if not isinstance(raw, dict) or set(raw) - _INDICATOR_FIELDS[group]:
+            raise SettingsValidationError("指标设置字段不正确。")
+        checked = {}
+        for field, item in raw.items():
+            if field == "enabled":
+                if type(item) is not bool:
+                    raise SettingsValidationError("指标启用状态无效。")
+            elif field in {"colors", "periods"}:
+                if not isinstance(item, list) or len(item) != 3:
+                    raise SettingsValidationError("指标数组参数无效。")
+                if field == "colors":
+                    checked[field] = [_indicator_color(color) for color in item]
+                    continue
+                checked[field] = [_indicator_number(period, minimum=1, maximum=500, integer=True) for period in item]
+                continue
+            elif field in {"upColor", "downColor", "fillUpColor", "fillDownColor", "midColor", "lowColor", "difColor", "deaColor", "kColor", "dColor"}:
+                item = _indicator_color(item)
+            elif field == "fillOpacity":
+                item = _indicator_number(item, minimum=0, maximum=1)
+            elif field == "multiplier":
+                item = _indicator_number(item, minimum=0.000001, maximum=50)
+            elif field in {"period", "fast", "slow", "signal", "rsi", "stoch", "k", "d"}:
+                item = _indicator_number(item, minimum=1, maximum=500, integer=True)
+            checked[field] = item
+        result[group] = checked
     return result
 
 

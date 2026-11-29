@@ -4,6 +4,10 @@
 
 保留信号页左右结构，统一为交易终端现有字体、字号、绿色选中态、红绿多空色、6px 圆角、1px 边框和紧凑间距；所有信号页样式限定在 `.signal-page` 下，避免覆盖盘面速览中的同名信号卡。信号列表、验证筛选、空态、错误态和 K 线弹层共用同一组控件与卡片规则。验证覆盖 `npm test`、`npm run build`、`git diff --check`，未执行真实交易。
 
+## Web 指标开关持久化修复（2026-11-30，本地）
+
+指标开关保存由 Django `/api/web/settings` 的 `chart.indicators` 校验接收并持久化；后端校验覆盖 enabled、周期、颜色、倍数和透明度，周期兼容 Web 使用的 `15m/1h/4h/1d` 小写后缀。刷新后禁用状态从云端设置恢复，不再回到默认启用。`web` Django 测试 5 项、Web `npm test`、`npm run build`、`manage.py check` 和 `makemigrations --check --dry-run` 通过。
+
 ## Web 持仓免确认平仓（2026-11-29，本地）
 
 持仓列表表头“操作”右侧新增小勾选框“无需确认”，默认不勾选且只在当前交易抽屉会话内生效。未勾选时“立即平仓”继续打开二次确认；勾选后直接复用现有 `position-close` 命令提交与结果轮询，不改后端交易安全链路，也未执行真实平仓。`frontend/trade-web` 的 `npm test`、`npm run build`、`git diff --check` 均通过；构建保留已有 JavaScript 包体积提示。
