@@ -44,7 +44,7 @@ services:
   api:
     <<: *python
     ports: ['127.0.0.1:8787:8787']
-    mem_limit: 256m
+    mem_limit: 512m
     healthcheck:
       test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8787/v1/health', timeout=5)"]
       interval: 30s
@@ -54,7 +54,7 @@ services:
   market:
     <<: *python
     command: [python, manage.py, market_stream]
-    mem_limit: 192m
+    mem_limit: 512m
     healthcheck:
       test: [CMD, python, manage.py, integration_health, market]
       interval: 30s
@@ -64,7 +64,7 @@ services:
   worker:
     <<: *python
     command: [python, manage.py, mobile_worker]
-    mem_limit: 192m
+    mem_limit: 256m
     healthcheck:
       test: [CMD, python, manage.py, integration_health, worker]
       interval: 30s
@@ -79,7 +79,7 @@ services:
         target: /run/tradetools-secrets
         read_only: true
     command: [python, manage.py, run_scheduler]
-    mem_limit: 192m
+    mem_limit: 256m
     healthcheck:
       test: [CMD, python, manage.py, integration_health, scheduler]
       interval: 30s
