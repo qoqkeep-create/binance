@@ -1,5 +1,13 @@
 # 整合环境部署与运维
 
+## 精简无引用 app 与数据库保留窗口清理发布（2026-11-29，北京时间）
+
+源码 **`3953705`**（本地已提交，未推送 GitHub）发布到 **47.80.22.243（首尔服务器）**，release **`integrated-quick-3953705`**（current 已指向）。移除前端无引用且无路由的 `invites`／`experiences`／`plans`（INSTALLED_APPS、路由、目录全删），`market_stream.0007_drop_legacy_apps_tables` 在生产库 DROP 3 张表（`invite_code`、`trading_experience`、`trading_plan`）；删除前导出 `trading_experience` 8 行备份 `integrated-20261129-research-drop-b20f277/trading_experience-8rows.sql.gz`（2.2K，gzip 校验通过）。
+
+新增 `market_stream/retention.py` 保留窗口清理：K 线按周期保留（1m 7 天／3m 5m 30 天／15m 30m 90 天／1h 180 天／2h–16h 365 天，日线永久，按客户端图表 1500 根上限设定），图表诊断 7 天、资金投递记录 90 天、过期 JWT 黑名单与 session；scheduler 每日北京时间 03:30 执行（job `purge_retention`），管理命令 `manage.py purge_retention` 可手动触发，分批删除防锁表。首次清理在发布后手动执行，目标把 K 线表从 1362 万行降至约 150 万行以内。
+
+受控迁移流程：一致性全库备份 `integrated-20261129-lean-3953705/integrated-before.sql.gz`（516M，gzip 校验通过）→ 切换前活动命令 0／持仓 1 → 新镜像 `tradetools-integrated:integrated-quick-3953705` 执行 `migrate --noinput` 应用 0007 后切换四容器。验证：3 张旧表计数 0、`django_migrations` 含 `market_stream 0007`、四容器 healthy、公网 health（IP 与 `ba.wow211.com` 双入口）database／migrations／scheduler 全 true。旧 release `integrated-quick-d6ba62f` 保留可回退。
+
 ## 信号研究功能彻底删除·受控迁移发布（2026-11-29，北京时间）
 
 源码 **`b20f277`＋`d6ba62f`**（本地已提交，未推送 GitHub）发布到 **47.80.22.243（首尔服务器）**，release **`integrated-quick-d6ba62f`**（current 已指向）。删除 `server/signal_research/` 目录（空包与 0001–0004 历史迁移），新增 `market_stream.0006_drop_signal_research_tables` 在生产库 DROP 4 张空表（`signal_research_strategy`、`signal_research_sample`、`signal_research_ai_model`、`signal_research_researchaimodelselection`；删除前核对 0 行，`researchaimodelselection` 有 FK 引用 `ai_model`，先删引用方）。

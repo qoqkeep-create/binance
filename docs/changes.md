@@ -1,5 +1,9 @@
 # 变更与验收记录
 
+## 2026-11-29：精简无引用 app 与数据库保留窗口清理
+
+按瘦身方案（2 核 4G 轻量化运行）执行：移除前端无引用且无路由的 `invites`／`experiences`／`plans`（INSTALLED_APPS、`/v1/experience/`、`/v1/plan/` 路由与目录全删），新增 `market_stream.0007_drop_legacy_apps_tables` 在生产库 DROP 3 张表（删除前 `trading_experience` 8 行已导出备份）。新增 `market_stream/retention.py` 保留窗口清理：K 线按周期保留（1m 7 天…16h 365 天，日线永久，按客户端图表 1500 根上限设定）、图表诊断 7 天、资金投递记录 90 天、过期 JWT 黑名单与 session；scheduler 每日北京时间 03:30 执行 `purge_retention` job，`manage.py purge_retention` 可手动触发，分批删除防锁表。本地验证：`manage.py check` 无问题、`makemigrations --check` 无漂移、退役回归＋scheduler 连接测试（含新 job）8 项通过、清理函数 sqlite 冒烟正常（users.tests 因本地 Redis 未启动环境性失败，与本次改动无关）。带迁移走受控发布：一致性备份（516M 校验通过）→ 新镜像 `migrate --noinput` 应用 0007 → 切换四容器，release **`integrated-quick-3953705`** 已上线 **47.80.22.243（首尔服务器）**，3 表计数 0、迁移记录存在、四容器 healthy、双入口 health 全 true，首次清理执行中，详见 [运维](operations.md)。提交 `3953705` 本地已提交，未推送 GitHub。
+
 ## 2026-11-29：信号研究功能彻底删除（目录与数据库表）
 
 按用户要求彻底去掉信号研究：删除 `server/signal_research/` 目录（空包与 0001–0004 历史迁移），新增 `market_stream.0006_drop_signal_research_tables` 迁移，在生产库 DROP 4 张空表（`signal_research_strategy`、`signal_research_sample`、`signal_research_ai_model`、`signal_research_researchaimodelselection`，删除前核对均为 0 行；`researchaimodelselection` 有 FK 引用 `ai_model`，迁移按先删引用方顺序执行，修复提交 `d6ba62f`）。退役守卫测试 `common/test_retired_modules.py` 保留。本地验证：`manage.py check` 无问题、迁移在 sqlite 应用成功、退役回归 4 项通过、`makemigrations --check` 无漂移（market_stream 全量测试因本地 Redis 6387 未启动产生连接类错误，属环境问题与本次改动无关）。带迁移未走快速路径，发布为受控迁移流程：一致性备份 `integrated-before.sql.gz`（516MB 校验通过）→ 新镜像 `migrate --noinput` 应用 0006 → 切换四容器，release **`integrated-quick-d6ba62f`** 已上线 **47.80.22.243（首尔服务器）**，验证研究表计数 0、迁移记录存在、四容器 healthy、health 三项全 true，详见 [运维](operations.md)。提交 `b20f277`＋`d6ba62f` 本地已提交，未推送 GitHub。
