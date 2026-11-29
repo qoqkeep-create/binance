@@ -1,6 +1,7 @@
 """EMA 多头回踩信号：规则逻辑与 API 契约测试。"""
 
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.core.cache import cache
 from django.test import Client, TestCase, override_settings
@@ -243,6 +244,32 @@ class ScanIntervalTests(TestCase):
 
     def test_scan_interval_returns_hit(self):
         signals = scan_interval("15m")
+        self.assertTrue(any(s["symbol"] == "BTCUSDT" for s in signals))
+
+    def test_scan_interval_keeps_signal_when_latest_candle_lags_clock(self):
+        """A one-period collector lag must not shrink the query below 220 bars."""
+        MarketCandle.objects.all().delete()
+        now = 1_800_000_000_000
+        rows = pullback_at(trend_rows(220, 0.01), ema.MID, 0.001)
+        base_open = now - (ema.LOOKBACK_BARS + 1) * ema.INTERVAL_MS["15m"]
+        MarketCandle.objects.bulk_create([
+            MarketCandle(
+                symbol="BTCUSDT",
+                interval="15m",
+                open_time=base_open + i * ema.INTERVAL_MS["15m"],
+                close_time=base_open + i * ema.INTERVAL_MS["15m"] + ema.INTERVAL_MS["15m"] - 1,
+                open_price=Decimal(row[2]),
+                high_price=Decimal(row[2]),
+                low_price=Decimal(row[1]),
+                close_price=Decimal(row[2]),
+                volume=Decimal("0"),
+                quote_volume=Decimal("0"),
+            )
+            for i, row in enumerate(rows)
+        ])
+
+        with patch("signal_engine.ema.time.time", return_value=now / 1000):
+            signals = scan_interval("15m")
         self.assertTrue(any(s["symbol"] == "BTCUSDT" for s in signals))
 
 

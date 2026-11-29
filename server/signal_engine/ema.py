@@ -146,7 +146,11 @@ def _scope_symbols(scope):
 def scan_interval(interval, scope="all"):
     from market_stream.models import MarketCandle
 
-    since = int(time.time() * 1000) - LOOKBACK_BARS * INTERVAL_MS[interval]
+    # The collector stores completed candles, so the newest row can be one or
+    # more periods behind the wall clock. Leave two periods of headroom or the
+    # exact 220-bar query window can return only 218–219 rows and skip every
+    # symbol before EMA calculation.
+    since = int(time.time() * 1000) - (LOOKBACK_BARS + 2) * INTERVAL_MS[interval]
     rows_by_symbol = defaultdict(list)
     query = MarketCandle.objects.filter(interval=interval, open_time__gte=since)
     if scope == "pinned":
