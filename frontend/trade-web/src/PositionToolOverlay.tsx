@@ -103,14 +103,55 @@ function clampEntryToEdges(position: PositionTool, price: number): number {
   const hi = Math.max(position.targetPrice, position.stopPrice) - span * 0.05;
   return Math.min(hi, Math.max(lo, price));
 }
-function sanitizeDraft(draft: Draft, minSpan = 60): PositionTool {
-  const minDistance = Math.max(0.00000001, draft.entryPrice * 0.002);
+function sanitizeDraft(draft: Draft, minSpan = 60, minDistanceOverride?: number): PositionTool {
+  const minDistance = minDistanceOverride ?? Math.max(0.00000001, draft.entryPrice * 0.002);
   const distance = Math.max(minDistance, Math.abs(draft.targetPrice - draft.entryPrice));
   const targetPrice = draft.direction === "long" ? draft.entryPrice + distance : draft.entryPrice - distance;
   const stopPrice = draft.direction === "long" ? draft.entryPrice - distance : draft.entryPrice + distance;
   const startTime = Math.min(draft.startTime, draft.endTime);
   const endTime = Math.max(draft.startTime, draft.endTime);
   return { id: newId(), direction: draft.direction, startTime, endTime: endTime >= startTime + minSpan ? endTime : startTime + minSpan, entryPrice: draft.entryPrice, targetPrice, stopPrice, createdAt: Date.now() };
+}
+
+interface CandleWindowEstimate { avgRange: number; visibleHigh: number; visibleLow: number; paneHigh?: number; paneLow?: number }
+// 用当前周期可视 K 线高低差的中间值当"个子"，避免个别巨量 K 线把平均值带偏。
+function estimateCandleRange(data: ReadonlyArray<{ high: number; low: number }>, from: number | null, to: number | null): CandleWindowEstimate | null {
+  if (!data.length) return null;
+  const start = from !== null && Number.isFinite(from) ? Math.max(0, Math.floor(from)) : 0;
+  const end = to !== null && Number.isFinite(to) ? Math.min(data.length - 1, Math.ceil(to)) : data.length - 1;
+  const window = data.slice(start, end + 1).slice(-80);
+  if (window.length < 2) return null;
+  let visibleHigh = -Infinity;
+  let visibleLow = Infinity;
+  const ranges: number[] = [];
+  for (const candle of window) {
+    if (!(candle.high > 0) || !(candle.low > 0) || candle.high < candle.low) continue;
+    if (candle.high > visibleHigh) visibleHigh = candle.high;
+    if (candle.low < visibleLow) visibleLow = candle.low;
+    const spread = candle.high - candle.low;
+    if (spread > 0) ranges.push(spread);
+  }
+  if (!ranges.length || !Number.isFinite(visibleHigh) || !Number.isFinite(visibleLow) || visibleHigh <= visibleLow) return null;
+  const sorted = [...ranges].sort((a, b) => a - b);
+  const avgRange = sorted[Math.floor(sorted.length / 2)];
+  return avgRange > 0 ? { avgRange, visibleHigh, visibleLow } : null;
+}
+// 初始止盈/止损距离：约 2.5 根个子（下限 1.2 根、上限可视跨度的 8%），并收进主图可视区间。
+function initialToolDistance(entryPrice: number, window: CandleWindowEstimate | null): number {
+  if (!window) return Math.max(0.00000001, entryPrice * 0.002);
+  const byCandle = window.avgRange * 2.5;
+  const minByCandle = window.avgRange * 1.2;
+  const maxBySpan = (window.visibleHigh - window.visibleLow) * 0.08;
+  const desired = Math.min(Math.max(byCandle, minByCandle), maxBySpan);
+  const paneHigh = window.paneHigh ?? window.visibleHigh;
+  const paneLow = window.paneLow ?? window.visibleLow;
+  const maxAllowed = Math.min(paneHigh - entryPrice, entryPrice - paneLow);
+  return Math.max(0.00000001, Math.min(desired, maxAllowed));
+}
+// 拖拽落点与预览的最小距离守卫：约 1 根个子，且不超过可视跨度的 8%。
+function toolMinDistance(window: CandleWindowEstimate | null): number | undefined {
+  if (!window) return undefined;
+  return Math.max(0.00000001, Math.min(window.avgRange, (window.visibleHigh - window.visibleLow) * 0.08));
 }
 
 export default function PositionToolOverlay({ currentPrice, readOnly = false, activeTool, onActiveToolChange, activeLineTool, onActiveLineToolChange, api, clearSignal = 0 }: PositionToolOverlayProps) {
@@ -135,6 +176,21 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
 
   const candleSeries: ISeriesApi<"Candlestick"> | undefined = api?.panes()[0]?.getSeries().find((s): s is ISeriesApi<"Candlestick"> => s.seriesType() === "Candlestick");
   const timeScale = api?.timeScale();
+  // 每次调用实时读 data()：指针监听只注册一次，捕获旧快照会在切周期后用错末根时间/周期差。
+  const readCandleWindow = (): CandleWindowEstimate | null => {
+    const data = candleSeries?.data() ?? [];
+    if (!data.length) return null;
+    const vr = timeScale?.getVisibleLogicalRange();
+    const bars = data.filter((d) => "high" in d) as ReadonlyArray<{ high: number; low: number }>;
+    const estimate = estimateCandleRange(bars, vr?.from ?? null, vr?.to ?? null);
+    if (!estimate) return null;
+    const pr = candleSeries?.priceScale().getVisibleRange();
+    if (pr && Number.isFinite(pr.from) && Number.isFinite(pr.to) && pr.to > pr.from) {
+      estimate.paneHigh = pr.to;
+      estimate.paneLow = pr.from;
+    }
+    return estimate;
+  };
   // 换算必须每次调用实时读 data()：指针监听只注册一次，捕获旧快照会在切周期后
   // 用错末根时间/周期差（中间区命中失效、拖不动、工具飞出屏幕）。
   const timeGrid = () => {
@@ -327,21 +383,16 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
     if (!live.draft) return;
     const point = dataPoint(event);
     let finished: Draft | null = point ? { ...live.draft, endTime: point.t, targetPrice: point.p, stopPrice: point.p } : null;
-    // 单击（未拖动）落一个初始尺寸框：宽＝可见根数 18%（按周期换算成整根）、高＝主图高上下各 15%，保持同层。
+    // 单击（未拖动）落一个初始尺寸框：宽＝可见根数 18%、高＝约 2.5 根当前周期 K 线个子，保持同层。
     if (finished && point && point.t === live.draft.startTime && point.p === live.draft.entryPrice) {
-      const px = pixelPoint(event);
-      const surface = surfaceRef.current;
       const data = candleSeries?.data() ?? [];
       const interval = data.length > 1 ? Number(data[1].time) - Number(data[0].time) : 60;
       const vr = timeScale?.getVisibleLogicalRange();
       const bars = Math.max(2, Math.round((vr ? vr.to - vr.from : 80) * 0.18));
-      const pUp = px && surface ? yToPrice(px.y - surface.clientHeight * 0.15) : null;
-      if (pUp !== null) {
-        const distance = Math.abs(pUp - finished.entryPrice);
-        finished = { ...finished, endTime: finished.startTime + bars * interval, targetPrice: finished.entryPrice + distance, stopPrice: finished.entryPrice - distance };
-      }
+      const distance = initialToolDistance(finished.entryPrice, readCandleWindow());
+      finished = { ...finished, endTime: finished.startTime + bars * interval, targetPrice: finished.entryPrice + distance, stopPrice: finished.entryPrice - distance };
     }
-    const completed = finished ? sanitizeDraft(finished, timeGrid()?.interval ?? 60) : null;
+    const completed = finished ? sanitizeDraft(finished, timeGrid()?.interval ?? 60, toolMinDistance(readCandleWindow())) : null;
     if (completed) {
       setToolState((state) => ({ ...state, positions: [...state.positions.slice(-11), completed] }));
       setSelectedId(completed.id);
@@ -371,7 +422,7 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
     setDragHandle({ id, handle });
   }
   function clearLineSelection() { setSelectedLineId(null); setLineMenu(null); }
-  const previewPosition = draft ? sanitizeDraft(draft, timeGrid()?.interval ?? 60) : null;
+  const previewPosition = draft ? sanitizeDraft(draft, timeGrid()?.interval ?? 60, toolMinDistance(readCandleWindow())) : null;
   const renderedPositions = previewPosition ? [...toolState.positions, previewPosition] : toolState.positions;
   const selectedLine = chartLines.find((line) => line.id === selectedLineId) ?? null;
 
