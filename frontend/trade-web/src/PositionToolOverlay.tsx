@@ -11,6 +11,7 @@ import {
   type PositionToolDefaults,
 } from "./lib/positionTools";
 import { priceScaleFormatter } from "./lib/priceFormat";
+import { BRAND_GREEN } from "./lib/indicatorSettings";
 import "./position-tools.css";
 
 interface PositionToolOverlayProps {
@@ -34,8 +35,9 @@ type MoveDrag = { id: string; startTime: number; startPrice: number; origin: Pos
 const toolsPreferenceFallback: PositionToolState = { defaults: defaultPositionToolDefaults, positions: [] };
 const LOCAL_STORAGE_KEY = "trade-web-position-tools-v2";
 const LINE_STORAGE_KEY = "trade-web-chart-lines-v1";
-const LINE_COLORS = ["#2EBD85", "#F6465D", "#2D7FF9", "#F5B942", "#FFFFFF", "#A78BFA", "#F06292"];
-const LINE_COLOR_NAMES: Record<string, string> = { "#2EBD85": "绿", "#F6465D": "红", "#2D7FF9": "蓝", "#F5B942": "金", "#FFFFFF": "白", "#A78BFA": "紫", "#F06292": "粉" };
+const LINE_COLORS = [BRAND_GREEN, "#F6465D", "#2D7FF9", "#F5B942", "#FFFFFF", "#A78BFA", "#F06292"];
+const LINE_COLOR_NAMES: Record<string, string> = { [BRAND_GREEN]: "绿", "#F6465D": "红", "#2D7FF9": "蓝", "#F5B942": "金", "#FFFFFF": "白", "#A78BFA": "紫", "#F06292": "粉" };
+const normalizeLineColor = (color: string) => color.toUpperCase() === "#2EBD85" ? BRAND_GREEN : color;
 const LINE_WIDTHS = [1, 2, 3, 4, 5, 6];
 const LINE_STYLES: { value: ChartLineStyle; label: string }[] = [{ value: "solid", label: "实线" }, { value: "dashed", label: "虚线" }, { value: "dotted", label: "点线" }];
 const formatPrice = (value: number) => value >= 1000 ? value.toLocaleString("en-US", { maximumFractionDigits: 2 }) : value >= 1 ? value.toFixed(4) : value.toFixed(6);
@@ -72,7 +74,7 @@ function isChartLine(value: unknown): value is ChartLine {
   return typeof line.id === "string" && line.id.length > 0 && line.id.length <= 80
     && (line.orientation === "horizontal" || line.orientation === "vertical")
     && (line.orientation === "horizontal" ? typeof line.price === "number" && Number.isFinite(line.price) && line.price > 0 : typeof line.time === "number" && Number.isFinite(line.time))
-    && typeof line.color === "string" && LINE_COLORS.includes(line.color)
+    && typeof line.color === "string" && (LINE_COLORS.includes(line.color) || line.color.toUpperCase() === "#2EBD85")
     && typeof line.lineWidth === "number" && [1, 2, 3, 4, 5, 6].includes(line.lineWidth)
     && (line.lineStyle === "solid" || line.lineStyle === "dashed" || line.lineStyle === "dotted")
     && typeof line.createdAt === "number" && Number.isFinite(line.createdAt);
@@ -82,7 +84,9 @@ function readLocalChartLines(): ChartLine[] {
     const raw = window.localStorage.getItem(LINE_STORAGE_KEY);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length <= 48 && parsed.every(isChartLine) ? parsed : [];
+    return Array.isArray(parsed) && parsed.length <= 48 && parsed.every(isChartLine)
+      ? (parsed as ChartLine[]).map((line) => ({ ...line, color: normalizeLineColor(line.color) }))
+      : [];
   } catch {
     return [];
   }
@@ -96,7 +100,7 @@ function readLineDefaults(): LineDefaults {
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<LineDefaults>;
     return {
-      color: typeof parsed.color === "string" && LINE_COLORS.includes(parsed.color) ? parsed.color : fallback.color,
+      color: typeof parsed.color === "string" && (LINE_COLORS.includes(parsed.color) || parsed.color.toUpperCase() === "#2EBD85") ? normalizeLineColor(parsed.color) : fallback.color,
       lineWidth: [1, 2, 3, 4, 5, 6].includes(parsed.lineWidth as number) ? parsed.lineWidth as number : 1,
       lineStyle: parsed.lineStyle === "dashed" || parsed.lineStyle === "dotted" ? parsed.lineStyle : "solid",
     };

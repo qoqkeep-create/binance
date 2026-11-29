@@ -17,7 +17,7 @@ import { marketRealtime } from "./lib/realtime";
 import { buildChartIndicators, type ChartIndicatorSeries } from "./lib/chartIndicators";
 import { mergeCandle, mergeTicker, mergeBucketKline, sourceClosesBucket } from "./lib/candleMerge";
 import { getCachedKlines, putCachedKlines } from "./lib/klineCache";
-import { DEFAULT_INDICATORS, mergeIndicatorSettings, type IndicatorSettings } from "./lib/indicatorSettings";
+import { BRAND_GREEN, DEFAULT_INDICATORS, mergeIndicatorSettings, type IndicatorSettings } from "./lib/indicatorSettings";
 import { createSupertrendBandView, type BandPoint, type BandFillConfig } from "./lib/supertrendBand";
 import { createSupertrendLineView, type SupertrendLinePoint, type SupertrendLineConfig } from "./lib/supertrendLine";
 import { createMacdHistogramView, type MacdBarPoint, type MacdHistogramConfig } from "./lib/macdHistogram";
@@ -40,8 +40,8 @@ function validChartPreference(value: unknown): value is ChartPreference {
 }
 
 const THEMES = {
-  dark: { bg: "#212731", text: "#F0F0F4", grid: "rgba(240, 244, 250, 0.045)", zero: "#333B47", sep: "#5C6675", up: "#28A473", down: "#F63C55" },
-  light: { bg: "#FFFFFF", text: "#181A20", grid: "rgba(24, 26, 32, 0.045)", zero: "#EAECEF", sep: "#B8BFC9", up: "#2EBD85", down: "#F6465D" },
+  dark: { bg: "#212731", text: "#F0F0F4", grid: "rgba(240, 244, 250, 0.045)", zero: "#333B47", sep: "#5C6675", up: BRAND_GREEN, down: "#F63C55" },
+  light: { bg: "#FFFFFF", text: "#181A20", grid: "rgba(24, 26, 32, 0.045)", zero: "#EAECEF", sep: "#B8BFC9", up: BRAND_GREEN, down: "#F6465D" },
 };
 
 // 十字线只在各序列上保留竖横参考线，不显示小圆点标记。
@@ -117,16 +117,16 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const bandRef = useRef<ISeriesApi<"Custom", Time, BandPoint | WhitespaceData<Time>> | null>(null);
-  const bandConfigRef = useRef<BandFillConfig>({ fillUpColor: "#28A473", fillDownColor: "#F63C55", fillOpacity: 0.16 });
+  const bandConfigRef = useRef<BandFillConfig>({ fillUpColor: BRAND_GREEN, fillDownColor: "#F63C55", fillOpacity: 0.16 });
   const candleRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const emaRefs = useRef<Array<ISeriesApi<"Line"> | null>>([null, null, null]);
   const bollUpRef = useRef<ISeriesApi<"Line"> | null>(null);
   const bollMidRef = useRef<ISeriesApi<"Line"> | null>(null);
   const bollLowRef = useRef<ISeriesApi<"Line"> | null>(null);
   const stLineRef = useRef<ISeriesApi<"Custom", Time, StLineDataPoint> | null>(null);
-  const stLineConfigRef = useRef<SupertrendLineConfig>({ upColor: "#28A473", downColor: "#F63C55", lineWidth: 1.3 });
+  const stLineConfigRef = useRef<SupertrendLineConfig>({ upColor: BRAND_GREEN, downColor: "#F63C55", lineWidth: 1.3 });
   const macdHistRef = useRef<ISeriesApi<"Custom", Time, MacdDataPoint> | null>(null);
-  const macdConfigRef = useRef<MacdHistogramConfig>({ upColor: "#28A473", downColor: "#F63C55", zeroColor: "#333B47" });
+  const macdConfigRef = useRef<MacdHistogramConfig>({ upColor: BRAND_GREEN, downColor: "#F63C55", zeroColor: "#333B47" });
   const macdDifRef = useRef<ISeriesApi<"Line"> | null>(null);
   const macdDeaRef = useRef<ISeriesApi<"Line"> | null>(null);
   const stochKRef = useRef<ISeriesApi<"Line"> | null>(null);
@@ -234,13 +234,13 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
         const cs = candlesRef.current;
         const refClose = cs.length > 1 ? cs[cs.length - 2].close : close;
         tickDirRef.current = close >= refClose ? 1 : -1;
-        const dirColor = tickDirRef.current === 1 ? "#28A473" : "#F63C55";
-        const pnlColor = pnl >= 0 ? "#28A473" : "#F63C55";
+        const dirColor = tickDirRef.current === 1 ? BRAND_GREEN : "#F63C55";
+        const pnlColor = pnl >= 0 ? BRAND_GREEN : "#F63C55";
         desired.set("entry", { price: entry, text: `开仓 ${priceScaleFormatter(entry)}`, color: "#3179F5", style: LineStyle.Dashed });
         if (Number.isFinite(stop) && stop > 0) desired.set("stop", { price: stop, text: `止损 -${loss.toFixed(2)}U`, color: "#F63C55", style: LineStyle.Dashed });
         desired.set("pnl", { price: close, text: `${pnl >= 0 ? "浮盈" : "浮亏"} ${pnl >= 0 ? "+" : "-"}${Math.abs(pnl).toFixed(2)}U`, color: dirColor, labelColor: pnlColor, style: LineStyle.Dotted });
         tpOrdersRef.current.forEach((tp, index) => {
-          if (Number.isFinite(tp.price) && tp.price > 0) desired.set(tp.key, { price: tp.price, text: `止盈${tpOrdersRef.current.length > 1 ? ` L${index + 1}` : ""} ${priceScaleFormatter(tp.price)}`, color: "#28A473", style: LineStyle.Dashed });
+          if (Number.isFinite(tp.price) && tp.price > 0) desired.set(tp.key, { price: tp.price, text: `止盈${tpOrdersRef.current.length > 1 ? ` L${index + 1}` : ""} ${priceScaleFormatter(tp.price)}`, color: BRAND_GREEN, style: LineStyle.Dashed });
         });
       }
     }

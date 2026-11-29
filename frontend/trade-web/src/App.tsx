@@ -329,7 +329,7 @@ function TerminalApp() {
             <button type="button" className={insightMode === "pulse" ? "active" : ""} aria-pressed={insightMode === "pulse"} onClick={() => { setInsightMode("pulse"); setShowAssistant(false); }}><LayoutDashboard size={13} aria-hidden="true" />盘面</button>
             <button type="button" className={insightMode === "trade" ? "active" : ""} aria-pressed={insightMode === "trade"} onClick={() => { setInsightMode("trade"); setShowAssistant(false); }}><ArrowLeftRight size={13} aria-hidden="true" />交易</button>
           </div>
-          <div hidden={insightMode !== "trade"}><TradePanel symbol={selectedSymbol} price={selectedPrice} visible={insightMode === "trade" && activeNav === "行情"} stopPriceRequest={stopPriceRequest} onNavigate={(kind) => { setAccountFocus({ kind, at: Date.now() }); setActiveNav("账户"); }} /></div>
+          <div hidden={insightMode !== "trade"}><TradePanel symbol={selectedSymbol} price={selectedPrice} visible={insightMode === "trade" && activeNav === "行情"} stopPriceRequest={stopPriceRequest} onOpenSuccess={(openedSymbol) => { setSelectedSymbol(openedSymbol); void refreshPositions(); }} onViewPosition={(openedSymbol) => { setSelectedSymbol(openedSymbol); setActiveNav("行情"); setDockOpen(true); void refreshPositions(); }} onNavigate={(kind) => { setAccountFocus({ kind, at: Date.now() }); setActiveNav("账户"); }} /></div>
           <div hidden={insightMode !== "pulse"}>
           <div className="price-card" aria-label="当前价格与涨跌">
             <div className="price-card-top">

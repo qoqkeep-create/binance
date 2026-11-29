@@ -14,8 +14,8 @@
   --muted: #a1a5ae;
   --muted-dark: #8a909a;
   --green: #00a88f;
-  --assistant-button-bg: #5bd5b8;
-  --assistant-button-text: #092620;
+  --assistant-button-bg: var(--green);
+  --assistant-button-text: #06281c;
   --red: #ff5669;
   font-family: var(--font-ui);
   font-synthesis: none;
@@ -36,9 +36,9 @@
   --text: #20242a;
   --muted: #525a65;
   --muted-dark: #626b77;
-  --green: #11765e;
-  --assistant-button-bg: #08725c;
-  --assistant-button-text: #fff;
+  --green: #00a88f;
+  --assistant-button-bg: var(--green);
+  --assistant-button-text: #06281c;
   --red: #c12b40;
 }
 
@@ -63,11 +63,11 @@ button { color: inherit; border: 0; cursor: pointer; }
 .main-nav { align-self: stretch; display: flex; align-items: stretch; gap: 4px; padding: 7px 0; border: 0; border-radius: 0; background: transparent; }
 .nav-item { display: flex; gap: 7px; align-items: center; height: 100%; padding: 0 18px; border-radius: 6px; background: transparent; color: var(--muted); font-size: 14px; font-weight: 600; letter-spacing: .04em; transition: none; white-space: nowrap; }
 .nav-item:hover { color: var(--text); background: var(--panel-hover); }
-.nav-item.active { background: #2DBD85; color: #0b1220; }
-html[data-theme="light"] .nav-item.active { background: #186a4e; color: #ffffff; }
+.nav-item.active { background: var(--green); color: #06281c; }
+html[data-theme="light"] .nav-item.active { background: var(--green); color: #06281c; }
 .nav-badge { padding: 2px 5px; border: 1px solid var(--line); border-radius: 3px; color: var(--green); font: 8px var(--font-ui); letter-spacing: .05em; }
-.nav-item.active .nav-badge { border-color: color-mix(in srgb, #0b1220 45%, transparent); color: #0b1220; }
-html[data-theme="light"] .nav-item.active .nav-badge { border-color: color-mix(in srgb, #ffffff 55%, transparent); color: #ffffff; }
+.nav-item.active .nav-badge { border-color: color-mix(in srgb, #06281c 45%, transparent); color: #06281c; }
+html[data-theme="light"] .nav-item.active .nav-badge { border-color: color-mix(in srgb, #06281c 45%, transparent); color: #06281c; }
 .top-actions { display: flex; align-items: center; gap: 12px; margin-left: auto; }.connection-status { display: flex; align-items: center; gap: 7px; color: var(--muted); font: 10px var(--font-ui); letter-spacing: .04em; }
 .status-light { display: inline-block; width: 6px; height: 6px; background: var(--muted-dark); border-radius: 50%; }.status-light.is-live { background: var(--green); box-shadow: 0 0 9px color-mix(in srgb, var(--green) 30%, transparent); }
 .icon-btn, .toolbar-icon, .rail-config, .star-btn { width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); background: transparent; border-radius: 5px; transition: color .2s, background .2s; }.icon-btn:hover, .toolbar-icon:hover, .rail-config:hover:hover { color: var(--text); background: var(--panel-hover); }
@@ -419,12 +419,13 @@ html[data-theme="light"] .nav-item.active .nav-badge { border-color: color-mix(i
 .trade-strategy > button:not(.trade-strategy-link) { padding: 6px 10px; border: 1px solid var(--line); border-radius: 5px; background: transparent; color: var(--accent-strong); font: 12px var(--font-ui); }
 .trade-submit { padding: 12px; border: 0; border-radius: 6px; background: var(--green); color: #06281c; font: 600 15px var(--font-ui); }
 .trade-submit:disabled { opacity: .45; }.trade-submit.is-short { background: var(--red); color: #ffffff; }
-html[data-theme="light"] .trade-submit { color: #ffffff; }
+html[data-theme="light"] .trade-submit { color: #06281c; }
 .pg-confirm footer button.is-long { background: var(--green); border-color: var(--green); color: #06281c; }
-html[data-theme="light"] .pg-confirm footer button.is-long { color: #ffffff; }
+html[data-theme="light"] .pg-confirm footer button.is-long { color: #06281c; }
 
 /* Maker 委托等待成交弹窗 */
 .maker-pending { width: min(340px, 90vw); }
+.maker-only-badge { display: inline-flex; align-items: center; padding: 2px 7px; border: 1px solid var(--green); border-radius: 5px; color: var(--green); font: 600 11px var(--font-ui); font-style: normal; white-space: nowrap; }
 .maker-pending-sub { font-size: 13px; }
 .maker-pending-prices { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
 .maker-price-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -435,6 +436,13 @@ html[data-theme="light"] .pg-confirm footer button.is-long { color: #ffffff; }
 .maker-waiting::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px color-mix(in srgb, var(--green) 40%, transparent); }
 .maker-filled { color: var(--muted); font: 11px var(--font-ui); }
 .maker-notice { color: var(--red); font: 12px var(--font-ui); }
+.open-success-backdrop { z-index: 80; }
+.open-success { width: min(360px, 90vw); }
+.open-success header { justify-content: flex-start; }
+.open-success header strong { color: var(--green); font-size: 16px; }
+.open-success p { line-height: 1.55; }
+.open-success footer { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.open-success footer button { min-height: 36px; }
 
 .pg-note { padding: 0 0 8px; color: var(--green); font: 12px var(--font-ui); }
 .pg-order-actions { justify-content: flex-end; }
@@ -497,7 +505,7 @@ html[data-theme="light"] .pg-confirm footer button.is-long { color: #ffffff; }
 .pg-card footer { justify-content: flex-end; }
 .pg-close-btn { padding: 2px 6px; border: 0; border-radius: 0; background: transparent; color: var(--green); font: 700 11px var(--font-ui); }
 .pg-close-btn:hover { background: transparent; text-decoration: underline; }.pg-close-btn:disabled { cursor: default; opacity: .55; text-decoration: none; }
-html[data-theme="light"] .pg-close-btn { color: #ffffff; }
+html[data-theme="light"] .pg-close-btn { color: var(--green); }
 .pg-margin { cursor: pointer; background: transparent; }
 .trade-field > span:first-child { flex: none; white-space: nowrap; }
 .trade-input-wrap { position: relative; width: 100%; display: flex; }
@@ -542,7 +550,7 @@ html[data-theme="light"] .pg-close-btn { color: #ffffff; }
 .pd-side { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 4px; font: 600 10px/1 var(--font-ui); }
 .pd-side.long { color: #06281c; background: var(--green); }
 .pd-side.short { color: #fff; background: var(--red); }
-html[data-theme="light"] .pd-side.long { color: #fff; }
+html[data-theme="light"] .pd-side.long { color: #06281c; }
 .positions-dock-card header > .pd-up, .positions-dock-card header > .pd-down { margin-left: 0; font: 600 12px var(--font-ui); }
 .positions-dock-card-grid { display: contents; color: var(--muted-dark); font: 11px var(--font-ui); }
 .positions-dock-card-grid span { display: flex; flex-direction: row; align-items: baseline; gap: 4px; min-width: 0; white-space: nowrap; }
@@ -579,6 +587,17 @@ html[data-theme="light"] .pd-side.long { color: #fff; }
 
 .trade-static { flex-direction: row; align-items: center; justify-content: space-between; }.trade-static strong { color: var(--text); font: 600 14px var(--font-ui); font-variant-numeric: tabular-nums; }.trade-fee-row { padding: 2px 0; }.trade-info { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }.trade-info > div { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }.trade-info span { color: var(--muted-dark); font: 10px var(--font-ui); }.trade-info strong { color: var(--text); font: 500 12px var(--font-ui); font-variant-numeric: tabular-nums; }.insight-panel, .pg-scroll { scrollbar-width: none; }.insight-panel::-webkit-scrollbar, .pg-scroll::-webkit-scrollbar { display: none; }
 .positions-dock-action-heading { display: flex; align-items: center; justify-content: space-between; gap: 5px; overflow: visible !important; }.positions-dock-action-heading > label { display: inline-flex; align-items: center; gap: 3px; color: var(--muted); font: 10px var(--font-ui); white-space: nowrap; cursor: pointer; }.positions-dock-action-heading input[type="checkbox"] { width: 12px; height: 12px; margin: 0; accent-color: var(--green); cursor: pointer; }
+
+/* 交易抽屉高度由底部拖拽条控制；默认值沿用原来的 182px，拖动时不能缩到默认值以下。 */
+.positions-dock { --positions-dock-min-height: min(182px, 58vh); min-height: var(--positions-dock-min-height); }
+.positions-dock.dock-closing { min-height: 0 !important; height: 0 !important; }
+.positions-dock-body { flex: 1 1 auto; height: auto; min-height: 0; }
+.positions-dock-resize-handle { position: relative; z-index: 2; flex: none; display: flex; align-items: center; justify-content: center; height: 10px; margin: 0 8px; cursor: ns-resize; touch-action: none; color: var(--muted-dark); }
+.positions-dock-resize-handle::before { content: ''; position: absolute; inset: 0; border-top: 1px solid transparent; border-bottom: 1px solid transparent; }
+.positions-dock-resize-handle span { width: 42px; height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--muted-dark) 68%, transparent); transition: width .15s, background .15s; }
+.positions-dock-resize-handle:hover span, .positions-dock.is-resizing .positions-dock-resize-handle span { width: 58px; background: var(--green); }
+.positions-dock-resize-handle:focus-visible { outline: 1px solid var(--green); outline-offset: -1px; }
+.positions-dock.is-resizing { transition: none; user-select: none; }
 
 /* ---- 信号模块（SignalPage） ---- */
 .signal-page {
@@ -657,7 +676,7 @@ html[data-theme="light"] .pd-side.long { color: #fff; }
 .signal-page .signal-verify-period { display: flex; flex-direction: column; gap: 6px; }
 .signal-page .signal-verify-label { color: var(--muted-dark); font: 10px var(--font-ui); letter-spacing: .04em; }
 .signal-page .signal-verify-go { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; margin-top: 2px; border: 1px solid var(--green); border-radius: var(--signal-radius); background: var(--green); color: #06281c; font: 600 11px var(--font-ui); }
-html[data-theme="light"] .signal-page .signal-verify-go { color: #fff; }
+html[data-theme="light"] .signal-page .signal-verify-go { color: #06281c; }
 .signal-page .signal-verify-go:hover { filter: brightness(1.08); }
 .signal-page .signal-verify-go:disabled { opacity: .55; cursor: default; }
 .signal-page .signal-verify-error { color: var(--red); font: 10px/1.45 var(--font-ui); }

@@ -38,11 +38,17 @@ function resultData(result: { result?: { data?: unknown } }): Record<string, unk
   const data = result.result?.data;
   return data && typeof data === "object" ? data as Record<string, unknown> : null;
 }
+function hasConfirmedPosition(data: Record<string, unknown> | null): boolean {
+  return data?.state === "SUCCEEDED" || (data?.position_id !== null && data?.position_id !== undefined);
+}
 interface MakerPending { requestId: string; makerPrice: string; marketPrice: string; filledSize: string }
+interface OpenSuccess { symbol: string; positionId?: number | string }
 
-export default function TradePanel({ symbol, price, visible, onNavigate, stopPriceRequest }: {
+export default function TradePanel({ symbol, price, visible, onNavigate, onOpenSuccess, onViewPosition, stopPriceRequest }: {
   symbol: string; price: number | undefined; visible: boolean;
   onNavigate: (target: "stop-loss" | "strategy") => void;
+  onOpenSuccess?: (symbol: string) => void;
+  onViewPosition?: (symbol: string) => void;
   stopPriceRequest?: { value: string; at: number } | null;
 }) {
   const [account, setAccount] = useState<AccountInfo | null>(null);
@@ -62,7 +68,21 @@ export default function TradePanel({ symbol, price, visible, onNavigate, stopPri
   const [makerPending, setMakerPending] = useState<MakerPending | null>(null);
   const [makerBusy, setMakerBusy] = useState<"cancel" | "chase" | null>(null);
   const [makerNotice, setMakerNotice] = useState("");
+  const [openSuccess, setOpenSuccess] = useState<OpenSuccess | null>(null);
   const attemptKeyRef = useRef<string | null>(null);
+
+  const showOpenSuccess = useCallback((openedSymbol: string, positionId?: unknown) => {
+    const normalizedPositionId = typeof positionId === "number" || typeof positionId === "string" ? positionId : undefined;
+    setOpenSuccess({ symbol: openedSymbol, positionId: normalizedPositionId });
+    onOpenSuccess?.(openedSymbol);
+  }, [onOpenSuccess]);
+
+  const viewOpenedPosition = useCallback(() => {
+    if (!openSuccess) return;
+    const openedSymbol = openSuccess.symbol;
+    setOpenSuccess(null);
+    onViewPosition?.(openedSymbol);
+  }, [onViewPosition, openSuccess]);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     setStrategyState("loading");
@@ -141,6 +161,7 @@ export default function TradePanel({ symbol, price, visible, onNavigate, stopPri
         } else {
           setConfirmOpen(false);
           attemptKeyRef.current = null;
+          if (hasConfirmedPosition(data)) showOpenSuccess(symbol, data?.position_id);
         }
       } else if (result.status === "FAILED") {
       } else {
@@ -163,9 +184,15 @@ export default function TradePanel({ symbol, price, visible, onNavigate, stopPri
       const id = await tradeApi.submitCommand("maker-fallback", payload);
       const result = await tradeApi.pollCommand(id);
       if (result.status === "SUCCEEDED") {
+        const data = resultData(result);
+        const state = typeof data?.state === "string" ? data.state : "";
+        const filledSize = num(data?.filled_size as number | string | null | undefined);
         setMakerPending(null);
         setMakerNotice("");
         attemptKeyRef.current = null;
+        if (state === "SUCCEEDED" || (state !== "PENDING_MAKER" && filledSize > 0)) {
+          showOpenSuccess(symbol, data?.position_id);
+        }
       } else if (result.status === "FAILED") {
         setMakerNotice(result.result?.message ?? (kind === "cancel" ? "取消失败" : "追单失败"));
       } else {
@@ -202,6 +229,9 @@ export default function TradePanel({ symbol, price, visible, onNavigate, stopPri
             // 成交或已终态，关闭等待弹窗；持仓/委托由列表自动刷新。
             setMakerPending(null);
             setMakerNotice("");
+            if (state === "SUCCEEDED" || (state !== "PENDING_MAKER" && num(data.filled_size as number | string | null | undefined) > 0)) {
+              showOpenSuccess(symbol, data.position_id);
+            }
           }
         } else {
           setMakerNotice("委托状态暂时无法确认，可稍后在委托列表查看");
@@ -213,7 +243,7 @@ export default function TradePanel({ symbol, price, visible, onNavigate, stopPri
     };
     timer = window.setTimeout(poll, 500);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [makerPending]);
+  }, [makerPending, showOpenSuccess, symbol]);
 
   useEffect(() => {
     setMakerPending(null);
@@ -293,10 +323,10 @@ export default function TradePanel({ symbol, price, visible, onNavigate, stopPri
     {makerPending && <div className="pg-confirm-backdrop">
       <div className="pg-confirm maker-pending" role="dialog" aria-modal="true" aria-label="Maker 委托等待成交">
         <header><strong>Maker 委托</strong></header>
-        <p className="maker-pending-sub">{symbol.replace(/USDT$/, "")}/USDT {isLong ? "多单" : "空单"}（只做 Maker）</p>
+        <p className="maker-pending-sub">{symbol.replace(/USDT$/, "")}/USDT {isLong ? "多单" : "空单"} <em className="maker-only-badge">只做 Maker</em></p>
         <div className="maker-pending-prices">
           <div className="maker-price-line"><span>市价</span><strong>{makerPending.marketPrice ? priceScaleFormatter(Number(makerPending.marketPrice)) : "—"}</strong></div>
-          <div className="maker-price-line"><span>开仓价</span><strong>{makerPending.makerPrice ? priceScaleFormatter(Number(makerPending.makerPrice)) : "—"}<em>只做 Maker</em></strong></div>
+          <div className="maker-price-line"><span>开仓价</span><strong>{makerPending.makerPrice ? priceScaleFormatter(Number(makerPending.makerPrice)) : "—"}</strong></div>
         </div>
         <p className="maker-waiting">等待成交中，系统会持续监控委托状态</p>
         {num(makerPending.filledSize) > 0 && <p className="maker-filled">已成交数量 {makerPending.filledSize}</p>}
@@ -304,6 +334,16 @@ export default function TradePanel({ symbol, price, visible, onNavigate, stopPri
         <footer>
           <button type="button" disabled={makerBusy !== null} onClick={() => void runMakerAction("cancel")}>{makerBusy === "cancel" ? "处理中…" : "取消"}</button>
           <button type="button" className="is-long" disabled={makerBusy !== null} onClick={() => void runMakerAction("chase")}>{makerBusy === "chase" ? "处理中…" : "追单"}</button>
+        </footer>
+      </div>
+    </div>}
+    {openSuccess && <div className="pg-confirm-backdrop open-success-backdrop">
+      <div className="pg-confirm open-success" role="dialog" aria-modal="true" aria-labelledby="open-success-title">
+        <header><strong id="open-success-title">开仓成功</strong></header>
+        <p>{openSuccess.symbol.replace(/USDT$/, "")}/USDT 持仓已确认，实际成交价格和数量以交易所为准。</p>
+        <footer>
+          <button type="button" onClick={() => setOpenSuccess(null)}>关闭</button>
+          <button type="button" className="is-long" onClick={viewOpenedPosition}>查看仓位</button>
         </footer>
       </div>
     </div>}

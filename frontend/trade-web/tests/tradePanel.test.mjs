@@ -76,11 +76,23 @@ if (!app.includes('useState<"trade" | "pulse">("pulse")') || !app.includes("puls
 for (const marker of ["makerPending", "maker-status", 'maker-fallback', 'cancel_only: true', "等待成交中", "只做 Maker", "runMakerAction(\"cancel\")", "runMakerAction(\"chase\")", 'state === "PENDING_MAKER"', "makerPending && <div className=\"pg-confirm-backdrop\"", "市价", "开仓价"]) {
   if (!panel.includes(marker)) throw new Error(`Maker pending open flow missing ${marker}`);
 }
+for (const marker of ["OpenSuccess", "openSuccess", "hasConfirmedPosition", "开仓成功", "查看仓位", "onOpenSuccess", "onViewPosition", "viewOpenedPosition"]) {
+  if (!panel.includes(marker)) throw new Error(`Successful open receipt is missing ${marker}`);
+}
+if (!panel.includes('state !== "PENDING_MAKER"') || !panel.includes("filledSize > 0") || !panel.includes("showOpenSuccess(symbol, data.position_id)")) {
+  throw new Error("Maker receipt must show success only after a confirmed fill, including a partial fill");
+}
+if (!app.includes("onOpenSuccess={(openedSymbol)") || !app.includes("onViewPosition={(openedSymbol)") || !app.includes("setDockOpen(true)") || !app.includes("void refreshPositions()")) {
+  throw new Error("App must refresh positions after entry and open the transaction drawer for 查看仓位");
+}
 if (!api.includes("client_request_id: string") || !api.includes("result?: CommandResult")) {
   throw new Error("tradeApi must expose client_request_id on order rows and command result data");
 }
-if (!styles.includes(".maker-pending-prices") || !styles.includes(".maker-waiting::before") || !styles.includes(".maker-price-line em") || !styles.includes(".pg-order-actions")) {
+if (!styles.includes(".maker-pending-prices") || !styles.includes(".maker-waiting::before") || !styles.includes(".maker-only-badge") || !styles.includes(".pg-order-actions") || !styles.includes(".open-success footer { display: grid; grid-template-columns: 1fr 1fr;")) {
   throw new Error("Maker waiting popup and order action styles missing");
+}
+if (!panel.includes('className="maker-only-badge">只做 Maker</em>') || panel.includes('<strong>{makerPending.makerPrice ? priceScaleFormatter(Number(makerPending.makerPrice)) : "—"}<em>只做 Maker</em></strong>')) {
+  throw new Error("Maker-only badge must sit beside the order summary, not the entry price");
 }
 
 console.log("TradePanel v1 contract tests passed");

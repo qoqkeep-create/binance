@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { LoaderCircle, X } from "lucide-react";
 import { tradeApi, isLongSide, type HistoryRow, type OrderRow, type PositionRow } from "./lib/tradeApi";
 import { TpLevels } from "./Pages";
@@ -50,7 +50,68 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
   const [historyLoadingMore, setHistoryLoadingMore] = useState(false);
   const [rendered, setRendered] = useState(open);
   const [entering, setEntering] = useState(false);
+  const [dockHeight, setDockHeight] = useState<number | null>(null);
+  const [resizing, setResizing] = useState(false);
+  const dockRef = useRef<HTMLDivElement | null>(null);
+  const resizeRef = useRef<{ pointerId: number; startY: number; startHeight: number } | null>(null);
   const prevOpenRef = useRef(open);
+
+  const dockBounds = useCallback(() => {
+    const dock = dockRef.current;
+    const workspace = dock?.parentElement;
+    const computed = dock ? window.getComputedStyle(dock) : null;
+    const min = Math.max(1, Number.parseFloat(computed?.minHeight ?? "") || 182);
+    // Leave a small chart viewport visible while resizing. The CSS height remains
+    // responsive, but an explicit drag should be constrained to the current layout.
+    const available = (workspace?.clientHeight || window.innerHeight) - 96;
+    const max = Math.max(min, Math.min(window.innerHeight * 0.84, available));
+    return { min, max };
+  }, []);
+
+  const updateDockHeight = useCallback((height: number) => {
+    const { min, max } = dockBounds();
+    setDockHeight(Math.round(Math.min(max, Math.max(min, height))));
+  }, [dockBounds]);
+
+  const finishResize = useCallback((event?: ReactPointerEvent<HTMLDivElement>) => {
+    const active = resizeRef.current;
+    if (!active) return;
+    if (event && event.pointerId !== active.pointerId) return;
+    resizeRef.current = null;
+    setResizing(false);
+    if (event?.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+  }, []);
+
+  const startResize = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!open || !dockRef.current) return;
+    event.preventDefault();
+    const currentHeight = dockRef.current.getBoundingClientRect().height;
+    resizeRef.current = { pointerId: event.pointerId, startY: event.clientY, startHeight: currentHeight };
+    setDockHeight(Math.round(currentHeight));
+    setResizing(true);
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }, [open]);
+
+  const moveResize = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+    const active = resizeRef.current;
+    if (!active || event.pointerId !== active.pointerId) return;
+    // The dock is above the chart, so moving up increases its height.
+    updateDockHeight(active.startHeight + active.startY - event.clientY);
+  }, [updateDockHeight]);
+
+  const keyResize = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!open) return;
+    const current = dockRef.current?.getBoundingClientRect().height ?? dockHeight ?? dockBounds().min;
+    const { min, max } = dockBounds();
+    let next: number | null = null;
+    if (event.key === "ArrowUp") next = current + 16;
+    if (event.key === "ArrowDown") next = current - 16;
+    if (event.key === "Home") next = min;
+    if (event.key === "End") next = max;
+    if (next === null) return;
+    event.preventDefault();
+    updateDockHeight(next);
+  }, [dockBounds, dockHeight, open, updateDockHeight]);
 
   useEffect(() => {
     const wasOpen = prevOpenRef.current;
@@ -152,7 +213,7 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
 
   if (!rendered) return null;
   const dockCollapsed = !open || entering;
-  return <div className={`positions-dock${dockCollapsed ? " dock-closing" : ""}`} role="dialog" aria-label="交易抽屉">
+  return <div ref={dockRef} className={`positions-dock${dockCollapsed ? " dock-closing" : ""}${resizing ? " is-resizing" : ""}`} style={dockHeight === null ? undefined : { height: `${dockHeight}px` }} role="dialog" aria-label="交易抽屉">
     <div className="positions-dock-topbar">
       <div className="positions-dock-tabs" role="tablist" aria-label="交易信息分类">
         {(["positions", "orders", "history"] as const).map((value) => <button key={value} type="button" role="tab" aria-selected={tab === value} className={`positions-dock-tab ${tab === value ? "active" : ""}`} onClick={() => { setTab(value); setNotice(""); }}>
@@ -160,6 +221,21 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
         </button>)}
       </div>
     </div>
+    <div
+      className="positions-dock-resize-handle"
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label="调整交易抽屉高度"
+      aria-valuemin={Math.round(dockBounds().min)}
+      aria-valuemax={Math.round(dockBounds().max)}
+      aria-valuenow={Math.round(dockHeight ?? dockRef.current?.getBoundingClientRect().height ?? dockBounds().min)}
+      tabIndex={0}
+      onPointerDown={startResize}
+      onPointerMove={moveResize}
+      onPointerUp={finishResize}
+      onPointerCancel={finishResize}
+      onKeyDown={keyResize}
+    ><span aria-hidden="true" /></div>
     <div className="positions-dock-body">
       {tab === "positions" && <><div className="positions-dock-head" role="row">
         <span>方向/币种</span><span>仓位</span><span>保证金</span><span>开仓价</span><span>现价</span><span>浮盈浮亏</span><span>手续费</span><span>市价止损</span><span>市价止盈</span><span className="positions-dock-action-heading"><span>操作</span><label><input type="checkbox" checked={skipCloseConfirmation} onChange={(event) => setSkipCloseConfirmation(event.target.checked)} />无需确认</label></span>

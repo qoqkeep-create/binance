@@ -17,7 +17,7 @@ assert(source.includes("positions-dock-card-head is-order") && source.includes("
 assert(source.includes("<small>/usdt</small>"), "Transaction drawer symbols must use the compact /usdt quote label");
 assert(source.includes('className="pd-symbol"><em className={`pd-side') && source.includes('className="pd-card-symbol"><span className={`pd-side'), "Side badges must precede symbols in all transaction tabs");
 assert(styles.includes(".pd-side.long") && styles.includes(".pd-side.short") && styles.includes("width: 18px; height: 18px"), "Long and short badges must be green/red rounded squares");
-assert(styles.includes('html[data-theme="light"] .pd-side.long { color: #fff; }'), "Light theme long badges must use white text on the green square");
+assert(styles.includes('html[data-theme="light"] .pd-side.long { color: #06281c; }'), "Light theme long badges must use the shared green button text color");
 assert(styles.includes(".positions-dock-card-head.is-order"), "Order headings must share the order card grid");
 assert(source.includes('row.order_kind === "maker" ? "maker-fallback"'), "Maker rows must route through the durable maker-fallback command");
 assert(source.includes("client_request_id: row.client_request_id") && source.includes("cancel_only: true"), "Maker cancel must carry the client_request_id plus cancel_only");
@@ -29,5 +29,8 @@ assert(source.includes('type="checkbox"') && source.includes("checked={skipClose
 assert(source.includes("skipCloseConfirmation ? void closePosition(row) : setConfirmRow(row)"), "Checked no-confirm option must submit close without opening the confirmation dialog");
 assert(source.includes("confirmRow &&"), "Unchecked close actions must keep the confirmation dialog");
 assert(styles.includes(".positions-dock-action-heading") && styles.includes('input[type="checkbox"]'), "No-confirm checkbox must have compact heading styles");
+assert(source.includes("positions-dock-resize-handle") && source.includes("setDockHeight") && source.includes("onPointerMove={moveResize}"), "Transaction drawer must expose a pointer-resizable height handle");
+assert(source.includes('role="separator"') && source.includes('aria-orientation="horizontal"') && source.includes("onKeyDown={keyResize}"), "Drawer resize handle must be keyboard accessible");
+assert(styles.includes("--positions-dock-min-height") && styles.includes("min-height: var(--positions-dock-min-height)") && styles.includes(".positions-dock.is-resizing"), "Drawer resizing must retain the existing minimum height and suppress transition jitter");
 
 console.log("transaction drawer: pagination, local snapshot, headings and side badges passed");

@@ -3,6 +3,7 @@ import {
   type CustomData, type CustomSeriesOptions, type CustomSeriesWhitespaceData,
   type ICustomSeriesPaneRenderer, type ICustomSeriesPaneView, type PaneRendererCustomData, type Time,
 } from "lightweight-charts";
+import { BRAND_GREEN } from "./indicatorSettings";
 
 /** K 线信号标记：验证出的历史信号在触发 K 线处画三角。time 为秒时间戳。 */
 export interface SignalMarker {
@@ -77,7 +78,7 @@ export function createSignalMarkerView(config: SignalMarkerViewConfig) {
           if (ya === null) continue;
           const s = TRIANGLE.size;
           const dy = TRIANGLE.offset;
-          const color = marker.direction === "long" ? "#28A473" : "#F63C55";
+          const color = marker.direction === "long" ? BRAND_GREEN : "#F63C55";
           context.fillStyle = color;
           context.strokeStyle = color;
           context.lineWidth = 1;
