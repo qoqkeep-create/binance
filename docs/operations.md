@@ -1,5 +1,11 @@
 # 整合环境部署与运维
 
+## 价格条拖拽后自动按钮降级手动 Web 发布（2026-11-29，北京时间）
+
+提交 **`7880efc`**（本地提交，未推送 GitHub）静态 release **`trade-web-20261129-axisdrag-7880efc`** 原子切换到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`（`ln -s`＋`mv -Tf`）。修复：auto 模式下用户拖拽/拉伸右侧价格条后，价格轴离开自动缩放（autoScale 关闭），图表已可自由移动，但右下角"自动"按钮仍显示选中；现改为指针松开时检查价格轴是否离开自动缩放（`options().autoScale`），是则同步降级为手动并取消按钮选中。简化实现：不检测按下位置（原按右侧价格条区域判定在本地/部分环境轴不可见时失效），任何指针松手时若 autoScale 已关闭即降级——auto 模式下唯一能关闭 autoScale 的指针操作就是拖拽价格条。
+
+**验证**：本地浏览器实证（注入数据环境）——`setAutoScale(false)` 模拟拖拽后状态＋派发真实 pointerdown/pointerup，按钮从 `aria-pressed=true`＋`active` 类降级为 `false`＋无类；再点"自动"恢复选中并 resetView 恢复各 pane autoScale。契约测试（`klineChart.test.mjs` 新增断言：无 `axisDrag` 残留、pointerup 检查 autoScale 并三处降级赋值）与 `tsc -b` 全过。构建取自提交树（`git worktree` 独立检出 7880efc 后打包），未掺入其他会话未提交改动；tar sha256 `a27b6de7…` 上传前后一致，线上 JS `934a8d9c…`（index-CdqA_iRx.js，含 `options().autoScale` 标记）、CSS `5954b4c1…`（index-Dggz_Ctb.css，与上版同哈希＝本次仅改 JS）与本地单链构建一致，IP 与 `ba.wow211.com` 双入口 `?cb=` 复核同哈希；`/integrated/v1/health` database/migrations/scheduler 全 true。后端不切换，上一 release `trade-web-20261129-autobtn-d4d4c5f` 已备份至 `backups/previous-web-market-20261129-axisdrag` 可回退。
+
 ## Web 高周期断开根治：1m 缺口快速修复循环发布（2026-11-29，北京时间）
 
 源码 **`04c31e1`**（本地已提交）发布到 **47.80.22.243（首尔服务器）**，release **`integrated-quick-04c31e1`**（current 已指向，无新 migration 走快路径）。根治 Web 15m/1h/4h 反复断开：collector 新增 `minute_gap_sweep` 每 15s 扫 40 个品种近 24h 的 1m 连续性并补一页（约 3.3 分钟轮完目录），`service.repair_recent_minute_gaps` 补分钟、`reaggregate_parent_buckets` 幂等重聚合被跳过的已收盘父桶并推实时，`repair.prewarm_majors` 按行情目录过滤 TRADIFI_PERPETUAL 品种（XAUUSDT/NVDAUSDT 等）。
