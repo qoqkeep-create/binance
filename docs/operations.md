@@ -1,5 +1,19 @@
 # 整合环境部署与运维
 
+## 日本切换为信号单模块部署（2026-11-29，北京时间）
+
+**背景**：用户拍板双服务器分工后，本次把 **8.216.45.0（日本服务器）** 从完整交易后端（4 容器：market/scheduler/redis/mysql，运行 `run_scheduler`＋`SCHEDULER_MARKET_ONLY=true`）切换为**信号模块单部署**：只保留行情采集＋信号检测，无交易/账户/推送代码。代码仍在同一仓库，通过 env 开关 `SIGNAL_MODULE_ONLY=true` 精简 `INSTALLED_APPS`/`MIDDLEWARE`/`URLConf`（见 `server/riskon/settings.py`），新增 `server/signal_engine/` 独立 app（自带 `run_signal_scheduler` 调度器与 `integration_health` 健康检查，不依赖 trading/mobile）。
+
+**交付物**：`server/signal_engine/`（调度器、`scan.py` 信号检测、常量、健康检查命令）、`server/riskon/urls_signal.py`（仅 `/v1/health`）、`deploy/integrated/compose.signal.yaml`（仅 market/scheduler/mysql/redis，数据卷 external 复用旧卷）、`deploy/integrated/quick_deploy_signal.py`＋`quick_deploy_signal_remote.py`（日本专用密码 SSH 快速部署：构建→停旧容器→起新 mysql/redis→迁移检查→切 market/scheduler→健康检查，失败自动恢复旧容器）。`server/market_stream/retention.py`、`server/common/exceptions.py`、`rotate_encrypted_credentials.py` 按 `INSTALLED_APPS` 惰性引用业务 app，信号模式不崩溃。
+
+**发布过程（3 轮修复）**：release **`integrated-signal-8bfca93`**（源码 `8bfca93`）最终切换成功。期间修复：① `compose env_file` 相对路径失效（release 目录结构），改绝对路径 `/opt/trade-tools-integrated/server.env`；② `compose run --no-deps` 检查容器无法解析 `mysql` 主机名，改为先停旧容器并启动新 mysql/redis 再跑迁移检查；③ 信号检测三处运行时错误（`timezone.utc` 在 Django 5.2 已移除→`datetime.timezone.utc`；retention 按 INSTALLED_APPS 判断 mobile/simplejwt；analysis JSON 字段 Decimal→float）。
+
+**验证**：4 容器全部 healthy；`integration_health scheduler` 正常；调度器注册 4 任务（15s 心跳、60s 主要币种历史预热、每日 03:30 保留窗口清理、60s 信号检测）；信号检测首轮 `scanned=13, created=3`（BTC/SOL long、BCH short，score 20–28），`market_analysis_signal` 表正常写入；K 线表数据保留（695 万行，卷复用旧 `integrated-quick-3953705_integrated-mysql`）。
+
+**清理**：删除旧 release 目录 `integrated-quick-3953705`/`912f169`/`a30d100`、全部 incoming 上传区、已停止的 4 个旧容器与 6 个旧镜像；日本现仅 1 个 release（`integrated-signal-8bfca93`）+ 4 健康容器，磁盘 12%。旧代码回滚点：本地 git（源码仍在仓库，日本代码即本仓库 HEAD）。
+
+**部署方式**：日本用密码 SSH（`/tmp/ssh-jp.exp`，root@8.216.45.0），不走 quick_deploy.py（其要求 api 容器与首尔密钥）；后续部署执行 `python3 deploy/integrated/quick_deploy_signal.py`（本地先提交交付路径）。
+
 ## K线自动/手动按钮右下角＋去描边 Web 发布（2026-11-29，北京时间）
 
 提交 **`d4d4c5f`**（本地提交，未推送 GitHub）静态 release **`trade-web-20261129-autobtn-d4d4c5f`** 原子切换到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`（`ln -s`＋`mv -Tf`）。自动/手动按钮从顶部工具栏移入图表 stage 右下角（价格条×时间条交叉区，`position:absolute; right:8px; bottom:8px; z-index:5`），去掉描边（`border:0`），选中态只留浅绿（绿字加粗＋12% 绿底）、未选中透明底灰字。构建取自提交树（`git worktree` 独立检出后打包），不掺入其他会话未提交改动；tar sha256 `c62cfdd3…` 上传前后一致，index/JS/CSS 哈希 `fd31baa8…`／`47cf70ef…`／`5954b4c1…` 与本地单链构建一致，IP 与 `ba.wow211.com` 双入口 `?cb=` 复核同哈希，线上 CSS 含 `.view-mode{…border:0;…position:absolute;bottom:8px;right:8px}`、JS 含新 title 文案；`/integrated/v1/health` database/migrations/scheduler 均 true。后端不切换，上一 release `trade-web-20261129-drawer-nav-83a4a4a` 已备份至 `backups/previous-web-market-20261129-autobtn` 可回退。
