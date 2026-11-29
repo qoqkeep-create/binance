@@ -27,7 +27,7 @@ App 图标采用橙色到珊瑚红的渐变底色与象牙白折带 B 标记。`
 | 功能 | 整合后端接口 | 行为 |
 | --- | --- | --- |
 | 登录 | `POST /api/auth/login` | `account` 为邮箱，提交 `password` 和 `agreed`，沿用 AuthStore / Keychain 与刷新机制 |
-| 注册状态 | `GET /v1/auth/admin-settings` | 读取 `open_registration`；关闭、加载中或获取失败时禁止注册，失败可重试 |
+| 注册状态 | `GET /v1/auth/admin-settings` | 读取 `open_registration` 仅作前置提示：仅当客户端确知“已关闭”时禁用注册按钮；加载中或获取失败一律放行，由服务端 `POST /api/auth/register` 最终裁决（2026-11-29 收紧，避免一次网络抖动把已开放的注册误锁死） |
 | 注册 | `POST /api/auth/register` | 沿用邮箱、密码、确认密码和同意协议字段；后端仍执行开关、限流和密码校验 |
 | 找回密码 | `POST /v1/auth/password-reset/request` | 提交 `email`，统一提示避免泄露账号是否存在；禁用重复请求 |
 | 确认重置 | `POST /v1/auth/password-reset/confirm` | 解析已交给 App 的 `reset_uid` / `reset_token`，提交 `uid`、`token`、`new_password`、`confirm_password` |
@@ -44,6 +44,16 @@ SMTP 实际投递与邮件 HTTPS 自动唤起不由界面改造自动完成；Un
 “我的”头像固定使用已登录邮箱的首字符并大写；绑定、解绑或切换 API 模式不改变账号头像，不读取币安头像。解绑按钮左侧读取 `GET /v1/api/info` 的 `api_key_masked`：最多前 5 字符 + `**` + 后 5 字符，总长 ≤12；短 Key 至少隐藏一个原字符，解密失败仅返回 `**`。响应不返回完整 Key、Secret 或 passphrase，不为展示而验证交易所或修改绑定。旧后端未返回此字段时客户端显示 `**`。
 
 设置中的“开启注册”复用持久化开关接口，后端仅允许有效登录邮箱 `qqqqqq@qq.com` 操作，与 `User.is_admin`、Django staff／superuser 无关；指定账号无需额外管理员标志。GET 的 `is_admin` 在此接口仅表示能否控制注册，匿名及其他账号仍可读开放状态但 POST 返回 403；客户端按该响应展示入口。其他管理员权限不变。源码已推送 GitHub，权限及短 Key 接口字段已随 2026-11-06 [完整同源发布](operations.md#完整同源发布2026-11-06)部署至 **47.80.22.243（首尔服务器）**；UI 需安装新包。未修改持久化注册开关值，公网 QA 读取仍为 open=true／is_admin=false。验证见 [开发](development.md#账户入口与保证金通知2026-11-06本地)。
+
+## 注册前置拦截收紧与联调测试账号（2026-11-29，本地）
+
+主账号 `qqqqqq@qq.com` 在 iOS 设置中已把 `SystemSetting.open_registration` 置为开启（数据库 `1`，公网匿名 `GET /v1/auth/admin-settings` 核对为 `open_registration=true`），但注册页仍可能提示不允许注册。根因：注册页 `LoginView` 原先要求客户端预检 `registration == .open` 才放行提交，而该预检经 `USDTStore.get` 读取，状态获取失败／加载中／作用域取消都会落到非 `.open`，把已经开放的注册在客户端误锁死（设备日志显示切换开关后注册页的状态 GET 未再到达服务端）。服务端 `RegisterSerializer` 始终按 `open_registration` 裁决，是唯一权威。
+
+修复（`frontend/ios-app/TradeTool/Features/Auth/LoginView.swift`）：`canSubmit` 改为仅在客户端确知 `.closed` 时前置禁用；`.loading`／`.unavailable` 一律放行，交服务端裁决。确知关闭仍保留“暂未开放注册”提示与禁用（`WebParityUITests` 既有断言不变），不确定状态不再误锁。属客户端逻辑改动，需安装新包后在真机生效。
+
+公网注册链路已用 iOS 实际调用的路径核对通过：`GET /integrated/v1/auth/admin-settings` 返回 `open_registration=true`；`POST /integrated/api/auth/register`（`account/password/confirm_password/agreed`）返回注册成功并自动登录；`POST /integrated/api/auth/login` 可用同凭证登录。调查期创建的 `probe-*` 临时账号已在服务端删除。
+
+后续 iOS／后端联调统一使用生产测试账号 **`test@qq.com` / `mimashi123`**（47.80.22.243 首尔服务器，user id 13，普通用户无管理权）。该账号为共享联调账号，仅用于功能验证，不承载真实资金或 API 绑定；如需重置由主账号 `qqqqqq@qq.com` 或服务端 shell 处理。
 
 ## 验证与维护
 

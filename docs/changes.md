@@ -1,5 +1,9 @@
 # 变更与验收记录
 
+## 2026-11-29：Web K线鼠标移入右侧价格标尺时不显示十字线
+
+自绘十字线（`kline-crosshair-v/h/tag`）在鼠标进入右侧价格标尺区域时不再显示：`onCrosshairMove` 在边界检查后追加 `priceScale("right", 0).width()` 判宽，`x > rect.width - axisWidth` 即清除十字线（判断与价格轴拖拽 `onPointerDown` 一致），价格轴区域由库独占呈现价格标签，移回图表区恢复。本地验证：Web `npm test`（新增契约断言锁定 `rect.width - axisWidth` 清除分支）与 `npm run build`（全量重建）通过。
+
 ## 2026-11-29：iOS 持仓页左右滑动期间忽略新触摸（不打断滚动）
 
 持仓页（持仓/委托/历史三页）左右滑动时，点击页面控件会停止惯性减速并可能触发状态变化，导致滚动被打断退回起始页。修复：`PositionPagingScrollView` 重写 `hitTest`，当 `blocksTouches` 为真（拖动/减速进行中）时返回 `nil`，新触摸被忽略——既不会停止减速，也不会命中任何页面控件；`PositionPagerController` 用 `setPaging(_:)` 管理该开关：`scrollViewWillBeginDragging` 置真，`finishPaging`（拖动/减速/动画结束）置假恢复交互，`update(enabled: false)` 与 `stop()` 兜底释放防止卡死。效果：一旦开始滑动就不接受其他操作，滚动完成后再恢复。

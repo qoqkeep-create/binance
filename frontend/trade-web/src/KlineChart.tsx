@@ -521,6 +521,9 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       const y = event.clientY - rect.top;
       // 十字线穿透全部 pane（含 MACD/StochRSI）：竖线全高，横线/价签取鼠标所在 pane 的价格轴。
       if (y < 0 || y > rect.height || x < 0 || x > rect.width) { setCrosshair(null); return; }
+      // 鼠标位于右侧价格标尺上时不显示十字线（价格轴区域由库独占呈现价格标签）。
+      const axisWidth = api.priceScale("right", 0).width();
+      if (x > rect.width - axisWidth) { setCrosshair(null); return; }
       const ts = api.timeScale();
       const logical = ts.coordinateToLogical(x);
       if (logical === null) { setCrosshair(null); return; }

@@ -1317,6 +1317,8 @@ Compose 继续使用本版 `compose.integrated.yaml`＋`compose.signal-leverage.
 
 2026-11-01 03:04（北京时间）在 47.80.22.243（首尔服务器）核对六个整合容器均 healthy、当前发布仍为 `integrated-20261031-d2498172efa6`，再经 SSH 在现有 API 容器调用 `SystemSetting.set_open_registration(True)`，只改变这一设置。匿名公网状态返回 true、HTTPS 健康检查为 200；未重建容器或执行真实注册、邮件发送及交易操作。管理员需要关闭时修改同一设置即可。
 
+2026-11-29 在 47.80.22.243（首尔服务器）核对开关仍为开启：数据库 `SystemSetting.open_registration='1'`，匿名 `GET /integrated/v1/auth/admin-settings` 返回 `open_registration=true`。用 iOS 实际路径验证注册链路可用——`POST /integrated/api/auth/register` 注册成功并自动登录、`POST /integrated/api/auth/login` 可用同凭证登录；调查期创建的 `probe-*` 临时账号已从服务端删除，未做真实交易或资金操作。iOS 注册页“状态获取失败即锁死提交”的客户端缺陷已在 `LoginView.swift` 收紧（仅确知关闭才前置禁用，不确定状态交服务端裁决），属客户端改动需装新包生效，详见 [品牌与认证](ios-authentication.md#注册前置拦截收紧与联调测试账号2026-11-29本地)。后续联调统一使用生产测试账号 `test@qq.com`（普通用户，user id 13），凭证记录在认证文档。
+
 ## 初次配置与发布
 
 源码必须先审阅并放入独立 release。首次运行 `python3 deploy/integrated/prepare_host.py`，生成随机应用密钥、数据库密码与初始管理员资料，并启动独立 MySQL，由官方镜像初始化 schema / 用户。已有 `server.env` 时拒绝覆盖。管理员仅在用户表为空时创建，不重置已有密码；默认不开放注册。

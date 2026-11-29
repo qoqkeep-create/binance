@@ -146,6 +146,9 @@ if (!source.includes("const gen = loadGenRef.current") || !source.includes("gen 
 if (!source.includes("Math.round(logical) as Logical") || !source.includes("kline-crosshair-v") || !source.includes("vertLine: { visible: false, labelVisible: false }") || !source.includes('window.addEventListener("pointermove", onCrosshairMove)')) {
   throw new Error("Crosshair must snap at bar midpoints (round), self-drawn, and follow pointermove even while dragging tools");
 }
+if (!source.includes("if (x > rect.width - axisWidth) { setCrosshair(null); return; }")) {
+  throw new Error("Crosshair must hide while the pointer is over the right price axis (axis owns its labels)");
+}
 if (!source.includes("if (!candles.length)") || !source.includes("retryTimer = setTimeout(() => fetchHistory(attemptNo + 1)") || !source.includes("if (retryTimer) clearTimeout(retryTimer)")) {
   throw new Error("Empty cold-start history must keep the veil and retry with backoff, never render/cache empty");
 }

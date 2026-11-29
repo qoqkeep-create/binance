@@ -132,7 +132,9 @@ private struct AuthForm: View {
   @State private var focusedField: Field?
 
   private var isSubmitting: Bool { authStore.isSubmitting || isResetting }
-  private var canSubmit: Bool { !isSubmitting && (mode != .register || registration == .open) }
+  // 仅在客户端确知"已关闭"时才前置拦截；状态获取失败/加载中一律放行，由服务端裁决，
+  // 避免一次网络抖动把已开放的注册误锁死（服务端始终是唯一权威）。
+  private var canSubmit: Bool { !isSubmitting && (mode != .register || registration != .closed) }
 
   var body: some View {
     ScrollView {
