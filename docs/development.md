@@ -1,5 +1,11 @@
 # 开发与验证
 
+## Web 自动/手动按钮移到图表右下角（2026-11-29，本地）
+
+K 线自动/手动切换按钮从顶部工具栏移到图表右下角（价格条×时间条交叉区）：`KlineChart.tsx` 将按钮从 `toolbar-right` 移入 `kline-stage`，`.view-mode` 改为 `position: absolute; right: 8px; bottom: 8px; z-index: 5`。去掉描边：`border: 0`，选中态只保留浅绿（`color: var(--green)` 加粗＋12% 绿底），未选中态保持透明底灰字。
+
+本地后端＋内置浏览器登录 qoder-verify 系验收账号实测：按钮 computed 位于图表 stage 右下角 8px/8px、`border: 0px`、选中态 `rgb(0,168,143)`＋12% 绿底、未选中透明底 `rgb(238,240,243)`；点击在 自动（pressed=true，绿）／手动（pressed=false，灰）间正确切换。`frontend/trade-web` 的 `npm test` 共 11 组、`npm run build`、`git diff --check` 通过；未部署、未推送，未做真实交易或资金操作。仅本地隔离库为 qoder-verify 验收账号重置测试密码。
+
 ## Web 顶部交易抽屉开合动画（2026-11-29，本地）
 
 交易抽屉打开／收起改为有过程的推开与收纳：`.positions-dock` 增加 `transition: height .24s ease`，关闭态用 `.dock-closing`（height 0）。`PositionsDock` 不再在 `open=false` 时立即卸载，而是保留挂载至收起动画结束后（320ms 定时）再卸载；打开时先以 0 高挂载，双 rAF 翻转后过渡到完整高度。状态收敛不依赖动画帧：打开路径带 500ms 兜底超时，rAF 被隐藏页节流／冻结时仍能展开到完整高度，无静默卡死；收起路径始终在 320ms 后卸载。

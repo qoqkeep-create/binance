@@ -100,8 +100,21 @@ const klineCss = readFileSync(fileURLToPath(new URL("../src/kline-chart.css", im
 if (!styles.includes(".timeframe.active::after") || styles.includes(".timeframe.active { font-weight: 600; background: #2DBD85")) {
   throw new Error("Timeframe selection must use a green short underline + bold text, not the solid nav chip");
 }
-if (!klineCss.includes(".view-mode.active { color: var(--green)") || !klineCss.includes(".view-mode.active { color: var(--green); font-weight: 600; border-color: var(--green)")) {
-  throw new Error("The single 自动 toggle must show the rounded green chip when auto is on");
+{
+  const vmActive = klineCss.slice(klineCss.indexOf(".view-mode.active {"), klineCss.indexOf("}", klineCss.indexOf(".view-mode.active {")));
+  if (!vmActive.includes("color: var(--green)") || vmActive.includes("border-color")) {
+    throw new Error("自动/手动 selected state must be light-green text only (描边 removed), no green outline");
+  }
+}
+{
+  const vmBlock = klineCss.slice(klineCss.indexOf(".view-mode {"), klineCss.indexOf(".view-mode:hover"));
+  if (!vmBlock.includes("position: absolute") || !vmBlock.includes("bottom:") || !vmBlock.includes("right:") || !vmBlock.includes("z-index: 5")) {
+    throw new Error("自动/手动 must float at the chart bottom-right corner where price and time axes cross");
+  }
+  const toolbarBlock = source.slice(source.indexOf('<div className="toolbar-right">'), source.indexOf("</div>", source.indexOf('<div className="toolbar-right">')));
+  if (toolbarBlock.includes("view-mode") || !source.includes("kline-stage")) {
+    throw new Error("自动/手动 must move out of the top toolbar into the chart stage corner");
+  }
 }
 {
   const autoBtn = source.match(/className=\{`view-mode \$\{viewMode === "auto" \? "active" : ""\}`\}/);
