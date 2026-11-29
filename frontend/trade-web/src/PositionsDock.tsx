@@ -44,7 +44,8 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
       setRendered(true);
       setEntering(true);
       const id = requestAnimationFrame(() => requestAnimationFrame(() => setEntering(false)));
-      return () => cancelAnimationFrame(id);
+      const fallback = window.setTimeout(() => setEntering(false), 500);
+      return () => { cancelAnimationFrame(id); window.clearTimeout(fallback); };
     }
     if (wasOpen && !open) {
       const timer = window.setTimeout(() => setRendered(false), 320);
