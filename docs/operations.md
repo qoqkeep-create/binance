@@ -1,3 +1,9 @@
+## 缠论功能移除 Web 发布（2026-11-30，北京时间）
+
+提交（见 changes.md 对应条目，本地提交未推送 GitHub）静态 release **`trade-web-20261130-chanlun-removed-cccb284a`** 原子切换（绝对路径 `ln -sfn`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。移除缠论全部代码：删除 `src/lib/chanlun.ts`（算法）、`src/lib/chanlunView.ts`（渲染器）、`tests/chanlun.test.ts`；`KlineChart.tsx` 移除「缠论」按钮、`preference.chanlun`、`CHANLUN_LIMIT=1500` 数据窗、开启时隐藏 EMA/布林带/超级趋势逻辑与实时重算分支（数据窗统一回 `HISTORY_LIMIT=300`）；`kline-chart.css` 移除 `.chanlun-master`；测试套件移除 chanlun 引用。信号标记系列类型 `ChanlunSeriesData` 更名 `MarkerSeriesData`（与缠论无关的既有复用）。K线页回归普通指标模式（ST/EMA/BOLL/MACD/RSI 开关不受影响）。
+
+**验证**：tsc＋`npm run build`（JS 633.44 kB，小于含缠论旧包）＋全部测试通过；源码/测试 grep 无 `chanlun`/`缠论` 残留；线上 `index.html` 引用 `index-CloF9wJv.js`，服务器文件 sha256 `cccb284a3d07fee46d16b51a82fbaf1cb5aef205188b319771ce5b5ec15a9c22` 与本地单链构建一致；https 双入口读取 JS/页面正常；nginx 仅暴露 `/integrated/market/`（已指向本 release）。**清理**：诊断 release `trade-web-20261130-chanlun-probe-Dop_eIxk`/`-fix-2e199f2`/`-final-05024a3` 已删除；并发会话临时入口 `web/market` 仍指向 `trade-web-20261130-chanlun-debug-xY2NLp6`（nginx 未暴露，保留未动）。后端不切换。
+
 ## 布林带（BOLL）＋指标开关工具栏化＋设置面板标签化 Web 发布（2026-11-30，北京时间）
 
 提交 **`2e3c81e`**（本地提交，未推送 GitHub）静态 release **`trade-web-20261130-boll-2e3c81e`** 原子切换（绝对路径 `ln -sfn`＋`mv -Tf`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。① 新增布林带指标：SMA 中轨 ± 倍数×总体标准差（对齐 TradingView 口径），默认 20×2，主图三线（下轨 `#F63C55`/中轨 `#2DBD85`/上轨 `#F0B90B`）随周期与实时尾根更新；② 启用开关上移工具栏：**ST／EMA／BOLL／MACD／RSI** 五个开关（普通＝未启用，加粗变绿＝启用），即时切换系列可见性并持久化；③ 设置面板标签化：顶部五个指标名称，选中才显示参数详情，点击区域收窄为输入框与颜色块；④ 缠论开启隐藏范围扩展为 EMA＋布林带＋超级趋势。含并发会话的缠论诊断探针改动（`chanlunView.ts` counters＋`KlineChart.tsx` probe/poke）。

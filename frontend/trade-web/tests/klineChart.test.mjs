@@ -184,8 +184,8 @@ if (!source.includes("createPriceLine") || !source.includes("止损 -") || !sour
 if (!source.includes("const leftEdge = 8") || !source.includes("const base = leftEdge + strip;") || !source.includes("base + strip + 8") || !source.includes("container.clientWidth / 6") || !source.includes("pos-label-layer") || !source.includes("axisLabelVisible: false") || !source.includes("tickDirRef.current = close >= refClose ? 1 : -1") || !source.includes("paneEl.getBoundingClientRect()") || !source.includes("kline-crosshair-time") || !source.includes("formatCrosshairTime") || !source.includes("crosshair.pane === 0") || !source.includes("labelColor: pnlColor") || !source.includes("spec.labelColor ?? spec.color") || !source.includes('order.order_kind.endsWith("take_profit")')) {
   throw new Error("Entry/stop at left edge+2 strips, PnL one strip right of them, TP at 1/6; tick-colored price line; TP orders drawn");
 }
-if (!source.includes("kline-attempt-timeout") || !source.includes("Promise.race([getKlines(symbol, selectedInterval, chanlunOnRef.current ? CHANLUN_LIMIT : HISTORY_LIMIT, controller.signal), guard])") || !source.includes("const CHANLUN_LIMIT = 1500")) {
-  throw new Error("Each history attempt must time out (backend sync-thread queue hang) and retry with backoff; chanlun mode must load the longer window");
+if (!source.includes("kline-attempt-timeout") || !source.includes("Promise.race([getKlines(symbol, selectedInterval, HISTORY_LIMIT, controller.signal), guard])")) {
+  throw new Error("Each history attempt must time out (backend sync-thread queue hang) and retry with backoff");
 }
 if ((source.match(/priceScale\("right", index\).applyOptions\(\{ autoScale: true \}\)/g) || []).length < 2) {
   throw new Error("Symbol switch must restore price-scale autoScale (manual drag freezes old symbol price window => blank chart)");
