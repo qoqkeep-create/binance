@@ -971,16 +971,17 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
           </div>
         </div>
         <div className="toolbar-right">
+          <div className="indicator-group" role="group" aria-label="指标开关">
+            <button type="button" className={`indicator-toggle ${settings.supertrend.enabled ? "active" : ""}`} aria-label="超级趋势" title="超级趋势开关" aria-pressed={settings.supertrend.enabled} onClick={() => toggleIndicator({ supertrend: { ...settings.supertrend, enabled: !settings.supertrend.enabled } })}>ST</button>
+            <button type="button" className={`indicator-toggle ${settings.ema.enabled ? "active" : ""}`} aria-label="EMA 均线" title="EMA 均线开关" aria-pressed={settings.ema.enabled} onClick={() => toggleIndicator({ ema: { ...settings.ema, enabled: !settings.ema.enabled } })}>EMA</button>
+            <button type="button" className={`indicator-toggle ${settings.boll.enabled ? "active" : ""}`} aria-label="布林带" title="布林带开关" aria-pressed={settings.boll.enabled} onClick={() => toggleIndicator({ boll: { ...settings.boll, enabled: !settings.boll.enabled } })}>BOLL</button>
+            <button type="button" className={`indicator-toggle ${settings.macd.enabled ? "active" : ""}`} aria-label="MACD" title="MACD 开关" aria-pressed={settings.macd.enabled} onClick={() => toggleIndicator({ macd: { ...settings.macd, enabled: !settings.macd.enabled } })}>MACD</button>
+            <button type="button" className={`indicator-toggle ${settings.stoch.enabled ? "active" : ""}`} aria-label="StochRSI" title="StochRSI 开关" aria-pressed={settings.stoch.enabled} onClick={() => toggleIndicator({ stoch: { ...settings.stoch, enabled: !settings.stoch.enabled } })}>RSI</button>
+            <button type="button" className="indicator-master" aria-label="指标设置" title="指标设置" aria-expanded={showSettings} onClick={() => setShowSettings(true)}>
+              <SlidersHorizontal size={13} /> 指标
+            </button>
+          </div>
           {tradeToggle}
-          <span className="toolbar-sep" aria-hidden="true" />
-          <button type="button" className={`indicator-toggle ${settings.supertrend.enabled ? "active" : ""}`} aria-label="超级趋势" title="超级趋势开关" aria-pressed={settings.supertrend.enabled} onClick={() => toggleIndicator({ supertrend: { ...settings.supertrend, enabled: !settings.supertrend.enabled } })}>ST</button>
-          <button type="button" className={`indicator-toggle ${settings.ema.enabled ? "active" : ""}`} aria-label="EMA 均线" title="EMA 均线开关" aria-pressed={settings.ema.enabled} onClick={() => toggleIndicator({ ema: { ...settings.ema, enabled: !settings.ema.enabled } })}>EMA</button>
-          <button type="button" className={`indicator-toggle ${settings.boll.enabled ? "active" : ""}`} aria-label="布林带" title="布林带开关" aria-pressed={settings.boll.enabled} onClick={() => toggleIndicator({ boll: { ...settings.boll, enabled: !settings.boll.enabled } })}>BOLL</button>
-          <button type="button" className={`indicator-toggle ${settings.macd.enabled ? "active" : ""}`} aria-label="MACD" title="MACD 开关" aria-pressed={settings.macd.enabled} onClick={() => toggleIndicator({ macd: { ...settings.macd, enabled: !settings.macd.enabled } })}>MACD</button>
-          <button type="button" className={`indicator-toggle ${settings.stoch.enabled ? "active" : ""}`} aria-label="StochRSI" title="StochRSI 开关" aria-pressed={settings.stoch.enabled} onClick={() => toggleIndicator({ stoch: { ...settings.stoch, enabled: !settings.stoch.enabled } })}>RSI</button>
-          <button type="button" className="indicator-master" aria-label="指标设置" title="指标设置" aria-expanded={showSettings} onClick={() => setShowSettings(true)}>
-            <SlidersHorizontal size={13} /> 指标
-          </button>
           {insightToggle}
         </div>
         {clearConfirmOpen && <div className="chart-clear-confirm" role="dialog" aria-label="确认清除所有划线工具">

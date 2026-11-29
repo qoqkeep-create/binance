@@ -122,8 +122,8 @@ if (!styles.includes(".timeframe.active::after") || styles.includes(".timeframe.
     throw new Error("缩放模式 must be one 自动 button: pressed = auto, unpressed = manual, no separate 手动 button");
   }
 }
-if (source.includes("createPortal(") || source.includes(">重置</button>") || !source.includes('vertTouchDrag: mode === "manual"') || !source.includes("</button>\n          {insightToggle}")) {
-  throw new Error("Reset button removed; auto locks vertical drag/price-axis zoom while manual allows all; insight toggle right of 指标");
+if (source.includes("createPortal(") || source.includes(">重置</button>") || !source.includes('vertTouchDrag: mode === "manual"') || !source.includes("</div>\n          {tradeToggle}\n          {insightToggle}")) {
+  throw new Error("Reset button removed; auto locks vertical drag/price-axis zoom while manual allows all; indicator group sits left of trade button, insight toggle rightmost");
 }
 if (!source.includes('chart.priceScale("right", index).applyOptions({ autoScale: true })')) {
   throw new Error("Switching manual->auto must reset price-axis zoom too");

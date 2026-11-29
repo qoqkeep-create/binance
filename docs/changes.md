@@ -1,3 +1,10 @@
+## 2026-11-30：Web K线工具栏指标移入浅底框，紧贴交易按钮左侧
+
+- **布局**（`KlineChart.tsx`）：工具栏右侧原「交易 → 指标开关 → 指标设置 → 盘面速览」调整为「指标组（ST/EMA/BOLL/MACD/RSI＋指标设置）→ 交易按钮 → 盘面速览」，指标整体居右、紧贴交易按钮左侧（距划线工具最远侧），盘面速览仍最右。
+- **样式**（`kline-chart.css`）：新增 `.indicator-group` 浅色底框（`var(--line)` 40% 半透明、圆角 6px、高 28px），与交易按钮（普通带边框/active 绿底）区分；`.indicator-toggle` 与 `.indicator-master` 去掉底色与边框只保留文字，未选中 muted 常规字重，选中（active）加粗并显示绿色（移除原选中浅绿底）；`toolbar-sep` 规则删除（JSX 中已无引用）。
+- 验证：`npx tsc -b`＋全部测试通过（`klineChart.test.mjs` 工具栏顺序断言更新为「指标组→交易→速览」）；`npm run build` 通过；内置浏览器 DOM 实测：`toolbar-right` 子节点顺序 `indicator-group → chart-trade-toggle → insight-toggle`，指标组 x=689 w=249 包住 6 个按钮（692→935），交易按钮 x=941（间距 3px），组背景 `color(srgb 0.168627 0.176471 0.196078 / 0.4)`，开关无边框底色、active 绿色加粗（rgb(0,168,143) 600）。
+- 已部署首尔 `https://47.80.22.243/integrated/market/`（静态 release `trade-web-20261130-indicator-group-d395e473`，symlink 原子切换）：线上 `index.html` 引用 `index-BgBr8Nfm.js`/`index-uM0Sb1b5.css`，服务器 JS sha256 `d395e473c0e8f9261368796d7e69c6738200d524e098ec0b98b580dc65187dc9` 与本地单链构建一致，线上 JS 含 `indicator-group` 标记。后端不切换。
+
 ## 2026-11-30：Web K线移除缠论功能（用户要求删除）
 
 - **删除缠论全部代码**：`frontend/trade-web/src/lib/chanlun.ts`（Pine 移植的缠论算法）、`src/lib/chanlunView.ts`（自定义渲染器）、`tests/chanlun.test.ts`；`KlineChart.tsx` 移除「缠论」切换按钮、`preference.chanlun`、`CHANLUN_LIMIT=1500` 数据窗（开启/切币/刷新统一回 `HISTORY_LIMIT=300`）、开启时隐藏主图 EMA/布林带/超级趋势逻辑、实时 tick 与 renderData 的缠论分支、相关 refs/effect；`kline-chart.css` 移除 `.chanlun-master` 样式；`run-analysis-tests.mjs`/`klineChart.test.mjs` 移除 chanlun 引用（保留 kline-attempt-timeout 超时退避重试断言）。

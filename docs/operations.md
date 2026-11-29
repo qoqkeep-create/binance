@@ -1,3 +1,9 @@
+## 指标组浅底框＋紧贴交易按钮 Web 发布（2026-11-30，北京时间）
+
+提交（见 changes.md 对应条目，本地提交未推送 GitHub）静态 release **`trade-web-20261130-indicator-group-d395e473`** 原子切换（绝对路径 `ln -sfn`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。指标（ST/EMA/BOLL/MACD/RSI 开关＋指标设置）从交易按钮右侧移到其左侧，整体置入浅色底框（`var(--line)` 40% 半透明圆角底）与交易按钮区分；开关与设置按钮去掉底色边框只留文字，未选中 muted、选中加粗变绿（移除原选中浅绿底）；盘面速览仍最右。
+
+**验证**：tsc＋全部测试通过（工具栏顺序断言更新为指标组→交易→速览）；内置浏览器 DOM 实测 `toolbar-right` 顺序 `indicator-group → chart-trade-toggle → insight-toggle`，指标组 x=689 w=249 h=28 包住 6 按钮，交易按钮 x=941（间距 3px），组背景 `color(srgb 0.168627 0.176471 0.196078 / 0.4)`，active 开关绿字加粗；线上 `index.html` 引用 `index-BgBr8Nfm.js`/`index-uM0Sb1b5.css`，服务器 JS sha256 `d395e473c0e8f9261368796d7e69c6738200d524e098ec0b98b580dc65187dc9` 与本地单链构建一致，线上 JS 含 `indicator-group` 标记。后端不切换。
+
 ## 缠论功能移除 Web 发布（2026-11-30，北京时间）
 
 提交 **`5c44ff7`**（本地提交，未推送 GitHub）静态 release **`trade-web-20261130-chanlun-removed-cccb284a`** 原子切换（绝对路径 `ln -sfn`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。移除缠论全部代码：删除 `src/lib/chanlun.ts`（算法）、`src/lib/chanlunView.ts`（渲染器）、`tests/chanlun.test.ts`；`KlineChart.tsx` 移除「缠论」按钮、`preference.chanlun`、`CHANLUN_LIMIT=1500` 数据窗、开启时隐藏 EMA/布林带/超级趋势逻辑与实时重算分支（数据窗统一回 `HISTORY_LIMIT=300`）；`kline-chart.css` 移除 `.chanlun-master`；测试套件移除 chanlun 引用。信号标记系列类型 `ChanlunSeriesData` 更名 `MarkerSeriesData`（与缠论无关的既有复用）。K线页回归普通指标模式（ST/EMA/BOLL/MACD/RSI 开关不受影响）。

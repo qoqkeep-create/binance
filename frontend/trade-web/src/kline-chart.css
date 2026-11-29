@@ -21,31 +21,38 @@
   display: flex;
   gap: 4px;
   align-items: center;
-  height: 28px;
-  padding: 0 7px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
   background: transparent;
   color: var(--muted);
   font: 11px var(--font-ui);
 }
-.indicator-master:hover { color: var(--text); border-color: var(--line-bright); }
+.indicator-master:hover { color: var(--text); }
+
+/* 指标组：浅色底框与交易按钮区分；内部开关无边框底色，仅文字。 */
+.indicator-group {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 3px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--line) 40%, transparent);
+}
 
 /* 指标开关（ST/EMA/BOLL/MACD/RSI）：普通显示＝未启用，加粗变绿＝启用。 */
 .indicator-toggle {
   display: inline-flex;
   align-items: center;
-  height: 28px;
+  height: 26px;
   padding: 0 8px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
+  border: 0;
   background: transparent;
   color: var(--muted);
   font: 11px var(--font-ui);
 }
-.indicator-toggle:hover { color: var(--text); border-color: var(--line-bright); }
-.indicator-toggle.active { color: var(--green); font-weight: 600; background: color-mix(in srgb, var(--green) 12%, transparent); }
-.toolbar-sep { width: 1px; height: 17px; margin: 0 2px; background: var(--line); }
+.indicator-toggle:hover { color: var(--text); }
+.indicator-toggle.active { color: var(--green); font-weight: 600; }
 
 .view-mode {
   position: absolute;
