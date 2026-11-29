@@ -26,11 +26,13 @@ USDⓈ-M 的普通限价单支持 `timeInForce=GTX`（Good Till Crossing / Post 
 
 按用户要求，iOS 已删除“信号研究”菜单、页面、Swift Charts 研究图表、DEBUG 数据及专属 UI 场景。后端已移除研究应用注册、`/v1/signal-research/` 路由、模型、管理后台、AI 请求、采集、规则、草稿、发布、回测与专属测试。旧接口不再解析，返回 404；`AI_*` 配置已停止读取。
 
+2026-11-29 收尾：删除 `server/signal_research/` 目录（空包与全部历史迁移），并通过 `market_stream.0006_drop_signal_research_tables` 在生产库 DROP 4 张空表（`signal_research_strategy`、`signal_research_sample`、`signal_research_ai_model`、`signal_research_researchaimodelselection`，均 0 行、无外键引用）。建表迁移保留在 Git 历史，如需恢复可从基线版本重放。
+
 凭证轮换命令只处理当前 API 绑定的 `api_key`、`secret_key`、`passphrase`，不再导入或查询研究模型。旧研究模型密文不在该命令的验证范围内；保留旧库备份时仍须保护对应的历史解密密钥。
 
 ## 迁移与历史资料
 
-`server/signal_research/` 仅保留空包和历史 `migrations/`，不在 `INSTALLED_APPS` 中，也不提供运行模型或服务。本次不执行删表、删资料或删除 `django_migrations` 记录；已有数据库的研究表保留，新库不再创建研究表，因此无需新增数据库 migration。
+2026-11-29 起 `server/signal_research/` 目录与生产库研究表均已删除，数据库只保留 `django_migrations` 记录中 `market_stream.0006` 的删除痕迹。本次不批量擦除旧库备份中的历史资料；代码回滚不代表数据库回滚，恢复研究功能须先重放 Git 历史中的建表迁移再迁移数据。
 
 退役前的源码与原规则可从整合版 Git 基线 `46fd475f1f143a74710b6a2191c0ccbb18478f0d` 的 `docs/research.md`、`server/signal_research/` 与 `frontend/ios-app/TradeTool/Features/USDT/USDTResearchViews.swift` 查询。本机删除前还在忽略目录 `.integration-runtime/removed-research-20261101.tar.gz` 保存了当前研究源码，包括原有未提交改动；该副本不随版本发布。
 
@@ -38,4 +40,4 @@ USDⓈ-M 的普通限价单支持 `timeInForce=GTX`（Good Till Crossing / Post 
 
 计划、问答及手动清单的删除前基线为整合版 Git `74b8e5da76544321e6d4960c0c7e646201a79828`；查询该版本的 `server/watch_plans/`、`USDTWatchViews.swift` 与 `USDTStrategyViews.swift`。普通发布不执行历史数据删除，代码回滚不代表数据库回滚。
 
-验证入口为 [退役回归](../server/common/test_retired_modules.py)、[凭证轮换](../server/common/test_key_rotation.py) 与 [内部扫描](../server/market_analysis/tests.py)。本轮仅做编译、系统及迁移漂移检查，按用户安排未运行测试；旧通过记录不能当作本轮功能验收。
+验证入口为 [退役回归](../server/common/test_retired_modules.py)、[凭证轮换](../server/common/test_key_rotation.py) 与删表迁移 `market_stream.0006_drop_signal_research_tables`。本轮仅做编译、系统及迁移漂移检查，按用户安排未运行全量测试；旧通过记录不能当作本轮功能验收。

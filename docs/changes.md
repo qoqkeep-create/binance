@@ -1,5 +1,9 @@
 # 变更与验收记录
 
+## 2026-11-29：信号研究功能彻底删除（目录与数据库表）
+
+按用户要求彻底去掉信号研究：删除 `server/signal_research/` 目录（空包与 0001–0004 历史迁移），新增 `market_stream.0006_drop_signal_research_tables` 迁移，在生产库 DROP 4 张空表（`signal_research_strategy`、`signal_research_sample`、`signal_research_ai_model`、`signal_research_researchaimodelselection`，删除前核对均为 0 行、无外键引用）。退役守卫测试 `common/test_retired_modules.py` 保留。本地验证：`manage.py check` 无问题、迁移在 sqlite 应用成功、退役回归 4 项通过、`makemigrations --check` 无漂移（market_stream 全量测试因本地 Redis 6387 未启动产生连接类错误，属环境问题与本次改动无关）。
+
 ## 2026-11-29：删除服务端行情/信号判断→推送触发（保留通知路径）
 
 按用户确认的范围，仅删服务端"行情/信号判断→推送触发"：移除 `market_analysis/trend.py`（SuperTrend+EMA 收盘扫描、`_store_trend_signal` 入库、`enqueue_signal` 调用）、scheduler 的 `trend_signal_scan` job 与 `_trend_signal_scan_job`、以及 `market_analysis` 两个趋势测试；更新 `trading/test_scheduler_connections.py` job 清单。**保留**通知投递路径（`mobile/push.py`、NotificationEvent/Delivery、APNs dispatcher）、iOS 通知管理器与"开启通知"开关、信号历史页（只读旧记录）、交易/仓位通知。此后不再产生新的内部行情/信号推送。`manage.py check` 无问题；`trading.test_scheduler_connections mobile.test_push market_analysis` 22 项通过。发布见 [运维](operations.md)。
