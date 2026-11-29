@@ -337,7 +337,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       stochKRef.current?.update(linePoint(times[last], indicators.stoch[last].k));
       stochDRef.current?.update(linePoint(times[last], indicators.stoch[last].d));
       if (chanlunOnRef.current && chanlunViewRef.current) {
-        chanlunViewRef.current.setModel(buildChanlun(candles));
+        chanlunViewRef.current.setModel(buildChanlun(candles), times);
         chanlunRef.current?.update({ time: times[last] as Time });
       }
       syncPositionLines(positionRef.current, candle.close);
@@ -367,7 +367,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     bandRef.current?.setData(times.map((_, index) => bandPoint(index)));
     bandRef.current?.applyOptions({ visible: config.supertrend.enabled && !chanlunOnRef.current });
     if (chanlunViewRef.current) {
-      chanlunViewRef.current.setModel(buildChanlun(candles));
+      chanlunViewRef.current.setModel(buildChanlun(candles), times);
       chanlunRef.current?.setData(times.map((time) => ({ time: time as Time })));
       chanlunRef.current?.applyOptions({ visible: chanlunOnRef.current });
     }
@@ -672,7 +672,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
         setAttempt((value) => value + 1);
         return;
       }
-      chanlunViewRef.current.setModel(buildChanlun(candlesRef.current));
+      chanlunViewRef.current.setModel(buildChanlun(candlesRef.current), candlesRef.current.map((candle) => candle.time));
       chanlunRef.current?.setData(candlesRef.current.map((candle) => ({ time: candle.time as Time })));
       chartRef.current.priceScale("right", 0).applyOptions({ autoScale: true });
     } else if (!on && candlesRef.current.length > HISTORY_LIMIT && !candlesLoadingRef.current) {

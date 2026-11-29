@@ -30,7 +30,19 @@ export function createChanlunView(config: ChanlunViewConfig) {
   let xs: number[] = [];
   let range: { from: number; to: number } | null = null;
 
-  const setModel = (next: ChanlunModel) => { model = next; };
+  // 模型时间（unix 秒）与渲染器 bars[].time（逻辑序号）单位不同：timeList 是该系列
+  // setData 的 unix 时间序列（与蜡烛一致），位置即逻辑序号，把模型时间换算成序号后
+  // 窗口过滤／坐标插值才与 getVisibleLogicalRange 处于同一空间。
+  const setModel = (next: ChanlunModel, timeList: number[]) => {
+    const indexOf = new Map<number, number>();
+    timeList.forEach((time, index) => { if (!indexOf.has(time)) indexOf.set(time, index); });
+    const toIndex = (unix: number) => indexOf.get(unix) ?? -1;
+    model = {
+      lines: next.lines.map((line) => ({ ...line, fromTime: toIndex(line.fromTime), toTime: toIndex(line.toTime) })),
+      boxes: next.boxes.map((box) => ({ ...box, fromTime: toIndex(box.fromTime), toTime: toIndex(box.toTime) })),
+      labels: next.labels.map((label) => ({ ...label, time: toIndex(label.time) })),
+    };
+  };
 
   const visibleTimeRange = () => {
     const vr = (config.visibleRange ? config.visibleRange() : null) || range;
