@@ -1,3 +1,11 @@
+## Web 指标开关持久化与同源后端发布（2026-11-30，北京时间）
+
+源码提交 **`20d50e6`** 已部署到 **47.80.22.243（首尔服务器）**：后端 release **`integrated-quick-20d50e6`**，api/market/worker/scheduler 共用同一镜像；Web 静态 release **`trade-web-20261130-indicator-persistence-20d50e6`** 已原子切换到 `/opt/trade-tools-integrated/web/integrated/market`。修复 `/api/web/settings` 对 `chart.indicators` 的校验与持久化，兼容 Web 小写周期 `15m/1h/4h/1d`，刷新后禁用指标状态可恢复；本次不修改交易逻辑。
+
+本次因服务器原有 `market_stream.0008_marketcandle_market_candle_interval_recent` 待应用，未走快速路径直接切换：先核对活动命令、持仓和待成交委托均为 0，创建一致性数据库备份 `/opt/trade-tools-integrated/backups/integrated-20261130-indicator-persistence-20d50e6/database.sql.gz`，大小 **443690137 bytes**、权限 600、gzip/sha256 校验通过（SHA-256 `c571d8002f9f8a5be714bf8181cf86f17b5aaca8a2771ed6b27e8a088d8292c6`）；应用 0008 后再切换四个应用容器，MySQL/Redis 未替换。
+
+**验证**：本地 Django `web` 测试 5 项、Web `npm test`、`npm run build`、`manage.py check`、`makemigrations --check --dry-run` 和 `git diff --check` 通过；Web 包 SHA-256 为 `4e5be211dd0f2aa1fc9276000c00f7ec9b532a138b5cd085115696397e198168`，`index.html` 为 `9ccb17e014f9b61e7a7746b0780f50267e75e7f0ea3bc00efc31030ebbe55e07`，JS 为 `2a8578b42ba9dec691f028bd88db84e5c3f41d1e825530dbbd036b422cc5ee78`，CSS 为 `3bd409f5c423e4e0e31ef0c9b97ed7077e3ac18e16341f3e034e2f6c969f96f1`。IP 与 `ba.wow211.com` 双入口资源均 200 且哈希一致，`/integrated/v1/health` 返回 200，database/migrations/scheduler 均为 true，四个应用容器均 healthy。
+
 ## 信号页视觉统一与色盘按钮收尾 Web 发布（2026-11-30，北京时间）
 
 源码提交 **`bcda161`**（包含上一轮色盘按钮等宽收尾提交 `70b21c9`）；静态 release **`trade-web-20261130-signal-unified-bcda161`** 已原子切换（绝对路径 `ln -sfn`＋`mv -Tf`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。信号页保留左右框架，统一字体、字号、间距、圆角、边框、绿色选中态和多空色，并限定页面样式作用域，避免覆盖盘面速览同名组件；色盘底部确定／取消按钮保持等宽填充。后端交易容器未切换。
