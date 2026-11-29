@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { X } from "lucide-react";
 import type { IndicatorSettings } from "./lib/indicatorSettings";
+import { hexToRgb, normalizeHex, parseRgbDraft, rgbToHex } from "./lib/colorFormat";
 
 type TabKey = "st" | "ema" | "boll" | "macd" | "rsi";
 
@@ -20,8 +21,120 @@ function NumberField({ label, value, min = 1, max = 500, step = 1, onChange }: {
   }} /></div>;
 }
 
+type ColorFormat = "hex" | "rgb";
+type RgbDraft = { r: string; g: string; b: string };
+
+const rgbDraftFrom = (value: string): RgbDraft => {
+  const rgb = hexToRgb(value) ?? { r: 0, g: 0, b: 0 };
+  return { r: String(rgb.r), g: String(rgb.g), b: String(rgb.b) };
+};
+
+async function copyText(text: string): Promise<boolean> {
+  if (navigator.clipboard) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch { /* fall through to the legacy copy path */ }
+  }
+  try {
+    const textarea = document.createElement("textarea");
+    textarea.value = text;
+    textarea.setAttribute("readonly", "true");
+    textarea.style.position = "fixed";
+    textarea.style.opacity = "0";
+    document.body.appendChild(textarea);
+    textarea.select();
+    const copied = document.execCommand("copy");
+    textarea.remove();
+    return copied;
+  } catch {
+    return false;
+  }
+}
+
 function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
-  return <div className="ind-field ind-color"><span>{label}</span><span className="ind-color-control"><input type="color" value={value} onChange={(event) => onChange(event.target.value)} /><code>{value.toUpperCase()}</code></span></div>;
+  const [open, setOpen] = useState(false);
+  const [format, setFormat] = useState<ColorFormat>("hex");
+  const [hexDraft, setHexDraft] = useState(() => normalizeHex(value) ?? "#000000");
+  const [rgbDraft, setRgbDraft] = useState<RgbDraft>(() => rgbDraftFrom(value));
+  const [error, setError] = useState("");
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
+
+  const currentHex = normalizeHex(value) ?? "#000000";
+  const validHex = normalizeHex(hexDraft);
+  const validRgb = parseRgbDraft(rgbDraft);
+  const draftHex = format === "hex" ? validHex : validRgb ? rgbToHex(validRgb) : null;
+  const previewHex = draftHex ?? currentHex;
+
+  function openPicker() {
+    setHexDraft(currentHex);
+    setRgbDraft(rgbDraftFrom(currentHex));
+    setFormat("hex");
+    setError("");
+    setCopyState("idle");
+    setOpen(true);
+  }
+
+  function closePicker() {
+    setOpen(false);
+    setError("");
+    setCopyState("idle");
+  }
+
+  function updateHex(next: string) {
+    setHexDraft(next);
+    const normalized = normalizeHex(next);
+    if (normalized) setRgbDraft(rgbDraftFrom(normalized));
+    setError("");
+    setCopyState("idle");
+  }
+
+  function updateRgb(channel: keyof RgbDraft, next: string) {
+    const updated = { ...rgbDraft, [channel]: next };
+    setRgbDraft(updated);
+    const rgb = parseRgbDraft(updated);
+    if (rgb) setHexDraft(rgbToHex(rgb) ?? hexDraft);
+    setError("");
+    setCopyState("idle");
+  }
+
+  function updateNativeColor(next: string) {
+    const normalized = normalizeHex(next);
+    if (!normalized) return;
+    setHexDraft(normalized);
+    setRgbDraft(rgbDraftFrom(normalized));
+    setError("");
+    setCopyState("idle");
+  }
+
+  async function copyHex() {
+    if (!draftHex) {
+      setError(format === "hex" ? "请输入 6 位十六进制色值" : "请输入有效的 RGB 色值");
+      return;
+    }
+    setCopyState(await copyText(draftHex) ? "copied" : "failed");
+  }
+
+  function confirm() {
+    if (!draftHex) {
+      setError(format === "hex" ? "请输入 6 位十六进制色值" : "请输入有效的 RGB 色值");
+      return;
+    }
+    onChange(draftHex);
+    closePicker();
+  }
+
+  return <div className="ind-field ind-color"><span>{label}</span><div className="ind-color-control">
+    <button type="button" className="ind-color-trigger" aria-label={`编辑${label}颜色`} aria-expanded={open} onClick={() => open ? closePicker() : openPicker()}><i className="ind-color-swatch" style={{ backgroundColor: currentHex }} aria-hidden="true" /><code>{currentHex}</code></button>
+    {open && <div className="ind-color-picker" role="dialog" aria-label={`${label}颜色设置`} onPointerDown={(event) => event.stopPropagation()}>
+      <div className="ind-color-picker-heading"><strong>颜色</strong><input type="color" value={previewHex} aria-label="颜色预览" onChange={(event) => updateNativeColor(event.target.value)} /></div>
+      <div className="ind-color-format" role="group" aria-label="颜色格式"><button type="button" className={format === "hex" ? "active" : ""} aria-pressed={format === "hex"} onClick={() => setFormat("hex")}>HEX</button><button type="button" className={format === "rgb" ? "active" : ""} aria-pressed={format === "rgb"} onClick={() => setFormat("rgb")}>RGB</button></div>
+      {format === "hex" ? <div className="ind-color-value-row"><input className="ind-color-value" aria-label="十六进制色值" value={hexDraft} maxLength={7} onChange={(event) => updateHex(event.target.value)} placeholder="#RRGGBB" /><button type="button" className="ind-color-copy" onClick={() => void copyHex()}>{copyState === "copied" ? "已复制" : "复制"}</button></div> : <div className="ind-color-value-row ind-rgb-value-row">{(["r", "g", "b"] as const).map((channel) => <label key={channel}><span>{channel.toUpperCase()}</span><input type="number" min={0} max={255} inputMode="numeric" aria-label={`${channel.toUpperCase()} 色值`} value={rgbDraft[channel]} onChange={(event) => updateRgb(channel, event.target.value)} /></label>)}<button type="button" className="ind-color-copy" onClick={() => void copyHex()}>{copyState === "copied" ? "已复制" : "复制 HEX"}</button></div>}
+      {error && <p className="ind-color-error" role="alert">{error}</p>}
+      {copyState === "failed" && <p className="ind-color-error" role="status">复制失败，请手动选择色值。</p>}
+      <footer className="ind-color-picker-footer"><button type="button" onClick={closePicker}>取消</button><button type="button" className="is-primary" onClick={confirm}>确定</button></footer>
+    </div>}
+  </div></div>;
 }
 
 export default function IndicatorSettingsPanel({ settings, onChange, onClose }: { settings: IndicatorSettings; onChange: (next: IndicatorSettings) => void; onClose: () => void }) {

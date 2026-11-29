@@ -11,7 +11,7 @@ try {
     join(root, "node_modules/typescript/bin/tsc"), "--ignoreConfig",
     "--target", "ES2020", "--module", "ESNext", "--moduleResolution", "Bundler",
     "--lib", "ES2020,DOM", "--skipLibCheck", "--outDir", output,
-    "tests/contractAnalysis.test.ts", "tests/analysisIndicators.test.ts", "tests/chartIndicators.test.ts", "tests/accountPreferences.test.ts", "tests/networkReliability.test.ts", "tests/candleMerge.test.ts", "tests/priceFormat.test.ts", "tests/positionTools.test.ts",
+    "tests/contractAnalysis.test.ts", "tests/analysisIndicators.test.ts", "tests/chartIndicators.test.ts", "tests/accountPreferences.test.ts", "tests/networkReliability.test.ts", "tests/candleMerge.test.ts", "tests/priceFormat.test.ts", "tests/positionTools.test.ts", "tests/colorFormat.test.ts",
   ], { cwd: root, stdio: "inherit" });
   writeFileSync(join(output, "package.json"), '{"type":"module"}');
   symlinkSync(join(root, "node_modules"), join(output, "node_modules"), "dir");
@@ -23,10 +23,12 @@ try {
   execFileSync(process.execPath, [join(output, "tests/candleMerge.test.js")], { stdio: "inherit" });
   execFileSync(process.execPath, [join(output, "tests/priceFormat.test.js")], { stdio: "inherit" });
   execFileSync(process.execPath, [join(output, "tests/positionTools.test.js")], { stdio: "inherit" });
+  execFileSync(process.execPath, [join(output, "tests/colorFormat.test.js")], { stdio: "inherit" });
   execFileSync(process.execPath, [join(root, "tests/klineChart.test.mjs")], { stdio: "inherit" });
   execFileSync(process.execPath, [join(root, "tests/transactionDrawer.test.mjs")], { stdio: "inherit" });
   execFileSync(process.execPath, [join(root, "tests/realtime.test.mjs")], { stdio: "inherit" });
   execFileSync(process.execPath, [join(root, "tests/tradePanel.test.mjs")], { stdio: "inherit" });
+  execFileSync(process.execPath, [join(root, "tests/indicatorSettings.test.mjs")], { stdio: "inherit" });
 } finally {
   rmSync(output, { recursive: true, force: true });
 }

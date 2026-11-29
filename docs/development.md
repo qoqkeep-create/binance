@@ -92,6 +92,10 @@ Web `KlineChart` 右上角加"自动／手动"二选一：滚轮缩放或拖动�
 
 验证：`npm test`（含配置合并与自定义参数单测）、`npm run build`、`git diff --check` 通过；浏览器实测填充／断开／比例／禁用重分配／透明度联动／面板编辑。**注意**：内置浏览器面板隐藏时 `requestAnimationFrame` 暂停，lightweight-charts 异步布局不执行，副图会量到 0 高——须先 `tab.activate()` 让页面 visible 再测量／截图，勿误判为 pane API 失效。lightweight-charts 无官方左侧绘图工具栏，不实现。本轮未部署。
 
+## Web 指标颜色编辑器（2026-11-30，本地）
+
+指标设置中的颜色入口改为紧凑弹窗：默认显示并编辑六位十六进制 `#RRGGBB`，可切换 RGB 三通道输入；复制按钮始终复制规范化的大写十六进制值。编辑期间只保留本地草稿，点击“确定”才写回指标设置，“取消”丢弃修改。`npm test`、`npm run build`、`git diff --check` 覆盖本轮验证，未执行真实交易。
+
 ## 撑压线尾部断线根因：visibleRange 下标≠逻辑序号（2026-11-26）
 
 lightweight-charts v5 自定义系列 `PaneRendererCustomData.visibleRange` 的 from/to 是 **bars 数组下标**（`CustomBarItemData.time` 才是逻辑序号）。`supertrendLine.ts` 曾把下标范围与逻辑序号混用做右侧裁剪，Supertrend 预热空白根（约 9 根）造成偏移，尾部最新根被误删——表现为"填充在、撑压线没"（填充带 `supertrendBand.ts` 绘制时直读 `getVisibleLogicalRange()`，语义一致故正常）。现行规则：各自定义系列绘制裁剪与 autoscale 一律用实时逻辑范围（config.visibleRange 读取器），update 兜底范围须按 `data.bars` 把下标换算成逻辑序号；相邻同向连接判断继续用逻辑序号。复现方法：独立 harness 页仪表化 view.update/draw＋`chart.takeScreenshot()` 强制同步渲染（面板隐藏 rAF 暂停时异步布局不跑）＋canvas 像素探针断言尾部线段。契约测试 `klineChart.test.mjs` 锁定该模式。
