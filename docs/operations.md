@@ -1,3 +1,11 @@
+## 日本 EMA 多头回踩扫描窗口修复（2026-11-30，北京时间）
+
+在 **8.216.45.0（日本服务器）** 排查 EMA 多头回踩长期无信号：`tradetools-signal-scheduler-1` 持续每 60 秒执行且无异常，但旧 release `integrated-signal-3655177` 每个周期均为 `counts=0`。只读检查发现行情只保存已完成 K 线，最新行比当前时间落后约 1～2 个周期；`scan_interval()` 却只查询 `now - 220×周期`，实际每个币只有 218～219 根，随后在 `len(rows) < LOOKBACK_BARS` 处全部跳过。用最近 220 根直接重放时，BTC/ETH/SOL/DOGE 等 1h/1d 均能命中，确认不是 EMA 条件、调度器、缓存或首尔代理问题；XAUUSDT 无行情属于单币数据缺失。
+
+源码提交 **`fceaa82`** 已部署到 **8.216.45.0（日本服务器）**，release **`integrated-signal-fceaa82`**。扫描窗口改为额外保留两根周期，并增加最新完成 K 线滞后时的回归测试；未替换 MySQL/Redis，未执行交易、资金或保护单操作。
+
+**验证**：本地 `signal_engine` 23 项测试通过，新增窗口回归先失败后通过；日本 scheduler、market、api、MySQL、Redis 均 healthy。部署后日志恢复为 `counts={'15m': 41, '1h': 308, '4h': 34, '1d': 174}`；日本直连 API 与 **47.80.22.243（首尔服务器）** 代理 API 的 1h 列表均返回 308 条，说明信号已生成并可被 Web 读取。
+
 ## Web 指标开关兼容校验修复（2026-11-30，北京时间）
 
 源码提交 **`aefebe8`** 已部署到 **47.80.22.243（首尔服务器）**：后端 release **`integrated-quick-aefebe8`**，四个应用容器共用同一镜像；Web 静态 release 继续使用 **`trade-web-20261130-indicator-persistence-20d50e6`**。修复 `/api/web/settings` 拒绝 `chart.indicators` 导致指标开关只在当前页面生效的问题，补充启用状态、周期、颜色、倍数和透明度校验，并兼容旧设置中的废弃顶层字段。Web 关闭 BOLL 后点击重试同步显示“云端已保存”，刷新页面后仍保持关闭。
