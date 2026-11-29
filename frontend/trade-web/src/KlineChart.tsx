@@ -5,7 +5,7 @@ import {
   createChart, ColorType, CrosshairMode, LineStyle,
   CandlestickSeries, LineSeries,
   type IChartApi, type ISeriesApi, type IPriceLine, type Logical, type Time as ChartTime,
-  type CandlestickData, type LineData, type WhitespaceData,
+  type CandlestickData, type LineData, type WhitespaceData, type CustomData,
 } from "lightweight-charts";
 import { useAccount, usePreference } from "./AccountProvider";
 import { getKlines, type Candle } from "./lib/binance";
@@ -129,11 +129,11 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   const macdDeaRef = useRef<ISeriesApi<"Line"> | null>(null);
   const stochKRef = useRef<ISeriesApi<"Line"> | null>(null);
   const stochDRef = useRef<ISeriesApi<"Line"> | null>(null);
-  const chanlunRef = useRef<ISeriesApi<"Custom", Time, WhitespaceData<Time>> | null>(null);
+  const chanlunRef = useRef<ISeriesApi<"Custom", Time, CustomData<Time>> | null>(null);
   const chanlunViewRef = useRef<ReturnType<typeof createChanlunView> | null>(null);
   const chanlunOnRef = useRef(false);
   const signalViewRef = useRef<ReturnType<typeof createSignalMarkerView> | null>(null);
-  const signalSeriesRef = useRef<ISeriesApi<"Custom", Time, WhitespaceData<Time>> | null>(null);
+  const signalSeriesRef = useRef<ISeriesApi<"Custom", Time, CustomData<Time>> | null>(null);
   const markersRef = useRef(markers);
   const candlesLoadingRef = useRef(false);
   const candlesRef = useRef<Candle[]>([]);
@@ -338,7 +338,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       stochDRef.current?.update(linePoint(times[last], indicators.stoch[last].d));
       if (chanlunOnRef.current && chanlunViewRef.current) {
         chanlunViewRef.current.setModel(buildChanlun(candles), times);
-        chanlunRef.current?.update({ time: times[last] as Time });
+        chanlunRef.current?.update({ time: times[last] as Time, value: 0 });
       }
       syncPositionLines(positionRef.current, candle.close);
       if (!chartTickPendingRef.current) {
@@ -368,12 +368,12 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     bandRef.current?.applyOptions({ visible: config.supertrend.enabled && !chanlunOnRef.current });
     if (chanlunViewRef.current) {
       chanlunViewRef.current.setModel(buildChanlun(candles), times);
-      chanlunRef.current?.setData(times.map((time) => ({ time: time as Time })));
+      chanlunRef.current?.setData(times.map((time) => ({ time: time as Time, value: 0 })));
       chanlunRef.current?.applyOptions({ visible: chanlunOnRef.current });
     }
     if (signalViewRef.current) {
       signalViewRef.current.setMarkers(markersRef.current);
-      signalSeriesRef.current?.setData(times.map((time) => ({ time: time as Time })));
+      signalSeriesRef.current?.setData(times.map((time) => ({ time: time as Time, value: 0 })));
       signalSeriesRef.current?.applyOptions({ visible: markersRef.current.length > 0 });
     }
     // 信号定位：数据加载后若尚未定位到信号触发位置，自动回填历史并居中。
@@ -474,7 +474,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     series?.applyOptions({ visible: markers.length > 0 });
     // markers 变化不经过 renderData：用尾根 update 触发一次重绘。
     const candles = candlesRef.current;
-    if (series && candles.length) series.update({ time: candles[candles.length - 1].time as Time });
+    if (series && candles.length) series.update({ time: candles[candles.length - 1].time as Time, value: 0 });
     revealMarkersRef.current?.();
   }, [markers]);
 
@@ -722,7 +722,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
         return;
       }
       chanlunViewRef.current.setModel(buildChanlun(candlesRef.current), candlesRef.current.map((candle) => candle.time));
-      chanlunRef.current?.setData(candlesRef.current.map((candle) => ({ time: candle.time as Time })));
+      chanlunRef.current?.setData(candlesRef.current.map((candle) => ({ time: candle.time as Time, value: 0 })));
       chartRef.current.priceScale("right", 0).applyOptions({ autoScale: true });
     } else if (!on && candlesRef.current.length > HISTORY_LIMIT && !candlesLoadingRef.current) {
       // 关闭缠论：数据窗缩回普通 300 根（缠论加载的 1500 根缓存不用于普通模式展示）。
