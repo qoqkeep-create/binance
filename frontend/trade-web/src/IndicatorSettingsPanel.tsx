@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import type { IndicatorSettings } from "./lib/indicatorSettings";
 import { hexToRgb, normalizeHex, parseRgbDraft, rgbToHex } from "./lib/colorFormat";
@@ -59,6 +60,9 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
   const [rgbDraft, setRgbDraft] = useState<RgbDraft>(() => rgbDraftFrom(value));
   const [error, setError] = useState("");
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
+  const [pickerPosition, setPickerPosition] = useState<{ top: number; left: number } | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const pickerRef = useRef<HTMLDivElement>(null);
 
   const currentHex = normalizeHex(value) ?? "#000000";
   const validHex = normalizeHex(hexDraft);
@@ -66,12 +70,41 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
   const draftHex = format === "hex" ? validHex : validRgb ? rgbToHex(validRgb) : null;
   const previewHex = draftHex ?? currentHex;
 
+  useLayoutEffect(() => {
+    if (!open) return;
+    const updatePickerPosition = () => {
+      const trigger = triggerRef.current;
+      if (!trigger) return;
+      const rect = trigger.getBoundingClientRect();
+      const picker = pickerRef.current;
+      const margin = 8;
+      const gap = 7;
+      const width = picker?.offsetWidth || Math.min(252, window.innerWidth * 0.72);
+      const height = picker?.offsetHeight || 260;
+      const maxLeft = Math.max(margin, window.innerWidth - width - margin);
+      const left = Math.min(Math.max(margin, rect.right - width), maxLeft);
+      const below = rect.bottom + gap;
+      const top = below + height <= window.innerHeight - margin || rect.top <= height + gap
+        ? below
+        : Math.max(margin, rect.top - height - gap);
+      setPickerPosition({ top, left });
+    };
+    updatePickerPosition();
+    window.addEventListener("resize", updatePickerPosition);
+    window.addEventListener("scroll", updatePickerPosition, true);
+    return () => {
+      window.removeEventListener("resize", updatePickerPosition);
+      window.removeEventListener("scroll", updatePickerPosition, true);
+    };
+  }, [copyState, error, format, open]);
+
   function openPicker() {
     setHexDraft(currentHex);
     setRgbDraft(rgbDraftFrom(currentHex));
     setFormat("hex");
     setError("");
     setCopyState("idle");
+    setPickerPosition(null);
     setOpen(true);
   }
 
@@ -125,15 +158,15 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
   }
 
   return <div className="ind-field ind-color"><span>{label}</span><div className="ind-color-control">
-    <button type="button" className="ind-color-trigger" aria-label={`编辑${label}颜色`} aria-expanded={open} onClick={() => open ? closePicker() : openPicker()}><i className="ind-color-swatch" style={{ backgroundColor: currentHex }} aria-hidden="true" /><code>{currentHex}</code></button>
-    {open && <div className="ind-color-picker" role="dialog" aria-label={`${label}颜色设置`} onPointerDown={(event) => event.stopPropagation()}>
+    <button ref={triggerRef} type="button" className="ind-color-trigger" aria-label={`编辑${label}颜色`} aria-expanded={open} onClick={() => open ? closePicker() : openPicker()}><i className="ind-color-swatch" style={{ backgroundColor: currentHex }} aria-hidden="true" /><code>{currentHex}</code></button>
+    {open && createPortal(<div ref={pickerRef} className="ind-color-picker" role="dialog" aria-label={`${label}颜色设置`} style={pickerPosition ? { top: pickerPosition.top, left: pickerPosition.left } : { visibility: "hidden" }} onPointerDown={(event) => event.stopPropagation()}>
       <div className="ind-color-picker-heading"><strong>颜色</strong><input type="color" value={previewHex} aria-label="颜色预览" onChange={(event) => updateNativeColor(event.target.value)} /></div>
       <div className="ind-color-format" role="group" aria-label="颜色格式"><button type="button" className={format === "hex" ? "active" : ""} aria-pressed={format === "hex"} onClick={() => setFormat("hex")}>HEX</button><button type="button" className={format === "rgb" ? "active" : ""} aria-pressed={format === "rgb"} onClick={() => setFormat("rgb")}>RGB</button></div>
       {format === "hex" ? <div className="ind-color-value-row"><input className="ind-color-value" aria-label="十六进制色值" value={hexDraft} maxLength={7} onChange={(event) => updateHex(event.target.value)} placeholder="#RRGGBB" /><button type="button" className="ind-color-copy" onClick={() => void copyHex()}>{copyState === "copied" ? "已复制" : "复制"}</button></div> : <div className="ind-color-value-row ind-rgb-value-row">{(["r", "g", "b"] as const).map((channel) => <label key={channel}><span>{channel.toUpperCase()}</span><input type="number" min={0} max={255} inputMode="numeric" aria-label={`${channel.toUpperCase()} 色值`} value={rgbDraft[channel]} onChange={(event) => updateRgb(channel, event.target.value)} /></label>)}<button type="button" className="ind-color-copy" onClick={() => void copyHex()}>{copyState === "copied" ? "已复制" : "复制 HEX"}</button></div>}
       {error && <p className="ind-color-error" role="alert">{error}</p>}
       {copyState === "failed" && <p className="ind-color-error" role="status">复制失败，请手动选择色值。</p>}
       <footer className="ind-color-picker-footer"><button type="button" onClick={closePicker}>取消</button><button type="button" className="is-primary" onClick={confirm}>确定</button></footer>
-    </div>}
+    </div>, document.body)}
   </div></div>;
 }
 

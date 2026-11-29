@@ -85,9 +85,12 @@
 }
 .ind-panel {
   width: min(560px, 92vw);
-  max-height: 82vh;
+  height: min(92vh, 760px);
+  min-height: min(420px, 90vh);
+  max-height: 96vh;
   display: flex;
   flex-direction: column;
+  box-sizing: border-box;
   border: 1px solid var(--line-bright);
   border-radius: 8px;
   background: var(--panel);
@@ -105,7 +108,7 @@
 .ind-panel-heading h2 { margin: 0; font-size: 15px; }
 .ind-close { display: grid; place-items: center; padding: 4px; border: 0; background: transparent; color: var(--muted); }
 .ind-close:hover { color: var(--text); }
-.ind-panel-body { min-height: 0; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.ind-panel-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
 .ind-tabs { flex: none; display: flex; gap: 6px; padding: 10px 16px 0; border-bottom: 1px solid var(--line); }
 .ind-tab {
   padding: 5px 10px;
@@ -135,7 +138,7 @@
 .ind-color-trigger:hover { border-color: var(--line-bright); }
 .ind-color-swatch { display: block; width: 18px; height: 16px; flex: none; border: 1px solid color-mix(in srgb, var(--text) 30%, transparent); border-radius: 3px; }
 .ind-color-control code { font: 11px var(--font-ui); color: var(--text); }
-.ind-color-picker { position: absolute; top: calc(100% + 7px); right: 0; z-index: 20; width: min(252px, 72vw); padding: 10px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--panel); box-shadow: 0 10px 26px rgba(0, 0, 0, .35); color: var(--text); }
+.ind-color-picker { position: fixed; z-index: 120; width: min(252px, 72vw); max-height: calc(100vh - 16px); overflow-y: auto; padding: 10px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--panel); box-shadow: 0 10px 26px rgba(0, 0, 0, .35); color: var(--text); }
 .ind-color-picker-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font: 600 12px var(--font-ui); }
 .ind-color-picker-heading input[type="color"] { width: 24px; height: 20px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: var(--bg-elevated); cursor: pointer; }
 .ind-color-format { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin-bottom: 8px; padding: 3px; border-radius: 5px; background: color-mix(in srgb, var(--line) 50%, transparent); }
