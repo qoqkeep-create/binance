@@ -8,6 +8,10 @@
 
 本地验证：`cd frontend/trade-web && npm test`、`npm run build`、`git diff --check` 通过；未执行真实交易或资金动作，线上浏览器与实机交互仍需部署后验收。
 
+## Web 持仓表头免确认控件布局（2026-11-30，本地）
+
+持仓列表表头将“操作”和“无需确认”合并为“操作/无需确认”，勾选框紧跟在标题后方，并补充 `aria-label`；免确认状态和未勾选时的二次确认流程保持不变。`frontend/trade-web` 的 `npm test`、`npm run build`、`git diff --check` 均通过，未执行真实平仓；同源 Web 包沿既有 release 记录纳入 **47.80.22.243（首尔服务器）** 发布。
+
 ## 日本 EMA 多头回踩扫描窗口回归（2026-11-30）
 
 信号模块行情只保存已完成 K 线，扫描窗口按当前墙上时间截取时可能少于 `LOOKBACK_BARS=220` 根，导致所有品种在 EMA 计算前被跳过。`server/signal_engine/ema.py` 为查询窗口增加两根周期余量，`signal_engine.tests.ScanIntervalTests` 新增完成 K 线滞后一周期仍能命中的回归；隔离 SQLite／LocMem 下 `signal_engine` **23 项通过**。实际 **8.216.45.0（日本服务器）** 部署后四周期均恢复非零扫描结果，详见[运维](operations.md#日本-ema-多头回踩扫描窗口修复2026-11-30北京时间)。
@@ -22,7 +26,7 @@
 
 ## Web 绿色主题统一（2026-11-30）
 
-以“开始验证”按钮的 `#00A88F` 为唯一产品绿色：导航选中态、指标默认颜色、K 线多头/正值、持仓状态、信号标记、绘图工具和账户 CTA 统一到同一 token；`mergeIndicatorSettings` 与本地划线读取会把旧的 `#2DBD85`、`#28A473`、`#2EBD85` 映射为新色。`frontend/trade-web` 的 `npm test`、`npm run build` 和 `git diff --check` 通过。已发布到 **47.80.22.243（首尔服务器）**：Web release `trade-web-20261130-trade-feedback-2f9776d`，双入口资源哈希一致，health 三项通过。
+以“开始验证”按钮的 `#00A88F` 为唯一产品绿色：导航选中态、指标默认颜色、K 线多头/正值、持仓状态、信号标记、绘图工具和账户 CTA 统一到同一 token；`mergeIndicatorSettings` 与本地划线读取会把旧的 `#2DBD85`、`#28A473`、`#2EBD85` 映射为新色。`frontend/trade-web` 的 `npm test`、`npm run build` 和 `git diff --check` 通过。已发布到 **47.80.22.243（首尔服务器）**：Web release `trade-web-20261130-trade-feedback-798c374`，双入口资源哈希一致，health 三项通过。
 
 ## Web 持仓免确认平仓（2026-11-29，本地）
 
