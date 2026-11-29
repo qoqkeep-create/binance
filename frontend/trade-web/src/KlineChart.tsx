@@ -5,7 +5,7 @@ import {
   createChart, ColorType, CrosshairMode, LineStyle,
   CandlestickSeries, LineSeries,
   type IChartApi, type ISeriesApi, type IPriceLine, type Logical, type Time as ChartTime,
-  type CandlestickData, type LineData, type WhitespaceData,
+  type CandlestickData, type LineData, type WhitespaceData, type CustomSeriesWhitespaceData,
 } from "lightweight-charts";
 import { useAccount, usePreference } from "./AccountProvider";
 import { getKlines, type Candle } from "./lib/binance";
@@ -58,8 +58,9 @@ type CandlePoint = CandlestickData<Time> | WhitespaceData<Time>;
 type BandDataPoint = BandPoint | WhitespaceData<Time>;
 type MacdDataPoint = MacdBarPoint | WhitespaceData<Time>;
 type StLineDataPoint = SupertrendLinePoint | WhitespaceData<Time>;
-// 缠论/信号标记自定义系列需带 value 才被库纳入渲染管线（纯 whitespace 系列 update/draw 从不被调用）。
-type ChanlunPoint = WhitespaceData<Time> & { value: number };
+// 缠论/信号标记自定义系列需带 value 才被库纳入渲染管线（纯 whitespace 系列 update/draw 从不被调用）；
+// 类型上与 addCustomSeries 返回的 TData 保持一致，value 属性运行时保留、类型层多余。
+type ChanlunSeriesData = CustomSeriesWhitespaceData<Time> | WhitespaceData<Time>;
 
 // 右轴价格标尺分档：<1 四位、1–99 三位、100–9999 两位、≥10000 一位。
 // 右轴价格分档与 minMove 见 lib/priceFormat（tiny 价格需足小数位，否则刻度抹平）。
@@ -131,11 +132,11 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   const macdDeaRef = useRef<ISeriesApi<"Line"> | null>(null);
   const stochKRef = useRef<ISeriesApi<"Line"> | null>(null);
   const stochDRef = useRef<ISeriesApi<"Line"> | null>(null);
-  const chanlunRef = useRef<ISeriesApi<"Custom", Time, ChanlunPoint> | null>(null);
+  const chanlunRef = useRef<ISeriesApi<"Custom", Time, ChanlunSeriesData> | null>(null);
   const chanlunViewRef = useRef<ReturnType<typeof createChanlunView> | null>(null);
   const chanlunOnRef = useRef(false);
   const signalViewRef = useRef<ReturnType<typeof createSignalMarkerView> | null>(null);
-  const signalSeriesRef = useRef<ISeriesApi<"Custom", Time, ChanlunPoint> | null>(null);
+  const signalSeriesRef = useRef<ISeriesApi<"Custom", Time, ChanlunSeriesData> | null>(null);
   const markersRef = useRef(markers);
   const candlesLoadingRef = useRef(false);
   const candlesRef = useRef<Candle[]>([]);
@@ -340,7 +341,8 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       stochDRef.current?.update(linePoint(times[last], indicators.stoch[last].d));
       if (chanlunOnRef.current && chanlunViewRef.current) {
         chanlunViewRef.current.setModel(buildChanlun(candles), times);
-        chanlunRef.current?.update({ time: times[last] as Time, value: 0 });
+        const point = { time: times[last] as Time, value: 0 };
+        chanlunRef.current?.update(point);
       }
       syncPositionLines(positionRef.current, candle.close);
       if (!chartTickPendingRef.current) {
@@ -476,7 +478,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     series?.applyOptions({ visible: markers.length > 0 });
     // markers 变化不经过 renderData：用尾根 update 触发一次重绘。
     const candles = candlesRef.current;
-    if (series && candles.length) series.update({ time: candles[candles.length - 1].time as Time, value: 0 });
+    if (series && candles.length) { const point = { time: candles[candles.length - 1].time as Time, value: 0 }; series.update(point); }
     revealMarkersRef.current?.();
   }, [markers]);
 
