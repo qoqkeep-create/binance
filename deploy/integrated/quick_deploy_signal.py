@@ -26,7 +26,6 @@ DEFAULT_SSH_USER = "root"
 INCLUDED_PATHS = (
     "server",
     "deploy/integrated",
-    "compose.signal.yaml",
     ".dockerignore",
 )
 EXPECT_PASSWORD = "Mimashi123"
