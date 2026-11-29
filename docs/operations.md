@@ -1,3 +1,11 @@
+## Web 指标开关兼容校验修复（2026-11-30，北京时间）
+
+源码提交 **`aefebe8`** 已部署到 **47.80.22.243（首尔服务器）**：后端 release **`integrated-quick-aefebe8`**，四个应用容器共用同一镜像；Web 静态 release 继续使用 **`trade-web-20261130-indicator-persistence-20d50e6`**。修复 `/api/web/settings` 拒绝 `chart.indicators` 导致指标开关只在当前页面生效的问题，补充启用状态、周期、颜色、倍数和透明度校验，并兼容旧设置中的废弃顶层字段。Web 关闭 BOLL 后点击重试同步显示“云端已保存”，刷新页面后仍保持关闭。
+
+本次后端发布沿用上一条记录的数据库状态：`market_stream.0008` 已受控应用，发布前备份 `/opt/trade-tools-integrated/backups/integrated-20261130-indicator-persistence-20d50e6/database.sql.gz`（权限 600，SHA-256 `c571d8002f9f8a5be714bf8181cf86f17b5aaca8a2771ed6b27e8a088d8292c6`）；未替换 MySQL/Redis，未执行交易、划转或保护单操作。
+
+**验证**：本地 Web Django 测试 6 项、Web `npm test`、`npm run build`、`manage.py check`、`makemigrations --check --dry-run` 和 `git diff --check` 通过；47.80.22.243（首尔服务器）四个应用容器 healthy，`/integrated/v1/health` 返回 200，database/migrations/scheduler 均为 true。旧后端 release 保留可回退。
+
 ## Web 指标开关持久化与同源后端发布（2026-11-30，北京时间）
 
 源码提交 **`20d50e6`** 已部署到 **47.80.22.243（首尔服务器）**：后端 release **`integrated-quick-20d50e6`**，api/market/worker/scheduler 共用同一镜像；Web 静态 release **`trade-web-20261130-indicator-persistence-20d50e6`** 已原子切换到 `/opt/trade-tools-integrated/web/integrated/market`。修复 `/api/web/settings` 对 `chart.indicators` 的校验与持久化，兼容 Web 小写周期 `15m/1h/4h/1d`，刷新后禁用指标状态可恢复；本次不修改交易逻辑。
