@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Play, Radio, RefreshCw, Search, X } from "lucide-react";
+import { FlaskConical, Play, Radio, RefreshCw, Search, X } from "lucide-react";
 import { v1Path } from "./lib/runtime";
 import { getPerpetualSymbols } from "./lib/binance";
 import KlineChart from "./KlineChart";

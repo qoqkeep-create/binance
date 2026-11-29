@@ -593,8 +593,32 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       const clDebug = window as unknown as Record<string, unknown>;
       clDebug.__clDebug = {
         view: chanlunView,
-        series: () => ({ len: chanlunRef.current?.data().length ?? -1, vis: chanlunRef.current?.options().visible ?? null }),
+        counters: chanlunView.counters,
         on: () => chanlunOnRef.current,
+        probe: () => {
+          const s = chanlunRef.current;
+          if (!s) return { err: "no series" };
+          const safe = <T,>(fn: () => T) => { try { return fn(); } catch (e) { return { err: String(e) }; } };
+          return {
+            len: safe(() => s.data().length),
+            vis: safe(() => s.options().visible),
+            lastValue: safe(() => s.lastValueData(true)),
+            dataAt0: safe(() => s.dataByIndex(0)),
+            paneIndex: safe(() => s.getPane().paneIndex()),
+            order: safe(() => s.seriesOrder()),
+          };
+        },
+        poke: (kind: string) => {
+          const s = chanlunRef.current;
+          if (!s) return { err: "no series" };
+          try {
+            if (kind === "applyOptions") { s.applyOptions({}); return { done: true, kind }; }
+            if (kind === "update") { const d = s.data(); const last = d[d.length - 1]; s.update({ time: last.time as Time, value: 0 } as unknown as ChanlunSeriesData); return { done: true, kind, last }; }
+            if (kind === "setData") { const d = s.data(); s.setData([...d]); return { done: true, kind, n: d.length }; }
+            if (kind === "visible") { s.applyOptions({ visible: false }); s.applyOptions({ visible: true }); return { done: true, kind }; }
+            return { err: "unknown kind", kind };
+          } catch (e) { return { err: String(e) }; }
+        },
       };
     }
     const signalView = createSignalMarkerView({ visibleRange: liveRange });
