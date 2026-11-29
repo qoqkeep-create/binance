@@ -10,7 +10,7 @@
 
 **K 线保留窗口首次手动清理**：`manage.py purge_retention`（后台 nohup）执行完成。核实 1m 数据从 2026-11-22 起（仅 7 天多，此前已有清理痕迹），本次净删超窗口 40 万行。清理后各周期行数：1m 526.4 万（7 天）、5m 210.6 万（30 天）、3m 175.6 万（30 天）、15m 150.1 万（90 天）、1h 112.4 万（180 天）、4h 55.8 万、30m 55.7 万、1d 18.2 万（永久）、2h 13.2 万、8h 2.5 万、16h 1.0 万、12h 0.5 万、3d/1w 少量。`purge_retention` 已注册每日 03:30（Asia/Shanghai）自动执行。
 
-**磁盘与 MySQL 瘦身**：历史备份 5.3G→1.5G（删除 11-12~11-22 十份旧全量备份，保留 11-25 + 11-29 两份作为回滚点）；Docker build cache 清理 111MB；旧 tar 源码包删除。**发现 MySQL 卷 9.7G 中 binlog 占 4.7G**（K 线高频写入，默认保留 3 天，每天约 1.5G）：`SET GLOBAL binlog_expire_logs_seconds=86400` + `PURGE BINARY LOGS BEFORE NOW() - INTERVAL 1 DAY`，卷降至 6.7G；`compose.integrated.yaml` mysql command 增加 `--binlog-expire-logs-seconds=86400` 持久化（下次部署生效）。磁盘 25G→18G（40G 盘 48%）。
+**磁盘与 MySQL 瘦身**：历史备份 5.3G→1.5G（删除 11-12~11-22 十份旧全量备份，保留 11-25 + 11-29 两份作为回滚点）；Docker build cache 清理 111MB；旧 tar 源码包删除。**发现 MySQL 卷 9.7G 中 binlog 占 4.7G**（K 线高频写入，默认保留 3 天，每天约 1.5G）：`SET GLOBAL binlog_expire_logs_seconds=86400` + `PURGE BINARY LOGS BEFORE NOW() - INTERVAL 1 DAY`，卷降至 6.7G。持久化：重建 mysql 容器验证发现 MySQL 8.4 中该参数**命令行设置不生效**（进程 Cmd 已带 `--binlog-expire-logs-seconds=86400` 但运行值仍 259200，mysqld-auto.cnf 优先级高于命令行参数），改用 `SET PERSIST binlog_expire_logs_seconds=86400` 写入 `mysqld-auto.cnf`（已确认运行值 86400，重启自动加载）；`compose.integrated.yaml` mysql command 保留同参数作为双层保障。磁盘 25G→18G（40G 盘 48%）。
 
 **验证**：6 容器全部 healthy，IP 与 `ba.wow211.com` 双入口 `/integrated/v1/health` 的 database/migrations/scheduler 全 true，Web 静态 200，scheduler 任务清单（交易任务＋主要币种历史预热＋数据库保留窗口清理，无趋势信号扫描），market 采集正常（个别币种补线被币安 maintenance 拒绝属正常）。Web 端确认无需改动：币种列表只加载一次（symbols+tickers）、价格走 WS ticker.batch 500ms 聚合、K 线全局共享 2 条 WebSocket 订阅。MySQL 内存 864M/1G 接近上限，数据清理后 IO 压力下降，暂不调参，待观察。
 
