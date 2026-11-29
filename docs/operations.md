@@ -1,3 +1,9 @@
+## 缠论数据窗口修复 Web 发布（2026-11-29，北京时间）
+
+提交 **`b66899b`**（本地提交，未推送 GitHub）静态 release **`trade-web-20261129-chanlun-window-b66899b`** 原子切换（绝对路径 `ln -s`＋`mv -Tf`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。缠论模式按 1500 根加载（普通模式 300 根只够笔与线段，1500 根才稳定产出走势/中枢/买卖点/背驰）：开启/切币/刷新按 `CHANLUN_LIMIT=1500` 加载，缓存不足 1500 不直接渲染，开启与关闭瞬间各触发一次重新加载。本版本基于提交树构建，含信号页（113d30f）与缠论全套代码，比并发会话发布的 `integrated-web-4bda4a4`（基于当时未提交工作树）更新。
+
+**验证**：tar sha256 `47dd7124…` 上传前后一致；线上 index/JS/CSS 哈希与本地单链构建一致（`index-PCLJl9rM.js` sha256 `3082058369…`），IP 与 `ba.wow211.com` 双入口 `?cb=` 全部 200，线上 JS 含信号页与缠论代码；`/integrated/v1/health` database/migrations/scheduler 全 true，scheduler 心跳正常。**发布教训**：`ln -s releases/<rel> integrated/market.new` 的相对符号链接在 `integrated/` 目录内解析到不存在的 `integrated/releases/…`，nginx `try_files` fallback 触发重定向循环 500；改为绝对路径符号链接后恢复。旧 release `trade-web-20261129-position-fee-cef1e1b` 备份至 `backups/previous-web-market-20261129-chanlun-window-b66899b` 可回退（web/ 根目录 `market` 链接与 `releases/integrated-web-4bda4a4` 为并发会话产物，保留未动）。后端不切换。
+
 ## 信号模块发布：EMA 多头回踩（日本探测机＋首尔代理＋Web 信号页，2026-11-29，北京时间）
 
 提交 **`113d30f`**（signal_engine 扫描/API 与 Web 信号页）＋**`22956c0`**（interval+open_time 索引与回看窗口缩短）＋**`649e27d`**（移除未用的 SCHEDULER_MARKET_ONLY）部署到 **8.216.45.0（日本服务器）**：release **`integrated-signal-4bda4a4`**（`quick_deploy_signal_remote.py`，密码 SSH；5 容器 market/scheduler/api/mysql/redis 全 healthy）。扫描规则：EMA21/55/144 多头排列成立满 30 根后回踩 EMA55 或 EMA144（收盘跌破 EMA144 视为有效跌破不触发），周期 15m/1h/4h/1d，默认扫描范围全市场（`signal:scan:config` 缓存，PUT 校验 X-Signal-Key）。索引 migration `market_stream.0008` 已手动应用到日本 DB；扫描一轮 15.1s，API 响应 0.15s。
