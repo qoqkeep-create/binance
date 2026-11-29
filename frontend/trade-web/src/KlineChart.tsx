@@ -149,6 +149,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   const [clickMenu, setClickMenu] = useState<{ x: number; y: number; price: number | null } | null>(null);
   const [, setChartTick] = useState(0);
   const [mainPaneHeight, setMainPaneHeight] = useState(0);
+  const [axisW, setAxisW] = useState(0);
   const [activePositionTool, setActivePositionTool] = useState<PositionDirection | null>(null);
   const [activeLineTool, setActiveLineTool] = useState<ChartLineOrientation | null>(null);
   const [clearToolsTick, setClearToolsTick] = useState(0);
@@ -363,6 +364,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     syncPositionLines(positionRef.current, candles[last].close);
     applyPaneLayout(chart, config);
     setMainPaneHeight(chart.panes()[0]?.getHeight() ?? 0);
+    setAxisW(chart.priceScale("right", 0).width());
     requestAnimationFrame(() => { if (chartRef.current === chart) setMainPaneHeight(chart.panes()[0]?.getHeight() ?? 0); });
     // TradingView 式附图图例：名称＋参数固定 pane 左上角，禁用时隐藏。
     const panes = chart.panes();
@@ -438,6 +440,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       if (!chartRef.current) return;
       applyPaneLayout(chartRef.current, settingsRef.current);
       setMainPaneHeight(chartRef.current.panes()[0]?.getHeight() ?? 0);
+      setAxisW(chartRef.current.priceScale("right", 0).width());
       if (viewModeRef.current === "auto" && candlesRef.current.length) {
         chartRef.current.timeScale().setVisibleLogicalRange(autoRange(candlesRef.current.length));
       }
@@ -839,7 +842,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
             <button type="button" onClick={() => { void copyCurrentPrice(); setClickMenu(null); }}>复制当前价格</button>
           </div>}
         </div>
-        <button type="button" className={`view-mode ${viewMode === "auto" ? "active" : ""}`} aria-pressed={viewMode === "auto"} title={viewMode === "auto" ? "自动缩放已开启，点击切为手动" : "当前手动缩放，点击切为自动"} onClick={() => { if (viewMode === "auto") { viewModeRef.current = "manual"; setViewMode("manual"); viewModeApplyRef.current("manual"); } else { viewModeApplyRef.current("auto"); resetView(); } }}><Maximize2 size={12} aria-hidden="true" />自动</button>
+        <button type="button" className={`view-mode ${viewMode === "auto" ? "active" : ""}`} aria-pressed={viewMode === "auto"} title={viewMode === "auto" ? "自动缩放已开启，点击切为手动" : "当前手动缩放，点击切为自动"} style={axisW > 6 ? { width: axisW - 6 } : undefined} onClick={() => { if (viewMode === "auto") { viewModeRef.current = "manual"; setViewMode("manual"); viewModeApplyRef.current("manual"); } else { viewModeApplyRef.current("auto"); resetView(); } }}><Maximize2 size={12} aria-hidden="true" />自动</button>
         {status === "ready" && <PositionToolOverlay currentPrice={candlesRef.current[candlesRef.current.length - 1]?.close ?? 0} readOnly={false} activeTool={activePositionTool} onActiveToolChange={setActivePositionTool} activeLineTool={activeLineTool} onActiveLineToolChange={setActiveLineTool} api={chartRef.current} clearSignal={clearToolsTick} />}
         {crosshair && (() => {
           const base = candlesRef.current[candlesRef.current.length - 1]?.close ?? crosshair.price;
