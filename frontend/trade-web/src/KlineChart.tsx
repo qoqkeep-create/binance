@@ -21,6 +21,8 @@ import { DEFAULT_INDICATORS, mergeIndicatorSettings, type IndicatorSettings } fr
 import { createSupertrendBandView, type BandPoint, type BandFillConfig } from "./lib/supertrendBand";
 import { createSupertrendLineView, type SupertrendLinePoint, type SupertrendLineConfig } from "./lib/supertrendLine";
 import { createMacdHistogramView, type MacdBarPoint, type MacdHistogramConfig } from "./lib/macdHistogram";
+import { buildChanlun } from "./lib/chanlun";
+import { createChanlunView } from "./lib/chanlunView";
 import IndicatorSettingsPanel from "./IndicatorSettingsPanel";
 import PositionToolOverlay, { type ChartLineOrientation } from "./PositionToolOverlay";
 import type { PositionDirection } from "./lib/positionTools";
@@ -28,12 +30,15 @@ import "./kline-chart.css";
 
 const INTERVALS: readonly ChartInterval[] = ["3m", "5m", "15m", "1h", "4h", "1d"];
 const HISTORY_LIMIT = 300;
+// 缠论上层结构（走势/中枢/买卖点/背驰）需要更长数据窗：300 根真实行情只够笔与线段，
+// 1500 根（后端 limit 上限）才能稳定产出走势与中枢，用于缠论模式的首次/切换/切币加载。
+const CHANLUN_LIMIT = 1500;
 // 自适应高度比例：主图 70%，两个副图各 15%。
 const PANE_STRETCH = { main: 70, sub: 15 };
 const RIGHT_OFFSET = 5;
 
-interface ChartPreference { interval: ChartInterval; indicators?: unknown }
-const defaultChartPreference: ChartPreference = { interval: "15m", indicators: DEFAULT_INDICATORS };
+interface ChartPreference { interval: ChartInterval; indicators?: unknown; chanlun?: boolean }
+const defaultChartPreference: ChartPreference = { interval: "15m", indicators: DEFAULT_INDICATORS, chanlun: false };
 function validChartPreference(value: unknown): value is ChartPreference {
   return !!value && typeof value === "object" && isChartInterval((value as ChartPreference).interval);
 }
@@ -105,6 +110,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   const { hydrating, user } = useAccount();
   const [preference, setPreference] = usePreference("chart", defaultChartPreference, validChartPreference);
   const selectedInterval = preference.interval;
+  const chanlunOn = preference.chanlun === true;
   const settings = useMemo(() => mergeIndicatorSettings(preference.indicators), [preference.indicators]);
   const [showSettings, setShowSettings] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -121,6 +127,10 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   const macdDeaRef = useRef<ISeriesApi<"Line"> | null>(null);
   const stochKRef = useRef<ISeriesApi<"Line"> | null>(null);
   const stochDRef = useRef<ISeriesApi<"Line"> | null>(null);
+  const chanlunRef = useRef<ISeriesApi<"Custom", Time, WhitespaceData<Time>> | null>(null);
+  const chanlunViewRef = useRef<ReturnType<typeof createChanlunView> | null>(null);
+  const chanlunOnRef = useRef(false);
+  const candlesLoadingRef = useRef(false);
   const candlesRef = useRef<Candle[]>([]);
   const paneLegendRefs = useRef<Array<HTMLDivElement | null>>([null, null]);
   const symbolRef = useRef<string | null>(null);
@@ -322,6 +332,10 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       macdDeaRef.current?.update(linePoint(times[last], indicators.macd[last].dea));
       stochKRef.current?.update(linePoint(times[last], indicators.stoch[last].k));
       stochDRef.current?.update(linePoint(times[last], indicators.stoch[last].d));
+      if (chanlunOnRef.current && chanlunViewRef.current) {
+        chanlunViewRef.current.setModel(buildChanlun(candles));
+        chanlunRef.current?.update({ time: times[last] as Time });
+      }
       syncPositionLines(positionRef.current, candle.close);
       if (!chartTickPendingRef.current) {
         chartTickPendingRef.current = true;
@@ -337,17 +351,22 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     })));
     emaRefs.current.forEach((series, index) => {
       series?.setData(lineData(times, emaValues[index]));
-      series?.applyOptions({ color: config.ema.colors[index], visible: config.ema.enabled });
+      series?.applyOptions({ color: config.ema.colors[index], visible: config.ema.enabled && !chanlunOnRef.current });
     });
     stLineConfigRef.current.upColor = config.supertrend.upColor;
     stLineConfigRef.current.downColor = config.supertrend.downColor;
     stLineRef.current?.setData(times.map((_, index) => stLinePoint(index)));
-    stLineRef.current?.applyOptions({ visible: config.supertrend.enabled });
+    stLineRef.current?.applyOptions({ visible: config.supertrend.enabled && !chanlunOnRef.current });
     bandConfigRef.current.fillUpColor = config.supertrend.fillUpColor;
     bandConfigRef.current.fillDownColor = config.supertrend.fillDownColor;
     bandConfigRef.current.fillOpacity = config.supertrend.fillOpacity;
     bandRef.current?.setData(times.map((_, index) => bandPoint(index)));
-    bandRef.current?.applyOptions({ visible: config.supertrend.enabled });
+    bandRef.current?.applyOptions({ visible: config.supertrend.enabled && !chanlunOnRef.current });
+    if (chanlunViewRef.current) {
+      chanlunViewRef.current.setModel(buildChanlun(candles));
+      chanlunRef.current?.setData(times.map((time) => ({ time: time as Time })));
+      chanlunRef.current?.applyOptions({ visible: chanlunOnRef.current });
+    }
     macdConfigRef.current.upColor = config.macd.upColor;
     macdConfigRef.current.downColor = config.macd.downColor;
     macdConfigRef.current.zeroColor = t.zero;
@@ -428,6 +447,9 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     emaRefs.current = [0, 1, 2].map(() => chart.addSeries(LineSeries, { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, ...NO_CROSSHAIR_MARKER, priceFormat: MAIN_PRICE_FORMAT }));
     const stLineView = createSupertrendLineView(stLineConfigRef.current);
     stLineRef.current = chart.addCustomSeries(stLineView.view, { priceLineVisible: false, lastValueVisible: false, ...NO_CROSSHAIR_MARKER, priceFormat: MAIN_PRICE_FORMAT, autoscaleInfoProvider: () => visiblePriceScale(stLineView.visiblePriceRange()) }, 0);
+    const chanlunView = createChanlunView({ visibleRange: liveRange });
+    chanlunViewRef.current = chanlunView;
+    chanlunRef.current = chart.addCustomSeries(chanlunView.view, { priceLineVisible: false, lastValueVisible: false, ...NO_CROSSHAIR_MARKER, priceFormat: MAIN_PRICE_FORMAT, autoscaleInfoProvider: () => visiblePriceScale(chanlunView.visiblePriceRange()), visible: false }, 0);
     macdHistRef.current = chart.addCustomSeries(createMacdHistogramView(macdConfigRef.current), { priceLineVisible: false, lastValueVisible: false, ...NO_CROSSHAIR_MARKER }, 1);
     // 慢线先加、快线后加：DIF 压在 DEA 之上（后加者绘制在上）。
     macdDeaRef.current = chart.addSeries(LineSeries, { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, ...NO_CROSSHAIR_MARKER }, 1);
@@ -579,6 +601,9 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       candleRef.current = null;
       emaRefs.current = [null, null, null];
       stLineRef.current = null;
+      chanlunRef.current = null;
+      chanlunViewRef.current = null;
+      chanlunOnRef.current = false;
       paneLegendRefs.current = [null, null];
       posLineRefs.current = new Map();
       posLabelRefs.current.forEach((el) => el.remove());
@@ -609,6 +634,29 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     if (candlesRef.current.length) renderData(candlesRef.current, false);
   }, [settings, renderData]);
 
+  // 缠论模式：开启隐藏主图 EMA／超级趋势（副图保留），关闭恢复；开启时补算当前数据模型。
+  useEffect(() => {
+    const on = preference.chanlun === true;
+    chanlunOnRef.current = on;
+    if (!chartRef.current) return;
+    chanlunRef.current?.applyOptions({ visible: on });
+    emaRefs.current.forEach((series) => series?.applyOptions({ visible: on ? false : settingsRef.current.ema.enabled }));
+    stLineRef.current?.applyOptions({ visible: on ? false : settingsRef.current.supertrend.enabled });
+    bandRef.current?.applyOptions({ visible: on ? false : settingsRef.current.supertrend.enabled });
+    if (on && chanlunViewRef.current && candlesRef.current.length) {
+      // 开启时数据窗不足（如从普通 300 根切换）：重新拉取缠论所需根数，触发切币 effect 的 fetchHistory 走 CHANLUN_LIMIT。
+      if (candlesRef.current.length < CHANLUN_LIMIT && !candlesLoadingRef.current) {
+        candlesLoadingRef.current = true;
+        setAttempt((value) => value + 1);
+        return;
+      }
+      chanlunViewRef.current.setModel(buildChanlun(candlesRef.current));
+      chanlunRef.current?.setData(candlesRef.current.map((candle) => ({ time: candle.time as Time })));
+      chartRef.current.priceScale("right", 0).applyOptions({ autoScale: true });
+    }
+    setChartTick((t) => t + 1);
+  }, [preference.chanlun]);
+
   useEffect(() => {
     if (hydrating || !chartRef.current) return;
     let active = true;
@@ -616,6 +664,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     intervalRef.current = selectedInterval;
     hasMoreRef.current = true;
     loadingOlderRef.current = false;
+    candlesLoadingRef.current = false;
     loadGenRef.current += 1;
     closedThroughRef.current = 0;
     tickDirRef.current = 1;
@@ -625,7 +674,9 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     const controller = new AbortController();
     const cached = getCachedKlines(symbol, selectedInterval);
     candlesSymbolRef.current = null;
-    if (cached && cached.length) {
+    // 缠论模式需要更长数据窗：缓存不足 CHANLUN_LIMIT 时不能直接用它渲染（否则走势/中枢缺失），走 fetchHistory。
+    const cacheOk = cached && cached.length >= (chanlunOnRef.current ? CHANLUN_LIMIT : HISTORY_LIMIT);
+    if (cacheOk) {
       candlesRef.current = cached;
       candlesSymbolRef.current = symbol;
       viewModeRef.current = "auto";
@@ -640,7 +691,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       // 后端同步线程队列可能挂起请求：每 attempt 12s 超时，超时/瞬断均退避重试保留蒙层。
       let guardTimer: ReturnType<typeof setTimeout> | undefined;
       const guard = new Promise<never>((_, reject) => { guardTimer = setTimeout(() => reject(new Error("kline-attempt-timeout")), 12000); });
-      Promise.race([getKlines(symbol, selectedInterval, HISTORY_LIMIT, controller.signal), guard]).then((candles) => {
+      Promise.race([getKlines(symbol, selectedInterval, chanlunOnRef.current ? CHANLUN_LIMIT : HISTORY_LIMIT, controller.signal), guard]).then((candles) => {
         if (guardTimer) clearTimeout(guardTimer);
         if (!active) return;
         if (!candles.length) {
@@ -652,6 +703,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
         putCachedKlines(symbol, selectedInterval, candles);
         candlesRef.current = candles;
         candlesSymbolRef.current = symbol;
+        candlesLoadingRef.current = false;
         if (!cached) {
           viewModeRef.current = "auto";
           setViewMode("auto");
@@ -665,7 +717,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
         if (!active) return;
         if (error instanceof DOMException && error.name === "AbortError") return;
         if (attemptNo < 6) retryTimer = setTimeout(() => fetchHistory(attemptNo + 1), 1200 * (attemptNo + 1));
-        else setStatus("error");
+        else { candlesLoadingRef.current = false; setStatus("error"); }
       });
     };
     fetchHistory(0);
@@ -783,16 +835,18 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     loadGenRef.current += 1;
     closedThroughRef.current = 0;
     try {
-      const candles = await getKlines(symbol, selectedInterval, HISTORY_LIMIT);
-      if (!candles.length) { setStatus("error"); return; }
+      const candles = await getKlines(symbol, selectedInterval, chanlunOnRef.current ? CHANLUN_LIMIT : HISTORY_LIMIT);
+      if (!candles.length) { candlesLoadingRef.current = false; setStatus("error"); return; }
       putCachedKlines(symbol, selectedInterval, candles);
       candlesRef.current = candles;
       candlesSymbolRef.current = symbol;
+      candlesLoadingRef.current = false;
       renderData(candles, true);
       // 刷新＝完整重置：模式回自动、价格轴 autoScale、视口回自动留白。
       resetView();
       setStatus("ready");
     } catch {
+      candlesLoadingRef.current = false;
       setStatus("error");
     } finally {
       setRefreshing(false);
@@ -823,6 +877,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
         </div>
         <div className="toolbar-right">
           {tradeToggle}
+          <button type="button" className={`chanlun-master ${chanlunOn ? "active" : ""}`} aria-label="缠论" title="缠论：笔/线段/走势/大走势、中枢、买卖点与背驰（开启后隐藏主图 EMA 与超级趋势）" aria-pressed={chanlunOn} onClick={() => setPreference({ ...preference, chanlun: !chanlunOn })}>缠论</button>
           <button type="button" className="indicator-master" aria-label="指标设置" title="指标设置" aria-expanded={showSettings} onClick={() => setShowSettings(true)}>
             <SlidersHorizontal size={13} /> 指标
           </button>

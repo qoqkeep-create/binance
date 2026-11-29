@@ -1,3 +1,14 @@
+## 2026-11-29：Web K线新增「缠论」模式（笔/线段/走势/中枢/买卖点/背驰）
+
+主图工具栏新增「缠论」切换按钮，位置在交易按钮右侧、指标按钮左侧（`frontend/trade-web/src/KlineChart.tsx`），点击进入缠论模式。算法移植自 TradingView Pine 脚本 `chanlun_professional`（2237 行缠论结构指标），未引入第三方依赖：
+
+- **算法**（`frontend/trade-web/src/lib/chanlun.ts`）：K线包含处理→分型→笔（minBiGap=5）→递归线段/走势/大走势→中枢→买卖点（1/2/类2/3 买与卖，含「可能的2买/2卖」「可能的三买/三卖」尾部判定）→背驰（MACD 柱面积，顶/底背驰与离开段内部背驰）。
+- **渲染**（`frontend/trade-web/src/lib/chanlunView.ts`）：lightweight-charts 自定义系列，中枢方框、四类折线（笔灰/线段蓝/走势黄/大走势紫）与标签（roundRect 背景＋文字）全在 renderer 绘制；价格域按可见区间极值供给 autoscale。
+- **模式切换**：开启后隐藏主图 EMA 与超级趋势，副图 MACD/StochRSI 保留；关闭恢复。偏好写入 `preference.chanlun` 持久化。
+- **实时路径**：实时尾根更新时增量重算并只 update 尾根触发重绘，不做全量 setData。
+
+验证：`npm run build`（tsc＋vite 全量重建）通过；`npm test` 新增 `tests/chanlun.test.ts`（确定性箱体震荡数据：<30 根返回空、≥5 笔数值有效、1500 根产出走势＋中枢＋买卖点＋背驰标签、极端数据不抛异常）通过；内置浏览器实操验证（mock 行情源）：按钮位置正确、切换后按钮高亮、主图 EMA/超级趋势隐藏、缠论结构绘制（1500 根 mock 数据产出 79 笔/11 线段/1 走势/1 中枢/6 标签含 1买/2卖/类二卖/可能的2买/底背驰）、切周期后重绘正常、关闭恢复 EMA/超级趋势、副图保留。未部署（等待发布指令）。
+
 ## 2026-11-29：Web 测量工具初始高度改为视窗 1/3
 
 多空测量工具（`frontend/trade-web/src/PositionToolOverlay.tsx`）单击落框的初始高度，由「约 2.5 根当前周期 K 线个子」改为「当前 K 线视窗高度的 1/3」：

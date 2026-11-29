@@ -31,6 +31,21 @@
 }
 .indicator-master:hover { color: var(--text); border-color: var(--line-bright); }
 
+/* 缠论模式切换：同 indicator-master 尺寸，开启时绿色高亮（对齐 view-mode.active 口径）。 */
+.chanlun-master {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font: 11px var(--font-ui);
+}
+.chanlun-master:hover { color: var(--text); border-color: var(--line-bright); }
+.chanlun-master.active { color: var(--green); font-weight: 600; background: color-mix(in srgb, var(--green) 12%, transparent); }
+
 .view-mode {
   position: absolute;
   right: 6px;

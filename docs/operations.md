@@ -1,3 +1,13 @@
+## 信号模块发布：EMA 多头回踩（日本探测机＋首尔代理＋Web 信号页，2026-11-29，北京时间）
+
+提交 **`113d30f`**（signal_engine 扫描/API 与 Web 信号页）＋**`22956c0`**（interval+open_time 索引与回看窗口缩短）＋**`649e27d`**（移除未用的 SCHEDULER_MARKET_ONLY）部署到 **8.216.45.0（日本服务器）**：release **`integrated-signal-4bda4a4`**（`quick_deploy_signal_remote.py`，密码 SSH；5 容器 market/scheduler/api/mysql/redis 全 healthy）。扫描规则：EMA21/55/144 多头排列成立满 30 根后回踩 EMA55 或 EMA144（收盘跌破 EMA144 视为有效跌破不触发），周期 15m/1h/4h/1d，默认扫描范围全市场（`signal:scan:config` 缓存，PUT 校验 X-Signal-Key）。索引 migration `market_stream.0008` 已手动应用到日本 DB；扫描一轮 15.1s，API 响应 0.15s。
+
+**首尔代理**：nginx `location ^~ /integrated/v1/signal/` 反代到 `http://8.216.45.0:8000`。教训：`proxy_pass` 带尾斜杠会整体剥离 location 前缀（日本收到 `/list` 404），修复为 `rewrite ^/integrated(/.*)$ $1 break` ＋无尾斜杠 proxy_pass，只剥离 `/integrated` 前缀。代理密钥由 `/etc/nginx/snippets/signal-api-key.conf` 注入 `X-Signal-Key` 头（服务器文件不入仓库）。
+
+**Web 信号页**：静态 release **`integrated-web-4bda4a4`** 原子切换（绝对路径 `ln -sfn`＋`mv -Tf`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。主导航「信号LIVE」：左侧信号类型（EMA 多头回踩）、顶部周期筛选（15 分钟/1 小时/4 小时/1 日）、扫描范围（全市场）、30 秒轮询；点击信号行跳转对应 K 线周期。后端不切换（首尔交易系统不依赖日本行情）。
+
+**验证**：代理 GET `config`/`list` 均返回 200 JSON（scope=all）；内置浏览器实测信号页完整渲染（类型导航/周期筛选/扫描范围/空态列表「暂无触发信号」/轮询「秒前更新」），切换 4 小时周期触发 `interval=4h` 请求，页面内 fetch 200；网络记录 5 次 `/v1/signal/list` 请求全部 200。当前市况无触发信号（counts 全 0），列表空态符合预期。旧 Web release `integrated-web-113d30f`（若存在）备份可回退；本次构建包含并发会话未提交的缠论改动（KlineChart/chanlun.ts 等，见 [变更记录](changes.md#2026-11-29web-k线新增「缠论」模式)），随本次一并发布，该部分原标注「未部署（等待发布指令）」，如需回退可单独切换旧 release。
+
 ## 完整版本发布：maker 弹窗＋活跃优先＋overlay 修复（2026-11-29，北京时间）
 
 提交 **`4e2bf2f`**（Maker 等待弹窗与委托撤单/追单）＋**`e393551`**（market_stream 活跃查看者优先补缺口）＋**`3160bbc`**（PositionToolOverlay 类型修复）＋**`5027df8`**（docs）与并发会话 **`4ecb9c0`**（自动按钮宽度）合为完整同源版本部署到 **47.80.22.243（首尔服务器）**：后端 release **`integrated-quick-4ecb9c0`**（`quick_deploy` 快路径，无新 migration；切换前活动命令 0／持仓 1；四容器 healthy；health database/migrations/scheduler 全 true，scheduler 心跳正常）。Web 静态 release **`trade-web-20261129-full-4ecb9c0`** 原子切换（`ln -s`＋`mv -Tf`）：tar sha256 `f330be8e…` 上传前后一致；IP 与 `ba.wow211.com` 双入口 index/JS/CSS 哈希 `81578240…`／`8858210e…`／`4c7ca684…` 与本地单链构建一致（构建取自提交树 worktree，未掺入未提交改动）。旧 Web release `trade-web-20261129-axisbtn-smaller-37839bc` 备份至 `backups/previous-web-market-20261129-full-4ecb9c0` 可回退；旧后端 `integrated-quick-04c31e1` 保留。iOS 新包未上传 TestFlight；未推送 GitHub。
