@@ -11,6 +11,20 @@ const num = (value: number | string | null | undefined) => {
 };
 const fmt = (value: number | string | null | undefined, digits = 2) => num(value).toLocaleString("zh-CN", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const orderKind = (value: string) => ({ limit: "限价", maker: "Maker", stop_loss: "止损", take_profit: "止盈" }[value] ?? value);
+const feeFmt = (value: number) => value.toLocaleString("zh-CN", { useGrouping: false, maximumFractionDigits: 2 });
+const positionFeeText = (row: PositionRow) => {
+  const total = num(row.estimated_total_fee);
+  const realizedRaw = row.entry_realized_fee;
+  const realizedValid = realizedRaw !== null && realizedRaw !== undefined
+    && String(realizedRaw).trim() !== "" && Number.isFinite(Number(realizedRaw));
+  if (String(row.entry_fee_status ?? "") === "confirmed" && realizedValid) {
+    const incurred = `${feeFmt(Number(realizedRaw))} U`;
+    return total > 0 ? `${incurred}（估 ${feeFmt(total)} U）` : incurred;
+  }
+  if (total > 0) return `估 ${feeFmt(-total / 2)} U（估 ${feeFmt(total)} U）`;
+  const sideFee = num(row.position_amount) * 0.0005;
+  return sideFee > 0 ? `估 ${feeFmt(-sideFee)} U（估 ${feeFmt(sideFee * 2)} U）` : "估待核对";
+};
 
 export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onChanged }: {
   rows: PositionRow[];
@@ -147,7 +161,7 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
     </div>
     <div className="positions-dock-body">
       {tab === "positions" && <><div className="positions-dock-head" role="row">
-        <span>方向/币种</span><span>仓位</span><span>保证金</span><span>开仓价</span><span>现价</span><span>浮盈浮亏</span><span>市价止损</span><span>市价止盈</span><span>操作</span>
+        <span>方向/币种</span><span>仓位</span><span>保证金</span><span>开仓价</span><span>现价</span><span>浮盈浮亏</span><span>手续费</span><span>市价止损</span><span>市价止盈</span><span>操作</span>
       </div><div className="positions-dock-list">
         {rows.length === 0 && <p className="positions-dock-empty">暂无持仓</p>}
         {rows.map((row) => {
@@ -161,6 +175,7 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
             <span className="pd-symbol"><em className={`pd-side ${long ? "long" : "short"}`}>{long ? "多" : "空"}</em><button type="button" className="pd-symbol-name" onClick={() => onOpenSymbol(row.symbol)} aria-label={`查看 ${row.symbol} K线`}><strong>{row.symbol.replace(/USDT$/, "")}</strong><small>/usdt</small></button><small>x{row.leverage}</small></span>
             <span>{fmt(notional)} U</span><span>{fmt(row.margin)} U</span><span>{fmt(entry, 4)}</span><span>{fmt(mark, 4)}</span>
             <span className={pnl >= 0 ? "pd-up" : "pd-down"}>{pnl >= 0 ? "+" : "-"}{fmt(Math.abs(pnl))} U（{ratio >= 0 ? "+" : "-"}{fmt(Math.abs(ratio))}%）</span>
+            <span title={positionFeeText(row)}>{positionFeeText(row)}</span>
             <span>{row.market_stop_price ? fmt(row.market_stop_price, 4) : "未设置"}</span><span>{row.manual_take_profit_price ? fmt(row.manual_take_profit_price, 4) : "未设置"}</span>
             <span className="pd-actions"><button type="button" className={`pg-tp-btn ${row.strategy_status === 1 ? "is-running" : ""}`} onClick={() => setTpRow(row)}>{row.strategy_status === 1 ? "自动止盈中" : "自动止盈"}</button><button type="button" className="pg-close-btn" onClick={() => setConfirmRow(row)}>立即平仓</button></span>
           </div>;

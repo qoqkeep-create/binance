@@ -32,7 +32,8 @@ export interface PositionRow {
   id: number; symbol: string; side: number | string; leverage: number; position_amount: number | string;
   margin: number | string; pnl: number | string; pnl_ratio: number | string; open_price: number | string;
   current_price: number | string; market_stop_price: number | string | null; manual_take_profit_price: number | string | null;
-  estimated_total_fee: number | string; position_origin: string; opened_at: string; strategy_status?: number;
+  estimated_total_fee: number | string; entry_realized_fee?: number | string | null; entry_fee_status?: string;
+  position_origin: string; opened_at: string; strategy_status?: number;
   strategy_name?: string; strategy_config?: PositionStrategyLevel[] | null;
 }
 export interface MarginInfo {
