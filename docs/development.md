@@ -6,7 +6,7 @@
 
 ## Web 指标开关持久化修复（2026-11-30，本地）
 
-指标开关保存由 Django `/api/web/settings` 的 `chart.indicators` 校验接收并持久化；后端校验覆盖 enabled、周期、颜色、倍数和透明度，周期兼容 Web 使用的 `15m/1h/4h/1d` 小写后缀。刷新后禁用状态从云端设置恢复，不再回到默认启用。`web` Django 测试 5 项、Web `npm test`、`npm run build`、`manage.py check` 和 `makemigrations --check --dry-run` 通过。
+指标开关保存由 Django `/api/web/settings` 的 `chart.indicators` 校验接收并持久化；后端校验覆盖 enabled、周期、颜色、倍数和透明度，周期兼容 Web 使用的 `15m/1h/4h/1d` 小写后缀，并在合并时忽略旧版本遗留的未知顶层设置字段。刷新后禁用状态从云端设置恢复，不再回到默认启用。`web` Django 测试 6 项、Web `npm test`、`npm run build`、`manage.py check` 和 `makemigrations --check --dry-run` 通过。
 
 ## Web 持仓免确认平仓（2026-11-29，本地）
 

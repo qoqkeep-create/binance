@@ -58,3 +58,18 @@ class WebSettingsTests(TestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 200)
+
+    def test_chart_patch_ignores_legacy_unknown_settings(self):
+        self.client.get("/api/web/settings")
+        row = self.first.web_settings
+        row.settings = {"positionTools": {"legacy": True}, "chart": {"interval": "15m"}}
+        row.save(update_fields=["settings"])
+        response = self.client.patch(
+            "/api/web/settings",
+            {"patch": {"chart": {"indicators": {"boll": {"enabled": False}}}}, "baseVersion": row.version},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        settings = self.client.get("/api/web/settings").data["data"]["settings"]
+        self.assertNotIn("positionTools", settings)
+        self.assertFalse(settings["chart"]["indicators"]["boll"]["enabled"])

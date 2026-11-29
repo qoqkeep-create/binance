@@ -149,7 +149,8 @@ def validate_patch(value: object) -> dict:
 
 
 def merge_settings(existing: object, patch: object) -> dict:
-    current = existing if isinstance(existing, dict) else {}
+    allowed = {"theme", "activeNav", "marketGroup", "selectedSymbol", "marketQuery", "showInsightPanel", "assistantTopInterval", "chart"}
+    current = {key: value for key, value in existing.items() if key in allowed} if isinstance(existing, dict) else {}
     checked = validate_patch(patch)
     merged = {**current, **checked}
     if isinstance(current.get("chart"), dict) and isinstance(checked.get("chart"), dict):
