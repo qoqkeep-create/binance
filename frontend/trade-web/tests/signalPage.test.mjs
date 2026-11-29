@@ -1,0 +1,17 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const source = readFileSync(fileURLToPath(new URL("../src/SignalPage.tsx", import.meta.url)), "utf8");
+const styles = readFileSync(fileURLToPath(new URL("../src/styles.css", import.meta.url)), "utf8");
+
+const assert = (condition, message) => {
+  if (!condition) throw new Error(message);
+};
+
+assert(source.includes('<div className="signal-layout">') && source.includes('<aside className="signal-rail">') && source.includes('<main className="signal-main">'), "Signal page must retain the left rail and right main structure");
+assert(styles.includes(".signal-page .signal-layout") && styles.includes(".signal-page .signal-rail") && styles.includes(".signal-page .signal-main"), "Signal page styles must be scoped to avoid insight-panel collisions");
+assert(styles.includes(".signal-page .signal-row { display: grid") && styles.includes(".signal-page .signal-row { display: grid") && styles.includes("margin-top: 0"), "Signal list rows must use the compact unified grid style");
+assert(styles.includes(".signal-page .signal-chip") && styles.includes("font: 500 11px/1 var(--font-ui)") && styles.includes(".signal-page .signal-chip.active"), "Signal controls must use the shared compact type scale and green active state");
+assert(styles.includes(".signal-page .signal-badge.long") && styles.includes("var(--green)") && styles.includes("var(--red)"), "Long/short signal badges must use shared theme colors");
+
+console.log("signal page: scoped structure and unified visual contract passed");
