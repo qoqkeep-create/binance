@@ -7,6 +7,14 @@
 # 整合环境部署与运维
 
 ## 持仓列表手续费列 Web 发布（2026-11-29，北京时间）
+## 容器内存限额调整（2026-11-29，首尔主力机）
+
+应用瘦身后的内存分配方案到 **47.80.22.243（首尔服务器）**：`compose.integrated.yaml` 内存限额 api 256m→512m、market 192m→512m、worker 192m→256m、scheduler 192m→256m（mysql 1g、redis 320m 不变，合计约 2.8G）。这是 OOM 根因缓解（此前 14 天 106 次容器 OOM 被 healthy 掩盖）。
+
+发布方式：将新 `compose.integrated.yaml` 上传 `current/` 与 release 目录，按 `release.sh` 参数（`--project-name tradetools-integrated --env-file /opt/trade-tools-integrated/server.env -f compose.integrated.yaml -f compose.runtime.yaml --profile pro`）执行 `up -d --no-deps --force-recreate --wait api market worker scheduler`，仅重建 4 个应用容器，mysql/redis 不动。验证：`docker inspect` 内存值 512/512/256/256 MiB，4 容器 healthy，`/v1/health` 200（database/migrations/scheduler 全正常）。
+
+同日起日本服务器 **8.216.45.0** 作为行情/信号探测机运行信号模块（`compose.signal.yaml`，tradetools-signal 项目），首尔 nginx 反代 `/integrated/v1/signal/*`；详见对应发布记录。首尔交易系统不依赖日本行情。
+
 
 提交 **`48f5e89`**（手续费列）＋**`6408402`**（列宽比例调整,本地提交,未推送 GitHub）静态 release **`trade-web-20261129-position-fee-6408402`** 原子切换（`ln -s`＋`mv -Tf`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。持仓页签表格新增「手续费」列,位于「浮盈浮亏」与「市价止损」之间,格式 **`-0.37 U（估 1.85 U）`**:左侧为已产生手续费（`entry_fee_status=confirmed` 时取 `entry_realized_fee` 实际值,未确认按 `estimated_total_fee` 一半估算,兜底持仓额 0.05% 单边）,括号内为总估算 `estimated_total_fee`（正值）。列宽调整:手续费列 1.6fr＋`minmax(96px)`,浮盈浮亏 1.4fr,保证 900px 以上窗口完整显示不截断;900px 以下隐藏「保证金」与「市价止盈」列,保留手续费列。
 
