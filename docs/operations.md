@@ -1,3 +1,7 @@
+## 完整版本发布：maker 弹窗＋活跃优先＋overlay 修复（2026-11-29，北京时间）
+
+提交 **`4e2bf2f`**（Maker 等待弹窗与委托撤单/追单）＋**`e393551`**（market_stream 活跃查看者优先补缺口）＋**`3160bbc`**（PositionToolOverlay 类型修复）＋**`5027df8`**（docs）与并发会话 **`4ecb9c0`**（自动按钮宽度）合为完整同源版本部署到 **47.80.22.243（首尔服务器）**：后端 release **`integrated-quick-4ecb9c0`**（`quick_deploy` 快路径，无新 migration；切换前活动命令 0／持仓 1；四容器 healthy；health database/migrations/scheduler 全 true，scheduler 心跳正常）。Web 静态 release **`trade-web-20261129-full-4ecb9c0`** 原子切换（`ln -s`＋`mv -Tf`）：tar sha256 `f330be8e…` 上传前后一致；IP 与 `ba.wow211.com` 双入口 index/JS/CSS 哈希 `81578240…`／`8858210e…`／`4c7ca684…` 与本地单链构建一致（构建取自提交树 worktree，未掺入未提交改动）。旧 Web release `trade-web-20261129-axisbtn-smaller-37839bc` 备份至 `backups/previous-web-market-20261129-full-4ecb9c0` 可回退；旧后端 `integrated-quick-04c31e1` 保留。iOS 新包未上传 TestFlight；未推送 GitHub。
+
 # 整合环境部署与运维
 
 ## 自动按钮宽度跟随价格轴左对齐 Web 发布（2026-11-29，北京时间）

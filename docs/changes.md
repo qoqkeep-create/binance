@@ -16,7 +16,15 @@
 - **委托界面**：历史页“委托”tab 与交易抽屉“委托”tab 修正为后端字段展示（`order_kind`／`limit_price`／`position_amount`／`average_price`），按委托类型提供操作：Maker 用 `client_request_id` 走 `maker-fallback`（取消/追单），限价用 `source_id` 走 `limit-cancel`/`limit-chase`；`OrderRow` 接口与 `pollCommand` 结果补齐后端字段与 `data`。
 - **iOS 文案对齐**：Maker 等待弹窗标签改为“开仓价（只做 Maker）”“市价”，正文明确“等待成交中”，按钮顺序改为“取消→追单”（原有追单/取消/监控逻辑不变）。
 
-本地验证：Web `npm test` 全过、`npm run build`（tsc＋vite）通过；iOS `TradeTool` 模拟器 Debug 编译通过（待复核）。**未部署**：Web 静态 release 与 iOS 新包均未上线，浏览器实操与实盘委托流程待验收；后端无改动。
+本地验证：Web `npm test` 全过、`npm run build`（tsc＋vite）通过；iOS `TradeTool` 模拟器 Debug 编译通过（待复核）。**已部署**：后端随 `integrated-quick-4ecb9c0` 切换（本功能无后端改动）、Web 静态 release `trade-web-20261129-full-4ecb9c0` 已上线 **47.80.22.243（首尔服务器）**，双入口哈希与本地单链构建一致、health 三项 true（详见运维文档）。iOS 新包未上传 TestFlight，浏览器实操与实盘委托流程待验收。
+
+## 2026-11-29：自动按钮宽度跟随价格轴（并发会话功能）
+
+自动/手动按钮宽度跟随价格轴数字宽度，按钮左边缘与价格栏数字左对齐（并发会话提交 `4ecb9c0`，随本轮完整版本一并部署）。
+
+## 2026-11-29：完整版本发布（maker＋活跃优先＋overlay 修复＋自动按钮）
+
+提交 `4e2bf2f`（Maker 弹窗）、`e393551`（活跃优先）、`3160bbc`（overlay 修复）、`5027df8`（docs）与并发会话 `4ecb9c0`（自动按钮宽度）合为完整同源版本部署到 **47.80.22.243（首尔服务器）**：后端 release **`integrated-quick-4ecb9c0`**（四容器 healthy、切换前活动命令 0／持仓 1、health database/migrations/scheduler 全 true），Web 静态 release **`trade-web-20261129-full-4ecb9c0`** 原子切换（tar sha256 上传前后一致 `f330be8e…`；IP 与 `ba.wow211.com` 双入口 index/JS/CSS 哈希 `81578240…`／`8858210e…`／`4c7ca684…` 与本地单链构建一致）。旧 release `trade-web-20261129-axisbtn-smaller-37839bc` 备份至 `backups/previous-web-market-20261129-full-4ecb9c0` 可回退；旧后端 `integrated-quick-04c31e1` 保留。未推送 GitHub。
 
 ## 2026-11-29：精简无引用 app 与数据库保留窗口清理
 
