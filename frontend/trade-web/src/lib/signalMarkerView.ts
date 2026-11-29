@@ -18,7 +18,7 @@ export interface SignalMarkerViewConfig {
 
 const TRIANGLE = { size: 11, offset: 7 };
 
-/** 信号三角标记自定义系列：多头回踩在 K 线底部画绿色上三角，空头在顶部画红色下三角。 */
+/** 信号三角标记自定义系列：多头回踩在 K 线底部画绿色倒三角▼，空头在顶部画红色倒三角▼。 */
 export function createSignalMarkerView(config: SignalMarkerViewConfig) {
   let markers: SignalMarker[] = [];
   let barSpacing = 6;
@@ -83,21 +83,21 @@ export function createSignalMarkerView(config: SignalMarkerViewConfig) {
           context.lineWidth = 1;
           context.beginPath();
           if (marker.direction === "long") {
-            // 底部上三角
-            context.moveTo(xa, ya + dy);
-            context.lineTo(xa - s / 2, ya + dy + s);
-            context.lineTo(xa + s / 2, ya + dy + s);
+            // 底部倒三角▼：顶边在价格下方，尖端朝下
+            context.moveTo(xa - s / 2, ya + dy - s);
+            context.lineTo(xa + s / 2, ya + dy - s);
+            context.lineTo(xa, ya + dy);
           } else {
-            // 顶部下三角
-            context.moveTo(xa, ya - dy);
-            context.lineTo(xa - s / 2, ya - dy - s);
-            context.lineTo(xa + s / 2, ya - dy - s);
+            // 顶部倒三角▼：顶边在价格上方，尖端朝下指向价格
+            context.moveTo(xa - s / 2, ya - dy + s);
+            context.lineTo(xa + s / 2, ya - dy + s);
+            context.lineTo(xa, ya - dy);
           }
           context.closePath();
           context.fill();
           const label = `EMA${marker.level}`;
           context.font = "600 10px system-ui, -apple-system, sans-serif";
-          const labelY = marker.direction === "long" ? ya + dy + s + 10 : ya - dy - s - 10;
+          const labelY = marker.direction === "long" ? ya + dy + s / 2 + 10 : ya - dy - s / 2 - 10;
           context.fillText(label, xa, labelY);
         }
       });

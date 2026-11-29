@@ -102,7 +102,7 @@ const formatCrosshairTime = (seconds: number) => {
   return `${crosshairWeekdays[d.getDay()]} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
-export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDrawer, theme = "dark", onStopPrice, markers = [] }: {
+export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDrawer, theme = "dark", onStopPrice, markers = [], intervalOverride }: {
   symbol: string;
   insightToggle?: ReactNode;
   tradeToggle?: ReactNode;
@@ -111,10 +111,12 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   onSymbolChange?: (symbol: string) => void;
   onStopPrice?: (price: number) => void;
   markers?: import("./lib/signalMarkerView").SignalMarker[];
+  /** 信号验证弹层等外部宿主固定周期：覆盖偏好设置，且隐藏周期切换按钮。 */
+  intervalOverride?: string;
 }) {
   const { hydrating, user } = useAccount();
   const [preference, setPreference] = usePreference("chart", defaultChartPreference, validChartPreference);
-  const selectedInterval = preference.interval;
+  const selectedInterval = (intervalOverride ?? preference.interval) as ChartInterval;
   const chanlunOn = preference.chanlun === true;
   const settings = useMemo(() => mergeIndicatorSettings(preference.indicators), [preference.indicators]);
   const [showSettings, setShowSettings] = useState(false);
@@ -977,11 +979,15 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     <>
       <div className="chart-toolbar">
         <div className="toolbar-left">
-          {INTERVALS.map((interval) => (
-            <button key={interval} type="button" className={`timeframe ${selectedInterval === interval ? "active" : ""}`} onClick={() => setPreference({ ...preference, interval })}>
-              {interval === "1d" ? "1D" : interval.toUpperCase()}
-            </button>
-          ))}
+          {intervalOverride ? (
+            <span className="timeframe timeframe-static">{intervalOverride === "1d" ? "1D" : intervalOverride.toUpperCase()}</span>
+          ) : (
+            INTERVALS.map((interval) => (
+              <button key={interval} type="button" className={`timeframe ${selectedInterval === interval ? "active" : ""}`} onClick={() => setPreference({ ...preference, interval })}>
+                {interval === "1d" ? "1D" : interval.toUpperCase()}
+              </button>
+            ))
+          )}
           <span className="divider" aria-hidden="true" />
           <div className="chart-tool-group" role="group" aria-label="划线工具">
             <button type="button" className={`position-tool-trigger long ${activePositionTool === "long" ? "is-active" : ""}`} aria-label="多头测量" title="多头测量" aria-pressed={activePositionTool === "long"} disabled={status !== "ready"} onClick={() => { setActiveLineTool(null); setActivePositionTool((current) => current === "long" ? null : "long"); }}><TrendingUp size={16} /></button>

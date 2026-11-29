@@ -41,6 +41,15 @@ const LINE_STYLES: { value: ChartLineStyle; label: string }[] = [{ value: "solid
 const formatPrice = (value: number) => value >= 1000 ? value.toLocaleString("en-US", { maximumFractionDigits: 2 }) : value >= 1 ? value.toFixed(4) : value.toFixed(6);
 const formatMoney = (value: number) => `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(2)}`;
 const clamp = (value: number, minimum: number, maximum: number) => Math.min(maximum, Math.max(minimum, value));
+// 与 lightweight-charts generateContrastColors 同规则：NTSC 灰度 >160 用黑字，否则白字。
+const axisTagForeground = (background: string): string => {
+  const m = /^#([0-9a-f]{6})$/i.exec(background);
+  if (!m) return "#ffffff";
+  const r = parseInt(m[1].slice(0, 2), 16);
+  const g = parseInt(m[1].slice(2, 4), 16);
+  const b = parseInt(m[1].slice(4, 6), 16);
+  return 0.199 * r + 0.687 * g + 0.114 * b > 160 ? "#000000" : "#ffffff";
+};
 
 function validToolState(value: unknown): value is PositionToolState {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
@@ -509,7 +518,7 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
       const y = priceToY(line.price);
       const mainHeight = surfaceRef.current?.clientHeight ?? 0;
       if (y === null || y < 0 || y > mainHeight) return null;
-      return <div key={`axis-${line.id}`} className="chart-line-axis-tag" style={{ top: y, background: line.color, color: line.color === "#FFFFFF" ? "#181a1d" : "#ffffff" }}>{priceScaleFormatter(line.price)}</div>;
+      return <div key={`axis-${line.id}`} className="chart-line-axis-tag" style={{ top: y, background: line.color, color: axisTagForeground(line.color) }}>{priceScaleFormatter(line.price)}</div>;
     })}
   </div>;
 }
