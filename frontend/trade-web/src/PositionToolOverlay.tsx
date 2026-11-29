@@ -136,15 +136,15 @@ function estimateCandleRange(data: ReadonlyArray<{ high: number; low: number }>,
   const avgRange = sorted[Math.floor(sorted.length / 2)];
   return avgRange > 0 ? { avgRange, visibleHigh, visibleLow } : null;
 }
-// 初始止盈/止损距离：约 2.5 根个子（下限 1.2 根、上限可视跨度的 8%），并收进主图可视区间。
+// 初始止盈/止损距离：工具整体高度＝当前视窗高度的 1/3（止盈、止损各占一半，
+// 即单向距离＝可视价格跨度 / 6），并收进主图可视区间；缩放时价格锚定，随 K 线区域缩放。
 function initialToolDistance(entryPrice: number, window: CandleWindowEstimate | null): number {
   if (!window) return Math.max(0.00000001, entryPrice * 0.002);
-  const byCandle = window.avgRange * 2.5;
-  const minByCandle = window.avgRange * 1.2;
-  const maxBySpan = (window.visibleHigh - window.visibleLow) * 0.08;
-  const desired = Math.min(Math.max(byCandle, minByCandle), maxBySpan);
   const paneHigh = window.paneHigh ?? window.visibleHigh;
   const paneLow = window.paneLow ?? window.visibleLow;
+  const span = paneHigh - paneLow;
+  if (!Number.isFinite(span) || span <= 0) return Math.max(0.00000001, entryPrice * 0.002);
+  const desired = span / 6;
   const maxAllowed = Math.min(paneHigh - entryPrice, entryPrice - paneLow);
   return Math.max(0.00000001, Math.min(desired, maxAllowed));
 }
@@ -383,7 +383,7 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
     if (!live.draft) return;
     const point = dataPoint(event);
     let finished: Draft | null = point ? { ...live.draft, endTime: point.t, targetPrice: point.p, stopPrice: point.p } : null;
-    // 单击（未拖动）落一个初始尺寸框：宽＝可见根数 18%、高＝约 2.5 根当前周期 K 线个子，保持同层。
+    // 单击（未拖动）落一个初始尺寸框：宽＝可见根数 18%、高＝视窗高度 1/3，保持同层。
     if (finished && point && point.t === live.draft.startTime && point.p === live.draft.entryPrice) {
       const data = candleSeries?.data() ?? [];
       const interval = data.length > 1 ? Number(data[1].time) - Number(data[0].time) : 60;
