@@ -75,7 +75,7 @@ async function fetchSignalHistory(symbol: string, interval: string, signal?: Abo
 export default function SignalPage({ onOpenSymbol }: {
   onOpenSymbol: (symbol: string, interval: string) => void;
 }) {
-  const [tab, setTab] = useState<"types" | "verify">("types");
+  const [view, setView] = useState<"types" | "verify">("types");
   const [activeType, setActiveType] = useState(SIGNAL_TYPES[0].id);
   const [interval, setInterval] = useState("1h");
   const [items, setItems] = useState<SignalRow[]>([]);
@@ -84,15 +84,16 @@ export default function SignalPage({ onOpenSymbol }: {
   const [refreshedAt, setRefreshedAt] = useState<number | null>(null);
   const [scopeOpen, setScopeOpen] = useState(false);
 
-  // 信号验证：币种 + 周期 + 开始验证（结果列表 / 弹 K 线标记）
+  // 信号验证：币种搜索（下拉结果）＋验证类型＋周期（含全部）＋开始验证
   const [verifySymbols, setVerifySymbols] = useState<string[] | null>(null);
   const [query, setQuery] = useState("");
   const [verifySymbol, setVerifySymbol] = useState<string | null>(null);
+  const [verifyType, setVerifyType] = useState(SIGNAL_TYPES[0].id);
   const [verifyInterval, setVerifyInterval] = useState("1h");
   const [verifyRows, setVerifyRows] = useState<SignalRow[] | null>(null);
   const [verifyLoading, setVerifyLoading] = useState(false);
   const [verifyError, setVerifyError] = useState<string | null>(null);
-  const [preview, setPreview] = useState<{ symbol: string; interval: string; markers: SignalMarker[] } | null>(null);
+  const [preview, setPreview] = useState<{ symbol: string; interval: string; periodLabel: string; markers: SignalMarker[] } | null>(null);
 
   const load = (signal?: AbortSignal) => {
     setLoading(true);
@@ -134,8 +135,11 @@ export default function SignalPage({ onOpenSymbol }: {
     return verifySymbols.filter((item) => item.toLowerCase().includes(keyword));
   }, [verifySymbols, query]);
 
-  const pickVerifySymbol = (symbol: string) => {
+  const verifyPeriodLabel = (candidate: string) => (candidate === "all" ? "全部周期" : INTERVAL_LABEL[candidate]);
+
+  const pickVerifySymbol = (symbol: string | null) => {
     setVerifySymbol(symbol);
+    if (symbol) setQuery("");
     setVerifyRows(null);
     setVerifyError(null);
   };
@@ -155,13 +159,20 @@ export default function SignalPage({ onOpenSymbol }: {
     if (verifyRows === null) {
       setVerifyLoading(true);
       setVerifyError(null);
-      fetchSignalHistory(verifySymbol, verifyInterval)
-        .then((rows) => { setVerifyRows(rows); })
-        .catch((cause: unknown) => { setVerifyError(cause instanceof Error ? cause.message : "历史溯源失败"); })
+      const intervals = verifyInterval === "all" ? [...INTERVALS] : [verifyInterval];
+      Promise.all(intervals.map((candidate) => fetchSignalHistory(verifySymbol, candidate)))
+        .then((groups) => groups.flat().sort((a, b) => b.trigger_time - a.trigger_time))
+        .then((rows) => setVerifyRows(rows.filter((row) => row.signal_type === verifyType)))
+        .catch((cause: unknown) => setVerifyError(cause instanceof Error ? cause.message : "历史溯源失败"))
         .finally(() => setVerifyLoading(false));
       return;
     }
-    setPreview({ symbol: verifySymbol, interval: verifyInterval, markers: verifyRows.map(rowToMarker) });
+    setPreview({
+      symbol: verifySymbol,
+      interval: verifyInterval === "all" ? "1h" : verifyInterval,
+      periodLabel: verifyPeriodLabel(verifyInterval),
+      markers: verifyRows.map(rowToMarker),
+    });
   };
 
   const activeTypeMeta = useMemo(() => SIGNAL_TYPES.find((type) => type.id === activeType) ?? SIGNAL_TYPES[0], [activeType]);
@@ -170,12 +181,13 @@ export default function SignalPage({ onOpenSymbol }: {
     <div className="pg-scroll signal-page">
       <div className="signal-layout">
         <aside className="signal-rail">
-          <div className="rail-heading"><div><div className="eyebrow">SIGNALS</div><h2>信号</h2></div></div>
-          <div className="signal-nav-tabs">
-            <button type="button" className={tab === "types" ? "active" : ""} onClick={() => setTab("types")}>信号类型</button>
-            <button type="button" className={tab === "verify" ? "active" : ""} onClick={() => setTab("verify")}>信号验证</button>
+          <div className="signal-rail-head">
+            <div><div className="eyebrow">SIGNALS</div><h2>信号类型</h2></div>
+            <button type="button" className={`signal-verify-toggle ${view === "verify" ? "active" : ""}`} onClick={() => setView(view === "verify" ? "types" : "verify")} title="信号验证" aria-label="信号验证">
+              <FlaskConical size={16} />
+            </button>
           </div>
-          {tab === "types" ? (
+          {view === "types" ? (
             <>
               <div className="signal-type-list">
                 {SIGNAL_TYPES.map((type) => (
@@ -191,19 +203,35 @@ export default function SignalPage({ onOpenSymbol }: {
             <div className="signal-verify-config">
               <div className="signal-verify-search">
                 <Search size={13} /><input type="text" placeholder="搜索币种，如 BTC" value={query} onChange={(event) => setQuery(event.target.value)} />
+                {query.trim() !== "" && (
+                  <div className="signal-verify-symbols">
+                    {verifySymbols === null && <div className="loading-row"><RefreshCw size={14} className="spin" /> 正在加载币种…</div>}
+                    {verifySymbols !== null && filteredSymbols !== null && filteredSymbols.length === 0 && <div className="signal-empty">没有匹配的币种</div>}
+                    {filteredSymbols !== null && filteredSymbols.slice(0, 50).map((item) => (
+                      <button key={item} className={`signal-verify-symbol ${verifySymbol === item ? "active" : ""}`} type="button" onClick={() => pickVerifySymbol(item)}>
+                        <strong>{item.replace(/USDT$/, "")}</strong><small>/USDT</small>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
-              <div className="signal-verify-symbols">
-                {verifySymbols === null && <div className="loading-row"><RefreshCw size={14} className="spin" /> 正在加载币种…</div>}
-                {verifySymbols !== null && filteredSymbols !== null && filteredSymbols.length === 0 && <div className="signal-empty">没有匹配的币种</div>}
-                {filteredSymbols !== null && filteredSymbols.map((item) => (
-                  <button key={item} className={`signal-verify-symbol ${verifySymbol === item ? "active" : ""}`} type="button" onClick={() => pickVerifySymbol(item)}>
-                    <strong>{item.replace(/USDT$/, "")}</strong><small>/USDT</small>
-                  </button>
-                ))}
+              {verifySymbol && (
+                <button className="signal-verify-picked" type="button" onClick={() => pickVerifySymbol(null)}>
+                  <strong>{verifySymbol.replace(/USDT$/, "")}<small>/USDT</small></strong><X size={13} />
+                </button>
+              )}
+              <div className="signal-verify-period">
+                <div className="signal-verify-label">验证类型</div>
+                <div className="signal-filters">
+                  {SIGNAL_TYPES.map((type) => (
+                    <button key={type.id} className={`signal-chip ${verifyType === type.id ? "active" : ""}`} onClick={() => { setVerifyType(type.id); setVerifyRows(null); setVerifyError(null); }}>{type.name}</button>
+                  ))}
+                </div>
               </div>
               <div className="signal-verify-period">
                 <div className="signal-verify-label">时间周期</div>
                 <div className="signal-filters">
+                  <button className={`signal-chip ${verifyInterval === "all" ? "active" : ""}`} onClick={() => pickVerifyInterval("all")}>全部</button>
                   {INTERVALS.map((candidate) => (
                     <button key={candidate} className={`signal-chip ${verifyInterval === candidate ? "active" : ""}`} onClick={() => pickVerifyInterval(candidate)}>{INTERVAL_LABEL[candidate]}</button>
                   ))}
@@ -213,12 +241,12 @@ export default function SignalPage({ onOpenSymbol }: {
                 <Play size={14} /> {verifyLoading ? "正在验证…" : "开始验证"}
               </button>
               {verifyError && <div className="signal-verify-error">{verifyError}</div>}
-              <p className="signal-verify-hint">首次点击筛查过去一年匹配信号并显示在右侧；再次点击，在当前界面弹出 K 线并标记全部信号点位。</p>
+              <p className="signal-verify-hint">点击「开始验证」：首次点击在右侧列出过去一年匹配信号；再次点击，在当前界面弹出 K 线并用倒三角▼标记全部点位。</p>
             </div>
           )}
         </aside>
         <main className="signal-main">
-          {tab === "types" ? (
+          {view === "types" ? (
             <>
               <div className="signal-toolbar">
                 <div className="signal-toolbar-left">
@@ -275,9 +303,9 @@ export default function SignalPage({ onOpenSymbol }: {
               <div className="signal-verify-head">
                 <div><div className="eyebrow">HISTORY AUDIT</div><h3>信号验证 · 历史溯源</h3></div>
               </div>
-              {!verifySymbol && <div className="signal-empty">先在左侧选择币种与周期，点击「开始验证」筛查历史信号</div>}
-              {verifySymbol && verifyRows === null && !verifyLoading && !verifyError && <div className="signal-empty">已选 {verifySymbol} · {INTERVAL_LABEL[verifyInterval]}，点击「开始验证」筛查过去一年的匹配信号</div>}
-              {verifySymbol && verifyLoading && <div className="loading-row"><RefreshCw size={14} className="spin" /> 正在筛查 {verifySymbol} {INTERVAL_LABEL[verifyInterval]} 历史信号…</div>}
+              {!verifySymbol && <div className="signal-empty">先在左侧搜索并选择币种、类型与周期，点击「开始验证」筛查历史信号</div>}
+              {verifySymbol && verifyRows === null && !verifyLoading && !verifyError && <div className="signal-empty">已选 {verifySymbol} · {verifyPeriodLabel(verifyInterval)}，点击「开始验证」筛查过去一年的匹配信号</div>}
+              {verifySymbol && verifyLoading && <div className="loading-row"><RefreshCw size={14} className="spin" /> 正在筛查 {verifySymbol} {verifyPeriodLabel(verifyInterval)} 历史信号…</div>}
               {verifySymbol && !verifyLoading && verifyError && <div className="loading-row"><span role="status">{verifyError}</span></div>}
               {verifySymbol && !verifyLoading && !verifyError && verifyRows !== null && verifyRows.length === 0 && <div className="signal-empty">过去一年 {verifySymbol} 无匹配信号</div>}
               {verifySymbol && !verifyLoading && !verifyError && verifyRows !== null && verifyRows.length > 0 && (
@@ -285,7 +313,7 @@ export default function SignalPage({ onOpenSymbol }: {
                   <div className="signal-verify-count">共 {verifyRows.length} 个信号 · 点击「开始验证」弹出 K 线标记全部点位，或点击某条信号定位到该触发点</div>
                   <div className="signal-verify-list">
                     {verifyRows.map((row) => (
-                      <button key={`${row.symbol}-${row.trigger_time}`} className="signal-row" type="button" onClick={() => setPreview({ symbol: row.symbol, interval: row.interval, markers: [rowToMarker(row)] })}>
+                      <button key={`${row.symbol}-${row.trigger_time}`} className="signal-row" type="button" onClick={() => setPreview({ symbol: row.symbol, interval: row.interval, periodLabel: INTERVAL_LABEL[row.interval], markers: [rowToMarker(row)] })}>
                         <span className="signal-name">
                           <span className={`signal-badge ${row.direction === "long" ? "long" : "short"}`}>{row.direction === "long" ? "多" : "空"}</span>
                           <div><strong>{row.name}</strong><small>回踩 EMA{row.level}</small></div>
@@ -307,7 +335,7 @@ export default function SignalPage({ onOpenSymbol }: {
 }
 
 function SignalKlineOverlay({ preview, onClose }: {
-  preview: { symbol: string; interval: string; markers: SignalMarker[] };
+  preview: { symbol: string; interval: string; periodLabel: string; markers: SignalMarker[] };
   onClose: () => void;
 }) {
   return (
@@ -316,7 +344,7 @@ function SignalKlineOverlay({ preview, onClose }: {
         <div className="signal-kline-head">
           <div>
             <div className="eyebrow">SIGNAL KLINE</div>
-            <h3>{preview.symbol.replace(/USDT$/, "")}/USDT · {INTERVAL_LABEL[preview.interval]} · {preview.markers.length} 个信号标记</h3>
+            <h3>{preview.symbol.replace(/USDT$/, "")}/USDT · {preview.periodLabel} · {preview.markers.length} 个信号标记</h3>
           </div>
           <button className="signal-kline-close" type="button" onClick={onClose} aria-label="关闭"><X size={16} /></button>
         </div>
