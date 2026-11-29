@@ -3,7 +3,7 @@
 - **删除缠论全部代码**：`frontend/trade-web/src/lib/chanlun.ts`（Pine 移植的缠论算法）、`src/lib/chanlunView.ts`（自定义渲染器）、`tests/chanlun.test.ts`；`KlineChart.tsx` 移除「缠论」切换按钮、`preference.chanlun`、`CHANLUN_LIMIT=1500` 数据窗（开启/切币/刷新统一回 `HISTORY_LIMIT=300`）、开启时隐藏主图 EMA/布林带/超级趋势逻辑、实时 tick 与 renderData 的缠论分支、相关 refs/effect；`kline-chart.css` 移除 `.chanlun-master` 样式；`run-analysis-tests.mjs`/`klineChart.test.mjs` 移除 chanlun 引用（保留 kline-attempt-timeout 超时退避重试断言）。
 - **信号标记类型更名**：`ChanlunSeriesData` → `MarkerSeriesData`（signalSeriesRef 复用的既有类型，与缠论无关，仅去语义化命名）。
 - 验证：`npx tsc -b`＋`npm run build`（JS 633.44 kB）＋全部测试（contractAnalysis/analysisIndicators/chartIndicators/accountPreferences/networkReliability/candleMerge/priceFormat/positionTools/KlineChart 自绘契约/transactionDrawer/realtime/tradePanel）通过；src 与 tests grep 无 `chanlun`/`缠论` 残留。
-- 已部署首尔 `https://47.80.22.243/integrated/market/`（静态 release `trade-web-20261130-chanlun-removed-cccb284a`，symlink 原子切换）：线上 `index.html` 引用 `index-CloF9wJv.js`，服务器文件 sha256 `cccb284a3d07fee46d16b51a82fbaf1cb5aef205188b319771ce5b5ec15a9c22` 与本地单链构建一致；nginx 仅暴露 `/integrated/market/`。诊断 release（probe/fix/final）已清理；并发会话临时入口 `web/market` 指向的 `trade-web-20261130-chanlun-debug-xY2NLp6` 保留未动。后端不切换。
+- 已部署首尔 `https://47.80.22.243/integrated/market/`（提交 `5c44ff7`，静态 release `trade-web-20261130-chanlun-removed-cccb284a`，symlink 原子切换）：线上 `index.html` 引用 `index-CloF9wJv.js`，服务器文件 sha256 `cccb284a3d07fee46d16b51a82fbaf1cb5aef205188b319771ce5b5ec15a9c22` 与本地单链构建一致；nginx 仅暴露 `/integrated/market/`。诊断 release（probe/fix/final）已清理；并发会话临时入口 `web/market` 指向的 `trade-web-20261130-chanlun-debug-xY2NLp6` 保留未动。后端不切换。
 
 ## 2026-11-30：Web K线新增布林带（BOLL）＋指标开关上移工具栏＋设置面板标签化
 
