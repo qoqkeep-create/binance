@@ -4,6 +4,7 @@ import { tradeApi, isLongSide, type HistoryRow, type OrderRow, type PositionRow 
 import { TpLevels } from "./Pages";
 
 type DockTab = "positions" | "orders" | "history";
+const DEFAULT_DOCK_HEIGHT = 182;
 
 const num = (value: number | string | null | undefined) => {
   const parsed = typeof value === "number" ? value : Number(value);
@@ -60,7 +61,11 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
     const dock = dockRef.current;
     const workspace = dock?.parentElement;
     const computed = dock ? window.getComputedStyle(dock) : null;
-    const min = Math.max(1, Number.parseFloat(computed?.minHeight ?? "") || 182);
+    const responsiveMin = Math.min(DEFAULT_DOCK_HEIGHT, window.innerHeight * 0.58);
+    const configuredMin = Number.parseFloat(computed?.minHeight ?? "");
+    // The closing animation intentionally overrides CSS min-height to zero;
+    // keep the real floor available to keyboard/pointer input during that frame.
+    const min = Math.max(1, dock?.classList.contains("dock-closing") ? responsiveMin : configuredMin || responsiveMin);
     // Leave a small chart viewport visible while resizing. The CSS height remains
     // responsive, but an explicit drag should be constrained to the current layout.
     const available = (workspace?.clientHeight || window.innerHeight) - 96;
