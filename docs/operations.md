@@ -1,5 +1,9 @@
 # 整合环境部署与运维
 
+## 删除行情/信号判断→推送触发后端发布（2026-11-29，北京时间）
+
+源码 **`540d091`** 已推送并经 `quick_deploy.py` 发布到 **47.80.22.243（首尔服务器）**。移除 `market_analysis/trend.py`、scheduler `trend_signal_scan` job 与趋势测试；保留通知投递路径／通知模型／APNs dispatcher／iOS 通知管理器与信号历史页。发布后 scheduler 不再运行趋势信号扫描，不再产生新的内部行情/信号 APNs 推送；在途已入队投递按原有租约收敛。无新增 migration，快速路径未做数据库备份。`manage.py check` 无问题、`trading.test_scheduler_connections mobile.test_push market_analysis` 22 项通过；mobile 全量／TradingApiTests 本地挂起属环境问题（不引用被删模块），未作为本次断言依据。
+
 ## Web 顶部交易抽屉发布（2026-11-29，北京时间）
 
 提交 `3d1f707` 已部署到 **47.80.22.243（首尔服务器）** 的静态 release `trade-web-20261129-trade-drawer-3d1f707`，原子切换 `/opt/trade-tools-integrated/web/integrated/market`。IP 与 `ba.wow211.com` 双入口页面和资源均返回 200，index/JS/CSS hash 分别为 `a9f3ea13…`、`e5fe82d8…`、`544303b8…`。后端未切换，上一版 `trade-web-20261128-iosrt-22065f2` 保留回滚。
