@@ -31,6 +31,22 @@
 }
 .indicator-master:hover { color: var(--text); border-color: var(--line-bright); }
 
+/* 指标开关（ST/EMA/BOLL/MACD/RSI）：普通显示＝未启用，加粗变绿＝启用。 */
+.indicator-toggle {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font: 11px var(--font-ui);
+}
+.indicator-toggle:hover { color: var(--text); border-color: var(--line-bright); }
+.indicator-toggle.active { color: var(--green); font-weight: 600; background: color-mix(in srgb, var(--green) 12%, transparent); }
+.toolbar-sep { width: 1px; height: 17px; margin: 0 2px; background: var(--line); }
+
 /* 缠论模式切换：同 indicator-master 尺寸，开启时绿色高亮（对齐 view-mode.active 口径）。 */
 .chanlun-master {
   display: flex;
@@ -98,16 +114,22 @@
 .ind-close { display: grid; place-items: center; padding: 4px; border: 0; background: transparent; color: var(--muted); }
 .ind-close:hover { color: var(--text); }
 .ind-panel-body { min-height: 0; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
-.ind-section { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; }
-.ind-section header { margin-bottom: 8px; }
-.ind-enable { display: flex; gap: 8px; align-items: center; cursor: pointer; }
-.ind-enable strong { font-size: 13px; }
-.ind-section.is-off .ind-body { opacity: .45; }
-.ind-body { display: flex; flex-direction: column; gap: 8px; }
+.ind-tabs { flex: none; display: flex; gap: 6px; padding: 10px 16px 0; border-bottom: 1px solid var(--line); }
+.ind-tab {
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font: 11px var(--font-ui);
+  cursor: pointer;
+}
+.ind-tab:hover { color: var(--text); border-color: var(--line-bright); }
+.ind-tab.active { color: var(--green); font-weight: 600; border-color: var(--green); }
 .ind-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
 .ind-field { display: flex; flex-direction: column; gap: 4px; font: 11px var(--font-ui); color: var(--muted); }
 .ind-field input[type="number"] {
-  width: 100%;
+  width: 92px;
   padding: 5px 7px;
   border: 1px solid var(--line);
   border-radius: 4px;

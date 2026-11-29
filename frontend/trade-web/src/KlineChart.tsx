@@ -126,6 +126,9 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   const bandConfigRef = useRef<BandFillConfig>({ fillUpColor: "#28A473", fillDownColor: "#F63C55", fillOpacity: 0.16 });
   const candleRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const emaRefs = useRef<Array<ISeriesApi<"Line"> | null>>([null, null, null]);
+  const bollUpRef = useRef<ISeriesApi<"Line"> | null>(null);
+  const bollMidRef = useRef<ISeriesApi<"Line"> | null>(null);
+  const bollLowRef = useRef<ISeriesApi<"Line"> | null>(null);
   const stLineRef = useRef<ISeriesApi<"Custom", Time, StLineDataPoint> | null>(null);
   const stLineConfigRef = useRef<SupertrendLineConfig>({ upColor: "#28A473", downColor: "#F63C55", lineWidth: 1.3 });
   const macdHistRef = useRef<ISeriesApi<"Custom", Time, MacdDataPoint> | null>(null);
@@ -362,6 +365,9 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       const mainFormat = { ...MAIN_PRICE_FORMAT, minMove: minMoveFor(candles[last].close) };
       candleRef.current.applyOptions({ priceFormat: mainFormat });
       emaRefs.current.forEach((series) => series?.applyOptions({ priceFormat: mainFormat }));
+      bollUpRef.current?.applyOptions({ priceFormat: mainFormat });
+      bollMidRef.current?.applyOptions({ priceFormat: mainFormat });
+      bollLowRef.current?.applyOptions({ priceFormat: mainFormat });
       stLineRef.current?.applyOptions({ priceFormat: mainFormat });
       bandRef.current?.applyOptions({ priceFormat: mainFormat });
     }
@@ -370,6 +376,9 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       const candle = candles[last];
       candleRef.current.update({ time: candle.time as Time, open: candle.open, high: candle.high, low: candle.low, close: candle.close });
       emaRefs.current.forEach((series, index) => series?.update(linePoint(times[last], emaValues[index][last])));
+      bollUpRef.current?.update(linePoint(times[last], indicators.boll[last].upper));
+      bollMidRef.current?.update(linePoint(times[last], indicators.boll[last].mid));
+      bollLowRef.current?.update(linePoint(times[last], indicators.boll[last].lower));
       stLineRef.current?.update(stLinePoint(last));
       bandRef.current?.update(bandPoint(last));
       macdHistRef.current?.update(macdPoint(last));
@@ -400,6 +409,12 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       series?.setData(lineData(times, emaValues[index]));
       series?.applyOptions({ color: config.ema.colors[index], visible: config.ema.enabled && !chanlunOnRef.current });
     });
+    bollUpRef.current?.setData(lineData(times, indicators.boll.map((point) => point.upper)));
+    bollMidRef.current?.setData(lineData(times, indicators.boll.map((point) => point.mid)));
+    bollLowRef.current?.setData(lineData(times, indicators.boll.map((point) => point.lower)));
+    bollUpRef.current?.applyOptions({ color: config.boll.upColor, visible: config.boll.enabled && !chanlunOnRef.current });
+    bollMidRef.current?.applyOptions({ color: config.boll.midColor, visible: config.boll.enabled && !chanlunOnRef.current });
+    bollLowRef.current?.applyOptions({ color: config.boll.lowColor, visible: config.boll.enabled && !chanlunOnRef.current });
     stLineConfigRef.current.upColor = config.supertrend.upColor;
     stLineConfigRef.current.downColor = config.supertrend.downColor;
     stLineRef.current?.setData(times.map((_, index) => stLinePoint(index)));
@@ -562,6 +577,10 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       priceFormat: MAIN_PRICE_FORMAT,
     });
     emaRefs.current = [0, 1, 2].map(() => chart.addSeries(LineSeries, { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, ...NO_CROSSHAIR_MARKER, priceFormat: MAIN_PRICE_FORMAT }));
+    // 布林带：下轨先加、上轨后加，上轨绘制在最上层；中轨在中间。
+    bollLowRef.current = chart.addSeries(LineSeries, { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, ...NO_CROSSHAIR_MARKER, priceFormat: MAIN_PRICE_FORMAT });
+    bollMidRef.current = chart.addSeries(LineSeries, { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, ...NO_CROSSHAIR_MARKER, priceFormat: MAIN_PRICE_FORMAT });
+    bollUpRef.current = chart.addSeries(LineSeries, { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, ...NO_CROSSHAIR_MARKER, priceFormat: MAIN_PRICE_FORMAT });
     const stLineView = createSupertrendLineView(stLineConfigRef.current);
     stLineRef.current = chart.addCustomSeries(stLineView.view, { priceLineVisible: false, lastValueVisible: false, ...NO_CROSSHAIR_MARKER, priceFormat: MAIN_PRICE_FORMAT, autoscaleInfoProvider: () => visiblePriceScale(stLineView.visiblePriceRange()) }, 0);
     const chanlunView = createChanlunView({ visibleRange: liveRange });
@@ -569,6 +588,15 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     // 缠论系列恒可见：显示与否由模型内容决定（关闭时 renderData 清空模型＝画 0 条）。
     // 不能用 visible 翻转控制——库对 visible:false 创建的系列在首次 applyOptions(true) 后冻结后续 setData 的重绘。
     chanlunRef.current = chart.addCustomSeries(chanlunView.view, { priceLineVisible: false, lastValueVisible: false, ...NO_CROSSHAIR_MARKER, priceFormat: MAIN_PRICE_FORMAT, autoscaleInfoProvider: () => visiblePriceScale(chanlunView.visiblePriceRange()) }, 0);
+    // 诊断钩子：线上定位缠论系列是否被库调度（update/draw 计数）与数据状态；定位后移除。
+    if (import.meta.env.PROD) {
+      const clDebug = window as unknown as Record<string, unknown>;
+      clDebug.__clDebug = {
+        view: chanlunView,
+        series: () => ({ len: chanlunRef.current?.data().length ?? -1, vis: chanlunRef.current?.options().visible ?? null }),
+        on: () => chanlunOnRef.current,
+      };
+    }
     const signalView = createSignalMarkerView({ visibleRange: liveRange });
     signalViewRef.current = signalView;
     signalSeriesRef.current = chart.addCustomSeries(signalView.view, { priceLineVisible: false, lastValueVisible: false, ...NO_CROSSHAIR_MARKER, priceFormat: MAIN_PRICE_FORMAT, autoscaleInfoProvider: () => visiblePriceScale(signalView.visiblePriceRange()), visible: markersRef.current.length > 0 }, 0);
@@ -724,6 +752,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       bandRef.current = null;
       candleRef.current = null;
       emaRefs.current = [null, null, null];
+      bollUpRef.current = bollMidRef.current = bollLowRef.current = null;
       stLineRef.current = null;
       chanlunRef.current = null;
       chanlunViewRef.current = null;
@@ -765,6 +794,9 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     chanlunOnRef.current = on;
     if (!chartRef.current) return;
     emaRefs.current.forEach((series) => series?.applyOptions({ visible: on ? false : settingsRef.current.ema.enabled }));
+    bollUpRef.current?.applyOptions({ visible: on ? false : settingsRef.current.boll.enabled });
+    bollMidRef.current?.applyOptions({ visible: on ? false : settingsRef.current.boll.enabled });
+    bollLowRef.current?.applyOptions({ visible: on ? false : settingsRef.current.boll.enabled });
     stLineRef.current?.applyOptions({ visible: on ? false : settingsRef.current.supertrend.enabled });
     bandRef.current?.applyOptions({ visible: on ? false : settingsRef.current.supertrend.enabled });
     if (on) {
@@ -988,6 +1020,9 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     }
   }
 
+  const setIndicators = (next: IndicatorSettings) => setPreference({ ...preference, indicators: next });
+  const toggleIndicator = (patch: Partial<IndicatorSettings>) => setIndicators({ ...settings, ...patch });
+
   return (
     <>
       <div className="chart-toolbar">
@@ -1016,7 +1051,13 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
         </div>
         <div className="toolbar-right">
           {tradeToggle}
-          <button type="button" className={`chanlun-master ${chanlunOn ? "active" : ""}`} aria-label="缠论" title="缠论：笔/线段/走势/大走势、中枢、买卖点与背驰（开启后隐藏主图 EMA 与超级趋势）" aria-pressed={chanlunOn} onClick={() => setPreference({ ...preference, chanlun: !chanlunOn })}>缠论</button>
+          <button type="button" className={`chanlun-master ${chanlunOn ? "active" : ""}`} aria-label="缠论" title="缠论：笔/线段/走势/大走势、中枢、买卖点与背驰（开启后隐藏主图 EMA、布林带与超级趋势）" aria-pressed={chanlunOn} onClick={() => setPreference({ ...preference, chanlun: !chanlunOn })}>缠论</button>
+          <span className="toolbar-sep" aria-hidden="true" />
+          <button type="button" className={`indicator-toggle ${settings.supertrend.enabled ? "active" : ""}`} aria-label="超级趋势" title="超级趋势开关" aria-pressed={settings.supertrend.enabled} onClick={() => toggleIndicator({ supertrend: { ...settings.supertrend, enabled: !settings.supertrend.enabled } })}>ST</button>
+          <button type="button" className={`indicator-toggle ${settings.ema.enabled ? "active" : ""}`} aria-label="EMA 均线" title="EMA 均线开关" aria-pressed={settings.ema.enabled} onClick={() => toggleIndicator({ ema: { ...settings.ema, enabled: !settings.ema.enabled } })}>EMA</button>
+          <button type="button" className={`indicator-toggle ${settings.boll.enabled ? "active" : ""}`} aria-label="布林带" title="布林带开关" aria-pressed={settings.boll.enabled} onClick={() => toggleIndicator({ boll: { ...settings.boll, enabled: !settings.boll.enabled } })}>BOLL</button>
+          <button type="button" className={`indicator-toggle ${settings.macd.enabled ? "active" : ""}`} aria-label="MACD" title="MACD 开关" aria-pressed={settings.macd.enabled} onClick={() => toggleIndicator({ macd: { ...settings.macd, enabled: !settings.macd.enabled } })}>MACD</button>
+          <button type="button" className={`indicator-toggle ${settings.stoch.enabled ? "active" : ""}`} aria-label="StochRSI" title="StochRSI 开关" aria-pressed={settings.stoch.enabled} onClick={() => toggleIndicator({ stoch: { ...settings.stoch, enabled: !settings.stoch.enabled } })}>RSI</button>
           <button type="button" className="indicator-master" aria-label="指标设置" title="指标设置" aria-expanded={showSettings} onClick={() => setShowSettings(true)}>
             <SlidersHorizontal size={13} /> 指标
           </button>

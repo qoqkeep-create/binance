@@ -13,6 +13,14 @@ export interface SupertrendSettings {
   fillDownColor: string;
   fillOpacity: number;
 }
+export interface BollSettings {
+  enabled: boolean;
+  period: number;
+  multiplier: number;
+  upColor: string;
+  midColor: string;
+  lowColor: string;
+}
 export interface MacdSettings {
   enabled: boolean;
   fast: number;
@@ -35,6 +43,7 @@ export interface StochSettings {
 export interface IndicatorSettings {
   ema: EmaSettings;
   supertrend: SupertrendSettings;
+  boll: BollSettings;
   macd: MacdSettings;
   stoch: StochSettings;
 }
@@ -46,6 +55,7 @@ export const DEFAULT_INDICATORS: IndicatorSettings = {
     upColor: "#28A473", downColor: "#F63C55",
     fillUpColor: "#28A473", fillDownColor: "#F63C55", fillOpacity: 0.16,
   },
+  boll: { enabled: true, period: 20, multiplier: 2, upColor: "#F0B90B", midColor: "#2DBD85", lowColor: "#F63C55" },
   macd: { enabled: true, fast: 12, slow: 26, signal: 9, difColor: "#2DBD85", deaColor: "#71269C", upColor: "#28A473", downColor: "#F63C55" },
   stoch: { enabled: true, rsi: 14, stoch: 14, k: 3, d: 3, kColor: "#2DBD85", dColor: "#71269C" },
 };
@@ -77,6 +87,19 @@ function mergeSupertrend(raw: unknown): SupertrendSettings {
     fillUpColor: isHex(value.fillUpColor) ? value.fillUpColor : base.fillUpColor,
     fillDownColor: isHex(value.fillDownColor) ? value.fillDownColor : base.fillDownColor,
     fillOpacity: isOpacity(value.fillOpacity) ? value.fillOpacity : base.fillOpacity,
+  };
+}
+
+function mergeBoll(raw: unknown): BollSettings {
+  const base = DEFAULT_INDICATORS.boll;
+  const value = (raw ?? {}) as Partial<BollSettings>;
+  return {
+    enabled: isBool(value.enabled) ? value.enabled : base.enabled,
+    period: isPosInt(value.period) ? value.period : base.period,
+    multiplier: typeof value.multiplier === "number" && value.multiplier > 0 && value.multiplier <= 50 ? value.multiplier : base.multiplier,
+    upColor: isHex(value.upColor) ? value.upColor : base.upColor,
+    midColor: isHex(value.midColor) ? value.midColor : base.midColor,
+    lowColor: isHex(value.lowColor) ? value.lowColor : base.lowColor,
   };
 }
 
@@ -115,6 +138,7 @@ export function mergeIndicatorSettings(raw: unknown): IndicatorSettings {
   return {
     ema: mergeEma(value.ema),
     supertrend: mergeSupertrend(value.supertrend),
+    boll: mergeBoll(value.boll),
     macd: mergeMacd(value.macd),
     stoch: mergeStoch(value.stoch),
   };

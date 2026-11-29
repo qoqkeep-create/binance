@@ -4,6 +4,7 @@ import { DEFAULT_INDICATORS, type IndicatorSettings } from "./indicatorSettings.
 export interface SupertrendPoint { value: number | null; direction: 1 | -1 | null }
 export interface MacdPoint { dif: number | null; dea: number | null; histogram: number | null }
 export interface StochPoint { k: number | null; d: number | null }
+export interface BollPoint { upper: number | null; mid: number | null; lower: number | null }
 
 export interface ChartIndicatorSeries {
   times: number[];
@@ -11,6 +12,7 @@ export interface ChartIndicatorSeries {
   ema55: Array<number | null>;
   ema144: Array<number | null>;
   supertrend: SupertrendPoint[];
+  boll: BollPoint[];
   macd: MacdPoint[];
   stoch: StochPoint[];
 }
@@ -137,7 +139,21 @@ function stochRsi(closes: number[], rsiLength = 14, stochLength = 14, kLength = 
   return closes.map((_, index) => ({ k: k[index], d: d[index] }));
 }
 
-/** Aligned EMA/Supertrend/MACD/StochRSI series mirroring the iOS chart parameters. */
+/** 布林带：SMA 中轨 ± 倍数×总体标准差（对齐 TradingView BOLL 口径，除 N 不除 N−1）。 */
+function boll(closes: number[], period = 20, multiplier = 2): BollPoint[] {
+  const result: BollPoint[] = closes.map(() => ({ upper: null, mid: null, lower: null }));
+  for (let index = 0; index < closes.length; index += 1) {
+    if (index + 1 < period) continue;
+    const window = closes.slice(index - period + 1, index + 1);
+    const mid = window.reduce((sum, value) => sum + value, 0) / period;
+    const variance = window.reduce((sum, value) => sum + (value - mid) * (value - mid), 0) / period;
+    const deviation = Math.sqrt(variance);
+    result[index] = { upper: mid + multiplier * deviation, mid, lower: mid - multiplier * deviation };
+  }
+  return result;
+}
+
+/** Aligned EMA/Supertrend/BOLL/MACD/StochRSI series mirroring the iOS chart parameters. */
 export function buildChartIndicators(candles: Candle[], settings: IndicatorSettings = DEFAULT_INDICATORS): ChartIndicatorSeries {
   const ordered = [...candles].sort((a, b) => a.time - b.time);
   const closes = ordered.map((candle) => candle.close);
@@ -150,6 +166,7 @@ export function buildChartIndicators(candles: Candle[], settings: IndicatorSetti
     ema55: ema(closes, settings.ema.periods[1]),
     ema144: ema(closes, settings.ema.periods[2]),
     supertrend: supertrendPoints,
+    boll: boll(closes, settings.boll.period, settings.boll.multiplier),
     macd: macdPoints,
     stoch: stochPoints,
   };

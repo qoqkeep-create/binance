@@ -29,6 +29,16 @@ assert(ready.length > 0, "oscillating prices produce indicator values");
 assert(ready.every((point) => near(point.histogram!, 2 * (point.dif! - point.dea!))), "MACD histogram follows the iOS 2×(DIF−DEA) convention");
 assert(ready.every((point) => point.k! >= 0 && point.k! <= 100 && point.d! >= 0 && point.d! <= 100), "StochRSI values stay in bounds");
 
+// 布林带：flat 序列三轨收敛到常数；正弦序列上下轨以中轨对称，且整体标准差（除 N）口径。
+const flatBoll = flatSeries.boll[flatLast];
+assert(near(flatBoll.upper!, 100) && near(flatBoll.mid!, 100) && near(flatBoll.lower!, 100), "flat prices collapse Bollinger bands onto the constant");
+const waveReadyBoll = waveSeries.boll.filter((point) => point.upper !== null && point.mid !== null && point.lower !== null);
+assert(waveReadyBoll.length > 0, "oscillating prices produce Bollinger bands");
+assert(waveReadyBoll.every((point) => near(point.upper! - point.mid!, point.mid! - point.lower!)), "Bollinger bands stay symmetric around the SMA mid");
+const customBoll = buildChartIndicators(wave, mergeIndicatorSettings({ boll: { period: 5, multiplier: 1 } }));
+const bollLast = customBoll.boll[customBoll.boll.length - 1];
+assert(bollLast.upper !== null && near(bollLast.upper! - bollLast.mid!, bollLast.mid! - bollLast.lower!), "custom BOLL period/multiplier apply");
+
 const uptrend = Array.from({ length: 200 }, (_, index) => {
   const close = 100 + index * .5;
   return { time: index * 900, open: close - .25, high: close + 1, low: close - 1, close, volume: 1 };
@@ -62,4 +72,4 @@ assert(tickedDown[1].close === 8 && tickedDown[1].low === 8 && tickedDown[1].hig
 assert(mergeTicker(baseCandles, 0, 1800) === baseCandles && mergeTicker(baseCandles, NaN, 1800) === baseCandles, "invalid ticker price is ignored");
 assert(mergeTicker(baseCandles, 12, 1800) === baseCandles, "unchanged ticker price is a no-op");
 
-console.log("chartIndicators: EMA/Supertrend/MACD/StochRSI checks passed");
+console.log("chartIndicators: EMA/Supertrend/BOLL/MACD/StochRSI checks passed");

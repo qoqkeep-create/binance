@@ -1,4 +1,11 @@
-## 2026-11-29：Web K线新增「缠论」模式（笔/线段/走势/中枢/买卖点/背驰）
+## 2026-11-30：Web K线新增布林带（BOLL）＋指标开关上移工具栏＋设置面板标签化
+
+- **布林带指标**（`frontend/trade-web/src/lib/chartIndicators.ts`）：SMA 中轨 ± 倍数×总体标准差（对齐 TradingView BOLL 口径，除 N 不除 N−1）；默认 20 周期 ×2 倍。主图三线（下轨红/中轨绿/上轨琥珀，`#F63C55`/`#2DBD85`/`#F0B90B`）随周期切换与实时尾根增量更新；参数与配色在设置面板 BOLL 标签可调并持久化（`frontend/trade-web/src/lib/indicatorSettings.ts` 新增 `BollSettings` 与宽松 merge）。
+- **指标开关上移工具栏**（`KlineChart.tsx`）：原设置面板里的启用勾选全部移除，改为工具栏右侧五个开关按钮 **ST／EMA／BOLL／MACD／RSI**（RSI 即原 StochRSI 副图），普通显示＝未启用，加粗变绿＝启用，点击即时切换对应系列可见性并持久化；「指标」按钮保留为设置面板入口。
+- **设置面板标签化**（`IndicatorSettingsPanel.tsx`）：顶部为五个指标名称标签（ST/EMA/BOLL/MACD/RSI），选中后才显示该指标参数详情；原整行大点击区（section 卡片＋勾选头部）删除，交互收窄为数字输入框与颜色块本身，标签文字不再可点击。
+- **缠论模式联动**：开启缠论时主图隐藏范围由 EMA＋超级趋势扩展为 EMA＋布林带＋超级趋势。
+
+验证：`npm test`（新增布林带单测：flat 三轨收敛、正弦对称、自定义周期/倍数生效）全绿；`npm run build` 通过；内置浏览器结构验证：五个开关渲染且默认全启用、点击 RSI 关闭后副图系列 `visible=false` 且开关取消高亮、主图 BOLL 三线配色正确、面板五标签切换显示对应详情、关闭按钮生效。本轮未部署。
 
 主图工具栏新增「缠论」切换按钮，位置在交易按钮右侧、指标按钮左侧（`frontend/trade-web/src/KlineChart.tsx`），点击进入缠论模式。算法移植自 TradingView Pine 脚本 `chanlun_professional`（2237 行缠论结构指标），未引入第三方依赖：
 

@@ -29,11 +29,14 @@ export function createChanlunView(config: ChanlunViewConfig) {
   let times: number[] = [];
   let xs: number[] = [];
   let range: { from: number; to: number } | null = null;
+  const counters = { update: 0, draw: 0, setModel: 0, barsLast: 0, xsLast: 0, modelLinesLast: 0 };
 
   // 模型时间（unix 秒）与渲染器 bars[].time（逻辑序号）单位不同：timeList 是该系列
   // setData 的 unix 时间序列（与蜡烛一致），位置即逻辑序号，把模型时间换算成序号后
   // 窗口过滤／坐标插值才与 getVisibleLogicalRange 处于同一空间。
   const setModel = (next: ChanlunModel, timeList: number[]) => {
+    counters.setModel++;
+    counters.modelLinesLast = next.lines.length;
     const indexOf = new Map<number, number>();
     timeList.forEach((time, index) => { if (!indexOf.has(time)) indexOf.set(time, index); });
     const toIndex = (unix: number) => indexOf.get(unix) ?? -1;
@@ -80,6 +83,8 @@ export function createChanlunView(config: ChanlunViewConfig) {
   const renderer: ICustomSeriesPaneRenderer = {
     draw(target, priceConverter) {
       target.useMediaCoordinateSpace(({ context, mediaSize }) => {
+        counters.draw++;
+        counters.xsLast = xs.length;
         const vr = visibleTimeRange();
         if (!vr || xs.length < 2) return;
         const i0 = Math.max(0, Math.min(xs.length - 1, vr.from));
@@ -163,6 +168,8 @@ export function createChanlunView(config: ChanlunViewConfig) {
   const view: ICustomSeriesPaneView<Time, WhitespaceData<Time>, CustomSeriesOptions> = {
     renderer: () => renderer,
     update(data: PaneRendererCustomData<Time, WhitespaceData<Time>>) {
+      counters.update++;
+      counters.barsLast = data.bars.length;
       barSpacing = data.barSpacing;
       if (data.visibleRange && data.bars.length) {
         const fromItem = data.bars[Math.max(0, Math.min(data.bars.length - 1, data.visibleRange.from))];
@@ -182,5 +189,5 @@ export function createChanlunView(config: ChanlunViewConfig) {
     isWhitespace: (data): data is CustomSeriesWhitespaceData<Time> => (data as CustomData<Time> & { value?: unknown }).value === undefined,
     defaultOptions: () => ({ ...customSeriesDefaultOptions }),
   };
-  return { view, visiblePriceRange, setModel };
+  return { view, visiblePriceRange, setModel, counters };
 }
