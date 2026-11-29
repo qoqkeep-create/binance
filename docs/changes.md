@@ -5,7 +5,9 @@
 - **设置面板标签化**（`IndicatorSettingsPanel.tsx`）：顶部为五个指标名称标签（ST/EMA/BOLL/MACD/RSI），选中后才显示该指标参数详情；原整行大点击区（section 卡片＋勾选头部）删除，交互收窄为数字输入框与颜色块本身，标签文字不再可点击。
 - **缠论模式联动**：开启缠论时主图隐藏范围由 EMA＋超级趋势扩展为 EMA＋布林带＋超级趋势。
 
-验证：`npm test`（新增布林带单测：flat 三轨收敛、正弦对称、自定义周期/倍数生效）全绿；`npm run build` 通过；内置浏览器结构验证：五个开关渲染且默认全启用、点击 RSI 关闭后副图系列 `visible=false` 且开关取消高亮、主图 BOLL 三线配色正确、面板五标签切换显示对应详情、关闭按钮生效。本轮未部署。
+验证：`npm test`（新增布林带单测：flat 三轨收敛、正弦对称、自定义周期/倍数生效）全绿；`npm run build` 通过；内置浏览器结构验证：五个开关渲染且默认全启用、点击 RSI 关闭后副图系列 `visible=false` 且开关取消高亮、主图 BOLL 三线配色正确、面板五标签切换显示对应详情、关闭按钮生效。
+
+已部署首尔 `https://47.80.22.243/integrated/market/`（提交 `2e3c81e`，静态 release `trade-web-20261130-boll-2e3c81e`）：构建取自提交树 worktree 打包，tar sha256 `972d6128…` 上传前后一致；线上 index/JS/CSS 哈希 `96f53c99…`／`58d1cf57…`（`index-Dop_eIxk.js`）／`4c5c83dc…`（`index-DfR1zVIT.css`）与本地单链构建一致；IP 与 `ba.wow211.com` 双入口 `?cb=2e3c81e` 全部 200；线上 JS 含 `indicator-toggle`/`BOLL`、CSS 含 `.ind-tab`；`/integrated/v1/health` database/migrations/scheduler 全 true，scheduler 心跳正常。旧 release `trade-web-20261130-chanlun-probe-Dop_eIxk` 备份至 `backups/previous-web-market-20261130-boll-2e3c81e.tar.gz` 可回退。**注**：并发会话 02:22 发布的 `trade-web-20261130-chanlun-probe-Dop_eIxk` 已打包当时已提交的 BOLL 全套（与本次哈希逐字节一致），本次发布为同内容的正式记录版本；并发会话后续提交的 SignalPage 重构 `00e7597` 未含于本 release。后端不切换。
 
 主图工具栏新增「缠论」切换按钮，位置在交易按钮右侧、指标按钮左侧（`frontend/trade-web/src/KlineChart.tsx`），点击进入缠论模式。算法移植自 TradingView Pine 脚本 `chanlun_professional`（2237 行缠论结构指标），未引入第三方依赖：
 

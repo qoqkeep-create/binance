@@ -1,3 +1,9 @@
+## 布林带（BOLL）＋指标开关工具栏化＋设置面板标签化 Web 发布（2026-11-30，北京时间）
+
+提交 **`2e3c81e`**（本地提交，未推送 GitHub）静态 release **`trade-web-20261130-boll-2e3c81e`** 原子切换（绝对路径 `ln -sfn`＋`mv -Tf`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。① 新增布林带指标：SMA 中轨 ± 倍数×总体标准差（对齐 TradingView 口径），默认 20×2，主图三线（下轨 `#F63C55`/中轨 `#2DBD85`/上轨 `#F0B90B`）随周期与实时尾根更新；② 启用开关上移工具栏：**ST／EMA／BOLL／MACD／RSI** 五个开关（普通＝未启用，加粗变绿＝启用），即时切换系列可见性并持久化；③ 设置面板标签化：顶部五个指标名称，选中才显示参数详情，点击区域收窄为输入框与颜色块；④ 缠论开启隐藏范围扩展为 EMA＋布林带＋超级趋势。含并发会话的缠论诊断探针改动（`chanlunView.ts` counters＋`KlineChart.tsx` probe/poke）。
+
+**验证**：构建取自提交树（`git worktree` 独立检出 2e3c81e 后打包，未掺入并发会话未提交的 SignalPage 改动）；tar sha256 `972d6128…` 上传前后一致；线上 index `96f53c99…`／JS `index-Dop_eIxk.js` sha256 `58d1cf57…`／CSS `index-DfR1zVIT.css` sha256 `4c5c83dc…` 与本地单链构建一致，IP 与 `ba.wow211.com` 双入口 `?cb=2e3c81e` 全部 200；线上 JS 含 `indicator-toggle`/`BOLL` 标记、CSS 含 `.ind-tab` 规则；`/integrated/v1/health` database/migrations/scheduler 全 true，scheduler 心跳正常。**注**：并发会话 02:22 发布的 `trade-web-20261130-chanlun-probe-Dop_eIxk` 已含当时已提交的 BOLL 全套（哈希与本 release 逐字节一致，同为 `index-Dop_eIxk.js`），本次为同内容正式记录；并发会话后续提交 `00e7597`（SignalPage 重构）未含。后端不切换，旧 release `trade-web-20261130-chanlun-probe-Dop_eIxk` 备份至 `backups/previous-web-market-20261130-boll-2e3c81e.tar.gz` 可回退。
+
 ## MACD/StochRSI 图例数值＋持仓免确认平仓 Web 发布（2026-11-30，北京时间）
 
 提交 **`ddf0b92`**（本地提交，未推送 GitHub）静态 release **`trade-web-20261130-legends-ddf0b92`** 原子切换（绝对路径 `ln -sfn`＋`mv -Tf`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。两项功能：① 附图图例显示数值——MACD 图例 `MACD(12,26,9) DIF −12.739 DEA −14.073 MACD 2.669`（DIF/DEA 用各自线色、柱按正负涨绿跌红），StochRSI 图例 `StochRSI(14,14,3,3) %K 80.50 %D 70.10`（K 绿 D 紫），数值随十字线显示所在 K 线、离开后回落到最新一根，实时 tick 刷新，空值显示 `--`；② 持仓列表「操作」列新增「无需确认」勾选框（会话内生效，勾选后立即平仓跳过二次确认，未勾选保持原确认弹窗）。含并发会话的免确认平仓改动（PositionsDock/styles/transactionDrawer 测试）。
