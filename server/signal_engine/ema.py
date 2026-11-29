@@ -20,8 +20,8 @@ FAST, MID, SLOW = 21, 55, 144
 ALIGNMENT_BARS = 30
 INTERVALS = ("15m", "1h", "4h", "1d")
 INTERVAL_MS = {"15m": 900_000, "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000}
-# 需覆盖 EMA144 完整热身 + 排列窗口 + 回踩判断；260 根足够且留出余量。
-LOOKBACK_BARS = 260
+# 覆盖 EMA144 完整热身 + 排列窗口 + 回踩判断；220 根足够且留出余量。
+LOOKBACK_BARS = 220
 
 LIST_CACHE_KEY = "signal:list"
 LIST_CACHE_TTL = 90

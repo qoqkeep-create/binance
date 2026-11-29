@@ -43,7 +43,11 @@ class MarketCandle(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["symbol", "interval", "open_time"], name="market_candle_identity")]
-        indexes = [models.Index(fields=["symbol", "interval", "-open_time"], name="market_candle_recent")]
+        indexes = [
+            models.Index(fields=["symbol", "interval", "-open_time"], name="market_candle_recent"),
+            # 信号模块全市场扫描按 interval+时间范围读取，顺序索引替代索引跳跃扫描。
+            models.Index(fields=["interval", "open_time"], name="market_candle_interval_recent"),
+        ]
 
 
 class MarketHistoryTask(models.Model):
