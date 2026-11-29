@@ -46,8 +46,19 @@ def run(command: list[str], *, cwd: Path | None = None, capture: bool = False) -
 def archive_source(repo: Path, staging: Path) -> tuple[Path, dict[str, object]]:
     staging.mkdir(parents=True, exist_ok=True)
     commit = run(["git", "rev-parse", "HEAD"], cwd=repo, capture=True).strip()
-    # 仅检查交付路径的未提交改动；并发会话在其他文件（如测试）的进行中工作不阻塞。
-    dirty = run(["git", "status", "--porcelain", "--", *INCLUDED_PATHS], cwd=repo, capture=True).strip()
+    # 门禁仅覆盖本脚本交付路径；并发会话在其他文件（如 market_stream 测试）的
+    # 进行中工作不阻塞，git archive 打包 HEAD 时天然排除未提交改动。
+    delivery_paths = (
+        "server/signal_engine",
+        "server/riskon/settings.py",
+        "server/riskon/urls_signal.py",
+        "server/common/exceptions.py",
+        "server/common/management/commands/rotate_encrypted_credentials.py",
+        "server/market_stream/retention.py",
+        "deploy/integrated",
+        ".dockerignore",
+    )
+    dirty = run(["git", "status", "--porcelain", "--", *delivery_paths], cwd=repo, capture=True).strip()
     if dirty:
         raise SystemExit("交付路径有未提交改动；请先提交后再执行快速部署")
     short = commit[:7]
