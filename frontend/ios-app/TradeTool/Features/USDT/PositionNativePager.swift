@@ -44,6 +44,7 @@ final class PositionPagerController: UIViewController, UIScrollViewDelegate {
   private var headerHeight: CGFloat = 44
   private var previousSize = CGSize.zero
   private var isUpdating = false
+  private var isPaging = false
   private var onSelection: ((Int) -> Void)?
 
   override func loadView() {
@@ -80,6 +81,7 @@ final class PositionPagerController: UIViewController, UIScrollViewDelegate {
     requestedIndex = selection
     layoutPages()
     if !enabled {
+      setPaging(false)
       scrollView.setContentOffset(CGPoint(x: CGFloat(selection) * scrollView.bounds.width, y: 0), animated: false)
       settledIndex = selection
     } else if changed, !scrollView.isDragging {
@@ -131,6 +133,7 @@ final class PositionPagerController: UIViewController, UIScrollViewDelegate {
 
   func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
     dragIndex = settledIndex
+    setPaging(true)
   }
 
   func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint,
@@ -151,6 +154,7 @@ final class PositionPagerController: UIViewController, UIScrollViewDelegate {
   func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) { finishPaging() }
 
   private func finishPaging() {
+    setPaging(false)
     guard !isUpdating, scrollView.bounds.width > 0, !pageHosts.isEmpty else { return }
     let index = min(pageHosts.count - 1, max(0,
       Int((scrollView.contentOffset.x / scrollView.bounds.width).rounded())))
@@ -158,6 +162,15 @@ final class PositionPagerController: UIViewController, UIScrollViewDelegate {
     requestedIndex = index
     updateAccessibility()
     onSelection?(index)
+  }
+
+  /// While a page drag or its deceleration is in flight, ignore stray touches so
+  /// a tap cannot cancel the scroll or fire a page control mid-flight; interaction
+  /// resumes once the pager settles.
+  private func setPaging(_ paging: Bool) {
+    guard isPaging != paging else { return }
+    isPaging = paging
+    scrollView.blocksTouches = paging
   }
 
   private func updateAccessibility() {
@@ -168,6 +181,7 @@ final class PositionPagerController: UIViewController, UIScrollViewDelegate {
 
   func stop() {
     onSelection = nil
+    setPaging(false)
     scrollView.isScrollEnabled = false
     scrollView.delegate = nil
   }
@@ -176,6 +190,9 @@ final class PositionPagerController: UIViewController, UIScrollViewDelegate {
 @MainActor
 final class PositionPagingScrollView: UIScrollView {
   private var dragOrigin = CGPoint.zero
+  /// Set by the pager controller while a drag/deceleration is in flight; new
+  /// touches are ignored so they cannot cancel the scroll or hit page controls.
+  var blocksTouches = false
   override init(frame: CGRect) {
     super.init(frame: frame)
     observeTouchOrigin()
@@ -183,6 +200,10 @@ final class PositionPagingScrollView: UIScrollView {
   required init?(coder: NSCoder) {
     super.init(coder: coder)
     observeTouchOrigin()
+  }
+  override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+    if blocksTouches { return nil }
+    return super.hitTest(point, with: event)
   }
   private func observeTouchOrigin() {
     addGestureRecognizer(PositionPageTouchOrigin { [weak self] point in self?.dragOrigin = point })

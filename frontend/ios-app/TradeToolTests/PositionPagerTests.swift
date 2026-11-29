@@ -74,4 +74,31 @@ final class PositionPagerTests: XCTestCase {
     controller.scrollViewDidEndDecelerating(controller.scrollView)
     XCTAssertTrue(selections.isEmpty)
   }
+
+  func testStrayTouchesIgnoredWhilePagingUntilSettled() throws {
+    let controller = pager()
+    let point = CGPoint(x: 20, y: 100)
+    XCTAssertFalse(controller.scrollView.blocksTouches)
+    XCTAssertNotNil(controller.scrollView.hitTest(point, with: nil))
+    controller.scrollViewWillBeginDragging(controller.scrollView)
+    XCTAssertTrue(controller.scrollView.blocksTouches)
+    XCTAssertNil(controller.scrollView.hitTest(point, with: nil),
+      "A tap mid-drag must not reach page controls or cancel the scroll")
+    controller.scrollView.contentOffset.x = 390
+    controller.scrollViewDidEndDecelerating(controller.scrollView)
+    XCTAssertFalse(controller.scrollView.blocksTouches)
+    XCTAssertNotNil(controller.scrollView.hitTest(point, with: nil),
+      "Touches resume once the page settles")
+    XCTAssertEqual(controller.settledIndex, 1)
+  }
+
+  func testDisablingPagingMidDragRestoresTouchHandling() {
+    let controller = pager()
+    controller.scrollViewWillBeginDragging(controller.scrollView)
+    XCTAssertTrue(controller.scrollView.blocksTouches)
+    update(controller, selection: 0, enabled: false)
+    XCTAssertFalse(controller.scrollView.blocksTouches,
+      "Disabling paging must release the touch block even without a settle callback")
+    XCTAssertNotNil(controller.scrollView.hitTest(CGPoint(x: 20, y: 100), with: nil))
+  }
 }

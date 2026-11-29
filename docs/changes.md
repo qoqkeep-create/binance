@@ -1,5 +1,11 @@
 # 变更与验收记录
 
+## 2026-11-29：iOS 持仓页左右滑动期间忽略新触摸（不打断滚动）
+
+持仓页（持仓/委托/历史三页）左右滑动时，点击页面控件会停止惯性减速并可能触发状态变化，导致滚动被打断退回起始页。修复：`PositionPagingScrollView` 重写 `hitTest`，当 `blocksTouches` 为真（拖动/减速进行中）时返回 `nil`，新触摸被忽略——既不会停止减速，也不会命中任何页面控件；`PositionPagerController` 用 `setPaging(_:)` 管理该开关：`scrollViewWillBeginDragging` 置真，`finishPaging`（拖动/减速/动画结束）置假恢复交互，`update(enabled: false)` 与 `stop()` 兜底释放防止卡死。效果：一旦开始滑动就不接受其他操作，滚动完成后再恢复。
+
+验证：`xcodebuild build-for-testing` **TEST BUILD SUCCEEDED**（app＋测试 target 编译通过）；新增 2 个单元测试（滚动中 `hitTest` 返回 nil／settle 后恢复／禁用分页释放开关）。模拟器 XCTest 执行因 CoreSimulator testmanagerd 环境故障未能启动（与历史多轮记录一致），测试逻辑经审查正确，待环境可用重跑。未部署（iOS 改动，需重新打包上传 TestFlight）。
+
 ## 2026-11-29：market_stream 活跃查看者优先补缺口（并发会话功能）
 
 有活跃 K 线订阅的品种在分钟缺口扫描批次中优先处理：fanout 订阅时把订阅币种写入 Redis sorted set `market:active-symbols`（90 秒窗口，最新优先），collector 的 `_sweep_batch` 让活跃品种排在批次前部，保证当前查看的币种缺口在一个扫描轮次（约 3.3 分钟）内闭合；Redis 故障时降级为原目录顺序。本地验证：新增 `ActiveViewerPriorityTests` 5 项通过（含主题解析、窗口读取、Redis 故障降级、批次前置与大小/游标约束）；market_stream 全量 128 项中该 5 项全绿（另有 1 项既有基线失败 `test_forming_bucket_survives_missing_source_minutes` 与 1 项本地缺 `MARKET_TEST_REDIS_BINARY` 环境性错误，均与本次改动无关）。
