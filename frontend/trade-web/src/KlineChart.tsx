@@ -21,7 +21,7 @@ import { DEFAULT_INDICATORS, mergeIndicatorSettings, type IndicatorSettings } fr
 import { createSupertrendBandView, type BandPoint, type BandFillConfig } from "./lib/supertrendBand";
 import { createSupertrendLineView, type SupertrendLinePoint, type SupertrendLineConfig } from "./lib/supertrendLine";
 import { createMacdHistogramView, type MacdBarPoint, type MacdHistogramConfig } from "./lib/macdHistogram";
-import { buildChanlun } from "./lib/chanlun";
+import { buildChanlun, EMPTY_CHANLUN } from "./lib/chanlun";
 import { createChanlunView } from "./lib/chanlunView";
 import { createSignalMarkerView } from "./lib/signalMarkerView";
 import IndicatorSettingsPanel from "./IndicatorSettingsPanel";
@@ -410,9 +410,14 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     bandRef.current?.setData(times.map((_, index) => bandPoint(index)));
     bandRef.current?.applyOptions({ visible: config.supertrend.enabled && !chanlunOnRef.current });
     if (chanlunViewRef.current) {
-      chanlunViewRef.current.setModel(buildChanlun(candles), times);
-      chanlunRef.current?.setData(times.map((time) => ({ time: time as Time, value: 0 })));
-      chanlunRef.current?.applyOptions({ visible: chanlunOnRef.current });
+      if (chanlunOnRef.current) {
+        chanlunViewRef.current.setModel(buildChanlun(candles), times);
+        chanlunRef.current?.setData(times.map((time) => ({ time: time as Time, value: 0 })));
+      } else {
+        // 关闭时清空模型与数据：系列恒可见（visible 翻转会冻结后续 setData 的库行为），内容为空＝视觉隐藏。
+        chanlunViewRef.current.setModel(EMPTY_CHANLUN, []);
+        chanlunRef.current?.setData([]);
+      }
     }
     if (signalViewRef.current) {
       signalViewRef.current.setMarkers(markersRef.current);
@@ -561,7 +566,9 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     stLineRef.current = chart.addCustomSeries(stLineView.view, { priceLineVisible: false, lastValueVisible: false, ...NO_CROSSHAIR_MARKER, priceFormat: MAIN_PRICE_FORMAT, autoscaleInfoProvider: () => visiblePriceScale(stLineView.visiblePriceRange()) }, 0);
     const chanlunView = createChanlunView({ visibleRange: liveRange });
     chanlunViewRef.current = chanlunView;
-    chanlunRef.current = chart.addCustomSeries(chanlunView.view, { priceLineVisible: false, lastValueVisible: false, ...NO_CROSSHAIR_MARKER, priceFormat: MAIN_PRICE_FORMAT, autoscaleInfoProvider: () => visiblePriceScale(chanlunView.visiblePriceRange()), visible: false }, 0);
+    // 缠论系列恒可见：显示与否由模型内容决定（关闭时 renderData 清空模型＝画 0 条）。
+    // 不能用 visible 翻转控制——库对 visible:false 创建的系列在首次 applyOptions(true) 后冻结后续 setData 的重绘。
+    chanlunRef.current = chart.addCustomSeries(chanlunView.view, { priceLineVisible: false, lastValueVisible: false, ...NO_CROSSHAIR_MARKER, priceFormat: MAIN_PRICE_FORMAT, autoscaleInfoProvider: () => visiblePriceScale(chanlunView.visiblePriceRange()) }, 0);
     const signalView = createSignalMarkerView({ visibleRange: liveRange });
     signalViewRef.current = signalView;
     signalSeriesRef.current = chart.addCustomSeries(signalView.view, { priceLineVisible: false, lastValueVisible: false, ...NO_CROSSHAIR_MARKER, priceFormat: MAIN_PRICE_FORMAT, autoscaleInfoProvider: () => visiblePriceScale(signalView.visiblePriceRange()), visible: markersRef.current.length > 0 }, 0);
@@ -752,29 +759,35 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   }, [settings, renderData]);
 
   // 缠论模式：开启隐藏主图 EMA／超级趋势（副图保留），关闭恢复；开启时补算当前数据模型。
+  // 缠论系列恒可见，开启/关闭均通过 setData 驱动重绘（模型内容为空＝视觉隐藏），避免 visible 翻转冻结后续 setData。
   useEffect(() => {
     const on = preference.chanlun === true;
     chanlunOnRef.current = on;
     if (!chartRef.current) return;
-    chanlunRef.current?.applyOptions({ visible: on });
     emaRefs.current.forEach((series) => series?.applyOptions({ visible: on ? false : settingsRef.current.ema.enabled }));
     stLineRef.current?.applyOptions({ visible: on ? false : settingsRef.current.supertrend.enabled });
     bandRef.current?.applyOptions({ visible: on ? false : settingsRef.current.supertrend.enabled });
-    if (on && chanlunViewRef.current && candlesRef.current.length) {
+    if (on) {
       // 开启时数据窗不足（如从普通 300 根切换）：重新拉取缠论所需根数，触发切币 effect 的 fetchHistory 走 CHANLUN_LIMIT。
       if (candlesRef.current.length < CHANLUN_LIMIT && !candlesLoadingRef.current) {
         candlesLoadingRef.current = true;
         setAttempt((value) => value + 1);
         return;
       }
-      chanlunViewRef.current.setModel(buildChanlun(candlesRef.current), candlesRef.current.map((candle) => candle.time));
-      chanlunRef.current?.setData(candlesRef.current.map((candle) => ({ time: candle.time as Time, value: 0 })));
-      chartRef.current.priceScale("right", 0).applyOptions({ autoScale: true });
-    } else if (!on && candlesRef.current.length > HISTORY_LIMIT && !candlesLoadingRef.current) {
-      // 关闭缠论：数据窗缩回普通 300 根（缠论加载的 1500 根缓存不用于普通模式展示）。
-      candlesLoadingRef.current = true;
-      setAttempt((value) => value + 1);
-      return;
+      if (chanlunViewRef.current && candlesRef.current.length) {
+        chanlunViewRef.current.setModel(buildChanlun(candlesRef.current), candlesRef.current.map((candle) => candle.time));
+        chanlunRef.current?.setData(candlesRef.current.map((candle) => ({ time: candle.time as Time, value: 0 })));
+        chartRef.current.priceScale("right", 0).applyOptions({ autoScale: true });
+      }
+    } else {
+      // 关闭：立即清空缠论结构；数据窗缩回普通 300 根（缠论加载的 1500 根缓存不用于普通模式展示）。
+      chanlunViewRef.current?.setModel(EMPTY_CHANLUN, []);
+      chanlunRef.current?.setData([]);
+      if (candlesRef.current.length > HISTORY_LIMIT && !candlesLoadingRef.current) {
+        candlesLoadingRef.current = true;
+        setAttempt((value) => value + 1);
+        return;
+      }
     }
     setChartTick((t) => t + 1);
   }, [preference.chanlun]);
