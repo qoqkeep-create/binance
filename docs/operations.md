@@ -1,3 +1,9 @@
+## 指标颜色控件布局 Web 发布（2026-11-30，北京时间）
+
+源码提交 **`7524d4d`**；静态 release **`trade-web-20261130-color-controls-7524d4d`** 已原子切换（绝对路径 `ln -sfn`＋`mv -Tf`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。色盘按钮移到 HEX/RGB 切换左侧；HEX 输入可删除和粘贴并拉长；RGB 通道输入加宽；两种模式的复制按钮等宽、靠右；色盘增加描边。后端交易容器未切换。
+
+**验证**：`npm test`、`npm run build`、`git diff --check` 通过；发布包 SHA-256 为 `82c050a575e2264f75143f4612f32b20e99f50b7b76cbf551a9d928f9c33e12d`，`index.html` 为 `81165695a75bcd907bdc30073b73a2e556eb6be781fc816d8a56157f05a06654`，JS 为 `a1bf5943c0edb2bc7c765c3447127bc87de9065b9bebbcf392b8a97145b6f8f2`，CSS 为 `558f2f0df72b3c0872ea4cf4140fee65afe0b3243ee861087902501e45e74646`。IP 与 `ba.wow211.com` 双入口资源均 200 且哈希一致，`/integrated/v1/health` 返回 200，database/migrations/scheduler 均为 true。旧 release 保留可回退。
+
 ## 指标设置面板高度收紧 Web 发布（2026-11-30，北京时间）
 
 源码提交 **`dccccd5`**；静态 release **`trade-web-20261130-color-panel-dccccd5`** 已原子切换（绝对路径 `ln -sfn`＋`mv -Tf`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。指标设置面板收回到约原高度一半（`height: min(50vh, 420px)`），当前指标内容优先一屏显示，窄窗口才使用内部滚动；颜色 portal 浮层保持独立展示。后端交易容器未切换。
