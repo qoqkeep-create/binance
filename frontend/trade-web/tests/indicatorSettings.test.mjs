@@ -16,6 +16,6 @@ assert(source.includes("navigator.clipboard") && source.includes('className="ind
 assert(source.includes("createPortal") && source.includes("document.body") && source.includes("getBoundingClientRect"), "Color picker must render outside the scrolling settings body and follow its trigger");
 assert(source.includes("onChange(draftHex)") && source.includes("onClick={closePicker}"), "Confirm must commit the draft and cancel must discard it");
 assert(source.includes('className="ind-color-picker-footer"') && source.includes('>确定</button>'), "Color picker must have confirm and cancel actions at the bottom");
-assert(styles.includes("height: min(92vh, 760px)") && styles.includes(".ind-color-picker { position: fixed") && styles.includes(".ind-color-value { width: 104px") && styles.includes(".ind-color-picker-footer"), "Settings panel height and independent color picker styles must be present");
+assert(styles.includes("height: min(50vh, 420px)") && styles.includes("min-height: min(360px, 90vh)") && styles.includes(".ind-color-picker { position: fixed") && styles.includes(".ind-color-value { width: 104px") && styles.includes(".ind-color-picker-footer"), "Settings panel height and independent color picker styles must be present");
 
 console.log("indicator settings: compact HEX/RGB picker contract passed");

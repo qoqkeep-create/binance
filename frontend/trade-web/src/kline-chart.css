@@ -85,9 +85,9 @@
 }
 .ind-panel {
   width: min(560px, 92vw);
-  height: min(92vh, 760px);
-  min-height: min(420px, 90vh);
-  max-height: 96vh;
+  height: min(50vh, 420px);
+  min-height: min(360px, 90vh);
+  max-height: 90vh;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
