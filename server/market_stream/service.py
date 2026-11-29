@@ -156,6 +156,12 @@ def partial_bucket(symbol, interval, now):
 
 SYNC_FILL_COOLDOWN = 30
 SYNC_FILL_TIMEOUT = 4
+# Fast recent-1m healing: the collector sweeps the universe in bounded batches
+# so user-visible gaps close within minutes instead of waiting for the
+# deep-history maintenance rotation. Deeper gaps stay the durable queue's job.
+GAP_REPAIR_WINDOW_MS = 24 * 3600 * 1000
+GAP_SWEEP_INTERVAL_SECONDS = 15
+GAP_SWEEP_BATCH_SIZE = 40
 
 
 def sync_backfill(symbol, interval):
@@ -242,13 +248,81 @@ def repair_minute_gaps(symbol, *, now=None):
             if previous is not None and at > previous + 60000:
                 start = previous + 60000
                 end = min(at-1, start+1000*60000-1)
-                raw = public_request("/fapi/v1/continuousKlines", {"pair": symbol, "contractType": "PERPETUAL",
-                    "interval": "1m", "startTime": start, "endTime": end, "limit": 1000})
-                rows = [rest_candle(symbol, "1m", row, now) for row in raw if start <= row[0] <= end]
-                with transaction.atomic():
-                    persist(rows)
+                rows = _fetch_minutes(symbol, start, end, now)
                 return len(rows)
             previous = at
+        return 0
+    finally:
+        close_old_connections()
+
+
+def _fetch_minutes(symbol, start, end, now):
+    raw = public_request("/fapi/v1/continuousKlines", {"pair": symbol, "contractType": "PERPETUAL",
+        "interval": "1m", "startTime": start, "endTime": end, "limit": 1000})
+    rows = [rest_candle(symbol, "1m", row, now) for row in raw if start <= row[0] <= end]
+    with transaction.atomic():
+        persist(rows)
+    return rows
+
+
+def reaggregate_parent_buckets(symbol, minute_start, minute_end, *, now=None):
+    """Re-aggregate closed parent buckets that a 1m repair made complete again.
+
+    Aggregates 1m-sourced intervals before hourly-sourced ones so a healed 1h
+    bucket feeds its parents. Skips still-forming buckets; missing source rows
+    mean the bucket stays missing for the maintenance rotation to retry.
+    """
+    now = int(time.time() * 1000) if now is None else now
+    for interval, width in INTERVAL_MS.items():
+        if interval == "1m":
+            continue
+        source_interval = "1h" if interval in HOURLY_AGGREGATED_INTERVALS else "1m"
+        first = bucket_open_time(minute_start, interval)
+        for bucket in range(first, minute_end, width):
+            if bucket + width > now:
+                continue
+            if MarketCandle.objects.filter(symbol=symbol, interval=interval, open_time=bucket).exists():
+                continue
+            minutes = MarketCandle.objects.filter(symbol=symbol, interval=source_interval,
+                                                  open_time__gte=bucket, open_time__lt=bucket + width).order_by("open_time")
+            result = aggregate_complete([from_model(row) for row in minutes], interval, source_interval=source_interval)
+            if result:
+                with transaction.atomic():
+                    persist([result])
+                publish_live_batch([result])
+
+
+def repair_recent_minute_gaps(symbol, *, now=None):
+    """Fast path: heal recent 1m gaps and re-aggregate their parent buckets.
+
+    One bounded page per pass, like repair_minute_gaps; the collector sweeps
+    symbols in rotation so recent user-visible gaps close within minutes.
+    """
+    close_old_connections()
+    try:
+        now = int(time.time() * 1000) if now is None else now
+        window_start = now - GAP_REPAIR_WINDOW_MS
+        times = MarketCandle.objects.filter(symbol=symbol, interval="1m", open_time__gte=window_start).order_by("open_time").values_list("open_time", flat=True)
+        previous = None
+        for at in times.iterator(chunk_size=2000):
+            if previous is not None and at > previous + 60000:
+                start = previous + 60000
+                end = min(at - 1, start + 1000 * 60000 - 1)
+                rows = _fetch_minutes(symbol, start, end, now)
+                if rows:
+                    reaggregate_parent_buckets(symbol, start, end + 1, now=now)
+                    return len(rows)
+                return 0
+            previous = at
+        current_open = bucket_open_time(now, "1m")
+        if previous is not None and previous < current_open - 60000:
+            start = previous + 60000
+            end = min(current_open - 1, start + 1000 * 60000 - 1)
+            if start <= end:
+                rows = _fetch_minutes(symbol, start, end, now)
+                if rows:
+                    reaggregate_parent_buckets(symbol, start, end + 1, now=now)
+                    return len(rows)
         return 0
     finally:
         close_old_connections()

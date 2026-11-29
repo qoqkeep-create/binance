@@ -41,7 +41,13 @@ def seed(symbols):
 
 def prewarm_majors(symbols):
     """Unlike seed, never deletes other symbols' tasks; only tops up maintenance warm tasks."""
+    from market_stream import service
+    universe = set(service.symbols(cached_only=True))
     for symbol in symbols:
+        # TRADIFI_PERPETUAL 品种（如 XAUUSDT、NVDAUSDT）不在行情目录里，
+        # 为其建的维护任务会因 contractType=PERPETUAL 永久失败。
+        if symbol not in universe:
+            continue
         for interval in PREWARM_INTERVALS:
             schedule(symbol, interval, kind="maintenance", priority=10)
 

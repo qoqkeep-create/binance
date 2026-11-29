@@ -139,6 +139,29 @@ class MarketCollector:
                 log.warning("Market repair worker deferred (%s)", type(exc).__name__)
             await asyncio.sleep(0.2 if worked else 1)
 
+    async def minute_gap_sweep(self):
+        """Fast recent-1m healing so user-visible gaps close within minutes.
+
+        The durable maintenance rotation still covers deep history; this loop
+        only sweeps the recent window and re-aggregates the parent buckets its
+        repairs complete. Bounded batches plus the shared rate-limit cooldown
+        keep the maintenance worker and live sync path unharmed.
+        """
+        from common.binance import rate_limit_cooldown_remaining
+        cursor = 0
+        while True:
+            symbols = sorted(self.symbols)
+            if symbols and rate_limit_cooldown_remaining("futures") <= 0:
+                batch = symbols[cursor:cursor + service.GAP_SWEEP_BATCH_SIZE]
+                for symbol in batch:
+                    try:
+                        await asyncio.to_thread(service.repair_recent_minute_gaps, symbol)
+                    except Exception as exc:
+                        log.warning("Market minute gap sweep deferred symbol=%s (%s)",
+                                    symbol, type(exc).__name__)
+                cursor = (cursor + len(batch)) % len(symbols) if batch else 0
+            await asyncio.sleep(service.GAP_SWEEP_INTERVAL_SECONDS)
+
     async def warm(self):
         while True:
             await self.warm_ready.wait()
@@ -199,7 +222,8 @@ class MarketCollector:
                               asyncio.create_task(self.flush_tickers()), asyncio.create_task(self.backfill()),
                               *[asyncio.create_task(self.backfill("statistics")) for _ in range(6)],
                               asyncio.create_task(self.warm()), asyncio.create_task(self.heartbeat()),
-                              asyncio.create_task(self.retention())]
+                              asyncio.create_task(self.retention()),
+                              asyncio.create_task(self.minute_gap_sweep())]
                     log.info("Market collector subscribed to %s %s contracts", len(discovered), settings.MARKET_QUOTE_ASSET)
                 self.warm_ready.set()
                 await asyncio.sleep(300)

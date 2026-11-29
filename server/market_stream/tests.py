@@ -27,6 +27,16 @@ class MarketCoreTests(SimpleTestCase):
         forming = aggregate_bucket(rows[:1], "16h", source_interval="8h", partial=True)
         self.assertFalse(forming["closed"])
 
+    def test_forming_bucket_survives_missing_source_minutes(self):
+        from market_stream.core import aggregate_bucket
+        rows = [self.minute(0), self.minute(120_000)]
+        rows[-1]["closed"] = False
+        forming = aggregate_bucket(rows, "3m", partial=True)
+        self.assertIsNotNone(forming)
+        self.assertFalse(forming["closed"])
+        self.assertEqual(forming["openTime"], 0)
+        self.assertEqual(forming["closePrice"], rows[-1]["closePrice"])
+
     def test_non_native_statistics_periods_never_schedule_rest(self):
         from market_stream.trading_data import attach, load_series
         from unittest.mock import patch
@@ -110,6 +120,10 @@ class MarketHistoryTests(TestCase):
         notice = patch("market_stream.repair.notify_ready")
         notice.start()
         self.addCleanup(notice.stop)
+        # 重聚合会把补好的收盘桶推给实时订阅方；本地无 Redis 总线，测试替身掉。
+        publish = patch("market_stream.service.bus.publish_batch")
+        publish.start()
+        self.addCleanup(publish.stop)
 
     def rows(self, count=5):
         return [[i*60000, "1", "2", "1", "1.5", "3", i*60000+59999, "4.5"] for i in range(count)]
@@ -186,6 +200,54 @@ class MarketHistoryTests(TestCase):
         self.assertEqual(params["startTime"], 120000)
         self.assertEqual(params["endTime"], 702*60000-1)
         self.assertEqual(MarketCandle.objects.count(), 703)
+
+    @patch("market_stream.service.public_request")
+    def test_recent_gap_repair_heals_minutes_and_reaggregates_parents(self, request):
+        def row(at):
+            return [at, "1", "2", "1", "1.5", "3", at+59999, "4.5"]
+        now = 900 * 60000
+        minute = 60000
+        # 1m 0..59 与 120..299 已落库；60..119 缺失，导致 1h [60,120) 与
+        # 2h [0,120)、4h [0,240) 在收盘边界被跳过。
+        service.persist([rest_candle("BTCUSDT", "1m", row(at*minute), now) for at in list(range(0, 60)) + list(range(120, 300))])
+        service.persist([rest_candle("BTCUSDT", "1h", [0, "100", "110", "90", "105", "1", 60*minute-1, "100"], now)])
+        request.return_value = [row(at*minute) for at in range(60, 120)]
+        self.assertEqual(service.repair_recent_minute_gaps("BTCUSDT", now=now), 60)
+        params = request.call_args.args[1]
+        self.assertEqual(params["startTime"], 60*minute)
+        self.assertEqual(params["endTime"], 120*minute-1)
+        self.assertEqual(MarketCandle.objects.filter(interval="1m").count(), 300)
+        # 补分钟后的父桶被幂等重聚合：1m 源 → 1h，1h 源 → 2h，大桶一次补齐。
+        self.assertTrue(MarketCandle.objects.filter(interval="1h", open_time=60*minute).exists())
+        self.assertTrue(MarketCandle.objects.filter(interval="2h", open_time=0).exists())
+        self.assertTrue(MarketCandle.objects.filter(interval="4h", open_time=0).exists())
+        self.assertTrue(MarketCandle.objects.filter(interval="15m", open_time=60*minute).exists())
+
+    @patch("market_stream.service.public_request")
+    def test_recent_repair_heals_stale_tail_and_its_parent(self, request):
+        def row(at):
+            return [at, "1", "2", "1", "1.5", "3", at+59999, "4.5"]
+        now = 900 * 60000
+        minute = 60000
+        service.persist([rest_candle("BTCUSDT", "1m", row(at*minute), now) for at in range(0, 896)])
+        request.return_value = [row(at*minute) for at in range(896, 900)]
+        self.assertEqual(service.repair_recent_minute_gaps("BTCUSDT", now=now), 4)
+        self.assertEqual(MarketCandle.objects.filter(interval="1m").count(), 900)
+        self.assertTrue(MarketCandle.objects.filter(interval="15m", open_time=885*minute).exists())
+
+    @patch("market_stream.service.public_request")
+    def test_recent_repair_heals_one_bounded_page_per_pass(self, request):
+        def row(at):
+            return [at, "1", "2", "1", "1.5", "3", at+59999, "4.5"]
+        now = 2000 * 60000
+        minute = 60000
+        # 缺口 601..1899 超出单页上限 1000 分钟；一次调用只补一页，其余留到下一轮。
+        service.persist([rest_candle("BTCUSDT", "1m", row(at*minute), now) for at in [600, 1900]])
+        request.return_value = [row(at*minute) for at in range(601, 1601)]
+        self.assertEqual(service.repair_recent_minute_gaps("BTCUSDT", now=now), 1000)
+        params = request.call_args.args[1]
+        self.assertEqual(params["endTime"], 1601*minute-1)
+        self.assertEqual(MarketCandle.objects.filter(interval="1m").count(), 1002)
 
     def test_retention_removes_only_expired_candles(self):
         day = 86400000
@@ -349,6 +411,13 @@ class BackgroundRepairTests(TestCase):
         repair.seed(["BTCUSDT", "ETHUSDT"])
         repair.seed(["BTCUSDT"])
         self.assertEqual(set(MarketHistoryTask.objects.values_list("interval", flat=True)), {"1m", "3m", "5m", "15m", "1h", "4h", "1d"})
+        self.assertEqual(MarketHistoryTask.objects.count(), 7)
+
+    @patch("market_stream.service.symbols", return_value=["BTCUSDT"])
+    def test_prewarm_majors_skips_symbols_outside_the_market_universe(self, symbols):
+        from market_stream.models import MarketHistoryTask
+        repair.prewarm_majors(["BTCUSDT", "XAUUSDT", "NVDAUSDT"])
+        self.assertEqual(set(MarketHistoryTask.objects.values_list("symbol", flat=True)), {"BTCUSDT"})
         self.assertEqual(MarketHistoryTask.objects.count(), 7)
 
     @patch("market_stream.trading_data.public_request", side_effect=AssertionError("statistics must not block HTTP"))
