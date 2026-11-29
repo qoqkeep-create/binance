@@ -1,5 +1,11 @@
 # 开发与验证
 
+## Web 顶部交易抽屉开合动画（2026-11-29，本地）
+
+交易抽屉打开／收起改为有过程的推开与收纳：`.positions-dock` 增加 `transition: height .24s ease`，关闭态用 `.dock-closing`（height 0）。`PositionsDock` 不再在 `open=false` 时立即卸载，而是保留挂载至收起动画结束后（320ms 定时）再卸载；打开时先以 0 高挂载，双 rAF 翻转后过渡到完整高度。状态收敛不依赖动画帧：打开路径带 500ms 兜底超时，rAF 被隐藏页节流／冻结时仍能展开到完整高度，无静默卡死；收起路径始终在 320ms 后卸载。
+
+本地后端（`DEBUG=true DB_ENGINE=sqlite3 USE_REDIS_CACHE=False RUN_SCHEDULER_IN_WEB=false server/.venv/bin/python server/manage.py runserver 127.0.0.1:8000`）＋内置浏览器登录 qoder-verify 系验收账号实测：打开挂载 h=0（`dock-closing`）→ 翻转后收敛 182px（`transition-property: height`、`transition-duration: 0.24s` 生效）；收起采样到中间帧 h=125 后卸载，按钮 `aria-expanded` 随状态翻转。内置浏览器表面间歇不可见导致无法逐帧目测与截图，平滑性由 CSS 过渡与挂载→翻转分帧保证。`frontend/trade-web` 的 `npm test`、`npm run build`、`git diff --check` 通过；未部署、未推送，未做真实交易或资金操作。
+
 ## Web 顶部交易抽屉与三页签（2026-11-29，本地）
 
 `PositionsDock` 插入 K 线工具栏下方的正常布局流，使用“持仓／委托／历史”页签。展开时由 K 线 stage 自然收缩，工具栏保持独立。委托页复用 `/v1/trade/order/list`，撤单与追单继续通过既有 `limit-cancel`、`limit-chase` 幂等命令，历史页复用 `/v1/position/history`。K 线工具栏移除刷新按钮并由 App 注入带图标的“交易”开关按钮，自动缩放按钮补充图标，底部状态栏不再承载抽屉开关。委托和历史使用单行信息列，操作列与持仓对齐。
