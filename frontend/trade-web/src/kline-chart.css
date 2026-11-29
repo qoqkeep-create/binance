@@ -33,19 +33,19 @@
 
 .view-mode {
   position: absolute;
-  right: 8px;
-  bottom: 8px;
+  right: 6px;
+  bottom: 6px;
   z-index: 5;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 28px;
-  padding: 0 9px;
+  height: 25px;
+  padding: 0 8px;
   border: 0;
   border-radius: 5px;
   background: transparent;
   color: var(--muted);
-  font: 11px var(--font-ui);
+  font: 10px var(--font-ui);
   cursor: pointer;
 }
 .view-mode:hover { color: var(--text); }
