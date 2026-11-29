@@ -131,6 +131,12 @@ if (!source.includes('chart.priceScale("right", index).applyOptions({ autoScale:
 if (!source.includes("scale.setAutoScale(false)") || !source.includes("setVisibleRange({ from: vdrag.from + shift, to: vdrag.to + shift })") || !source.includes("axisPressedMouseMove: true") || !source.includes("rect.width - axisWidth")) {
   throw new Error("Manual pane drag pans without zoom; right price scale must keep mouse drag-zoom in both modes");
 }
+{
+  const upBlock = source.slice(source.indexOf("onPointerUp"), source.indexOf("onPointerUp") + 520);
+  if (source.includes("axisDrag") || !source.includes('viewModeRef.current === "auto" && !chart.priceScale("right", 0).options().autoScale') || !upBlock.includes('viewModeRef.current = "manual"') || !upBlock.includes("setViewMode(\"manual\")") || !upBlock.includes("viewModeApplyRef.current(\"manual\")")) {
+    throw new Error("Releasing the pointer with the right price scale off autoScale in auto mode must downgrade the 自动 button to manual (axis drag check only)");
+  }
+}
 if (!source.includes("subscribeVisibleLogicalRangeChange(onRange)") || !source.includes("current[0].time * 1000") || !source.includes("preserveView")) {
   throw new Error("Scrolling left must load older history via beforeOpenTime without jumping the viewport");
 }

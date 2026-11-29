@@ -459,9 +459,9 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     const onPointerDown = (event: PointerEvent) => {
       if ((event.target as HTMLElement).closest(".kline-click-menu")) return;
       setClickMenu(null);
-      if (viewModeRef.current !== "manual" || event.button !== 0) return;
       const rect = container.getBoundingClientRect();
       const axisWidth = chart.priceScale("right", 0).width();
+      if (viewModeRef.current !== "manual" || event.button !== 0) return;
       if (event.clientX - rect.left > rect.width - axisWidth) return;
       const scale = chart.priceScale("right", 0);
       const range = scale.getVisibleRange();
@@ -477,6 +477,13 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       chart.priceScale("right", 0).setVisibleRange({ from: vdrag.from + shift, to: vdrag.to + shift });
     };
     const onPointerUp = () => {
+      // auto 模式拖拽价格条拉伸＝价格轴被用户手动接管（autoScale 关闭）。
+      // 松手时若离开自动缩放即降级为 manual，右下角自动按钮同步取消选中。
+      if (viewModeRef.current === "auto" && !chart.priceScale("right", 0).options().autoScale) {
+        viewModeRef.current = "manual";
+        setViewMode("manual");
+        viewModeApplyRef.current("manual");
+      }
       vdrag = null;
     };
     // 右键自定义菜单（屏蔽浏览器原生"图片另存为/检查"）；左键不触发。
