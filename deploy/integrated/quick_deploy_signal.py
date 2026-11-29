@@ -144,14 +144,15 @@ def main() -> int:
             print("dry-run：未连接服务器，未执行部署")
             return 0
 
-        mkdir_cmd = f"mkdir -p -m 700 {shlex_quote(remote_incoming)}"
+        mkdir_cmd = f"mkdir -p -m 700 {remote_incoming}"
         jp_ssh(args.host, mkdir_cmd)
+        dest_escaped = remote_incoming.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$")
         for src in (archive, staging / "package.json", remote_script):
             src_escaped = str(src).replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$")
-            dest_escaped = remote_incoming.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$")
+            # 远端目标路径无空格，不加引号；Tcl 引号会被 expect 保留成字面字符导致远端路径失效。
             spawn_line = (
                 f"scp -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 "
-                f"\"{src_escaped}\" {DEFAULT_SSH_USER}@{args.host}:\"{dest_escaped}/\""
+                f"\"{src_escaped}\" {DEFAULT_SSH_USER}@{args.host}:{dest_escaped}/"
             )
             run(["expect", "-c", _expect_body(spawn_line)])
         jp_ssh(
