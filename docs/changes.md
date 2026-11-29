@@ -1,5 +1,9 @@
 # 变更与验收记录
 
+## 2026-11-29：删除服务端行情/信号判断→推送触发（保留通知路径）
+
+按用户确认的范围，仅删服务端"行情/信号判断→推送触发"：移除 `market_analysis/trend.py`（SuperTrend+EMA 收盘扫描、`_store_trend_signal` 入库、`enqueue_signal` 调用）、scheduler 的 `trend_signal_scan` job 与 `_trend_signal_scan_job`、以及 `market_analysis` 两个趋势测试；更新 `trading/test_scheduler_connections.py` job 清单。**保留**通知投递路径（`mobile/push.py`、NotificationEvent/Delivery、APNs dispatcher）、iOS 通知管理器与"开启通知"开关、信号历史页（只读旧记录）、交易/仓位通知。此后不再产生新的内部行情/信号推送。`manage.py check` 无问题；`trading.test_scheduler_connections mobile.test_push market_analysis` 22 项通过。发布见 [运维](operations.md)。
+
 ## 2026-11-29：Web 顶部交易抽屉与三页签
 
 Web K 线工具栏移除刷新按钮，新增带图标的“交易”按钮和下箭头，自动缩放按钮也补充图标。交易抽屉改为插入工具栏下方的 K 线正常布局区域，展开时向下推移 K 线，不占用工具栏。顶部提供“持仓”“委托”“历史”三个页签，再次点击交易按钮收起。持仓沿用现有实时展示和操作，委托和历史按单行信息列展示，委托复用现有列表接口并支持撤单、追单，历史复用现有历史仓位接口。后端交易逻辑与接口未改动。Web 测试与构建通过。

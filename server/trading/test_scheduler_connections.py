@@ -37,7 +37,6 @@ class SchedulerConnectionTests(SimpleTestCase):
         ("_dispatch_trade_notifications_job", "positions.notifications.dispatch_pending_trade_notifications"),
         ("_audit_suspicious_closed_orders_job", "positions.views.audit_suspicious_closed_orders"),
         ("_reconcile_closed_order_exchange_artifacts_job", "positions.views.reconcile_closed_order_exchange_artifacts"),
-        ("_trend_signal_scan_job", "market_analysis.trend.scan_trend_signals"),
         ("_purge_tradingview_messages_job", "trading.views.purge_expired_tradingview_messages"),
         ("_warm_market_klines_job", "trading.views.warm_market_kline_caches"),
         ("_prewarm_market_snapshots_job", "trading.snapshot_prewarm.prewarm_public_snapshot_caches"),

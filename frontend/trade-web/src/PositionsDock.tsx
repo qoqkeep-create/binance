@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { LoaderCircle, X } from "lucide-react";
 import { tradeApi, isLongSide, type HistoryRow, type OrderRow, type PositionRow } from "./lib/tradeApi";
 import { TpLevels } from "./Pages";
@@ -33,6 +33,24 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
   const [historyPage, setHistoryPage] = useState(1);
   const [historyHasMore, setHistoryHasMore] = useState(false);
   const [historyLoadingMore, setHistoryLoadingMore] = useState(false);
+  const [rendered, setRendered] = useState(open);
+  const [entering, setEntering] = useState(false);
+  const prevOpenRef = useRef(open);
+
+  useEffect(() => {
+    const wasOpen = prevOpenRef.current;
+    prevOpenRef.current = open;
+    if (!wasOpen && open) {
+      setRendered(true);
+      setEntering(true);
+      const id = requestAnimationFrame(() => requestAnimationFrame(() => setEntering(false)));
+      return () => cancelAnimationFrame(id);
+    }
+    if (wasOpen && !open) {
+      const timer = window.setTimeout(() => setRendered(false), 320);
+      return () => window.clearTimeout(timer);
+    }
+  }, [open]);
 
   const loadList = useCallback(async (target: DockTab, signal?: AbortSignal) => {
     if (target === "positions") return;
@@ -109,8 +127,9 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
     }
   }
 
-  if (!open) return null;
-  return <div className="positions-dock" role="dialog" aria-label="交易抽屉">
+  if (!rendered) return null;
+  const dockCollapsed = !open || entering;
+  return <div className={`positions-dock${dockCollapsed ? " dock-closing" : ""}`} role="dialog" aria-label="交易抽屉">
     <div className="positions-dock-topbar">
       <div className="positions-dock-tabs" role="tablist" aria-label="交易信息分类">
         {(["positions", "orders", "history"] as const).map((value) => <button key={value} type="button" role="tab" aria-selected={tab === value} className={`positions-dock-tab ${tab === value ? "active" : ""}`} onClick={() => { setTab(value); setNotice(""); }}>

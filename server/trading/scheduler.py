@@ -205,18 +205,6 @@ def _reconcile_closed_order_exchange_artifacts_job():
 
 
 @_with_database_connections
-def _trend_signal_scan_job():
-    """自有趋势信号扫描（SuperTrend+EMA 状态机，替代原行情扫描与 TradingView 提醒）"""
-    try:
-        from market_analysis.trend import scan_trend_signals
-
-        result = scan_trend_signals()
-        logger.info("趋势信号扫描完成: %s", result)
-    except Exception as e:
-        logger.error("定时趋势信号扫描失败: %s", safe_error_summary(e))
-
-
-@_with_database_connections
 def _purge_tradingview_messages_job():
     """定期清理超过保留期的 TradingView 信号消息"""
     try:
@@ -487,19 +475,6 @@ def start_scheduler():
         replace_existing=True,
         next_run_time=now + timedelta(seconds=23),
         jitter=6,
-        max_instances=1,
-        coalesce=True,
-    )
-
-    # 每60秒扫描一次自有趋势信号（仅评估已收盘K线，内部按 symbol+周期+收盘时间去重）
-    _scheduler.add_job(
-        _trend_signal_scan_job,
-        trigger=IntervalTrigger(seconds=60),
-        id='trend_signal_scan',
-        name='自有趋势信号扫描',
-        replace_existing=True,
-        next_run_time=now + timedelta(seconds=40),
-        jitter=5,
         max_instances=1,
         coalesce=True,
     )

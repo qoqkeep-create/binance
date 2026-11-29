@@ -68,7 +68,7 @@ Apple 开发者后台只读核对确认：首轮使用的生产 APNs 密钥为 T
 
 ## 内部信号和保留期
 
-[trend.py](../server/market_analysis/trend.py) 每 60 秒扫描已收盘 K 线，周期为 15m / 1h / 4h / 1d，按交易对、周期、收盘时间避免重复信号。SuperTrend 方向翻转只静默建立对应方向的等待状态，不入库、不推送；后续已收盘 K 线满足原有 EMA 过滤、K 线方向及 EMA55 / EMA144 触碰条件时才提醒。EMA55 与 EMA144 仍分别消耗等待状态；同一根 K 线同时触发时合并为一条提醒。原生 [信号页面](../frontend/ios-app/TradeTool/Features/USDT/USDTRecordsViews.swift) 在普通模式提供入口，统一标题为“信号”，仅请求 `source=internal`，不再显示来源页签；规则说明保留。外部入站接口代码保留，但按本轮独立开关暂停接收。
+2026-11-26 按用户要求删除服务端"行情/信号判断→推送触发"：原 `market_analysis/trend.py` 的 SuperTrend+EMA 收盘扫描、`_store_trend_signal` 入库与 `enqueue_signal` 调用、scheduler 的 `trend_signal_scan` job 及其测试已移除，不再产生新的内部行情/信号推送。**通知投递路径保留**（`mobile/push.py`、NotificationEvent/Delivery、APNs dispatcher、iOS 通知管理器与"开启通知"开关）；[信号页面](../frontend/ios-app/TradeTool/Features/USDT/USDTRecordsViews.swift) 保留为只读历史入口（`source=internal` 旧记录），不再有新信号入库。外部入站接口代码保留，但按独立开关暂停接收。
 
 `TradingViewMessage` 为历史模型名，实际有 external / internal / tradingview 来源；旧 tradingview 数据不能自动归成 external。统一消息按 3 天保留、每 10 分钟清理，不是长期信号档案。清理后仅依赖该表的去重记录也不再永久存在，合作方应避免任意重放历史。
 
