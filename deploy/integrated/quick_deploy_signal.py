@@ -28,7 +28,7 @@ INCLUDED_PATHS = (
     "deploy/integrated",
     ".dockerignore",
 )
-EXPECT_PASSWORD = "Mimashi123"
+EXPECT_PASSWORD = "#Mimashi123"
 
 
 def run(command: list[str], *, cwd: Path | None = None, capture: bool = False) -> str:
@@ -97,28 +97,27 @@ def archive_source(repo: Path, staging: Path) -> tuple[Path, dict[str, object]]:
     return archive, metadata
 
 
-def _expect_wrapper(args: list[str]) -> list[str]:
-    return ["expect", "-c", _expect_body(" ".join(args))]
-
-
-def _expect_body(command: str) -> str:
-    # ssh/scp 密码认证包装；command 先经 shlex 处理避免注入。
+def _expect_body(spawn_line: str) -> str:
+    # spawn_line 为 expect spawn 的 Tcl 命令行；参数需用 Tcl 双引号包裹，
+    # 否则 expect 将整行视为单一程序名。password 由 expect 自动应答。
     import shlex
 
-    quoted = shlex.quote(command)
+    password = shlex.quote(EXPECT_PASSWORD)
     return (
         f"set timeout 300\n"
-        f"spawn {quoted}\n"
+        f"spawn {spawn_line}\n"
         f"expect {{\n"
-        f"    -re {{[Pp]assword:}} {{send {shlex.quote(EXPECT_PASSWORD)}\\r; exp_continue}}\n"
+        f"    -re {{[Pp]assword:}} {{send {password}\\r; exp_continue}}\n"
         f"    -re {{yes/no}} {{send yes\\r; exp_continue}}\n"
         f"    eof\n"
         f"}}\n"
     )
 
 
-def jp_ssh(host: str, command: str) -> None:
-    run(["expect", "-c", _expect_body(f"ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 {DEFAULT_SSH_USER}@{host} {shlex_quote(command)}")])
+def jp_ssh(host: str, remote_command: str) -> None:
+    remote = remote_command.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$")
+    spawn_line = f"ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 {DEFAULT_SSH_USER}@{host} \"{remote}\""
+    run(["expect", "-c", _expect_body(spawn_line)])
 
 
 def shlex_quote(value: str) -> str:
@@ -150,11 +149,13 @@ def main() -> int:
         mkdir_cmd = f"mkdir -p -m 700 {shlex_quote(remote_incoming)}"
         jp_ssh(args.host, mkdir_cmd)
         for src in (archive, staging / "package.json", remote_script):
-            cmd = (
+            src_escaped = str(src).replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$")
+            dest_escaped = remote_incoming.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$")
+            spawn_line = (
                 f"scp -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 "
-                f"{shlex_quote(str(src))} {DEFAULT_SSH_USER}@{args.host}:{shlex_quote(remote_incoming + '/')}"
+                f"\"{src_escaped}\" {DEFAULT_SSH_USER}@{args.host}:\"{dest_escaped}/\""
             )
-            run(["expect", "-c", _expect_body(cmd)])
+            run(["expect", "-c", _expect_body(spawn_line)])
         jp_ssh(
             args.host,
             f"python3 {shlex_quote(remote_incoming + '/quick_deploy_signal_remote.py')} {shlex_quote(remote_incoming)}",
