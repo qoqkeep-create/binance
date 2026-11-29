@@ -24,7 +24,7 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [history, setHistory] = useState<HistoryRow[]>([]);
   const [listState, setListState] = useState<"idle" | "loading" | "ready" | "error">("idle");
-  const [actionId, setActionId] = useState<number | null>(null);
+  const [actionId, setActionId] = useState<string | null>(null);
   const [confirmRow, setConfirmRow] = useState<PositionRow | null>(null);
   const [tpRow, setTpRow] = useState<PositionRow | null>(null);
   const [closing, setClosing] = useState(false);
@@ -113,13 +113,20 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
     }
   }
 
-  async function runOrderAction(row: OrderRow, action: "limit-cancel" | "limit-chase") {
+  async function runOrderAction(row: OrderRow, kind: "cancel" | "chase") {
     setActionId(row.id);
     setNotice("");
     try {
-      const commandId = await tradeApi.submitCommand(action, { limit_order_id: row.id });
+      const action = row.order_kind === "maker" ? "maker-fallback" : kind === "cancel" ? "limit-cancel" : "limit-chase";
+      const payload = row.order_kind === "maker"
+        ? { client_request_id: row.client_request_id, ...(kind === "cancel" ? { cancel_only: true } : {}) }
+        : { limit_order_id: row.source_id };
+      const commandId = await tradeApi.submitCommand(action, payload);
       const result = await tradeApi.pollCommand(commandId);
-      setNotice(result.status === "SUCCEEDED" ? (action === "limit-cancel" ? "委托已撤销" : "追单命令已确认") : result.status === "FAILED" ? (result.result?.message ?? "委托操作失败") : "委托结果待确认");
+      setNotice(result.status === "SUCCEEDED"
+        ? (kind === "cancel" ? "委托已取消/撤销" : "追单已确认，成交以交易所为准")
+        : result.status === "FAILED" ? (result.result?.message ?? "委托操作失败")
+        : "委托结果待确认");
       setReloadVersion((value) => value + 1);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "委托操作失败");
@@ -167,8 +174,8 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
         {listState === "ready" && orders.length === 0 && <p className="positions-dock-empty">暂无委托</p>}
         {listState === "ready" && orders.map((row) => <article key={row.id} className="positions-dock-card is-order">
           <header><span className="pd-card-symbol"><span className={`pd-side ${isLongSide(row.side) ? "long" : "short"}`}>{isLongSide(row.side) ? "多" : "空"}</span><button type="button" className="pd-card-symbol-name" onClick={() => onOpenSymbol(row.symbol)}><strong>{row.symbol.replace(/USDT$/, "")}</strong><small>/usdt</small></button></span><span className="pg-tag">{row.status_text}</span></header>
-          <div className="positions-dock-card-grid"><span>类型 <strong>{orderKind(row.kind)}</strong></span><span>杠杆 <strong>x{row.leverage}</strong></span><span>委托价 <strong>{fmt(row.price, 4)}</strong></span><span>成交均价 <strong>{row.avg_price ? fmt(row.avg_price, 4) : "—"}</strong></span><span>委托金额 <strong>{fmt(row.amount)} U</strong></span><span>时间 <strong>{row.created_at}</strong></span></div>
-          <footer>{row.can_cancel && <button type="button" className="order-action is-danger" disabled={actionId === row.id} onClick={() => void runOrderAction(row, "limit-cancel")}>{actionId === row.id ? "处理中…" : "撤单"}</button>}{row.can_chase && <button type="button" className="order-action" disabled={actionId === row.id} onClick={() => void runOrderAction(row, "limit-chase")}>追单</button>}</footer>
+          <div className="positions-dock-card-grid"><span>类型 <strong>{orderKind(row.order_kind)}</strong></span><span>杠杆 <strong>x{row.leverage}</strong></span><span>委托价 <strong>{row.limit_price ? fmt(row.limit_price, 4) : "—"}</strong></span><span>成交均价 <strong>{row.average_price ? fmt(row.average_price, 4) : "—"}</strong></span><span>委托金额 <strong>{row.position_amount ? fmt(row.position_amount) : "—"} U</strong></span><span>时间 <strong>{row.created_at}</strong></span></div>
+          <footer>{row.can_cancel && <button type="button" className="order-action is-danger" disabled={actionId === row.id} onClick={() => void runOrderAction(row, "cancel")}>{actionId === row.id ? "处理中…" : row.order_kind === "maker" ? "取消" : "撤单"}</button>}{row.can_chase && <button type="button" className="order-action" disabled={actionId === row.id} onClick={() => void runOrderAction(row, "chase")}>{actionId === row.id ? "处理中…" : "追单"}</button>}</footer>
         </article>)}
         </div>
       </>}

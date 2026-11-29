@@ -19,5 +19,10 @@ assert(source.includes('className="pd-symbol"><em className={`pd-side') && sourc
 assert(styles.includes(".pd-side.long") && styles.includes(".pd-side.short") && styles.includes("width: 18px; height: 18px"), "Long and short badges must be green/red rounded squares");
 assert(styles.includes('html[data-theme="light"] .pd-side.long { color: #fff; }'), "Light theme long badges must use white text on the green square");
 assert(styles.includes(".positions-dock-card-head.is-order"), "Order headings must share the order card grid");
+assert(source.includes('row.order_kind === "maker" ? "maker-fallback"'), "Maker rows must route through the durable maker-fallback command");
+assert(source.includes("client_request_id: row.client_request_id") && source.includes("cancel_only: true"), "Maker cancel must carry the client_request_id plus cancel_only");
+assert(source.includes("limit_order_id: row.source_id"), "Limit rows must cancel/chase by the numeric source id");
+assert(source.includes('row.order_kind === "maker" ? "取消" : "撤单"'), "Maker cancel button must read 取消 while limit reads 撤单");
+assert(source.includes("row.limit_price") && source.includes("row.position_amount") && source.includes("row.average_price"), "Order cards must display the backend field names");
 
 console.log("transaction drawer: pagination, local snapshot, headings and side badges passed");

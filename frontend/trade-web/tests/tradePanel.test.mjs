@@ -73,4 +73,14 @@ if (!app.includes('useState<"trade" | "pulse">("pulse")') || !app.includes("puls
   throw new Error("Insight panel must default to 盘面, keep 盘面 before 交易 as big icon buttons, and drop the duplicated panel title");
 }
 
+for (const marker of ["makerPending", "maker-status", 'maker-fallback', 'cancel_only: true', "等待成交中", "只做 Maker", "runMakerAction(\"cancel\")", "runMakerAction(\"chase\")", 'state === "PENDING_MAKER"', "makerPending && <div className=\"pg-confirm-backdrop\"", "市价", "开仓价"]) {
+  if (!panel.includes(marker)) throw new Error(`Maker pending open flow missing ${marker}`);
+}
+if (!api.includes("client_request_id: string") || !api.includes("result?: CommandResult")) {
+  throw new Error("tradeApi must expose client_request_id on order rows and command result data");
+}
+if (!styles.includes(".maker-pending-prices") || !styles.includes(".maker-waiting::before") || !styles.includes(".maker-price-line em") || !styles.includes(".pg-order-actions")) {
+  throw new Error("Maker waiting popup and order action styles missing");
+}
+
 console.log("TradePanel v1 contract tests passed");

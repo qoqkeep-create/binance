@@ -30,6 +30,10 @@ export function TpLevels({ levels }: { levels: PositionStrategyLevel[] }) {
 
 const HISTORY_FILTERS = [["all", "全部"], ["1d", "一天内"], ["3d", "三天"], ["1w", "一周"]] as const;
 
+function orderKindLabel(value: string) {
+  return ({ limit: "限价", maker: "Maker", stop_loss: "止损", take_profit: "止盈" } as Record<string, string>)[value] ?? value;
+}
+
 export function HistoryPage() {
   const [tab, setTab] = useState<"history" | "orders">("history");
   const [filter, setFilter] = useState<string>("all");
@@ -39,6 +43,8 @@ export function HistoryPage() {
   const [hasMore, setHasMore] = useState(false);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState("");
+  const [orderNotice, setOrderNotice] = useState("");
+  const [actionBusy, setActionBusy] = useState<string | null>(null);
 
   const load = useCallback(async (target: "history" | "orders", f: string, p: number, append: boolean, signal?: AbortSignal) => {
     setState("loading");
@@ -66,6 +72,28 @@ export function HistoryPage() {
     void load(tab, filter, 1, false, controller.signal);
     return () => controller.abort();
   }, [tab, filter, load]);
+
+  async function runOrderAction(row: OrderRow, kind: "cancel" | "chase") {
+    setActionBusy(row.id);
+    setOrderNotice("");
+    try {
+      const action = row.order_kind === "maker" ? "maker-fallback" : kind === "cancel" ? "limit-cancel" : "limit-chase";
+      const payload = row.order_kind === "maker"
+        ? { client_request_id: row.client_request_id, ...(kind === "cancel" ? { cancel_only: true } : {}) }
+        : { limit_order_id: row.source_id };
+      const commandId = await tradeApi.submitCommand(action, payload);
+      const result = await tradeApi.pollCommand(commandId);
+      setOrderNotice(result.status === "SUCCEEDED"
+        ? (kind === "cancel" ? "委托已取消/撤销" : "追单已确认，成交以交易所为准")
+        : result.status === "FAILED" ? (result.result?.message ?? "委托操作失败")
+        : "委托结果待确认，请稍后刷新核对");
+    } catch (err) {
+      setOrderNotice(err instanceof Error ? err.message : "委托操作失败");
+    } finally {
+      setActionBusy(null);
+      void load(tab, filter, 1, false);
+    }
+  }
 
   return <div className="pg-wrap">
     <header className="pg-head">
@@ -97,16 +125,21 @@ export function HistoryPage() {
       </article>;
     })}
     {tab === "orders" && state === "ready" && orders.length === 0 && <div className="pg-empty"><span>暂无委托</span></div>}
+    {orderNotice && <div className="pg-note">{orderNotice}</div>}
     {tab === "orders" && orders.map((row) => <article key={row.id} className="pg-card">
       <header><SideBadge side={row.side} /><span className="pg-symbol">{row.symbol.replace(/USDT$/, "")}/USDT</span><span className="pg-tag">{row.status_text}</span></header>
       <div className="pg-grid">
-        <div><span>类型</span><strong>{row.kind}</strong></div>
+        <div><span>类型</span><strong>{orderKindLabel(row.order_kind)}</strong></div>
         <div><span>杠杆</span><strong>x{row.leverage}</strong></div>
-        <div><span>委托价</span><strong>{fmt(row.price, 4)}</strong></div>
-        <div><span>止损价</span><strong>{row.stop_price ? fmt(row.stop_price, 4) : "—"}</strong></div>
-        <div><span>委托金额</span><strong>{fmt(row.amount)} U</strong></div>
-        <div><span>成交均价</span><strong>{row.avg_price ? fmt(row.avg_price, 4) : "—"}</strong></div>
+        <div><span>委托价</span><strong>{row.limit_price ? fmt(row.limit_price, 4) : "—"}</strong></div>
+        <div><span>止损价</span><strong>{row.stop_loss_price ? fmt(row.stop_loss_price, 4) : "—"}</strong></div>
+        <div><span>委托金额</span><strong>{row.position_amount ? fmt(row.position_amount) : "—"} U</strong></div>
+        <div><span>成交均价</span><strong>{row.average_price ? fmt(row.average_price, 4) : "—"}</strong></div>
       </div>
+      {(row.can_cancel || row.can_chase) && <footer className="pg-order-actions">
+        {row.can_cancel && <button type="button" className="order-action is-danger" disabled={actionBusy === row.id} onClick={() => void runOrderAction(row, "cancel")}>{actionBusy === row.id ? "处理中…" : row.order_kind === "maker" ? "取消" : "撤单"}</button>}
+        {row.can_chase && <button type="button" className="order-action" disabled={actionBusy === row.id} onClick={() => void runOrderAction(row, "chase")}>{actionBusy === row.id ? "处理中…" : "追单"}</button>}
+      </footer>}
     </article>)}
     {state === "ready" && hasMore && <button type="button" className="pg-more" onClick={() => void load(tab, filter, page + 1, true)}>加载更多</button>}
   </div>;

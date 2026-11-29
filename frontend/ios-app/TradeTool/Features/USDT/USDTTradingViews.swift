@@ -617,12 +617,12 @@ struct USDTTradeView: View {
       VStack(spacing: 10) {
         Text((draft?.symbol ?? symbol) + " · " + ((draft?.isLong ?? isLong) ? "多单" : "空单"))
           .font(.system(size: 18, weight: .bold))
-        Text("委托仍在交易所等待成交，系统会持续监控状态。")
+        Text("等待成交中，系统会持续监控委托状态。")
           .font(.system(size: 13)).foregroundStyle(WebTheme.secondary)
           .multilineTextAlignment(.center)
         VStack(spacing: 10) {
-          USDTMetric(title: "Maker 价格", value: makerStatusPriceText)
-          USDTMetric(title: "当前价格", value: makerStatusMarketText)
+          USDTMetric(title: "开仓价（只做 Maker）", value: makerStatusPriceText)
+          USDTMetric(title: "市价", value: makerStatusMarketText)
           HStack {
             Text("距离 Maker 价").foregroundStyle(WebTheme.secondary)
             Spacer()
@@ -640,13 +640,13 @@ struct USDTTradeView: View {
         }.font(.system(size: 14)).padding(16).background(
           WebTheme.input, in: RoundedRectangle(cornerRadius: 14))
         HStack(spacing: 10) {
-          USDTCommandButton(title: "追单", action: "maker-fallback", payload: makerRequestPayload,
-            buttonKind: .primary) { message in
-              makerChaseCompleted(message)
-            }
           USDTCommandButton(title: "取消", action: "maker-fallback", payload: makerCancelPayload,
             buttonKind: .secondary) { message in
               makerCancelCompleted(message)
+            }
+          USDTCommandButton(title: "追单", action: "maker-fallback", payload: makerRequestPayload,
+            buttonKind: .primary) { message in
+              makerChaseCompleted(message)
             }
         }
         HStack(spacing: 10) {

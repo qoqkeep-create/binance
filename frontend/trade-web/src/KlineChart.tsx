@@ -9,7 +9,7 @@ import {
 } from "lightweight-charts";
 import { useAccount, usePreference } from "./AccountProvider";
 import { getKlines, type Candle } from "./lib/binance";
-import { tradeApi, isLongSide, type PositionRow } from "./lib/tradeApi";
+import { tradeApi, isLongSide, type OrderRow, type PositionRow } from "./lib/tradeApi";
 import { setCopiedPrice } from "./lib/priceClipboard";
 import { priceScaleFormatter, minMoveFor } from "./lib/priceFormat";
 import { intervalSeconds, isChartInterval, type ChartInterval } from "./lib/analysisIndicators";
@@ -258,14 +258,14 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     let active = true;
     const loadPos = () => Promise.all([
       tradeApi.positions(),
-      tradeApi.orders(1).catch(() => ({ items: [] as Array<{ id: number; symbol: string; kind: string; price: number | string; can_cancel: boolean }> })),
+      tradeApi.orders(1).catch(() => ({ items: [] as OrderRow[] })),
     ]).then(([rows, orders]) => {
       if (!active) return;
       const row = rows.find((item) => item.symbol === symbol) ?? null;
       positionRef.current = row;
       tpOrdersRef.current = (orders.items ?? [])
-        .filter((order) => order.symbol === symbol && order.kind.endsWith("take_profit") && order.can_cancel)
-        .map((order) => ({ key: `tp-${order.id}`, price: Number(order.price) }));
+        .filter((order) => order.symbol === symbol && order.order_kind.endsWith("take_profit") && order.can_cancel)
+        .map((order) => ({ key: `tp-${order.id}`, price: Number(order.limit_price) }));
       syncPositionLines(row, candlesRef.current[candlesRef.current.length - 1]?.close);
     }).catch(() => undefined);
     void loadPos();

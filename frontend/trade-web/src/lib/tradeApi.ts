@@ -45,9 +45,13 @@ export interface HistoryRow {
   fee: number | string; funding_fee: number | string; opened_at: string; closed_at: string; settlement_status?: string;
 }
 export interface OrderRow {
-  id: number; symbol: string; side: number | string; status_text: string; kind: string; leverage: number;
-  price: number | string; stop_price: number | string; amount: number | string; filled_amount: number | string;
-  filled_qty: number | string; avg_price: number | string; can_cancel: boolean; can_chase: boolean; created_at: string;
+  id: string; record_key: string; source_id: number; order_kind: "limit" | "maker" | string;
+  client_request_id: string; symbol: string; side: number | string;
+  limit_price: number | string | null; stop_loss_price: number | string | null; stop_loss_amount: number | string | null;
+  size: number | string | null; position_amount: number | string | null; filled_size: number | string | null;
+  filled_amount: number | string | null; average_price: number | string | null; filled_at: string | null;
+  leverage: number; status: number | string; status_text: string; position_id: number | null;
+  can_cancel: boolean; can_chase: boolean; created_at: string; updated_at: string;
 }
 export interface AccountInfo {
   balance: number | string; total_balance: number | string; spot_balance: number | string; funding_balance: number | string;
@@ -58,6 +62,8 @@ export interface ApiInfo { alias: string; status: number; api_key_masked: string
 
 // 后端 side 为整数 0=多 1=空；交易所字符串 BUY/SELL、long/short 并存，统一判定。
 export const isLongSide = (side: number | string) => ["0", "long", "buy"].includes(String(side).toLowerCase());
+
+export interface CommandResult { code?: number; message?: string; data?: unknown }
 
 export const tradeApi = {
   positions: (signal?: AbortSignal) => get<PositionRow[]>("/position/list", signal),
@@ -90,7 +96,7 @@ export const tradeApi = {
   async pollCommand(id: string, timeoutMs = 20_000) {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
-      const data = await request<{ status: string; result?: { code?: number; message?: string } }>(apiPath(`/commands/${id}`));
+      const data = await request<{ status: string; result?: CommandResult }>(apiPath(`/commands/${id}`));
       if (data.status === "SUCCEEDED" || data.status === "FAILED") return data;
       await new Promise((resolve) => setTimeout(resolve, 700));
     }

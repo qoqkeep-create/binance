@@ -34,6 +34,11 @@ function num(value: number | string | null | undefined) {
 function fmt(value: number, digits = 2) {
   return value.toLocaleString("zh-CN", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
+function resultData(result: { result?: { data?: unknown } }): Record<string, unknown> | null {
+  const data = result.result?.data;
+  return data && typeof data === "object" ? data as Record<string, unknown> : null;
+}
+interface MakerPending { requestId: string; makerPrice: string; marketPrice: string; filledSize: string }
 
 export default function TradePanel({ symbol, price, visible, onNavigate, stopPriceRequest }: {
   symbol: string; price: number | undefined; visible: boolean;
@@ -54,6 +59,9 @@ export default function TradePanel({ symbol, price, visible, onNavigate, stopPri
   const [stopDialogOpen, setStopDialogOpen] = useState(false);
   const [strategyDialogOpen, setStrategyDialogOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [makerPending, setMakerPending] = useState<MakerPending | null>(null);
+  const [makerBusy, setMakerBusy] = useState<"cancel" | "chase" | null>(null);
+  const [makerNotice, setMakerNotice] = useState("");
   const attemptKeyRef = useRef<string | null>(null);
 
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -119,8 +127,21 @@ export default function TradePanel({ symbol, price, visible, onNavigate, stopPri
       const id = await tradeApi.submitCommand(orderType === "market" ? "open" : "limit-create", payload, attemptKeyRef.current);
       const result = await tradeApi.pollCommand(id);
       if (result.status === "SUCCEEDED") {
-        setConfirmOpen(false);
-        attemptKeyRef.current = null;
+        const data = resultData(result);
+        if (data?.state === "PENDING_MAKER") {
+          // Maker 挂单已到交易所，弹出等待弹窗；后续状态由 maker-status 轮询驱动。
+          setConfirmOpen(false);
+          attemptKeyRef.current = null;
+          setMakerPending({
+            requestId: typeof data.client_request_id === "string" && data.client_request_id ? data.client_request_id : "",
+            makerPrice: typeof data.maker_price === "string" ? data.maker_price : String(data.maker_price ?? ""),
+            marketPrice: typeof data.market_price === "string" ? data.market_price : String(data.market_price ?? ""),
+            filledSize: typeof data.filled_size === "string" ? data.filled_size : String(data.filled_size ?? ""),
+          });
+        } else {
+          setConfirmOpen(false);
+          attemptKeyRef.current = null;
+        }
       } else if (result.status === "FAILED") {
       } else {
         setConfirmOpen(false);
@@ -130,6 +151,75 @@ export default function TradePanel({ symbol, price, visible, onNavigate, stopPri
       setSubmitting(false);
     }
   }
+
+  async function runMakerAction(kind: "cancel" | "chase") {
+    if (!makerPending) return;
+    setMakerBusy(kind);
+    setMakerNotice("");
+    try {
+      const payload = kind === "cancel"
+        ? { client_request_id: makerPending.requestId, cancel_only: true }
+        : { client_request_id: makerPending.requestId };
+      const id = await tradeApi.submitCommand("maker-fallback", payload);
+      const result = await tradeApi.pollCommand(id);
+      if (result.status === "SUCCEEDED") {
+        setMakerPending(null);
+        setMakerNotice("");
+        attemptKeyRef.current = null;
+      } else if (result.status === "FAILED") {
+        setMakerNotice(result.result?.message ?? (kind === "cancel" ? "取消失败" : "追单失败"));
+      } else {
+        setMakerNotice("结果待确认，请稍后在委托列表核对");
+      }
+    } catch (error) {
+      setMakerNotice(error instanceof Error ? error.message : kind === "cancel" ? "取消失败" : "追单失败");
+    } finally {
+      setMakerBusy(null);
+    }
+  }
+
+  useEffect(() => {
+    if (!makerPending) return;
+    let cancelled = false;
+    let timer = 0;
+    const poll = async () => {
+      try {
+        const id = await tradeApi.submitCommand("maker-status", { client_request_id: makerPending.requestId });
+        const result = await tradeApi.pollCommand(id, 10_000);
+        if (cancelled) return;
+        const data = resultData(result);
+        if (result.status === "SUCCEEDED" && data) {
+          const state = typeof data.state === "string" ? data.state : "";
+          if (state === "PENDING_MAKER") {
+            setMakerPending((current) => current ? {
+              ...current,
+              makerPrice: typeof data.maker_price === "string" ? data.maker_price : String(data.maker_price ?? current.makerPrice),
+              marketPrice: typeof data.market_price === "string" ? data.market_price : String(data.market_price ?? current.marketPrice),
+              filledSize: typeof data.filled_size === "string" ? data.filled_size : String(data.filled_size ?? current.filledSize),
+            } : current);
+            if (!cancelled) timer = window.setTimeout(poll, 3000);
+          } else {
+            // 成交或已终态，关闭等待弹窗；持仓/委托由列表自动刷新。
+            setMakerPending(null);
+            setMakerNotice("");
+          }
+        } else {
+          setMakerNotice("委托状态暂时无法确认，可稍后在委托列表查看");
+        }
+      } catch {
+        if (cancelled) return;
+        setMakerNotice("委托状态读取失败，可稍后在委托列表查看");
+      }
+    };
+    timer = window.setTimeout(poll, 500);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [makerPending]);
+
+  useEffect(() => {
+    setMakerPending(null);
+    setMakerNotice("");
+    setMakerBusy(null);
+  }, [symbol]);
 
   const blocked = strategyState === "ready" && !strategy ? "尚未启用止盈策略，请先在账户页启用" : "";
 
@@ -197,6 +287,23 @@ export default function TradePanel({ symbol, price, visible, onNavigate, stopPri
         <footer>
           <button type="button" onClick={() => setConfirmOpen(false)}>取消</button>
           <button type="button" className={isLong ? "is-long" : "is-danger"} disabled={submitting} onClick={() => void submitOpen()}>{submitting ? "提交中…" : "确认"}</button>
+        </footer>
+      </div>
+    </div>}
+    {makerPending && <div className="pg-confirm-backdrop">
+      <div className="pg-confirm maker-pending" role="dialog" aria-modal="true" aria-label="Maker 委托等待成交">
+        <header><strong>Maker 委托</strong></header>
+        <p className="maker-pending-sub">{symbol.replace(/USDT$/, "")}/USDT {isLong ? "多单" : "空单"}（只做 Maker）</p>
+        <div className="maker-pending-prices">
+          <div className="maker-price-line"><span>市价</span><strong>{makerPending.marketPrice ? priceScaleFormatter(Number(makerPending.marketPrice)) : "—"}</strong></div>
+          <div className="maker-price-line"><span>开仓价</span><strong>{makerPending.makerPrice ? priceScaleFormatter(Number(makerPending.makerPrice)) : "—"}<em>只做 Maker</em></strong></div>
+        </div>
+        <p className="maker-waiting">等待成交中，系统会持续监控委托状态</p>
+        {num(makerPending.filledSize) > 0 && <p className="maker-filled">已成交数量 {makerPending.filledSize}</p>}
+        {makerNotice && <p className="maker-notice">{makerNotice}</p>}
+        <footer>
+          <button type="button" disabled={makerBusy !== null} onClick={() => void runMakerAction("cancel")}>{makerBusy === "cancel" ? "处理中…" : "取消"}</button>
+          <button type="button" className="is-long" disabled={makerBusy !== null} onClick={() => void runMakerAction("chase")}>{makerBusy === "chase" ? "处理中…" : "追单"}</button>
         </footer>
       </div>
     </div>}

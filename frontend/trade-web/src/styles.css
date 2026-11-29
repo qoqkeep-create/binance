@@ -422,6 +422,23 @@ html[data-theme="light"] .trade-submit { color: #ffffff; }
 .pg-confirm footer button.is-long { background: var(--green); border-color: var(--green); color: #06281c; }
 html[data-theme="light"] .pg-confirm footer button.is-long { color: #ffffff; }
 
+/* Maker 委托等待成交弹窗 */
+.maker-pending { width: min(340px, 90vw); }
+.maker-pending-sub { font-size: 13px; }
+.maker-pending-prices { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.maker-price-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.maker-price-line span { color: var(--muted); font: 12px var(--font-ui); }
+.maker-price-line strong { color: var(--text); font: 500 16px var(--font-ui); font-variant-numeric: tabular-nums; }
+.maker-price-line em { font-style: normal; font-size: 10px; color: var(--green); border: 1px solid var(--green); border-radius: 4px; padding: 1px 5px; margin-left: 6px; white-space: nowrap; }
+.maker-waiting { display: flex; align-items: center; gap: 7px; color: var(--muted); font: 12px var(--font-ui); }
+.maker-waiting::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px color-mix(in srgb, var(--green) 40%, transparent); }
+.maker-filled { color: var(--muted); font: 11px var(--font-ui); }
+.maker-notice { color: var(--red); font: 12px var(--font-ui); }
+
+.pg-note { padding: 0 0 8px; color: var(--green); font: 12px var(--font-ui); }
+.pg-order-actions { justify-content: flex-end; }
+.pg-order-actions .order-action.is-danger { color: var(--red); }
+
 /* 主导航加宽至约 K 线区一半 + 连接延迟 */
 .main-nav { flex: 0 1 auto; width: clamp(320px, calc((100vw - 480px) / 2), 860px); justify-content: space-between; }
 .main-nav .nav-item { flex: 1; justify-content: center; }
