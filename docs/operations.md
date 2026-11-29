@@ -2,7 +2,7 @@
 
 本次 Web 静态包统一使用“开始验证”按钮的绿色 **`#00A88F`（RGB 0,168,143）**：导航选中态、指标默认色与历史旧色迁移、K 线多头/正值、持仓状态、信号标记、绘图工具和账户 CTA 均改用同一绿色；浅色主题也使用相同品牌色，按钮文字改为对应深色字。当前工作区已完成的持仓免确认、开仓成功反馈和交易抽屉高度调节一并纳入同源 Web 包，后端交易逻辑未修改。
 
-**发布**：静态 release **`trade-web-20261130-green-21376f4`** 已原子切换到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`，Nginx `-t` 和 reload 通过。index/JS/CSS SHA-256 分别为 `5ad2b359d33cac8c6f9e4436640633e010e6b9303454ffe475bc561ea8cbd91e`、`270632e1abdef5f0bb5923149c8aaeab2a734a3b157b750d5c3678fd8880c45a`、`82912d4cdaa10b35029c35b4bdc8281656d82d6f414700012ad1382fb1b7ca69`；IP 与 `ba.wow211.com` 双入口均返回同一哈希，`/integrated/v1/health` 的 database/migrations/scheduler 均为 true。未执行真实开仓、平仓、撤单、资金或保护单操作。
+**发布**：静态 release **`trade-web-20261130-green-2f9776d`** 已原子切换到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`，Nginx `-t` 和 reload 通过。index/JS/CSS SHA-256 分别为 `d73a1fde0178b8d228bacab352b734a462b7617d280599635d496bfb9ca12d44`、`59319187c092da81b252867781897097d486a58e64327e8ba7e0d9e1ccec9a27`、`82912d4cdaa10b35029c35b4bdc8281656d82d6f414700012ad1382fb1b7ca69`；IP 与 `ba.wow211.com` 双入口均返回同一哈希，`/integrated/v1/health` 的 database/migrations/scheduler 均为 true。未执行真实开仓、平仓、撤单、资金或保护单操作。
 
 ## 日本 EMA 多头回踩扫描窗口修复（2026-11-30，北京时间）
 
