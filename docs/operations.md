@@ -6,6 +6,12 @@
 
 # 整合环境部署与运维
 
+## K线鼠标移入右侧价格标尺不显示十字线 Web 发布（2026-11-29，北京时间）
+
+提交 **`8623200`**（本地已提交并推送 GitHub）静态 release **`trade-web-20261129-crosshair-hide-8623200`** 原子切换（`ln -s`＋`mv -Tf`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。自绘十字线在鼠标进入右侧价格轴区域时清除（`onCrosshairMove` 用 `priceScale("right", 0).width()` 判宽），价格轴由库独占显示价格标签；契约测试新增断言锁定 `rect.width - axisWidth` 清除分支。
+
+**验证**：构建取自提交树（`git worktree` 独立检出 8623200 后打包），未掺入未提交改动；tar sha256 `4c649576…` 上传前后一致，线上 JS `index-BtS_e9mH.js` 哈希 `f1c25e17…`、CSS `index-C7A6X3SD.css` 哈希 `4c7ca684…`、index `71be6ea2…` 与本地单链构建一致，IP 与 `ba.wow211.com` 双入口 `?cb=` 复核同哈希；`/integrated/v1/health` database/migrations/scheduler 全 true。后端不切换（本次仅前端＋iOS 客户端改动，后端无改动），旧 release `trade-web-20261129-full-4ecb9c0` 备份至 `backups/previous-web-market-20261129-crosshair-hide` 可回退。iOS 注册前置拦截收紧（`LoginView.swift`）为客户端改动，需安装新包生效，未上传 TestFlight。GitHub 已推送（远程 HEAD 8623200）。
+
 ## 自动按钮宽度跟随价格轴左对齐 Web 发布（2026-11-29，北京时间）
 
 提交 **`4ecb9c0`**（本地提交，未推送 GitHub）静态 release 原子切换到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`（`ln -s`＋`mv -Tf`）。右下角"自动"按钮加长并与右侧价格轴数字列左对齐：按钮宽度不再固定，改为在 mount/resize/切币数据渲染时读取 `chart.priceScale("right", 0).width()` 同步 `axisW`，按钮 `style={{ width: axisW - 6 }}`（配合 `right: 6px` 使左边缘恰好落在价格轴左缘＝数字列左边缘），轴不可见时（`axisW<=6`）回退自然宽度。仅改 `KlineChart.tsx`（4 行），CSS 不变。
