@@ -5,7 +5,7 @@ x-python: &python
   build:
     context: .
     dockerfile: deploy/integrated/Dockerfile
-  env_file: ./server.env
+  env_file: /opt/trade-tools-integrated/server.env
   restart: unless-stopped
   profiles: [pro]
   init: true
