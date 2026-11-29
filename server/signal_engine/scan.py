@@ -63,7 +63,7 @@ def run_signal_scan() -> dict:
             "opportunity_type": "momentum",
             "score": score,
             "final_action": "observe",
-            "analysis": {"close": candles[-1].close_price},
+            "analysis": {"close": float(candles[-1].close_price)},
         }
         obj, was_created = MarketAnalysisSignal.objects.update_or_create(
             symbol=symbol,
