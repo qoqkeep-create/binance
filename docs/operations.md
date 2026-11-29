@@ -1,5 +1,11 @@
 # 整合环境部署与运维
 
+## Web 高周期断开根治：1m 缺口快速修复循环发布（2026-11-29，北京时间）
+
+源码 **`04c31e1`**（本地已提交）发布到 **47.80.22.243（首尔服务器）**，release **`integrated-quick-04c31e1`**（current 已指向，无新 migration 走快路径）。根治 Web 15m/1h/4h 反复断开：collector 新增 `minute_gap_sweep` 每 15s 扫 40 个品种近 24h 的 1m 连续性并补一页（约 3.3 分钟轮完目录），`service.repair_recent_minute_gaps` 补分钟、`reaggregate_parent_buckets` 幂等重聚合被跳过的已收盘父桶并推实时，`repair.prewarm_majors` 按行情目录过滤 TRADIFI_PERPETUAL 品种（XAUUSDT/NVDAUSDT 等）。
+
+**验证**：四容器 healthy，公网 health（IP 与 `ba.wow211.com` 双入口）database/migrations/scheduler 全 true；容器内四项新代码检查全 True，采集器 heartbeat 2s；部署后 24h 窗口缺口收敛验证——ETHUSDT 与 SOLUSDT 部署前的公共停机旧缺口（08:14→08:16、08:27→08:29）逐轮愈合至 1439 行、0 缺口（每轮每品种补一个缺口，两轮约 7 分钟收敛），日志无 sweep 异常。回归：market_stream 新增 4 项测试全过，trading 497 项全过。**注**：部署后另一会话在 `frontend/trade-web` 留有未提交 WIP（KlineChart.tsx、klineChart.test.mjs），未纳入本 release。
+
 ## 日本切换为信号单模块部署（2026-11-29，北京时间）
 
 **背景**：用户拍板双服务器分工后，本次把 **8.216.45.0（日本服务器）** 从完整交易后端（4 容器：market/scheduler/redis/mysql，运行 `run_scheduler`＋`SCHEDULER_MARKET_ONLY=true`）切换为**信号模块单部署**：只保留行情采集＋信号检测，无交易/账户/推送代码。代码仍在同一仓库，通过 env 开关 `SIGNAL_MODULE_ONLY=true` 精简 `INSTALLED_APPS`/`MIDDLEWARE`/`URLConf`（见 `server/riskon/settings.py`），新增 `server/signal_engine/` 独立 app（自带 `run_signal_scheduler` 调度器与 `integration_health` 健康检查，不依赖 trading/mobile）。
