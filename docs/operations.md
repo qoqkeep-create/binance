@@ -1738,3 +1738,8 @@ python manage.py chart_load_reports --trace-id <追踪UUID> --limit 1
 同日真机排查临时配置仅记录 BTC1h 的合法 trace、端口、连接数字 ID、代理计时和 TCP 数字指标，不记录认证、手机号／IP、完整 URL 或完整 UA。配置在安装前保存站点原文与 SHA-256，`nginx -t` 后平滑 reload，并设置 30 分钟自动恢复；TCP 采样也有时间和条数上限。受限证据位于 `/opt/trade-tools-integrated/backups/chart-transport-probe-20261101/`，本机副本位于忽略目录 `.integration-runtime/KlineDiagnostics/Phone15/`。这些临时操作不改变应用 release／镜像或迁移版本。
 
 采样及自动回退定时器已停止，Nginx 原文哈希已恢复；后续单目的地址 BBR 对照和持久配置的结果统一见 [HTTPS 传输拥塞控制](#https-传输拥塞控制2026-11-01)。回滚所需的手机网络地址只短暂存在于受限操作状态文件，该文件在删除临时路由后已删除，不进入诊断日志或源码。
+## 行情搜索弹窗入口发布（2026-12-01，北京时间）
+
+源码 **`5f36190`** 已推送 GitHub `codex/integrated-ios`。Web 静态版本 **`trade-web-20261201-market-search-5f36190`** 已原子部署到 **47.80.22.243（首尔服务器）**。发布前后端版本保持 `integrated-quick-8abc603`，未切换数据库、Redis 或交易服务。IP 与 `ba.wow211.com` 两个入口的五项静态资源 SHA-256 和健康检查均通过。
+
+本地浏览器回归确认行情栏移除“添加自选”，点击“搜索交易对”打开自选搜索弹窗，输入 ETH 后结果只显示 ETH/USDT，点击币种名称关闭弹窗并切换选中 K 线。旧 Web 版本 `trade-web-20261130-drawer-bottom-e07330c` 保留回退。
