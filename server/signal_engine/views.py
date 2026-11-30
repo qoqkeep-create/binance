@@ -28,16 +28,20 @@ def signal_list(request):
     interval = request.GET.get("interval", "1h")
     if interval not in ema.INTERVALS:
         return _json_fail("周期参数不正确，可选：15m/1h/4h/1d")
+    scope = ema.load_config()["scope"]
     signals = cache.get(f"{ema.LIST_CACHE_KEY}:{interval}")
-    if signals is None:
-        # 缓存缺失（调度器刚重启）时同步兜底扫一次，避免空列表误导。
-        if settings.SIGNAL_MODULE_ONLY:
-            from signal_engine.patterns import combined_scan_interval
-            signals = combined_scan_interval(interval, scope=ema.load_config()["scope"], monitor=False)
-        else:
-            signals = ema.scan_interval(interval, scope=ema.load_config()["scope"])
-        cache.set(f"{ema.LIST_CACHE_KEY}:{interval}", signals, timeout=ema.LIST_CACHE_TTL)
-    return _json_ok({"interval": interval, "items": ema.recent_signals(signals)})
+    items = ema.recent_signals(signals or [])
+    pinned = ema._scope_symbols(scope)
+    if pinned is not None:
+        items = [hit for hit in items if hit["symbol"] in pinned]
+    if settings.SIGNAL_MODULE_ONLY:
+        from signal_engine import patterns
+
+        # Older snapshots can contain both rules during a rolling deployment.
+        items = [hit for hit in items if hit.get("signal_type") != patterns.SIGNAL_TYPE]
+        items.extend(patterns.recent_records(interval, scope))
+        items.sort(key=lambda hit: hit["trigger_time"], reverse=True)
+    return _json_ok({"interval": interval, "items": items, "emaPending": signals is None})
 
 
 @require_GET

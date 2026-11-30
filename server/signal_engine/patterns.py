@@ -162,11 +162,3 @@ def history_scan(symbol, interval, days=ema.HISTORY_DAYS):
     # requests history before the scheduler has processed this symbol.
     scan_symbol(symbol, interval, now_ms=now_ms)
     return list(_records(interval, symbol=symbol, since=now_ms - days * 86_400_000, now_ms=now_ms))
-
-
-def combined_scan_interval(interval, scope="all", *, monitor=True):
-    # A list cache miss must never bootstrap the entire market in an HTTP
-    # request. Only the Japan scheduler advances all symbol checkpoints.
-    pattern_hits = scan_interval(interval, scope) if monitor else recent_records(interval, scope)
-    return sorted([*ema.scan_interval(interval, scope), *pattern_hits],
-                  key=lambda item: item["trigger_time"], reverse=True)

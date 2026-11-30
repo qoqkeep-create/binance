@@ -72,16 +72,24 @@ def _purge_retention_job():
         logger.error("每日保留窗口清理失败: %s", safe_error_summary(e))
 
 
+@_with_database_connections
 def _run_signal_scan_job():
-    """读取本地行情库，将最近信号写入列表缓存。"""
     try:
-        from signal_engine.scan import run_signal_scan
+        from signal_engine.ema import scan_all
 
-        result = run_signal_scan()
-        if result.get("scanned"):
-            logger.info("信号检测完成: %s", result)
+        scan_all()
     except Exception as e:
-        logger.error("信号检测失败: %s", safe_error_summary(e))
+        logger.error("EMA 回踩扫描失败: %s", safe_error_summary(e))
+
+
+@_with_database_connections
+def _run_pattern_scan_job():
+    try:
+        from signal_engine.scan import run_pattern_scan
+
+        run_pattern_scan()
+    except Exception as e:
+        logger.error("翻多长影回踩扫描失败: %s", safe_error_summary(e))
 
 
 def start_scheduler():
@@ -131,7 +139,18 @@ def start_scheduler():
         _run_signal_scan_job,
         trigger=IntervalTrigger(seconds=settings.SIGNAL_SCAN_INTERVAL_SECONDS),
         id="signal_scan",
-        name="信号检测",
+        name="EMA 回踩扫描",
+        replace_existing=True,
+        next_run_time=now + timedelta(seconds=5),
+        jitter=5,
+        max_instances=1,
+        coalesce=True,
+    )
+    _scheduler.add_job(
+        _run_pattern_scan_job,
+        trigger=IntervalTrigger(seconds=settings.SIGNAL_SCAN_INTERVAL_SECONDS),
+        id="pattern_scan",
+        name="翻多长影回踩扫描",
         replace_existing=True,
         next_run_time=now + timedelta(seconds=45),
         jitter=5,

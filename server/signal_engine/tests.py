@@ -294,12 +294,14 @@ class SignalApiTests(TestCase):
 
     @override_settings(ROOT_URLCONF="riskon.urls_signal")
     def test_list_returns_envelope(self):
-        response = self.client.get("/v1/signal/list", {"interval": "1h"})
+        with patch.object(ema, "scan_interval", side_effect=AssertionError("HTTP must not scan the market")):
+            response = self.client.get("/v1/signal/list", {"interval": "1h"})
         self.assertEqual(response.status_code, 200)
         body = response.json()
         self.assertEqual(body["code"], 200)
         self.assertEqual(body["data"]["interval"], "1h")
         self.assertEqual(body["data"]["items"], [])
+        self.assertTrue(body["data"]["emaPending"])
 
     @override_settings(ROOT_URLCONF="riskon.urls_signal")
     def test_cached_signal_ages_out_at_the_four_hour_boundary(self):

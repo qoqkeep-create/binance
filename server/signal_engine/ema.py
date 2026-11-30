@@ -29,7 +29,8 @@ HISTORY_DAYS = 365
 RECENT_SIGNAL_WINDOW_MS = 4 * 60 * 60 * 1000
 
 LIST_CACHE_KEY = "signal:list:v2"
-LIST_CACHE_TTL = 90
+LIST_CACHE_TTL = RECENT_SIGNAL_WINDOW_MS // 1000
+SCAN_SYMBOL_BATCH_SIZE = 32
 CONFIG_KEY = "signal:scan:config"
 CONFIG_CACHE_TTL = 300
 SCOPES = ("all", "pinned")
@@ -156,21 +157,24 @@ def scan_interval(interval, scope="all"):
     # exact 220-bar query window can return only 218–219 rows and skip every
     # symbol before EMA calculation.
     since = int(time.time() * 1000) - (LOOKBACK_BARS + 2) * INTERVAL_MS[interval]
-    rows_by_symbol = defaultdict(list)
     query = MarketCandle.objects.filter(interval=interval, open_time__gte=since)
     if scope == "pinned":
         query = query.filter(symbol__in=_scope_symbols(scope))
-    for symbol, open_time, low_price, close_price in query.values_list("symbol", "open_time", "low_price", "close_price"):
-        rows_by_symbol[symbol].append((open_time, float(low_price), float(close_price)))
-
+    symbols = list(query.order_by().values_list("symbol", flat=True).distinct())
     signals = []
-    for symbol, rows in rows_by_symbol.items():
-        if len(rows) < LOOKBACK_BARS:
-            continue
-        rows.sort(key=lambda row: row[0])
-        hit = pullback_scan(symbol, interval, rows)
-        if hit is not None:
-            signals.append(hit)
+    for start in range(0, len(symbols), SCAN_SYMBOL_BATCH_SIZE):
+        batch = symbols[start:start + SCAN_SYMBOL_BATCH_SIZE]
+        rows_by_symbol = defaultdict(list)
+        batch_rows = query.filter(symbol__in=batch).order_by("symbol", "open_time").values_list(
+            "symbol", "open_time", "low_price", "close_price",
+        )
+        for symbol, open_time, low_price, close_price in batch_rows.iterator(chunk_size=1000):
+            rows_by_symbol[symbol].append((open_time, float(low_price), float(close_price)))
+        for symbol, rows in rows_by_symbol.items():
+            if len(rows) >= LOOKBACK_BARS:
+                hit = pullback_scan(symbol, interval, rows)
+                if hit is not None:
+                    signals.append(hit)
     signals.sort(key=lambda hit: hit["trigger_time"], reverse=True)
     return recent_signals(signals)
 
