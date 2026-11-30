@@ -102,6 +102,22 @@ const settle = async () => { await Promise.resolve(); await Promise.resolve(); }
 {
   const { store, reads, writes } = fixture();
   store.setOwner("a");
+  reads[0].result.resolve({ symbols: ["BTCUSDT"] });
+  await settle();
+  const add = store.toggle("ETHUSDT", "a");
+  equal(writes[0].symbols, ["BTCUSDT", "ETHUSDT"], "the search-result toggle must add an unselected symbol");
+  writes[0].result.resolve({ symbols: ["BTCUSDT", "ETHUSDT"] });
+  await add;
+  const remove = store.toggle("ETHUSDT", "a");
+  equal(writes[1].symbols, ["BTCUSDT"], "clicking the same saved search result again must remove only that symbol");
+  writes[1].result.resolve({ symbols: ["BTCUSDT"] });
+  await remove;
+  equal(store.getSnapshot().symbols, ["BTCUSDT"], "the second toggle must expose the confirmed removal to all consumers");
+}
+
+{
+  const { store, reads, writes } = fixture();
+  store.setOwner("a");
   reads[0].result.resolve({ symbols: ["BTCUSDT", "ETHUSDT", "BTCUSDT"] });
   await settle();
   equal(store.getSnapshot().symbols, ["BTCUSDT", "ETHUSDT"], "server duplicate symbols are removed without sorting");

@@ -1,3 +1,5 @@
+import { isUsdtMarketSymbol } from "./marketSymbol.js";
+
 export interface MarketWatchlistApi {
   load(signal: AbortSignal): Promise<{ symbols: readonly string[] }>;
   save(symbols: readonly string[], signal: AbortSignal): Promise<{ symbols: readonly string[] }>;
@@ -12,14 +14,13 @@ export interface MarketWatchlistState {
   error: string | null;
 }
 
-const validSymbol = (symbol: string) => /^[A-Z0-9]{1,30}USDT$/.test(symbol);
 const messageFor = (error: unknown, fallback: string) => error instanceof Error && error.message ? error.message : fallback;
 
 function responseSymbols(value: unknown): string[] {
-  if (!Array.isArray(value) || value.some((symbol) => typeof symbol !== "string" || !validSymbol(symbol))) {
+  if (!Array.isArray(value) || !value.every(isUsdtMarketSymbol)) {
     throw new Error("自选数据返回异常，请重试。");
   }
-  return [...new Set(value as string[])];
+  return [...new Set(value)];
 }
 
 /** One active account and one request at a time; stale requests never publish. */
@@ -94,7 +95,7 @@ export class MarketWatchlistStore {
   private change(symbol: string, add: boolean | null, expectedOwnerId: string | null): Promise<void> {
     if (!expectedOwnerId || expectedOwnerId !== this.state.ownerId || !this.state.ready || this.state.loading || this.state.saving || this.state.error !== null) return Promise.resolve();
     const normalized = symbol.trim().toUpperCase();
-    if (!validSymbol(normalized)) { this.publish({ error: "自选交易对格式不正确。" }); return Promise.resolve(); }
+    if (!isUsdtMarketSymbol(normalized)) { this.publish({ error: "自选交易对格式不正确。" }); return Promise.resolve(); }
     const exists = this.state.symbols.includes(normalized);
     const shouldAdd = add ?? !exists;
     if (shouldAdd === exists) return Promise.resolve();

@@ -10,6 +10,7 @@ import re
 import unicodedata
 
 from rest_framework import serializers
+from market_stream.core import is_market_symbol
 
 
 class SettingsValidationError(serializers.ValidationError):
@@ -138,7 +139,7 @@ def validate_patch(value: object) -> dict:
     for key, item in value.items():
         if key in enums and (not isinstance(item, str) or item not in enums[key]):
             raise SettingsValidationError("个人设置选项无效。")
-        if key == "selectedSymbol" and (not isinstance(item, str) or not re.fullmatch(r"[A-Z0-9]{1,30}USDT", item)):
+        if key == "selectedSymbol" and (not is_market_symbol(item) or not item.endswith("USDT") or len(item) <= 4):
             raise SettingsValidationError("合约标识无效。")
         if key == "marketQuery":
             _visible_text(item, max_length=80, message="搜索条件须不超过 80 个可见字符。")

@@ -24,7 +24,7 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
 {
   const calls: string[] = [];
   const groups: Record<string, SignalRow[]> = {
-    "15m": [row("BTCUSDT", "15m", 1000)],
+    "15m": [row("BTCUSDT", "15m", 1000), row("哈基米USDT", "15m", 4000)],
     "1h": [row("ETHUSDT", "1h", 3000), row("ETHUSDT", "1h", 3000)],
     "4h": [row("BTCUSDT", "4h", 2000)],
     "1d": [row("ADAUSDT", "1d", 3000, "other-signal")],
@@ -32,10 +32,10 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
   await withFetch(async (input) => { const interval = intervalOf(input); calls.push(interval); return response(interval, groups[interval]); }, async () => {
     const rows = await fetchRecentSignals();
     equal(calls, [...SIGNAL_INTERVALS], "all supported intervals must be requested once");
-    equal(rows.map((item) => item.trigger_time), [3000, 3000, 2000, 1000], "recent signals must be globally sorted before any display limit");
-    assert(rows.length === 4, "duplicate signal identities must be removed");
+    equal(rows.map((item) => item.trigger_time), [4000, 3000, 3000, 2000, 1000], "recent signals must be globally sorted before any display limit");
+    assert(rows.length === 5, "duplicate signal identities must be removed without dropping Unicode symbols");
     assert(rows.filter((item) => item.symbol === "BTCUSDT").length === 2, "the same symbol's different intervals are distinct signals");
-    equal(filterRecentSignals(rows, "ema-pullback", "all").map((item) => item.symbol), ["ETHUSDT", "BTCUSDT", "BTCUSDT"], "type filtering keeps global time order");
+    equal(filterRecentSignals(rows, "ema-pullback", "all").map((item) => item.symbol), ["哈基米USDT", "ETHUSDT", "BTCUSDT", "BTCUSDT"], "type filtering keeps global time order and the original contract symbol");
     equal(filterRecentSignals(rows, "all", "4h").map((item) => [item.symbol, item.interval, item.trigger_time]), [["BTCUSDT", "4h", 2000]], "period filtering uses each row's actual interval");
     assert(filterRecentSignals(rows, "missing", "all").length === 0, "an unmatched signal type yields no rows");
     equal(filterRecentSignals(rows), rows, "all/all retains all unique recent signals");
@@ -94,6 +94,7 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
     { code: 200, data: { interval: "1h", items: [{ ...row("BTCUSDT", "1h", 1000), price: "100" }] } },
     { code: 200, data: { interval: "1h", items: [{ ...row("BTCUSDT", "1h", 1000), interval: "1d" }] } },
     { code: 200, data: { interval: "1h", items: [{ ...row("BTCUSDT", "1h", 1000), trigger_time: -1 }] } },
+    { code: 200, data: { interval: "1h", items: [row("哈/基米USDT", "1h", 1000)] } },
   ];
   for (const payload of invalid) {
     await withFetch(async () => new Response(JSON.stringify(payload), { status: 200 }), async () => {

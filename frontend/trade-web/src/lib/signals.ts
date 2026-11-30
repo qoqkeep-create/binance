@@ -1,4 +1,5 @@
 import { v1Path } from "./runtime.js";
+import { isUsdtMarketSymbol } from "./marketSymbol.js";
 
 export interface SignalRow {
   symbol: string;
@@ -25,7 +26,7 @@ const invalidResponse = () => new Error("信号数据返回异常，请重试。
 function validateRow(value: unknown, interval: string): SignalRow {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw invalidResponse();
   const row = value as Record<string, unknown>;
-  if (typeof row.symbol !== "string" || !/^[A-Z0-9]{1,30}USDT$/.test(row.symbol)
+  if (!isUsdtMarketSymbol(row.symbol)
       || row.interval !== interval || (row.direction !== "long" && row.direction !== "short")
       || !visibleText(row.signal_type, 80) || !visibleText(row.name, 120)
       || !finiteNumber(row.level) || !Number.isInteger(row.level) || row.level <= 0

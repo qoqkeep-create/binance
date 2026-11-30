@@ -1,8 +1,9 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import type { IndicatorSettings } from "./lib/indicatorSettings";
 import { hexToHsv, hexToRgb, hsvToHex, normalizeHex, parseRgbDraft, rgbToHex, type HsvColor } from "./lib/colorFormat";
+import "./indicator-settings.css";
 
 type TabKey = "st" | "ema" | "boll" | "macd" | "rsi";
 
@@ -61,7 +62,6 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
   const [rgbDraft, setRgbDraft] = useState<RgbDraft>(() => rgbDraftFrom(value));
   const [error, setError] = useState("");
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
-  const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteHsv, setPaletteHsv] = useState<HsvColor>(() => hexToHsv(value) ?? DEFAULT_HSV);
   const [pickerPosition, setPickerPosition] = useState<{ top: number; left: number } | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -71,7 +71,6 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
   const validHex = normalizeHex(hexDraft);
   const validRgb = parseRgbDraft(rgbDraft);
   const draftHex = format === "hex" ? validHex : validRgb ? rgbToHex(validRgb) : null;
-  const previewHex = draftHex ?? currentHex;
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -83,13 +82,14 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
       const margin = 8;
       const gap = 7;
       const width = picker?.offsetWidth || Math.min(252, window.innerWidth * 0.72);
-      const height = picker?.offsetHeight || 260;
+      const height = picker?.offsetHeight || 300;
       const maxLeft = Math.max(margin, window.innerWidth - width - margin);
       const left = Math.min(Math.max(margin, rect.right - width), maxLeft);
       const below = rect.bottom + gap;
-      const top = below + height <= window.innerHeight - margin || rect.top <= height + gap
+      const preferredTop = below + height <= window.innerHeight - margin || rect.top <= height + gap
         ? below
         : Math.max(margin, rect.top - height - gap);
+      const top = Math.max(margin, Math.min(preferredTop, window.innerHeight - height - margin));
       setPickerPosition({ top, left });
     };
     updatePickerPosition();
@@ -99,7 +99,7 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
       window.removeEventListener("resize", updatePickerPosition);
       window.removeEventListener("scroll", updatePickerPosition, true);
     };
-  }, [copyState, error, format, open, paletteOpen]);
+  }, [copyState, error, format, open]);
 
   function openPicker() {
     setHexDraft(currentHex);
@@ -107,7 +107,6 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
     setFormat("hex");
     setError("");
     setCopyState("idle");
-    setPaletteOpen(false);
     setPaletteHsv(hexToHsv(currentHex) ?? DEFAULT_HSV);
     setPickerPosition(null);
     setOpen(true);
@@ -179,11 +178,11 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
   return <div className="ind-field ind-color"><span>{label}</span><div className="ind-color-control">
     <button ref={triggerRef} type="button" className="ind-color-trigger" aria-label={`编辑${label}颜色`} aria-expanded={open} onClick={() => open ? closePicker() : openPicker()}><i className="ind-color-swatch" style={{ backgroundColor: currentHex }} aria-hidden="true" /><code>{currentHex}</code></button>
     {open && createPortal(<div ref={pickerRef} className="ind-color-picker" role="dialog" aria-label={`${label}颜色设置`} style={pickerPosition ? { top: pickerPosition.top, left: pickerPosition.left } : { visibility: "hidden" }} onPointerDown={(event) => event.stopPropagation()}>
-      <div className="ind-color-picker-toolbar"><button type="button" className="ind-color-palette" aria-label="打开颜色色盘" aria-expanded={paletteOpen} onClick={() => setPaletteOpen((value) => !value)}><i style={{ backgroundColor: previewHex }} aria-hidden="true" /></button><div className="ind-color-format" role="group" aria-label="颜色格式"><button type="button" className={format === "hex" ? "active" : ""} aria-pressed={format === "hex"} onClick={() => setFormat("hex")}>HEX</button><button type="button" className={format === "rgb" ? "active" : ""} aria-pressed={format === "rgb"} onClick={() => setFormat("rgb")}>RGB</button></div></div>
-      {paletteOpen && <div className="ind-color-palette-popover" role="group" aria-label="颜色色盘">
+      <div className="ind-color-palette-surface" role="group" aria-label="颜色色盘">
         <div className="ind-color-sv" style={{ background: `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(${paletteHsv.h} 100% 50%))` }} onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); updateSaturationValue(event.currentTarget, event.clientX, event.clientY); }} onPointerMove={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) updateSaturationValue(event.currentTarget, event.clientX, event.clientY); }}><i className="ind-color-sv-marker" style={{ left: `${paletteHsv.s}%`, top: `${100 - paletteHsv.v}%` }} aria-hidden="true" /></div>
         <input className="ind-color-hue" type="range" min={0} max={360} step={1} value={paletteHsv.h} aria-label="色相" onChange={(event) => updatePalette({ ...paletteHsv, h: Number(event.target.value) })} />
-      </div>}
+      </div>
+      <div className="ind-color-picker-toolbar"><div className="ind-color-format" role="group" aria-label="颜色格式"><button type="button" className={format === "hex" ? "active" : ""} aria-pressed={format === "hex"} onClick={() => setFormat("hex")}>HEX</button><button type="button" className={format === "rgb" ? "active" : ""} aria-pressed={format === "rgb"} onClick={() => setFormat("rgb")}>RGB</button></div></div>
       {format === "hex" ? <div className="ind-color-value-row"><input type="text" className="ind-color-value" aria-label="十六进制色值" value={hexDraft} inputMode="text" autoComplete="off" spellCheck={false} onChange={(event) => updateHex(event.target.value)} placeholder="#RRGGBB" /><button type="button" className="ind-color-copy" onClick={() => void copyHex()}>{copyState === "copied" ? "已复制" : "复制"}</button></div> : <div className="ind-color-value-row ind-rgb-value-row">{(["r", "g", "b"] as const).map((channel) => <label key={channel}><span>{channel.toUpperCase()}</span><input type="number" min={0} max={255} inputMode="numeric" aria-label={`${channel.toUpperCase()} 色值`} value={rgbDraft[channel]} onChange={(event) => updateRgb(channel, event.target.value)} /></label>)}<button type="button" className="ind-color-copy" onClick={() => void copyHex()}>{copyState === "copied" ? "已复制" : "复制 HEX"}</button></div>}
       {error && <p className="ind-color-error" role="alert">{error}</p>}
       {copyState === "failed" && <p className="ind-color-error" role="status">复制失败，请手动选择色值。</p>}
@@ -225,7 +224,7 @@ export default function IndicatorSettingsPanel({ settings, onChange, onClose }: 
             <ColorField label="多头填充" value={settings.supertrend.fillUpColor} onChange={(value) => set({ supertrend: { ...settings.supertrend, fillUpColor: value } })} />
             <ColorField label="空头填充" value={settings.supertrend.fillDownColor} onChange={(value) => set({ supertrend: { ...settings.supertrend, fillDownColor: value } })} />
           </div>
-          <div className="ind-field ind-opacity"><span>填充透明度 {Math.round(settings.supertrend.fillOpacity * 100)}%</span><input type="range" min={0} max={100} value={Math.round(settings.supertrend.fillOpacity * 100)} onChange={(event) => set({ supertrend: { ...settings.supertrend, fillOpacity: Number(event.target.value) / 100 } })} /></div>
+          <div className="ind-field ind-opacity"><span>填充透明度 <strong>{Math.round(settings.supertrend.fillOpacity * 100)}%</strong></span><input type="range" min={0} max={100} aria-label="填充透明度" aria-valuetext={`${Math.round(settings.supertrend.fillOpacity * 100)}%`} value={Math.round(settings.supertrend.fillOpacity * 100)} style={{ "--ind-range-progress": `${Math.round(settings.supertrend.fillOpacity * 100)}%` } as CSSProperties} onChange={(event) => set({ supertrend: { ...settings.supertrend, fillOpacity: Number(event.target.value) / 100 } })} /></div>
         </>}
         {active === "ema" && <>
           {(["短期", "中期", "长期"] as const).map((label, index) => <div className="ind-row" key={label}>

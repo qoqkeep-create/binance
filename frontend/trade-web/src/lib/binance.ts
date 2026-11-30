@@ -6,10 +6,11 @@ import { apiPath } from "./runtime.js";
 export interface FuturesSymbol { symbol: string; baseAsset: string; quoteAsset: string; status: string; contractType: string; onboardDate?: number }
 export interface Ticker24h { symbol: string; lastPrice: number; priceChangePercent: number; quoteVolume: number; highPrice: number; lowPrice: number; volume: number; count?: number; eventTime?: number }
 export interface Candle { time: number; open: number; high: number; low: number; close: number; volume: number; seeded?: boolean }
-export interface MarketRow extends Ticker24h { baseAsset: string; rank?: number }
+export interface MarketRow extends Ticker24h { baseAsset: string; marketCap?: number; rank?: number }
 interface Envelope<T> { code: number; message?: string; data: T }
 interface TickerPayload { symbol: string; lastPrice: number | string; quoteVolume24h: number | string; priceChangePercent24h: number | string; eventTime?: number }
 interface KlinePayload { symbol: string; interval: string; items: Array<Record<string, unknown>> }
+interface MarketCatalogPayload { symbols: string[]; marketCaps?: Record<string, string | number>; marketCapsUpdatedAt?: string | null }
 export interface MarketWatchlistPayload { symbols: string[]; quoteAsset: string; availableSymbols: string[]; isCustomized: boolean }
 
 const toNumber = (value: unknown) => { const parsed = typeof value === "number" ? value : Number(value); return Number.isFinite(parsed) ? parsed : 0; };
@@ -35,7 +36,7 @@ async function request<T>(path: string, init: RequestInit = {}, retry = true): P
 }
 
 export async function getPerpetualSymbols(): Promise<FuturesSymbol[]> {
-  const data = await request<{ symbols: string[] }>("/api/market/symbols");
+  const data = await request<MarketCatalogPayload>("/api/market/symbols");
   return (data.symbols ?? []).map((symbol) => ({ symbol, baseAsset: symbol.replace(/USDT$/, ""), quoteAsset: "USDT", status: "TRADING", contractType: "PERPETUAL" }));
 }
 export async function get24hTickers(signal?: AbortSignal): Promise<Ticker24h[]> {
@@ -54,10 +55,19 @@ export async function saveMarketWatchlist(symbols: readonly string[], signal?: A
   }, false);
 }
 export async function getMarketGroups(): Promise<{ top20: MarketRow[]; all: MarketRow[] }> {
-  const [symbols, tickers] = await Promise.all([getPerpetualSymbols(), get24hTickers()]);
-  const available = new Set(symbols.map((item) => item.symbol));
-  const all = tickers.filter((ticker) => available.has(ticker.symbol)).map((ticker) => ({ ...ticker, baseAsset: ticker.symbol.replace(/USDT$/, "") })).sort((a, b) => b.quoteVolume - a.quoteVolume);
-  const top20 = all.slice(0, 20).map((row, index) => ({ ...row, rank: index + 1 }));
+  const [catalog, tickers] = await Promise.all([request<MarketCatalogPayload>("/api/market/symbols"), get24hTickers()]);
+  const available = new Set(catalog.symbols ?? []);
+  const all = tickers.filter((ticker) => available.has(ticker.symbol)).map((ticker) => {
+    const marketCap = toNumber(catalog.marketCaps?.[ticker.symbol]);
+    return { ...ticker, baseAsset: ticker.symbol.replace(/USDT$/, ""), marketCap: marketCap > 0 ? marketCap : undefined };
+  }).sort((a, b) => b.quoteVolume - a.quoteVolume);
+  const bySymbol = new Map(all.map((row) => [row.symbol, row]));
+  // The durable catalog is already sorted by Decimal USD market cap, including
+  // bundled contracts such as 1000SHIB. Keep that precise order; volume is not cap.
+  const top20 = [...available].flatMap((symbol) => {
+    const row = bySymbol.get(symbol);
+    return row?.marketCap ? [row] : [];
+  }).slice(0, 20).map((row, index) => ({ ...row, rank: index + 1 }));
   return { top20, all };
 }
 export async function getKlines(symbol: string, interval = "15m", limit = 500, signal?: AbortSignal, beforeOpenTime?: number): Promise<Candle[]> {

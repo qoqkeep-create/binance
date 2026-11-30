@@ -292,6 +292,7 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
   }
   useEffect(() => {
     const down = (event: PointerEvent) => {
+      if (!event.isPrimary || event.button !== 0 || (event.target as HTMLElement).closest(".kline-click-menu")) return;
       if ((event.target as HTMLElement).closest(".position-tool-resize-handle, .position-tool-edge, .position-tool-line, .position-tool-detail, .chart-line-tool, .chart-line-editor")) return;
       const live = liveRef.current;
       const point = dataPoint(event);
@@ -427,7 +428,7 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
     setLineMenu(null);
   }
   function beginHandle(event: React.PointerEvent, id: string, handle: ResizeHandle) {
-    if (draft) return;
+    if (draft || !event.isPrimary || event.button !== 0) return;
     event.stopPropagation();
     event.preventDefault();
     setSelectedId(id);
@@ -449,6 +450,7 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
           ? { top: coordinate, borderTop: `${line.lineWidth}px ${line.lineStyle} ${line.color}` }
           : { left: coordinate, borderLeft: `${line.lineWidth}px ${line.lineStyle} ${line.color}` };
         return <div key={line.id} className={`chart-line-tool ${line.orientation} ${selected ? "is-selected" : ""}`} style={lineStyle} onPointerDown={(event) => {
+          if (!event.isPrimary || event.button !== 0) return;
           event.preventDefault();
           event.stopPropagation();
           setSelectedLineId(line.id);

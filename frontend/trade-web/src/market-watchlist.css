@@ -1,5 +1,7 @@
 .market-add-watchlist { display: inline-flex; align-items: center; gap: 4px; flex: none; min-height: 30px; padding: 0 7px; border: 1px solid var(--line); border-radius: 5px; background: transparent; color: var(--green); font: 11px var(--font-ui); white-space: nowrap; }
 .market-add-watchlist:hover { border-color: var(--green); background: color-mix(in srgb, var(--green) 10%, transparent); }
+.market-watchlist-actions { flex: none; padding: 0 15px 10px; }
+.market-watchlist-actions .market-add-watchlist { width: 100%; justify-content: center; gap: 6px; min-height: 32px; }
 .market-rail .watchlist-error { margin: 8px 12px; }
 .market-watchlist-dialog { width: min(480px, calc(100vw - 32px)); max-height: min(620px, calc(100dvh - 48px)); margin: auto; padding: 0; border: 1px solid var(--line-bright); border-radius: 10px; background: var(--panel); color: var(--text); font-family: var(--font-ui); box-shadow: 0 24px 80px #0006; }
 .market-watchlist-dialog[open] { display: flex; flex-direction: column; }
@@ -20,6 +22,7 @@
 .watchlist-add { display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: none; min-width: 82px; min-height: 30px; padding: 0 9px; border: 1px solid var(--green); border-radius: 5px; color: var(--green); background: color-mix(in srgb, var(--green) 10%, transparent); font: 12px var(--font-ui); }
 .watchlist-add:hover:not(:disabled) { background: color-mix(in srgb, var(--green) 20%, transparent); }
 .watchlist-add.is-added { color: var(--muted-dark); border-color: var(--line); background: transparent; }
+.watchlist-add.is-added:hover:not(:disabled) { color: var(--red); border-color: var(--red); background: color-mix(in srgb, var(--red) 8%, transparent); }
 .watchlist-add:disabled { cursor: default; }
 .watchlist-add:disabled:not(.is-added) { opacity: .5; }
 .watchlist-error { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--red); font: 11px/1.5 var(--font-ui); }

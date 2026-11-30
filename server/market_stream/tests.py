@@ -505,6 +505,31 @@ class FastHistoryApiTests(TestCase):
         self.client.force_authenticate(User.objects.create_user("history-qa@example.invalid", "test-only-password"))
 
     @patch("market_stream.service.load_history")
+    def test_catalogued_unicode_contract_opens_history_and_subscribes_to_live_chart(self, history):
+        from market_stream.bus import subscription_topics
+        from market_stream.websocket import validate_subscription
+        symbol = "哈基米USDT"
+        cache.set("market:universe", [symbol])
+        history.return_value = {"symbol": symbol, "interval": "15m", "items": []}
+        result = self.client.get("/api/market/klines", {"symbol": symbol, "interval": "15m"})
+        self.assertEqual(result.status_code, 200)
+        history.assert_called_once_with(symbol, "15m", 300, None)
+        channel, filters = validate_subscription({
+            "channel": "market.kline", "filters": {"symbols": [symbol], "intervals": ["15m"]},
+        })
+        self.assertEqual(subscription_topics({channel: filters}), {f"integrated:market:v2:market.kline:{symbol}:15m"})
+        with self.assertRaises(ValueError):
+            validate_subscription({"channel": "market.kline", "filters": {"symbols": ["哈:基米USDT"]}})
+
+    @patch("market_stream.service.load_history")
+    def test_unicode_contract_still_requires_market_catalog_membership(self, history):
+        cache.set("market:universe", ["BTCUSDT"])
+        result = self.client.get("/api/market/klines", {"symbol": "哈基米USDT", "interval": "15m"})
+        self.assertEqual(result.status_code, 400)
+        self.assertEqual(result.data["message"], "交易对不存在或已下架")
+        history.assert_not_called()
+
+    @patch("market_stream.service.load_history")
     def test_history_response_leaves_wire_compression_to_the_proxy(self, history):
         from market_stream.core import wire_candle
         cache.set("market:universe", ["BTCUSDT"])

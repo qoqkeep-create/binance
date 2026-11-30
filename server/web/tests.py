@@ -42,6 +42,12 @@ class WebSettingsTests(TestCase):
         self.assertEqual(stored["version"], 1)
         self.assertEqual(self.first.web_settings.settings["marketGroup"], "watchlist")
 
+    def test_unicode_signal_contract_keeps_symbol_and_interval_in_saved_settings(self):
+        patch = {"selectedSymbol": "哈基米USDT", "chart": {"interval": "15m"}}
+        response = self.client.patch("/api/web/settings", {"patch": patch, "baseVersion": 0}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.client.get("/api/web/settings").data["data"]["settings"], patch)
+
     def test_legacy_alts_market_group_can_be_retained_then_switched_to_watchlist(self):
         legacy = self.client.patch(
             "/api/web/settings",

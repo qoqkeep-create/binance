@@ -12,7 +12,7 @@ from django.db import close_old_connections
 from rest_framework_simplejwt.authentication import JWTAuthentication
 
 from market_stream.bus import subscription_topics
-from market_stream.core import INTERVAL_MS
+from market_stream.core import INTERVAL_MS, is_market_symbol
 from market_stream.fanout import FanoutError, get_fanout
 
 PUBLIC_CHANNELS = {"market.kline", "market.ticker", "market.ticker.batch", "market.history", "strategy.signal"}
@@ -169,7 +169,7 @@ def validate_subscription(item):
     intervals = filters.get("intervals", [])
     if not isinstance(symbols, list) or not isinstance(intervals, list) or len(symbols) > 1000:
         raise ValueError("Too many symbols")
-    if any(not isinstance(s, str) or not re.fullmatch(r"[A-Z0-9]{2,32}", s) for s in symbols):
+    if any(not is_market_symbol(symbol) for symbol in symbols):
         raise ValueError("Invalid symbols")
     if any(i not in INTERVAL_MS for i in intervals):
         raise ValueError("Invalid intervals")

@@ -162,6 +162,8 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   const [refreshing, setRefreshing] = useState(false);
   const [viewMode, setViewMode] = useState<"auto" | "manual">("auto");
   const [clickMenu, setClickMenu] = useState<{ x: number; y: number; price: number | null } | null>(null);
+  const clickMenuRef = useRef<HTMLDivElement>(null);
+  const axisTextContextRef = useRef<CanvasRenderingContext2D | null>(null);
   const [, setChartTick] = useState(0);
   const [mainPaneHeight, setMainPaneHeight] = useState(0);
   const [axisW, setAxisW] = useState(0);
@@ -173,6 +175,20 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   const viewModeApplyRef = useRef<(mode: "auto" | "manual") => void>(() => {});
   const chartTickPendingRef = useRef(false);
   const gapReloadAtRef = useRef(0);
+
+  useEffect(() => {
+    const menu = clickMenuRef.current;
+    if (!menu) return;
+    // 在菜单本身截断原生事件，早于图表容器和绘图工具的 window 监听。
+    // click 留给 React 的按钮回调处理，再由菜单的 onClick 截断。
+    const stopChartInput = (event: Event) => {
+      event.stopPropagation();
+      if (event.type === "wheel" || event.type === "contextmenu") event.preventDefault();
+    };
+    const events = ["pointerdown", "pointermove", "pointerup", "pointercancel", "mousedown", "mousemove", "mouseup", "dblclick", "contextmenu", "wheel"];
+    events.forEach((name) => menu.addEventListener(name, stopChartInput, { passive: false }));
+    return () => events.forEach((name) => menu.removeEventListener(name, stopChartInput));
+  }, [!!clickMenu]);
 
   useEffect(() => {
     setActivePositionTool(null);
@@ -626,6 +642,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     // 右键自定义菜单（屏蔽浏览器原生"图片另存为/检查"）；左键不触发。
     const onContextMenu = (event: MouseEvent) => {
       event.preventDefault();
+      if ((event.target as HTMLElement).closest(".kline-click-menu")) return;
       const rect = container.getBoundingClientRect();
       // 复制语义＝鼠标所处横线价格，非最新市价。
       const pRaw = candleRef.current?.coordinateToPrice(event.clientY - rect.top) ?? null;
@@ -647,6 +664,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     chart.timeScale().subscribeVisibleLogicalRangeChange(onRange);
     // 自绘十字线：round 取整＝越过两根中轴线中点即跳下一根（库 ceil 需到中心才跳）。
     const onCrosshairMove = (event: MouseEvent) => {
+      if ((event.target as HTMLElement).closest(".kline-click-menu")) return;
       const api = chartRef.current;
       const candle = candleRef.current;
       if (!api || !candle) return;
@@ -995,7 +1013,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
         {status === "loading" && <div className="kline-loading" role="status" aria-label="K 线加载中"><span className="kline-bars" aria-hidden="true"><i /><i /><i /><i /></span></div>}
         {status === "error" && <div className="chart-widget-notice chart-widget-error"><p role="status">K 线加载失败</p><button className="chart-restore" type="button" onClick={() => setAttempt((previous) => previous + 1)}>重试</button></div>}
         <div ref={containerRef} className="kline-container">
-          {clickMenu && <div className="kline-click-menu" style={{ left: clickMenu.x, top: clickMenu.y }}>
+          {clickMenu && <div ref={clickMenuRef} className="kline-click-menu" role="menu" aria-label="K 线右键菜单" style={{ left: clickMenu.x, top: clickMenu.y }} onClick={(event) => event.stopPropagation()}>
             <button type="button" onClick={() => { setClickMenu(null); void refreshChart(); }}>刷新</button>
             <button type="button" onClick={() => { if (clickMenu.price !== null) onStopPrice?.(clickMenu.price); setClickMenu(null); }}>设为止损价</button>
             <button type="button" onClick={() => { void copyCurrentPrice(); setClickMenu(null); }}>复制当前价格</button>
@@ -1007,12 +1025,23 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
           const base = candlesRef.current[candlesRef.current.length - 1]?.close ?? crosshair.price;
           const pct = base > 0 ? (crosshair.price - base) / base * 100 : 0;
           const up = pct >= 0;
+          const priceText = crosshair.pane === 0 ? priceScaleFormatter(crosshair.price) : crosshair.pane === 1 ? crosshair.price.toFixed(4) : crosshair.price.toFixed(2);
+          const layout = chartRef.current?.options().layout;
+          const fontSize = layout?.fontSize ?? 12;
+          const fontFamily = layout?.fontFamily ?? "sans-serif";
+          const context = axisTextContextRef.current ??= document.createElement("canvas").getContext("2d");
+          if (context) context.font = `${fontSize}px ${fontFamily}`;
+          // 与库的当前价签共用字体、5px tick、字号比例内外边距及1px边界。
+          const padding = fontSize / 12 * 5;
+          const referenceText = crosshair.pane === 0 ? priceScaleFormatter(base) : priceText;
+          const width = Math.ceil(context?.measureText(referenceText).width ?? 48) + 1 + 5 + padding * 2;
+          const labelStyle = { top: crosshair.y, left: `calc(100% - ${axisW}px)`, width, paddingLeft: 5 + padding, paddingRight: padding + 1, fontSize, fontFamily };
           return <>
             <div className="kline-crosshair-v" style={{ left: crosshair.x }} />
             <div className="kline-crosshair-time" style={{ left: Math.min(Math.max(crosshair.x, 78), (containerRef.current?.clientWidth ?? 0) - 78) }}>{formatCrosshairTime(crosshair.time)}</div>
             <div className="kline-crosshair-h" style={{ top: crosshair.y }} />
-            <div className="kline-crosshair-tag" style={{ top: crosshair.y }}>
-              <span>{crosshair.pane === 0 ? priceScaleFormatter(crosshair.price) : crosshair.pane === 1 ? crosshair.price.toFixed(4) : crosshair.price.toFixed(2)}</span>
+            <div className="kline-crosshair-tag" style={labelStyle}>
+              <span>{priceText}</span>
               {crosshair.pane === 0 && <span className={up ? "up" : "down"}>{up ? "+" : "-"}{Math.abs(pct).toFixed(2)}%</span>}
             </div>
           </>;

@@ -1,6 +1,5 @@
 """Binance and iOS wire formats, independent of network and persistence."""
 from decimal import Decimal, InvalidOperation
-import re
 
 INTERVAL_MS = {"1m": 60_000, "3m": 180_000, "5m": 300_000, "15m": 900_000, "30m": 1_800_000,
                "1h": 3_600_000, "2h": 7_200_000, "4h": 14_400_000, "8h": 28_800_000,
@@ -26,9 +25,14 @@ def number(value):
         raise ValueError("Invalid market number") from exc
 
 
+def is_market_symbol(value):
+    return (isinstance(value, str) and 2 <= len(value) <= 32
+            and value.isalnum() and value == value.upper())
+
+
 def symbol_name(value, quote_asset):
     name = str(value).upper()
-    if not re.fullmatch(r"[A-Z0-9]{2,32}", name) or not name.endswith(quote_asset):
+    if not is_market_symbol(name) or not name.endswith(quote_asset) or len(name) <= len(quote_asset):
         raise ValueError("交易对不属于当前报价资产")
     return name
 
