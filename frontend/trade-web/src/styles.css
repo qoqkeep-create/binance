@@ -83,7 +83,7 @@ html[data-theme="light"] .nav-item.active .nav-badge { border-color: color-mix(i
 .pulse-mode-toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin: 0 0 12px; padding: 3px; border: 1px solid var(--line); border-radius: 7px; }
 .pulse-mode-toggle button { display: inline-flex; gap: 5px; align-items: center; justify-content: center; padding: 8px 0; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--muted); font: 600 13px var(--font-ui); letter-spacing: .04em; }
 .pulse-mode-toggle button:hover { color: var(--text); }
-.pulse-mode-toggle button.active { color: var(--green); border-color: var(--green); background: color-mix(in srgb, var(--green) 12%, transparent); }.rail-heading .eyebrow { font-size: 11px; }.rail-heading h2 { font-size: 17px; }.rail-config { margin-top: 4px; }.market-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; padding: 0 15px 12px; }.market-tabs button { padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg-elevated); color: var(--muted); font-size: 12px; text-align: center; transition: color .18s, background .18s, border-color .18s; }.market-tabs button:hover { color: var(--text); border-color: var(--line-bright); }.market-tabs button.active { color: var(--green); font-weight: 600; border-color: var(--green); background: color-mix(in srgb, var(--green) 12%, transparent); }
+.pulse-mode-toggle button.active { color: var(--green); border-color: var(--green); background: color-mix(in srgb, var(--green) 12%, transparent); }.rail-heading .eyebrow { font-size: 11px; }.rail-heading h2 { font-size: 17px; }.rail-config { margin-top: 4px; }.market-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; padding: 0 15px 12px; }.market-tabs button { padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg-elevated); color: var(--muted); font-size: 12px; text-align: center; transition: color .18s, background .18s, border-color .18s; }.market-tabs button:hover { color: var(--text); border-color: var(--line-bright); }.market-tabs button.active { color: var(--green); font-weight: 600; border-color: var(--green); background: color-mix(in srgb, var(--green) 12%, transparent); }
 .search-box { margin: 13px 15px 11px; height: 31px; display: flex; align-items: center; gap: 7px; padding: 0 9px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg-elevated); color: var(--muted-dark); }.search-box:focus-within { border-color: var(--line-bright); }.search-box input { min-width: 0; flex: 1; border: 0; outline: 0; background: transparent; color: var(--text); font-size: 12px; }.search-box input::placeholder { color: var(--muted-dark); }.clear-search { display: flex; color: var(--muted); background: transparent; }.rail-label-row { display: flex; justify-content: space-between; padding: 0 15px 7px 19px; color: var(--muted-dark); font: 11px var(--font-ui); }.market-list { min-height: 0; flex: 1; overflow-y: auto; padding-bottom: 5px; scrollbar-width: thin; scrollbar-color: var(--line-bright) transparent; }.market-row { width: 100%; min-height: 52px; display: flex; align-items: center; gap: 10px; padding: 6px 13px 6px 12px; background: transparent; color: var(--text); text-align: left; border-left: 2px solid transparent; transition: background .18s, border-color .18s; }.market-row:hover { background: var(--panel-hover); }.market-row.selected { background: color-mix(in srgb, var(--green) 26%, transparent); border-left-color: var(--green); }.market-name { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
 .market-name strong, .market-quote strong { font: 13px var(--font-ui); font-weight: 500; }
 .market-name strong { overflow-wrap: anywhere; font-weight: 700; }
@@ -210,13 +210,14 @@ html[data-theme="light"] .nav-item.active .nav-badge { border-color: color-mix(i
 }
 
 .market-tabs {
-  gap: 6px;
+  gap: 5px;
   padding: 0 var(--market-panel-inset);
 }
 
 .market-tabs button {
-  min-height: 32px;
-  padding: 6px;
+  min-height: 28px;
+  padding: 4px;
+  white-space: nowrap;
 }
 
 .search-box {
@@ -341,10 +342,6 @@ html[data-theme="light"] .nav-item.active .nav-badge { border-color: color-mix(i
     height: clamp(248px, 33svh, 276px);
     min-height: 0;
     max-height: none;
-  }
-
-  .market-tabs {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   .workspace .chart-workspace {

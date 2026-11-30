@@ -1,4 +1,5 @@
-import { getMarketGroups } from "../src/lib/binance.js";
+import { getMarketDailyRanges, getMarketGroups, type MarketRow } from "../src/lib/binance.js";
+import { MARKET_GROUPS, rankNearDailyExtreme } from "../src/lib/marketGroups.js";
 
 function assert(condition: unknown, message: string): asserts condition { if (!condition) throw new Error(message); }
 function equal(actual: unknown, expected: unknown, message: string) {
@@ -13,6 +14,7 @@ const calls: string[] = [];
 globalThis.fetch = async (input) => {
   const url = String(input);
   calls.push(url);
+  if (url.endsWith("/daily-ranges")) return Response.json({ code: 200, data: { ranges: { BTCUSDT: { high: "100", low: "20" } } } });
   const data = url.endsWith("/symbols")
     ? { quoteAsset: "USDT", symbols, marketCaps: caps, marketCapsUpdatedAt: "2026-11-30T00:00:00Z" }
     : { tickers: tickerSymbols.map((symbol, index) => ({ symbol, lastPrice: "1", priceChangePercent24h: "2", quoteVolume24h: String((index + 1) * 10000) })) };
@@ -38,8 +40,16 @@ try {
   const unavailable = await getMarketGroups();
   equal(unavailable.top20, [], "missing capitalization snapshots must never be presented as a volume-based cap ranking");
   assert(unavailable.all.length === 24, "missing cap data must keep other market lists available");
+  equal((await getMarketDailyRanges(new AbortController().signal)).ranges.BTCUSDT, { high: "100", low: "20" }, "daily extremes use the shared market endpoint");
 } finally {
   globalThis.fetch = originalFetch;
 }
+
+equal(MARKET_GROUPS.map(([, label]) => label), ["自选", "市值前 20", "涨幅榜", "跌幅榜", "顶部", "底部"], "market group order");
+const row = (symbol: string, lastPrice: number): MarketRow => ({ symbol, baseAsset: symbol, lastPrice, priceChangePercent: 0, quoteVolume: 0, lowPrice: 0, highPrice: 0, volume: 0 });
+const quotes = [row("LIMIT", 95), row("NEAR", 99), row("BREAK", 102), row("OUT", 94.99), row("MISS", 100), row("LOW", 21), row("BELOW", 19), row("ZERO", 0), row("OVERLAP", 20.6)];
+const ranges = Object.fromEntries(quotes.filter(({ symbol }) => symbol !== "MISS").map(({ symbol }) => [symbol, { high: symbol === "OVERLAP" ? "21" : "100", low: "20" }]));
+equal(rankNearDailyExtreme(quotes, ranges, "nearHigh").map(({ symbol }) => symbol), ["BREAK", "NEAR", "OVERLAP", "LIMIT"], "top includes the 5% boundary, breakouts and valid bounds in distance order");
+equal(rankNearDailyExtreme(quotes, ranges, "nearLow").map(({ symbol }) => symbol), ["BELOW", "OVERLAP", "LOW"], "bottom includes the 5% boundary and can share a contract with the top group");
 
 console.log("market ranking: catalog capitalization, volume separation, bundles, missing data and top-20 cutoff passed");

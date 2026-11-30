@@ -62,6 +62,14 @@ class WebSettingsTests(TestCase):
         self.assertEqual(stored["version"], 1)
         self.assertEqual(self.first.web_settings.settings["marketGroup"], "watchlist")
 
+    def test_daily_extreme_groups_are_persisted_by_settings_api(self):
+        for version, group in enumerate(("nearHigh", "nearLow")):
+            response = self.client.patch("/api/web/settings", {
+                "patch": {"marketGroup": group}, "baseVersion": version,
+            }, format="json")
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(self.client.get("/api/web/settings").data["data"]["settings"]["marketGroup"], group)
+
     def test_unicode_signal_contract_keeps_symbol_and_interval_in_saved_settings(self):
         patch = {"selectedSymbol": "哈基米USDT", "chart": {"interval": "15m"}}
         response = self.client.patch("/api/web/settings", {"patch": patch, "baseVersion": 0}, format="json")

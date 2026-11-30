@@ -7,6 +7,7 @@ from rest_framework.views import APIView
 from common.response import fail, ok
 from market_stream.core import INTERVAL_MS, symbol_name
 from market_stream import service, trading_data
+from market_stream.daily_ranges import daily_ranges_snapshot
 from market_stream.catalog import catalog_response
 from market_stream.models import MarketWatchlist
 from market_stream.diagnostics import correlation
@@ -44,6 +45,11 @@ class SymbolsView(APIView):
         payload = catalog_response(available)
         return ok({"quoteAsset": settings.MARKET_QUOTE_ASSET, "symbols": payload["availableSymbols"],
                    "marketCaps": payload["marketCaps"], "marketCapsUpdatedAt": payload["marketCapsUpdatedAt"]})
+
+
+class DailyRangesView(APIView):
+    def get(self, request):
+        return ok(daily_ranges_snapshot())
 
 
 class WatchlistView(APIView):

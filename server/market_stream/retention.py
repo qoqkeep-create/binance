@@ -21,8 +21,7 @@ if "mobile" in settings.INSTALLED_APPS:
 else:
     AccountInbox = AccountOutbox = None
 
-# 客户端图表接口最多返回 1500 根，各周期保留窗口按客户端够用设定；
-# 1d/3d/1w 行数极少，永久保留。
+# 采集器按 service.RETENTION_DAYS 清理 1d/3d/1w 等周期。
 CANDLE_RETENTION_DAYS = {
     "1m": 7,
     "3m": 30,

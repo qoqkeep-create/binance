@@ -13,10 +13,19 @@ from market_stream.models import MarketCandle, MarketHistoryTask
 log = logging.getLogger(__name__)
 
 
+def task_key(symbol, interval, before, kind):
+    identity = f"{symbol}:{interval}:{before}:{kind}"
+    if interval == "1d" and kind == "maintenance":
+        from market_stream.service import RETENTION_DAYS
+        # Expanding retention must reopen exhausted maintenance checkpoints.
+        identity += f":{RETENTION_DAYS[interval]}d"
+    return hashlib.sha256(identity.encode()).hexdigest()
+
+
 def schedule(symbol, interval, *, before=None, kind="history", priority=1):
     # Limits share a task; repair fetches one bounded 1500-row page.
     before = int(before or 0)
-    key = hashlib.sha256(f"{symbol}:{interval}:{before}:{kind}".encode()).hexdigest()
+    key = task_key(symbol, interval, before, kind)
     task, _ = MarketHistoryTask.objects.get_or_create(key=key, defaults={
         "symbol": symbol, "interval": interval, "before": before,
         "kind": kind, "priority": priority})
@@ -34,6 +43,8 @@ def schedule(symbol, interval, *, before=None, kind="history", priority=1):
 def seed(symbols):
     MarketHistoryTask.objects.exclude(symbol__in=symbols).delete()
     MarketHistoryTask.objects.exclude(kind="maintenance").filter(completed_at__gt=0, completed_at__lt=time.time()-86400).delete()
+    active_daily_keys = [task_key(symbol, "1d", 0, "maintenance") for symbol in symbols]
+    MarketHistoryTask.objects.filter(interval="1d", kind="maintenance").exclude(key__in=active_daily_keys).delete()
     for symbol in symbols:
         for interval in PREWARM_INTERVALS:
             schedule(symbol, interval, kind="maintenance", priority=10)
@@ -58,6 +69,8 @@ def fetch_page(symbol, interval, *, start=None, end=None, budget_priority="backg
     now = int(time.time() * 1000)
     source_interval = "8h" if interval == "16h" else interval
     params = {"pair": symbol, "contractType": "PERPETUAL", "interval": source_interval, "limit": 1500}
+    if interval == "1d" and start is not None and end is not None:
+        params["limit"] = min(1500, (end - start) // INTERVAL_MS["1d"] + 1)
     if start is not None:
         params["startTime"] = start
     if end is not None:

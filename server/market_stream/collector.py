@@ -193,6 +193,16 @@ class MarketCollector:
             await asyncio.to_thread(cache.set, "market:collector:heartbeat", int(time.time()*1000), 30)
             await asyncio.sleep(5)
 
+    async def daily_ranges(self):
+        from market_stream.daily_ranges import REFRESH_SECONDS, refresh_daily_ranges
+
+        while True:
+            try:
+                await asyncio.to_thread(refresh_daily_ranges, self.symbols)
+            except Exception as exc:
+                log.warning("Daily market ranges refresh deferred (%s)", type(exc).__name__)
+            await asyncio.sleep(REFRESH_SECONDS)
+
     async def retention(self):
         while True:
             try:
@@ -236,6 +246,8 @@ class MarketCollector:
                               asyncio.create_task(self.warm()), asyncio.create_task(self.heartbeat()),
                               asyncio.create_task(self.retention()),
                               asyncio.create_task(self.minute_gap_sweep())]
+                    if not getattr(settings, "SIGNAL_MODULE_ONLY", False):
+                        tasks.append(asyncio.create_task(self.daily_ranges()))
                     log.info("Market collector subscribed to %s %s contracts", len(discovered), settings.MARKET_QUOTE_ASSET)
                 self.warm_ready.set()
                 await asyncio.sleep(300)

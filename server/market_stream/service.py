@@ -14,11 +14,11 @@ from market_stream.models import MarketCandle, MarketSymbol
 log = logging.getLogger(__name__)
 FIELD_MAP = dict(zip(PRICE_FIELDS, ("open_price", "high_price", "low_price", "close_price", "volume", "quote_volume")))
 RETENTION_DAYS = {"1m": 7, "3m": 7, "5m": 14, "15m": 30, "30m": 60, "1h": 90, "2h": 120,
-                  "4h": 180, "8h": 365, "12h": 730, "16h": 730, "1d": 365, "3d": 2190, "1w": 3650}
+                  "4h": 180, "8h": 365, "12h": 730, "16h": 730, "1d": 730, "3d": 2190, "1w": 3650}
 # 信号模块（日本探测机）滚动保留 1 年数据供历史溯源筛查，
 # 覆盖信号周期采集保留窗口为 365 天；首尔看盘不受影响。
 if getattr(settings, "SIGNAL_MODULE_ONLY", False):
-    RETENTION_DAYS = {**RETENTION_DAYS, "15m": 365, "1h": 365, "4h": 365}
+    RETENTION_DAYS = {**RETENTION_DAYS, "15m": 365, "1h": 365, "4h": 365, "1d": 365}
 HOURLY_AGGREGATED_INTERVALS = {"2h", "8h", "12h", "16h", "3d", "1w"}
 # Every HTTP page is capped at 1500. Older history has a separate boundary key;
 # materializing 3000 here only doubled cold reads and cache serialization work.
@@ -355,8 +355,11 @@ def prune_history(*, now=None, batch_size=2000):
     close_old_connections()
     try:
         for interval, days in RETENTION_DAYS.items():
+            cutoff = now - days * 86400000
+            if interval == "1d":
+                cutoff = bucket_open_time(cutoff, interval)
             for _ in range(100):
-                ids = list(MarketCandle.objects.filter(interval=interval, open_time__lt=now-days*86400000)
+                ids = list(MarketCandle.objects.filter(interval=interval, open_time__lt=cutoff)
                     .order_by("id").values_list("id", flat=True)[:batch_size])
                 if not ids:
                     break

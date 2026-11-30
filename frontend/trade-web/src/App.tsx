@@ -22,6 +22,7 @@ import {
   Zap,
 } from "lucide-react";
 import {
+  getMarketDailyRanges,
   getMarketGroups,
   type MarketRow,
   type StreamEvent,
@@ -45,10 +46,10 @@ import SignalMarketRail from "./SignalMarketRail";
 import MarketWatchlistDialog from "./MarketWatchlistDialog";
 import { useMarketWatchlist } from "./useMarketWatchlist";
 import { isUsdtMarketSymbol } from "./lib/marketSymbol";
+import { MARKET_GROUPS, isMarketGroup, rankNearDailyExtreme, type DailyRanges, type MarketGroup, type RankedMarketRow } from "./lib/marketGroups";
 import { signalRowToMarker, type SignalRow } from "./lib/signals";
 
 type NavItem = "行情" | "历史" | "账户" | "信号" | "引擎" | "记事";
-type MarketGroup = "watchlist" | "top20" | "gainers" | "losers";
 
 const money = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 });
@@ -73,7 +74,6 @@ function formatPointChange(value?: number) {
 
 const isTheme = (value: unknown): value is "dark" | "light" => value === "dark" || value === "light";
 const isNav = (value: unknown): value is NavItem => value === "行情" || value === "历史" || value === "账户" || value === "信号" || value === "引擎" || value === "记事";
-const isGroup = (value: unknown): value is MarketGroup => value === "watchlist" || value === "top20" || value === "gainers" || value === "losers";
 const isQuery = (value: unknown): value is string => typeof value === "string" && [...value].length <= 80 && !/\p{C}/u.test(value);
 const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
 
@@ -81,11 +81,14 @@ function TerminalApp() {
   const { hydrating, user } = useAccount();
   const [theme, setTheme] = usePreference<"dark" | "light">("theme", document.documentElement.dataset.theme === "light" ? "light" : "dark", isTheme);
   const [activeNav, setActiveNav] = usePreference<NavItem>("activeNav", "行情", isNav);
-  const [group, setGroup] = usePreference<MarketGroup>("marketGroup", "top20", isGroup);
+  const [group, setGroup] = usePreference<MarketGroup>("marketGroup", "top20", isMarketGroup);
   const watchlist = useMarketWatchlist(user?.id ?? null);
   const [watchlistDialogOpen, setWatchlistDialogOpen] = useState(false);
   const [railMode, setRailMode] = useState<"markets" | "signals">("markets");
   const [markets, setMarkets] = useState<{ top20: MarketRow[]; all: MarketRow[] }>({ top20: [], all: [] });
+  const [dailyRanges, setDailyRanges] = useState<DailyRanges>({});
+  const [dailyRangesStatus, setDailyRangesStatus] = useState<"loading" | "ready" | "error">("loading");
+  const extremeGroup = group === "nearHigh" || group === "nearLow";
   const [selectedSymbol, setSelectedSymbol] = usePreference("selectedSymbol", "BTCUSDT", isUsdtMarketSymbol);
   const [chartPreference, setChartPreference] = usePreference<{ interval: string }>("chart", { interval: "15m" });
   const [signalTarget, setSignalTarget] = useState<{ row: SignalRow; key: number } | null>(null);
@@ -181,12 +184,51 @@ function TerminalApp() {
     return () => timers.forEach((timer) => window.clearTimeout(timer));
   }, [marketStatus, chartPreference.interval]);
 
+  useEffect(() => {
+    if (!user || activeNav !== "行情" || railMode !== "markets" || !extremeGroup) return;
+    const controller = new AbortController();
+    let timer: number;
+    const refresh = async () => {
+      try {
+        const snapshot = await getMarketDailyRanges(controller.signal);
+        if (controller.signal.aborted) return;
+        setDailyRanges(snapshot.ranges);
+        setDailyRangesStatus("ready");
+      } catch {
+        if (!controller.signal.aborted) setDailyRangesStatus("error");
+      } finally {
+        if (!controller.signal.aborted) timer = window.setTimeout(refresh, 60_000);
+      }
+    };
+    void refresh();
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [activeNav, extremeGroup, railMode, user]);
+
   const activeMarkets = useMemo(() => {
-    const bySymbol = new Map(markets.all.map((row) => [row.symbol, row]));
-    const rows = group === "watchlist" ? watchlist.symbols.flatMap((symbol) => bySymbol.has(symbol) ? [bySymbol.get(symbol)!] : []) : group === "top20" ? markets.top20 : [...markets.all].sort((a, b) => group === "gainers" ? b.priceChangePercent - a.priceChangePercent : a.priceChangePercent - b.priceChangePercent);
+    let rows: RankedMarketRow[];
+    if (group === "watchlist") {
+      const bySymbol = new Map(markets.all.map((row) => [row.symbol, row]));
+      rows = watchlist.symbols.flatMap((symbol) => {
+        const row = bySymbol.get(symbol);
+        return row ? [row] : [];
+      });
+    } else if (group === "top20") {
+      rows = markets.top20;
+    } else if (group === "nearHigh" || group === "nearLow") {
+      rows = rankNearDailyExtreme(markets.all, dailyRanges, group);
+    } else {
+      rows = [...markets.all].sort((a, b) => group === "gainers" ? b.priceChangePercent - a.priceChangePercent : a.priceChangePercent - b.priceChangePercent);
+    }
     const normalized = query.trim().replace(/\//g, "").toUpperCase();
     return normalized ? rows.filter((row) => row.symbol.includes(normalized) || row.baseAsset.includes(normalized)) : rows;
-  }, [group, markets, query, watchlist.symbols]);
+  }, [dailyRanges, group, markets, query, watchlist.symbols]);
+  const needsDailyRanges = extremeGroup && Object.keys(dailyRanges).length === 0;
+  const emptyMarketMessage = needsDailyRanges
+    ? { loading: "正在读取日线区间…", error: "日线区间读取失败，稍后自动重试", ready: "两年日线正在补齐" }[dailyRangesStatus]
+    : query.trim() ? "未找到相关交易对"
+      : group === "watchlist" ? "暂无自选，点击上方添加自选"
+        : group === "top20" ? "市值排名暂未就绪，请稍后重试"
+          : extremeGroup ? "暂无符合 5% 条件的合约" : "暂无行情";
   const selectedIsFavorite = watchlist.symbols.includes(selectedSymbol);
   const selected = markets.all.find((row) => row.symbol === selectedSymbol);
   const priceMap = useMemo(() => Object.fromEntries(markets.all.map((row) => [row.symbol, row.lastPrice])), [markets.all]);
@@ -338,10 +380,14 @@ function TerminalApp() {
             </div>
           </div>
           {railMode === "signals" ? <SignalMarketRail markets={markets} watchlistSymbols={watchlist.symbols} active={activeNav === "行情"} selectedSymbol={selectedSymbol} selectedInterval={chartPreference.interval} onOpenSignal={openSignal} /> : <>
-          <div className="market-tabs"><button className={group === "watchlist" ? "active" : ""} onClick={() => setGroup("watchlist")}>自选</button><button className={group === "top20" ? "active" : ""} onClick={() => setGroup("top20")}>市值前 20</button><button className={group === "gainers" ? "active" : ""} onClick={() => setGroup("gainers")}>涨幅榜</button><button className={group === "losers" ? "active" : ""} onClick={() => setGroup("losers")}>跌幅榜</button></div>
+          <div className="market-tabs" role="group" aria-label="行情分类">
+            {MARKET_GROUPS.map(([key, label]) => (
+              <button key={key} type="button" className={group === key ? "active" : ""} aria-pressed={group === key} onClick={() => setGroup(key)}>{label}</button>
+            ))}
+          </div>
           <div className="search-box"><Search size={15} /><input value={query} maxLength={80} onChange={(event) => setQuery(event.target.value.replace(/\p{C}/gu, ""))} placeholder="搜索交易对" />{query && <button className="clear-search" onClick={() => setQuery("")} aria-label="清除"><X size={13} /></button>}</div>
           {group === "watchlist" && <div className="market-watchlist-actions"><button type="button" className="market-add-watchlist" aria-haspopup="dialog" onClick={() => setWatchlistDialogOpen(true)}><Star size={14} aria-hidden="true" />添加自选</button></div>}
-          <div className="rail-label-row"><span>交易对</span><span>最新价 / 24H</span></div>
+          <div className="rail-label-row"><span>交易对</span><span>最新价 / {group === "nearHigh" ? "距两年高点" : group === "nearLow" ? "距两年低点" : "24H"}</span></div>
           {group === "watchlist" && watchlist.error && <div className="watchlist-error" role="alert"><span>{watchlist.error}</span><button type="button" onClick={watchlist.retry} disabled={watchlist.loading || watchlist.saving}>重试</button><button type="button" onClick={reloadWatchlist} disabled={watchlist.loading || watchlist.saving}>重新读取</button></div>}
           <div className="market-list">
             {marketStatus === "loading" && <div className="loading-row" role="status"><RefreshCw size={14} className="spin" /> 正在同步币安合约…</div>}
@@ -355,8 +401,18 @@ function TerminalApp() {
               </div>
             )}
             {marketStatus === "ready" && group === "watchlist" && watchlist.loading && <div className="loading-row" role="status"><RefreshCw size={14} className="spin" />正在读取自选…</div>}
-            {marketStatus === "ready" && !watchlist.loading && !(group === "watchlist" && watchlist.error) && activeMarkets.length === 0 && <div className="watchlist-empty">{query.trim() ? "未找到相关交易对" : group === "watchlist" ? "暂无自选，点击上方添加自选" : group === "top20" ? "市值排名暂未就绪，请稍后重试" : "暂无行情"}</div>}
-            {activeMarkets.map((row) => <button key={row.symbol} className={`market-row ${selectedSymbol === row.symbol ? "selected" : ""}`} onClick={() => setSelectedSymbol(row.symbol)} onMouseEnter={() => prefetchKlines(row.symbol, chartPreference.interval)}><div className="market-name"><strong>{row.baseAsset}<span>/USDT</span></strong><small>{compact.format(row.quoteVolume)} vol</small></div><div className="market-quote"><strong>{formatPrice(row.lastPrice)}</strong><small className={row.priceChangePercent >= 0 ? "positive" : "negative"}>{formatDelta(row.priceChangePercent)}</small></div></button>)}</div>
+            {marketStatus === "ready" && !(group === "watchlist" && (watchlist.loading || watchlist.error)) && activeMarkets.length === 0 && <div className="watchlist-empty" role="status">{emptyMarketMessage}</div>}
+            {activeMarkets.map((row) => (
+              <button key={row.symbol} className={`market-row ${selectedSymbol === row.symbol ? "selected" : ""}`} onClick={() => setSelectedSymbol(row.symbol)} onMouseEnter={() => prefetchKlines(row.symbol, chartPreference.interval)}>
+                <div className="market-name"><strong>{row.baseAsset}<span>/USDT</span></strong><small>{compact.format(row.quoteVolume)} vol</small></div>
+                <div className="market-quote"><strong>{formatPrice(row.lastPrice)}</strong>
+                  {row.rangeDistance === undefined
+                    ? <small className={row.priceChangePercent >= 0 ? "positive" : "negative"}>{formatDelta(row.priceChangePercent)}</small>
+                    : <small>{(row.rangeDistance * 100).toFixed(2)}%</small>}
+                </div>
+              </button>
+            ))}
+          </div>
           <div className="rail-footer"><div><span className={`status-light ${marketStatus === "ready" ? "is-live" : ""}`} /> Binance Futures</div><span>{activeMarkets.length} 个合约</span></div>
           </>}
         </aside>

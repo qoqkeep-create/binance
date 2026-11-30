@@ -164,7 +164,7 @@ def validate_patch(value: object) -> dict:
     enums = {
         "theme": {"dark", "light"},
         "activeNav": {"行情", "信号", "引擎"},
-        "marketGroup": {"top20", "watchlist", "alts", "gainers", "losers"},
+        "marketGroup": {"top20", "watchlist", "alts", "gainers", "losers", "nearHigh", "nearLow"},
         "assistantTopInterval": {"2m", "5m", "10m"},
     }
     allowed = set(enums) | {"selectedSymbol", "marketQuery", "showInsightPanel", "chart", "signalConfigs"}

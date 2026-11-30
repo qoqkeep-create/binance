@@ -2,6 +2,7 @@
 
 import { getAccessToken, accountApi } from "./account.js";
 import { apiPath } from "./runtime.js";
+import type { DailyRanges } from "./marketGroups.js";
 
 export interface FuturesSymbol { symbol: string; baseAsset: string; quoteAsset: string; status: string; contractType: string; onboardDate?: number }
 export interface Ticker24h { symbol: string; lastPrice: number; priceChangePercent: number; quoteVolume: number; highPrice: number; lowPrice: number; volume: number; count?: number; eventTime?: number }
@@ -42,6 +43,9 @@ export async function getPerpetualSymbols(): Promise<FuturesSymbol[]> {
 export async function get24hTickers(signal?: AbortSignal): Promise<Ticker24h[]> {
   const data = await request<{ tickers?: TickerPayload[]; items?: TickerPayload[] }>("/api/market/tickers", { signal });
   return (data.tickers ?? data.items ?? []).map(mapTicker);
+}
+export function getMarketDailyRanges(signal: AbortSignal): Promise<{ ranges: DailyRanges }> {
+  return request("/api/market/daily-ranges", { signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]) });
 }
 export async function getMarketWatchlist(signal?: AbortSignal): Promise<MarketWatchlistPayload> {
   // An account-scoped request must not retry with a token installed by a later login.
