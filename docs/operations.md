@@ -1,3 +1,9 @@
+## Web 交易抽屉下边缘拖动发布（2026-11-30，北京时间）
+
+源码修正 **`a67f9c1`** 已推送，包含后续市场发布文档的完整提交 **`e07330c3e36d4b29046297b832a382be70255fbf`** 对应 Web **`trade-web-20261130-drawer-bottom-e07330c`** 已部署到 **47.80.22.243（首尔服务器）**。移除标题栏下方的小横杠，抽屉底部全宽 8px 透明区域使用上下调整光标，向下增高、向上缩小；左键主指针捕获、越界拖动及松开清理已验收。保留默认高度、上下限和关闭重开高度；配套后端 `integrated-quick-8abc603` 与当前后端／部署源码一致，本轮无需重复升级。
+
+Web 全套测试、生产构建、真实 App 本地替身鼠标拖动和深浅色验收通过，详见[开发](development.md#web-交易抽屉下边缘调整高度2026-11-30)。包 SHA-256 `a9923b4740617b6ed38afe7055cdd7d6f7bd5692479e4ad0caaf93334d2f68c0`；传输、解包逐文件校验、双发布锁、已知版本比对、原子软链与 Nginx 检查／reload 均通过。IP／域名双入口全部 10 项资源为 200 且哈希一致，health 的 database／migrations／scheduler 全 true。旧 Web `trade-web-20261130-market-extremes-8abc603` 保留可回退；证据在忽略目录 `.integration-runtime/DrawerBottomEdgeNov30/`。未操作真实账户或交易。
+
 ## Web 行情顶部与底部及两年日线发布（2026-11-30，北京时间）
 
 源码 **`8abc603`** 已推送 GitHub `codex/integrated-ios`，并同源部署到 **47.80.22.243（首尔服务器）**。后端为 `integrated-quick-8abc603`，Web 为 `trade-web-20261130-market-extremes-8abc603`。四个应用健康检查通过，MySQL 与 Redis 容器沿用原实例。公网 IP 与域名的五项 Web 资源分别通过 SHA-256 核验，健康检查和新行情接口的鉴权通过。旧后端 `integrated-quick-8c75f97` 及 Web `trade-web-20261130-position-clip-menu-3edf87e` 可用于回退。
