@@ -1,3 +1,13 @@
+## Web 手动扫描分组与验证下拉发布（2026-11-30，北京时间）
+
+源码 **`9a67a65162343e3bc318aaae60a061defae9ed5d`** 已推送 GitHub `codex/integrated-ios`，后端 **`integrated-quick-9a67a65`** 与 Web **`trade-web-20261130-signal-groups-9a67a65`** 已同源部署到 **47.80.22.243（首尔服务器）**。周期行右侧显示 EMA 检测简述，两标题统一样式；扫描标的默认空，通过“＋”手动选择，每组大卡片内纵向显示行情，多组横排。验证模式使用现有信号的下拉框，切换条件取消旧历史请求。
+
+账号配置升级为 `targetGroups`，旧单组不自动选中，可添加多个组、移除或全部清空，无组时停止该账号的最近信号读取。后端兼容旧版单组写入、新数组优先，并保留乐观版本及稀疏字段合并。本轮无新增迁移，快速应用发布于北京时间 **20:53:54** 完成，MySQL／Redis 保持原样；**8.216.45.0（日本服务器）** 的信号计算源码与当前工作区一致，无需重启。旧 Web `trade-web-20261130-signal-config-fed3096` 保留可回退。
+
+Web 包 SHA-256 **`1baa383355f79cc4affe48af3fa7b1551559e0bdd9ea22ba855a496ec8202c02`**，传输及解包校验、发布锁、绝对路径软链切换、Nginx 检查／reload 均通过。IP 与 `ba.wow211.com` 双入口 HTML／CSS／JS 均为 200，哈希与本地构建一致（HTML `8b00b4e3…`、CSS `3598b0d9…`、JS `e84c4b76…`）；HTTPS health 的 database／migrations／scheduler 全 true。线上只读纯函数检查确认默认空、旧配置不自动选中、多组去重顺序、稀疏合并及清空行为，`validation.py` 与本地哈希一致。
+
+Web 全套测试／生产构建、隔离后端 `web` 18 项、系统／迁移漂移检查及本地替身浏览器交互均通过，范围见[开发文档](development.md#web-手动扫描分组与验证信号下拉2026-11-30)。未修改真实账号配置或执行交易。完整资源哈希与发布日志保留在忽略目录 `.integration-runtime/WebSignalGroupsNov30/`。
+
 ## Web 账号信号配置与扫描标的发布（2026-11-30，北京时间）
 
 源码 **`fed3096c0e808ae756ddfed983968d06d3121760`** 已推送 GitHub `codex/integrated-ios`，配套后端 **`integrated-quick-fed3096`** 与 Web **`trade-web-20261130-signal-config-fed3096`** 已部署到 **47.80.22.243（首尔服务器）**。整合工作区一并包含侧栏等宽收尾；上一轮紧凑价格卡和信号验证栏继续保留。
