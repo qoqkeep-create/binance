@@ -32,7 +32,7 @@ def signal_list(request):
         # 缓存缺失（调度器刚重启）时同步兜底扫一次，避免空列表误导。
         signals = ema.scan_interval(interval, scope=ema.load_config()["scope"])
         cache.set(f"{ema.LIST_CACHE_KEY}:{interval}", signals, timeout=ema.LIST_CACHE_TTL)
-    return _json_ok({"interval": interval, "items": signals})
+    return _json_ok({"interval": interval, "items": ema.recent_signals(signals)})
 
 
 @require_GET

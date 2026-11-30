@@ -26,6 +26,7 @@ LOOKBACK_BARS = 220
 # 避免一次下影回踩被拆成多个密集触发点。
 MIN_GAP_BARS = 3
 HISTORY_DAYS = 365
+RECENT_SIGNAL_WINDOW_MS = 4 * 60 * 60 * 1000
 
 LIST_CACHE_KEY = "signal:list"
 LIST_CACHE_TTL = 90
@@ -167,7 +168,13 @@ def scan_interval(interval, scope="all"):
         if hit is not None:
             signals.append(hit)
     signals.sort(key=lambda hit: hit["trigger_time"], reverse=True)
-    return signals
+    return recent_signals(signals)
+
+
+def recent_signals(signals):
+    now = int(time.time() * 1000)
+    cutoff = now - RECENT_SIGNAL_WINDOW_MS
+    return [hit for hit in signals if cutoff <= hit["trigger_time"] <= now]
 
 
 def scan_all():

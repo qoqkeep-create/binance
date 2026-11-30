@@ -12,6 +12,6 @@ assert(source.includes('<div className="signal-layout">') && source.includes('<a
 assert(styles.includes(".signal-page .signal-layout") && styles.includes(".signal-page .signal-rail") && styles.includes(".signal-page .signal-main"), "Signal page styles must be scoped to avoid insight-panel collisions");
 assert(styles.includes(".signal-page .signal-row { display: grid") && styles.includes(".signal-page .signal-row { display: grid") && styles.includes("margin-top: 0"), "Signal list rows must use the compact unified grid style");
 assert(styles.includes(".signal-page .signal-chip") && styles.includes("font: 500 11px/1 var(--font-ui)") && styles.includes(".signal-page .signal-chip.active"), "Signal controls must use the shared compact type scale and green active state");
-assert(styles.includes(".signal-page .signal-badge.long") && styles.includes("var(--green)") && styles.includes("var(--red)"), "Long/short signal badges must use shared theme colors");
+assert(!source.includes("row.direction") && !source.includes("row.name") && !source.includes("signal-price"), "Signal rows and chart markers must omit direction, description and displayed price");
 
 console.log("signal page: scoped structure and unified visual contract passed");

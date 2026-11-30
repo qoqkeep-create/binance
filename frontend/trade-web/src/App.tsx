@@ -15,7 +15,6 @@ import {
   RefreshCw,
   Radio,
   Search,
-  Sparkles,
   Star,
   Sun,
   Wifi,
@@ -316,7 +315,7 @@ function TerminalApp() {
         </div>
       </header>
 
-      <div className={`workspace${panelVisible ? "" : " without-insight"}`} hidden={activeNav !== "行情"}>
+      <div className={`workspace${panelVisible ? "" : " without-insight"}`} data-rail-mode={railMode} hidden={activeNav !== "行情"}>
         <aside className="market-rail">
           <div className="market-rail-top">
             <div className="market-rail-switch" data-mode={railMode} role="group" aria-label="左侧列表">
@@ -360,18 +359,17 @@ function TerminalApp() {
           <div hidden={insightMode !== "trade"}><TradePanel symbol={selectedSymbol} price={selectedPrice} visible={insightMode === "trade" && activeNav === "行情"} stopPriceRequest={stopPriceRequest} onOpenSuccess={handleOpenSuccess} onViewPosition={handleViewPosition} onNavigate={(kind) => { setAccountFocus({ kind, at: Date.now() }); setActiveNav("账户"); }} /></div>
           <div hidden={insightMode !== "pulse"}>
           <div className="price-card" aria-label="当前价格与涨跌">
-            <button type="button" className="icon-btn price-card-favorite" aria-label={`${selectedIsFavorite ? "取消自选" : "添加自选"} ${selectedSymbol}`} title={selectedIsFavorite ? "取消自选" : "添加自选"} aria-pressed={selectedIsFavorite} disabled={watchlist.loading || watchlist.saving || !!watchlist.error || !selected} onClick={() => void watchlist.toggle(selectedSymbol)}><Star size={17} fill={selectedIsFavorite ? "currentColor" : "none"} aria-hidden="true" /></button>
+            <div className="price-card-heading">
+              <div className="price-card-coin">{selected?.baseAsset ?? selectedSymbol.replace(/USDT$/, "")}</div>
+              <button type="button" className="icon-btn price-card-favorite" aria-label={`${selectedIsFavorite ? "取消自选" : "添加自选"} ${selectedSymbol}`} title={selectedIsFavorite ? "取消自选" : "添加自选"} aria-pressed={selectedIsFavorite} disabled={watchlist.loading || watchlist.saving || !!watchlist.error || !selected} onClick={() => void watchlist.toggle(selectedSymbol)}><Star size={17} fill={selectedIsFavorite ? "currentColor" : "none"} aria-hidden="true" /></button>
+            </div>
             <div className="price-card-top">
-              <div className="price-card-identity">
-                <div className="price-card-coin">{selected?.baseAsset ?? selectedSymbol.replace(/USDT$/, "")}</div>
-                <div className={`price-card-change ${selectedPercent !== undefined && selectedPercent >= 0 ? "positive" : "negative"}`}>
-                  <span>{formatPointChange(selectedPointChange)}</span>
-                  <span>{selectedPercent === undefined ? "—" : formatDelta(selectedPercent)}</span>
-                </div>
-              </div>
               <div className="price-card-quote">
-                <div className="price-card-label">当前价格</div>
-                <strong className="price-card-number">{formatPrice(selectedPrice)}</strong>
+                <strong className="price-card-number" aria-label="当前价格">{formatPrice(selectedPrice)}</strong>
+              </div>
+              <div className={`price-card-change ${selectedPercent !== undefined && selectedPercent >= 0 ? "positive" : "negative"}`}>
+                <span>{formatPointChange(selectedPointChange)}</span>
+                <span>{selectedPercent === undefined ? "—" : formatDelta(selectedPercent)}</span>
               </div>
             </div>
             {watchlist.error && <div className="watchlist-error" role="alert"><span>{watchlist.error}</span><button type="button" onClick={watchlist.retry} disabled={watchlist.loading || watchlist.saving}>重试</button><button type="button" onClick={reloadWatchlist} disabled={watchlist.loading || watchlist.saving}>重新读取</button></div>}
@@ -393,14 +391,6 @@ function TerminalApp() {
             <div className="key-level"><span>阻力</span><strong>{formatPrice(selectedPrice === undefined ? undefined : selectedPrice * 1.021)}</strong><span className="negative">+2.1%</span></div>
             <div className="key-level"><span>现价</span><strong className="gold-text">{formatPrice(selectedPrice)}</strong><span className="positive">—</span></div>
             <div className="key-level"><span>支撑</span><strong>{formatPrice(selectedPrice === undefined ? undefined : selectedPrice * .976)}</strong><span className="positive">−2.4%</span></div>
-          </div>
-          <div className="insight-block signal-block">
-            <div className="insight-label"><Sparkles size={14} /> 系统信号</div>
-            <div className="signal-row">
-              <span className="signal-badge">多</span>
-              <div><strong>趋势延续</strong><small>EMA 结构保持完整</small></div>
-              <span className="signal-time">2m 前</span>
-            </div>
           </div>
           </div>
           {insightMode === "pulse" && <button className="assistant-entry panel-more" type="button" onClick={openAssistant} aria-expanded={showAssistant} aria-controls="contract-analysis-assistant">

@@ -225,7 +225,7 @@ class ScanIntervalTests(TestCase):
         import time
 
         rows = pullback_at(trend_rows(260, 0.01), ema.MID, 0.001)
-        base_open = int(time.time() * 1000) - 259 * 900_000
+        base_open = int(time.time() * 1000) - 260 * 900_000
         MarketCandle.objects.bulk_create([
             MarketCandle(
                 symbol="BTCUSDT",
@@ -245,6 +245,14 @@ class ScanIntervalTests(TestCase):
     def test_scan_interval_returns_hit(self):
         signals = scan_interval("15m")
         self.assertTrue(any(s["symbol"] == "BTCUSDT" for s in signals))
+
+    def test_scan_omits_old_hit_even_when_ema_warmup_can_still_find_it(self):
+        from django.db.models import F
+
+        offset = 5 * 60 * 60 * 1000
+        MarketCandle.objects.update(open_time=F("open_time") - offset, close_time=F("close_time") - offset)
+        self.assertEqual(scan_interval("15m"), [])
+        self.assertTrue(history_scan("BTCUSDT", "15m"))
 
     def test_scan_interval_keeps_signal_when_latest_candle_lags_clock(self):
         """A one-period collector lag must not shrink the query below 220 bars."""
@@ -292,6 +300,16 @@ class SignalApiTests(TestCase):
         self.assertEqual(body["code"], 200)
         self.assertEqual(body["data"]["interval"], "1h")
         self.assertEqual(body["data"]["items"], [])
+
+    @override_settings(ROOT_URLCONF="riskon.urls_signal")
+    def test_cached_signal_ages_out_at_the_four_hour_boundary(self):
+        now = 1_800_000_000_000
+        boundary = now - 4 * 60 * 60 * 1000
+        rows = [{"trigger_time": t} for t in (now + 1, now, boundary, boundary - 1)]
+        with patch("signal_engine.ema.time.time", return_value=now / 1000):
+            cache.set(f"{ema.LIST_CACHE_KEY}:1h", rows, timeout=90)
+            result = self.client.get("/v1/signal/list", {"interval": "1h"})
+        self.assertEqual(result.json()["data"]["items"], rows[1:3])
 
     @override_settings(ROOT_URLCONF="riskon.urls_signal")
     def test_put_config_requires_key(self):

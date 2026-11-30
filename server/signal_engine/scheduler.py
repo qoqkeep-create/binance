@@ -73,7 +73,7 @@ def _purge_retention_job():
 
 
 def _run_signal_scan_job():
-    """运行信号检测：读取本地行情库，将发现写入 market_analysis 信号表。"""
+    """读取本地行情库，将最近信号写入列表缓存。"""
     try:
         from signal_engine.scan import run_signal_scan
 

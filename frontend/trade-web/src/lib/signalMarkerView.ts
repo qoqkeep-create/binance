@@ -3,23 +3,20 @@ import {
   type CustomData, type CustomSeriesOptions, type CustomSeriesWhitespaceData,
   type ICustomSeriesPaneRenderer, type ICustomSeriesPaneView, type PaneRendererCustomData, type Time,
 } from "lightweight-charts";
-import { BRAND_GREEN } from "./indicatorSettings";
 
-/** K 线信号标记：验证出的历史信号在触发 K 线处画三角。time 为秒时间戳。 */
+/** K 线信号标记：验证出的历史信号在触发 K 线处画圆点。time 为秒时间戳。 */
 export interface SignalMarker {
   time: number;
   price: number;
-  direction: "long" | "short";
-  level: number;
 }
 
 export interface SignalMarkerViewConfig {
   visibleRange?: () => { from: number; to: number } | null;
 }
 
-const TRIANGLE = { size: 11, offset: 7 };
+const DOT_RADIUS = 4;
 
-/** 信号三角标记自定义系列：多头回踩在 K 线底部画绿色倒三角▼，空头在顶部画红色倒三角▼。 */
+/** 用统一的中性色圆点标记信号触发位置。 */
 export function createSignalMarkerView(config: SignalMarkerViewConfig) {
   let markers: SignalMarker[] = [];
   let barSpacing = 6;
@@ -64,42 +61,20 @@ export function createSignalMarkerView(config: SignalMarkerViewConfig) {
         const x1 = xs[i1];
         const t1 = times[i1];
         const width = mediaSize.width;
-        const half = TRIANGLE.size;
+        const half = DOT_RADIUS;
         const xAt = (t: number) => (t1 === t0 ? x0 : x0 + (t - t0) * (x1 - x0) / (t1 - t0));
         const tMin = t0 < t1 ? t0 : t1;
         const tMax = t0 < t1 ? t1 : t0;
-        context.textAlign = "center";
-        context.textBaseline = "middle";
         for (const marker of markers) {
           if (marker.time < tMin || marker.time > tMax) continue;
           const xa = xAt(marker.time);
           if (xa < -half * 2 || xa > width + half * 2) continue;
           const ya = priceConverter(marker.price);
           if (ya === null) continue;
-          const s = TRIANGLE.size;
-          const dy = TRIANGLE.offset;
-          const color = marker.direction === "long" ? BRAND_GREEN : "#F63C55";
-          context.fillStyle = color;
-          context.strokeStyle = color;
-          context.lineWidth = 1;
+          context.fillStyle = "#8191aa";
           context.beginPath();
-          if (marker.direction === "long") {
-            // 底部倒三角▼：顶边在价格下方，尖端朝下
-            context.moveTo(xa - s / 2, ya + dy - s);
-            context.lineTo(xa + s / 2, ya + dy - s);
-            context.lineTo(xa, ya + dy);
-          } else {
-            // 顶部倒三角▼：顶边在价格上方，尖端朝下指向价格
-            context.moveTo(xa - s / 2, ya - dy + s);
-            context.lineTo(xa + s / 2, ya - dy + s);
-            context.lineTo(xa, ya - dy);
-          }
-          context.closePath();
+          context.arc(xa, ya, DOT_RADIUS, 0, Math.PI * 2);
           context.fill();
-          const label = `EMA${marker.level}`;
-          context.font = "600 10px system-ui, -apple-system, sans-serif";
-          const labelY = marker.direction === "long" ? ya + dy + s / 2 + 10 : ya - dy - s / 2 - 10;
-          context.fillText(label, xa, labelY);
         }
       });
     },

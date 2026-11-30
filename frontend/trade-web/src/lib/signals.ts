@@ -13,9 +13,10 @@ export interface SignalRow {
   score: number;
 }
 
-export const SIGNAL_TYPES = [{ id: "ema-pullback", name: "EMA 多头回踩", badge: "多" as const }];
+export const SIGNAL_TYPES = [{ id: "ema-pullback", name: "EMA 多头回踩" }];
 export const SIGNAL_INTERVALS = ["15m", "1h", "4h", "1d"] as const;
 export const SIGNAL_INTERVAL_LABEL: Record<string, string> = { "15m": "15 分钟", "1h": "1 小时", "4h": "4 小时", "1d": "1 日" };
+export const RECENT_SIGNAL_WINDOW_MS = 4 * 60 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 15_000;
 const validInterval = (value: string) => (SIGNAL_INTERVALS as readonly string[]).includes(value);
 const visibleText = (value: unknown, max: number): value is string => typeof value === "string" && value.trim().length > 0 && value.length <= max && !/\p{C}/u.test(value);
@@ -97,4 +98,16 @@ export async function fetchRecentSignals(signal?: AbortSignal): Promise<SignalRo
 
 export function filterRecentSignals(rows: readonly SignalRow[], type = "all", interval = "all"): SignalRow[] {
   return rows.filter((row) => (type === "all" || row.signal_type === type) && (interval === "all" || row.interval === interval));
+}
+
+export function signalsWithinFourHours(rows: readonly SignalRow[], now: number): SignalRow[] {
+  return rows.filter(({ trigger_time }) => trigger_time >= now - RECENT_SIGNAL_WINDOW_MS && trigger_time <= now);
+}
+
+export function signalAge(triggerTime: number, now: number): string {
+  const minutes = Math.max(0, Math.floor((now - triggerTime) / 60_000));
+  if (minutes < 1) return "刚刚";
+  if (minutes < 60) return `${minutes} 分钟前`;
+  if (minutes < 1440) return `${Math.floor(minutes / 60)} 小时前`;
+  return `${Math.floor(minutes / 1440)} 天前`;
 }

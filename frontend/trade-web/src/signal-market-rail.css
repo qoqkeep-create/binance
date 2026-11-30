@@ -1,3 +1,4 @@
+.workspace[data-rail-mode="signals"] { --market-rail-width: 198px; }
 .market-rail-top { flex: none; padding: 14px 12px 12px; }
 .market-rail-switch { position: relative; display: grid; grid-template-columns: 1fr 1fr; isolation: isolate; padding: 3px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-deep); }
 .market-rail-switch::before { content: ''; position: absolute; z-index: -1; inset: 3px auto 3px 3px; width: calc(50% - 3px); border: 1px solid color-mix(in srgb, var(--line-bright) 45%, var(--line)); border-radius: 5px; background: var(--panel-hover); box-shadow: 0 1px 3px #0001; transition: transform .2s ease; }
@@ -26,21 +27,24 @@
 .signal-market-periods button:hover:not(.active) { color: var(--text); background: var(--panel-hover); }
 .signal-market-list-label { display: flex; justify-content: space-between; flex: none; padding: 0 13px 8px; color: var(--muted-dark); font-size: 10px; }
 .signal-market-list { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
-.signal-market-item { display: flex; flex-direction: column; gap: 8px; width: 100%; padding: 13px 12px 12px 10px; border-left: 2px solid transparent; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); background: transparent; text-align: left; }
+.signal-market-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 37px;
+  padding: 6px 12px 6px 10px;
+  border-left: 2px solid transparent;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  background: transparent;
+  text-align: left;
+}
 .signal-market-item:hover { background: var(--panel-hover); }
 .signal-market-item.selected { border-left-color: var(--green); background: color-mix(in srgb, var(--green) 8%, transparent); }
-.signal-market-item-top { display: flex; align-items: center; gap: 6px; width: 100%; }
-.signal-market-item-top strong { min-width: 0; overflow-wrap: anywhere; color: var(--text); font-size: 13px; font-weight: 600; }
-.signal-market-item-top small { margin-left: 3px; color: var(--muted-dark); font-size: 9px; font-weight: 400; }
-.signal-market-interval { margin-left: auto; padding: 2px 4px; flex: none; border: 1px solid var(--line); border-radius: 3px; color: var(--muted); font-size: 9px; }
-.signal-market-open { flex: none; color: var(--muted-dark); }
-.signal-market-item:hover .signal-market-open { color: var(--green); }
-.signal-market-description { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 10px; }
-.signal-market-direction { display: inline-grid; place-items: center; width: 18px; height: 18px; flex: none; border-radius: 3px; }
-.signal-market-direction.long { color: var(--green); background: color-mix(in srgb, var(--green) 12%, transparent); }
-.signal-market-direction.short { color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); }
-.signal-market-item-bottom { display: flex; align-items: center; justify-content: space-between; gap: 6px; color: var(--muted-dark); font-size: 10px; font-variant-numeric: tabular-nums; }
-.signal-market-item-bottom > span { color: var(--muted); }
+.signal-market-item strong { min-width: 0; overflow-wrap: anywhere; color: var(--text); font-size: 13px; font-weight: 600; }
+.signal-market-item small { margin-left: 3px; color: var(--muted-dark); font-size: 9px; font-weight: 400; white-space: nowrap; }
+.signal-market-item time { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .signal-market-empty { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 24px 12px; margin: 0; text-align: center; color: var(--muted-dark); font-size: 11px; line-height: 1.8; }
 .signal-market-error { display: flex; align-items: center; gap: 6px; margin: 0 12px 8px; color: var(--red); font-size: 10px; line-height: 1.6; }
 .signal-market-error button { flex: none; padding: 3px 5px; border: 1px solid var(--line); border-radius: 4px; color: var(--text); background: transparent; }
