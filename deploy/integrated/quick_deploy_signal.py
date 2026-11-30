@@ -2,7 +2,8 @@
 """Deploy the independent Japan signal module from a clean committed source tree.
 
 SSH credentials stay in a local ignored 0600 file or an existing SSH key.
-The remote workflow preserves MySQL/Redis and backs up before schema changes.
+The remote workflow preserves MySQL/Redis and backs up online before schema changes.
+Long commands rely on SSH keepalives rather than an elapsed-time cutoff.
 """
 
 from __future__ import annotations
@@ -85,12 +86,11 @@ def archive_source(repo: Path, staging: Path) -> tuple[Path, dict[str, object]]:
 
 
 EXPECT_SCRIPT = r"""
-set timeout 600
+set timeout -1
 log_user 0
 spawn -noecho {*}$argv
 expect {
     -re {[Pp]assword:} {send -- "$env(TRADETOOLS_JAPAN_SSH_PASSWORD)\r"; exp_continue}
-    timeout {puts stderr "SSH authentication or command timed out"; exit 124}
     eof
 }
 set outcome [wait]
@@ -132,7 +132,8 @@ def transport(command: list[str], auth_env: dict[str, str] | None) -> None:
 
 
 def ssh_options(ssh_key: Path | None) -> list[str]:
-    options = ["-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=20"]
+    options = ["-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=20",
+               "-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=6"]
     if ssh_key is not None:
         options += ["-i", str(ssh_key.expanduser()), "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes"]
     return options

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Deploy the independent signal module on 8.216.45.0 (Japan).
 
-Keep the existing MySQL/Redis containers. Back up before pending migrations;
+Keep the existing MySQL/Redis containers. Back up with old applications online;
+only stop them after backup validation and before pending migrations, then
 restore the actual previous application release if activation fails.
 """
 from __future__ import annotations
@@ -205,10 +206,11 @@ def main() -> int:
                 command(app_run(files, "manage.py", "makemigrations", "--check", "--dry-run"), env=env, output=log)
                 migrations = pending_migrations(files, env, log)
                 if migrations:
-                    print("8.216.45.0（日本服务器）：暂停应用，备份数据库后应用版本化迁移", flush=True)
+                    print("8.216.45.0（日本服务器）：应用继续服务，在线一致性备份数据库并校验", flush=True)
+                    backup = backup_database(release_name, log)
+                    print("8.216.45.0（日本服务器）：备份校验成功，暂停三个应用并应用版本化迁移", flush=True)
                     changed = True
                     command(compose(old_files) + ["stop", "--timeout", "120", *SERVICES], env=old_env, output=log)
-                    backup = backup_database(release_name, log)
                     command(app_run(files, "manage.py", "migrate", "--noinput"), env=env, output=log)
                 command(app_run(files, "manage.py", "migrate", "--check"), env=env, output=log)
                 print("8.216.45.0（日本服务器）：切换 market/scheduler/api，保留 MySQL/Redis", flush=True)
