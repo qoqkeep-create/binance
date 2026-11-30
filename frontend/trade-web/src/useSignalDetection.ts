@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAccount, usePreference } from "./AccountProvider";
 import { getMarketGroups, type MarketRow } from "./lib/binance";
 import { marketRealtime } from "./lib/realtime";
-import { getSignalDetectionConfig, isSignalConfigurations, normalizeSignalIntervals, selectSignalTargets, type SignalConfigurations, type SignalDetectionConfig } from "./lib/signalConfig";
+import { getSignalDetectionConfig, isSignalConfigurations, normalizeSignalIntervals, normalizeSignalTargetGroups, selectSignalTargets, type SignalConfigurations, type SignalDetectionConfig } from "./lib/signalConfig";
 import { useMarketWatchlist } from "./useMarketWatchlist";
 
 export function useSignalConfigurations() {
@@ -13,7 +13,7 @@ export function useSignalDetection(type: string) {
   const { user, hydrating } = useAccount();
   const [configs, setConfigs] = useSignalConfigurations();
   const config = useMemo(() => getSignalDetectionConfig(configs, type), [configs, type]);
-  const watchlist = useMarketWatchlist(user?.id ?? null);
+  const watchlist = useMarketWatchlist(config.targetGroups.includes("watchlist") ? user?.id ?? null : null);
   const [attempt, setAttempt] = useState(0);
   const [snapshot, setSnapshot] = useState<{ owner: string | null; markets: { all: MarketRow[]; top20: MarketRow[] } | null; error: string | null }>({ owner: null, markets: null, error: null });
 
@@ -51,16 +51,21 @@ export function useSignalDetection(type: string) {
   const updateConfig = useCallback((patch: Partial<SignalDetectionConfig>) => {
     setConfigs((current) => {
       const previous = getSignalDetectionConfig(current, type);
-      const next = { ...current, [type]: { ...previous, ...patch, intervals: normalizeSignalIntervals(patch.intervals ?? previous.intervals) } };
+      const next = { ...current, [type]: { ...previous, ...patch, intervals: normalizeSignalIntervals(patch.intervals ?? previous.intervals), targetGroups: normalizeSignalTargetGroups(patch.targetGroups ?? previous.targetGroups) } };
       return isSignalConfigurations(next) ? next : current;
     });
   }, [setConfigs, type]);
   const scoped = snapshot.owner === user?.id;
   const markets = scoped ? snapshot.markets : null;
-  const rows = useMemo(() => markets ? selectSignalTargets(markets, watchlist.symbols, config.targetGroup) : [], [markets, watchlist.symbols, config.targetGroup]);
-  const requiresWatchlist = config.targetGroup === "watchlist";
-  const loading = hydrating || !scoped || (!markets && !snapshot.error) || (requiresWatchlist && watchlist.loading);
-  const error = scoped ? snapshot.error ?? (requiresWatchlist ? watchlist.error : config.targetGroup === "top20" && markets && !markets.top20.length ? "市值排名暂未就绪，请稍后重试。" : null) : null;
+  const requiresWatchlist = config.targetGroups.includes("watchlist");
+  const marketLoading = hydrating || !scoped || (!markets && !snapshot.error);
+  const marketError = scoped ? snapshot.error : null;
+  const groups = useMemo(() => config.targetGroups.map((id) => ({
+    id,
+    rows: markets ? selectSignalTargets(markets, watchlist.symbols, id) : [],
+    loading: marketLoading || (id === "watchlist" && watchlist.loading),
+    error: marketError ?? (id === "watchlist" ? watchlist.error : id === "top20" && markets && !markets.top20.length ? "市值排名暂未就绪，请稍后重试。" : null),
+  })), [config.targetGroups, markets, watchlist.symbols, watchlist.loading, watchlist.error, marketLoading, marketError]);
   const retry = useCallback(() => { setAttempt((value) => value + 1); if (requiresWatchlist) void watchlist.reload(); }, [requiresWatchlist, watchlist.reload]);
-  return { config, updateConfig, rows, loading, error, retry };
+  return { config, updateConfig, groups, loading: marketLoading, error: marketError, retry };
 }

@@ -651,11 +651,11 @@ html[data-theme="light"] .pd-side.long { color: #06281c; }
 .signal-page .signal-time { margin-left: 0; color: var(--muted); font: 11px var(--font-ui); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .signal-page .signal-empty { padding: 24px 12px; border: 1px dashed var(--line-bright); border-radius: var(--signal-radius); color: var(--muted-dark); font: 11px var(--font-ui); text-align: center; }
 .signal-page .signal-verify-config { min-height: 0; display: flex; flex-direction: column; }
-.signal-page .signal-verify-types { display: flex; flex-direction: column; gap: 6px; padding-bottom: 13px; border-bottom: 1px solid var(--line); }
-.signal-page .signal-verify-types button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg-elevated); color: var(--text); text-align: left; }
-.signal-page .signal-verify-types button.active { border-color: color-mix(in srgb, var(--green) 35%, var(--line)); }
+.signal-page .signal-verify-signal { display: flex; flex-direction: column; gap: 7px; padding-bottom: 13px; border-bottom: 1px solid var(--line); }
+.signal-page .signal-verify-signal > span { color: var(--muted); font-size: 11px; }
+.signal-page .signal-verify-signal select { width: 100%; min-height: 36px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg-elevated); color: var(--text); font: 500 12px var(--font-ui); }
+.signal-page .signal-verify-signal select:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 .signal-page .signal-verify-type-icon { display: grid; place-items: center; flex: none; width: 25px; height: 25px; border-radius: 5px; color: var(--green); background: color-mix(in srgb, var(--green) 10%, transparent); }
-.signal-page .signal-verify-types strong { font-size: 12px; font-weight: 500; }
 .signal-page .signal-verify-intervals { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding: 12px 0 10px; }
 .signal-page .signal-verify-intervals button { min-height: 28px; padding: 4px 0; border-radius: 4px; background: transparent; color: var(--muted-dark); font-size: 11px; }
 .signal-page .signal-verify-intervals button.active { color: var(--green); background: color-mix(in srgb, var(--green) 12%, transparent); font-weight: 600; }

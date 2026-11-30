@@ -42,6 +42,16 @@ export default function SignalPage({ onOpenSymbol }: {
   const [verifyLoading, setVerifyLoading] = useState(false);
   const [verifyError, setVerifyError] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ symbol: string; interval: string; periodLabel: string; markers: SignalMarker[] } | null>(null);
+  const verifyRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => verifyRequest.current?.abort(), []);
+
+  const resetVerifyResult = () => {
+    verifyRequest.current?.abort();
+    verifyRequest.current = null;
+    setVerifyRows(null);
+    setVerifyError(null);
+    setVerifyLoading(false);
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -63,14 +73,12 @@ export default function SignalPage({ onOpenSymbol }: {
   const pickVerifySymbol = (symbol: string | null) => {
     setVerifySymbol(symbol);
     if (symbol) setQuery("");
-    setVerifyRows(null);
-    setVerifyError(null);
+    resetVerifyResult();
   };
 
   const pickVerifyInterval = (candidate: string) => {
     setVerifyInterval(candidate);
-    setVerifyRows(null);
-    setVerifyError(null);
+    resetVerifyResult();
   };
 
   // 首次点击：筛查历史信号在右侧出列表；再次点击：当前界面弹出 K 线标记全部点位。
@@ -80,14 +88,17 @@ export default function SignalPage({ onOpenSymbol }: {
       return;
     }
     if (verifyRows === null) {
+      verifyRequest.current?.abort();
+      const request = new AbortController();
+      verifyRequest.current = request;
       setVerifyLoading(true);
       setVerifyError(null);
       const intervals = verifyInterval === "all" ? [...INTERVALS] : [verifyInterval];
-      Promise.all(intervals.map((candidate) => fetchSignalHistory(verifySymbol, candidate)))
+      Promise.all(intervals.map((candidate) => fetchSignalHistory(verifySymbol, candidate, request.signal)))
         .then((groups) => groups.flat().sort((a, b) => b.trigger_time - a.trigger_time))
-        .then((rows) => setVerifyRows(rows.filter((row) => row.signal_type === verifyType)))
-        .catch((cause: unknown) => setVerifyError(cause instanceof Error ? cause.message : "历史溯源失败"))
-        .finally(() => setVerifyLoading(false));
+        .then((rows) => { if (verifyRequest.current === request && !request.signal.aborted) setVerifyRows(rows.filter((row) => row.signal_type === verifyType)); })
+        .catch((cause: unknown) => { if (verifyRequest.current === request && !request.signal.aborted) setVerifyError(cause instanceof Error ? cause.message : "历史溯源失败"); })
+        .finally(() => { if (verifyRequest.current === request) setVerifyLoading(false); });
       return;
     }
     setPreview({
@@ -122,13 +133,12 @@ export default function SignalPage({ onOpenSymbol }: {
             </>
           ) : (
             <div className="signal-verify-config">
-              <div className="signal-verify-types" role="group" aria-label="验证信号类型">
-                {SIGNAL_TYPES.map((type) => (
-                  <button type="button" key={type.id} className={verifyType === type.id ? "active" : ""} aria-pressed={verifyType === type.id} onClick={() => { setVerifyType(type.id); setVerifyRows(null); setVerifyError(null); }}>
-                    <span className="signal-verify-type-icon"><Radio size={14} aria-hidden="true" /></span><strong>{type.name}</strong>
-                  </button>
-                ))}
-              </div>
+              <label className="signal-verify-signal">
+                <span>信号</span>
+                <select aria-label="验证信号" value={verifyType} onChange={(event) => { setVerifyType(event.target.value); resetVerifyResult(); }}>
+                  {SIGNAL_TYPES.map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}
+                </select>
+              </label>
               <div className="signal-verify-intervals" role="group" aria-label="验证时间周期">
                 {["all", ...INTERVALS].map((candidate) => (
                   <button type="button" key={candidate} className={verifyInterval === candidate ? "active" : ""} aria-pressed={verifyInterval === candidate} onClick={() => pickVerifyInterval(candidate)} title={verifyPeriodLabel(candidate)}>{candidate === "all" ? "全部" : candidate === "1d" ? "1D" : candidate}</button>

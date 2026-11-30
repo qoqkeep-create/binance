@@ -121,12 +121,13 @@ class WebSettingsTests(TestCase):
         response = self.client.patch(
             "/api/web/settings",
             {"patch": {"signalConfigs": {"ema-pullback": {
-                "intervals": ["1d", "15m", "1h", "15m"], "targetGroup": "top20",
+                "intervals": ["1d", "15m", "1h", "15m"],
+                "targetGroups": ["losers", "watchlist", "top20", "losers"],
             }}}, "baseVersion": 0},
             format="json",
         )
         self.assertEqual(response.status_code, 200)
-        expected = {"ema-pullback": {"intervals": ["15m", "1h", "1d"], "targetGroup": "top20"}}
+        expected = {"ema-pullback": {"intervals": ["15m", "1h", "1d"], "targetGroups": ["losers", "watchlist", "top20"]}}
         stored = self.client.get("/api/web/settings").data["data"]
         self.assertEqual(stored["settings"]["signalConfigs"], expected)
         self.assertEqual(stored["version"], 1)
@@ -134,14 +135,14 @@ class WebSettingsTests(TestCase):
         self.assertEqual(self.first.web_settings.settings["signalConfigs"], expected)
 
     def test_signal_configuration_is_isolated_between_accounts(self):
-        first_config = {"ema-pullback": {"intervals": ["4h"], "targetGroup": "gainers"}}
+        first_config = {"ema-pullback": {"intervals": ["4h"], "targetGroups": ["gainers", "watchlist"]}}
         saved = self.client.patch(
             "/api/web/settings", {"patch": {"signalConfigs": first_config}, "baseVersion": 0}, format="json",
         )
         self.assertEqual(saved.status_code, 200)
         self.client.force_authenticate(self.second)
         self.assertEqual(self.client.get("/api/web/settings").data["data"]["settings"], {})
-        second_config = {"ema-pullback": {"intervals": ["1d"], "targetGroup": "losers"}}
+        second_config = {"ema-pullback": {"intervals": ["1d"], "targetGroups": ["losers"]}}
         second_saved = self.client.patch(
             "/api/web/settings", {"patch": {"signalConfigs": second_config}, "baseVersion": 0}, format="json",
         )
@@ -152,22 +153,22 @@ class WebSettingsTests(TestCase):
     def test_new_signal_configuration_defaults_only_missing_fields(self):
         first = self.client.patch(
             "/api/web/settings",
-            {"patch": {"signalConfigs": {"ema-pullback": {"intervals": ["4h"]}}}, "baseVersion": 0},
+            {"patch": {"signalConfigs": {"ema-pullback": {}}}, "baseVersion": 0},
             format="json",
         )
         self.assertEqual(first.status_code, 200)
         self.assertEqual(first.data["data"]["settings"]["signalConfigs"], {
-            "ema-pullback": {"intervals": ["4h"], "targetGroup": "watchlist"},
+            "ema-pullback": {"intervals": ["15m"], "targetGroups": []},
         })
         self.client.force_authenticate(self.second)
         second = self.client.patch(
             "/api/web/settings",
-            {"patch": {"signalConfigs": {"ema-pullback": {"targetGroup": "top20"}}}, "baseVersion": 0},
+            {"patch": {"signalConfigs": {"ema-pullback": {"intervals": ["4h"]}}}, "baseVersion": 0},
             format="json",
         )
         self.assertEqual(second.status_code, 200)
         self.assertEqual(second.data["data"]["settings"]["signalConfigs"], {
-            "ema-pullback": {"intervals": ["15m"], "targetGroup": "top20"},
+            "ema-pullback": {"intervals": ["4h"], "targetGroups": []},
         })
 
     def test_signal_configuration_rejects_invalid_types_ranges_and_fields(self):
@@ -179,6 +180,10 @@ class WebSettingsTests(TestCase):
                 ["15m", "1h", "4h", "1d", "15m"],
             )),
             *({"ema-pullback": {"targetGroup": group}} for group in ("alts", "all", None, [])),
+            *({"ema-pullback": {"targetGroups": groups}} for groups in (
+                None, "watchlist", ["alts"], ["all"], [True], [["watchlist"]],
+                ["watchlist", "top20", "gainers", "losers", "watchlist"],
+            )),
         ]
         for config in invalid_configs:
             with self.subTest(config=config):
@@ -193,7 +198,7 @@ class WebSettingsTests(TestCase):
     def test_sparse_signal_configuration_updates_preserve_other_fields(self):
         initial = self.client.patch(
             "/api/web/settings",
-            {"patch": {"signalConfigs": {"ema-pullback": {"intervals": ["1h"], "targetGroup": "top20"}}}, "baseVersion": 0},
+            {"patch": {"signalConfigs": {"ema-pullback": {"intervals": ["1h"], "targetGroups": ["top20", "gainers"]}}}, "baseVersion": 0},
             format="json",
         )
         self.assertEqual(initial.status_code, 200)
@@ -204,16 +209,16 @@ class WebSettingsTests(TestCase):
         )
         self.assertEqual(intervals_saved.status_code, 200)
         self.assertEqual(intervals_saved.data["data"]["settings"]["signalConfigs"], {
-            "ema-pullback": {"intervals": ["15m", "4h"], "targetGroup": "top20"},
+            "ema-pullback": {"intervals": ["15m", "4h"], "targetGroups": ["top20", "gainers"]},
         })
         target_saved = self.client.patch(
             "/api/web/settings",
-            {"patch": {"signalConfigs": {"ema-pullback": {"targetGroup": "watchlist"}}}, "baseVersion": 2},
+            {"patch": {"signalConfigs": {"ema-pullback": {"targetGroups": []}}}, "baseVersion": 2},
             format="json",
         )
         self.assertEqual(target_saved.status_code, 200)
         self.assertEqual(target_saved.data["data"]["settings"]["signalConfigs"], {
-            "ema-pullback": {"intervals": ["15m", "4h"], "targetGroup": "watchlist"},
+            "ema-pullback": {"intervals": ["15m", "4h"], "targetGroups": []},
         })
         unrelated = self.client.patch(
             "/api/web/settings", {"patch": {"theme": "light"}, "baseVersion": 3}, format="json",
@@ -224,7 +229,7 @@ class WebSettingsTests(TestCase):
     def test_signal_configuration_conflict_returns_current_fields_for_sparse_retry(self):
         initial = self.client.patch(
             "/api/web/settings",
-            {"patch": {"signalConfigs": {"ema-pullback": {"intervals": ["1h"], "targetGroup": "watchlist"}}}, "baseVersion": 0},
+            {"patch": {"signalConfigs": {"ema-pullback": {"intervals": ["1h"], "targetGroups": ["watchlist"]}}}, "baseVersion": 0},
             format="json",
         )
         self.assertEqual(initial.status_code, 200)
@@ -236,7 +241,7 @@ class WebSettingsTests(TestCase):
             format="json",
         )
         self.assertEqual(updated.status_code, 200)
-        target_patch = {"signalConfigs": {"ema-pullback": {"targetGroup": "losers"}}}
+        target_patch = {"signalConfigs": {"ema-pullback": {"targetGroups": ["losers", "watchlist"]}}}
         conflict = self.client.patch(
             "/api/web/settings", {"patch": target_patch, "baseVersion": 1}, format="json",
         )
@@ -247,6 +252,81 @@ class WebSettingsTests(TestCase):
         )
         self.assertEqual(retried.status_code, 200)
         self.assertEqual(retried.data["data"]["settings"]["signalConfigs"], {
-            "ema-pullback": {"intervals": ["4h", "1d"], "targetGroup": "losers"},
+            "ema-pullback": {"intervals": ["4h", "1d"], "targetGroups": ["losers", "watchlist"]},
         })
         self.assertEqual(retried.data["data"]["version"], 3)
+
+    def test_legacy_single_group_requests_remain_readable_without_selecting_new_groups(self):
+        initial = self.client.patch(
+            "/api/web/settings",
+            {"patch": {"signalConfigs": {"ema-pullback": {"targetGroup": "top20"}}}, "baseVersion": 0},
+            format="json",
+        )
+        self.assertEqual(initial.status_code, 200)
+        self.assertEqual(initial.data["data"]["settings"]["signalConfigs"], {
+            "ema-pullback": {"intervals": ["15m"], "targetGroups": [], "targetGroup": "top20"},
+        })
+        updated = self.client.patch(
+            "/api/web/settings",
+            {"patch": {"signalConfigs": {"ema-pullback": {"targetGroup": "gainers"}}}, "baseVersion": 1},
+            format="json",
+        )
+        self.assertEqual(updated.status_code, 200)
+        stored = self.client.get("/api/web/settings").data["data"]["settings"]["signalConfigs"]["ema-pullback"]
+        self.assertEqual(stored, {"intervals": ["15m"], "targetGroups": [], "targetGroup": "gainers"})
+
+    def test_saved_legacy_single_group_is_preserved_without_becoming_a_new_selection(self):
+        self.client.get("/api/web/settings")
+        row = self.first.web_settings
+        row.settings = {"signalConfigs": {"ema-pullback": {"intervals": ["4h"], "targetGroup": "top20"}}}
+        row.save(update_fields=["settings"])
+        legacy = self.client.get("/api/web/settings").data["data"]["settings"]["signalConfigs"]["ema-pullback"]
+        self.assertEqual(legacy["targetGroup"], "top20")
+        self.assertEqual(legacy.get("targetGroups", []), [])
+        updated = self.client.patch(
+            "/api/web/settings",
+            {"patch": {"signalConfigs": {"ema-pullback": {"intervals": ["1h"]}}}, "baseVersion": 0},
+            format="json",
+        )
+        self.assertEqual(updated.status_code, 200)
+        self.assertEqual(updated.data["data"]["settings"]["signalConfigs"], {
+            "ema-pullback": {"intervals": ["1h"], "targetGroups": [], "targetGroup": "top20"},
+        })
+        selected = self.client.patch(
+            "/api/web/settings",
+            {"patch": {"signalConfigs": {"ema-pullback": {"targetGroups": ["watchlist"]}}}, "baseVersion": 1},
+            format="json",
+        )
+        self.assertEqual(selected.status_code, 200)
+        self.assertEqual(selected.data["data"]["settings"]["signalConfigs"], {
+            "ema-pullback": {"intervals": ["1h"], "targetGroups": ["watchlist"]},
+        })
+
+    def test_new_group_array_takes_priority_and_can_clear_legacy_selection(self):
+        initial = self.client.patch(
+            "/api/web/settings",
+            {"patch": {"signalConfigs": {"ema-pullback": {
+                "targetGroup": "retired-legacy-group", "targetGroups": ["losers"],
+            }}}, "baseVersion": 0},
+            format="json",
+        )
+        self.assertEqual(initial.status_code, 200)
+        self.assertEqual(initial.data["data"]["settings"]["signalConfigs"], {
+            "ema-pullback": {"intervals": ["15m"], "targetGroups": ["losers"]},
+        })
+        old_client = self.client.patch(
+            "/api/web/settings",
+            {"patch": {"signalConfigs": {"ema-pullback": {"targetGroup": "watchlist"}}}, "baseVersion": 1},
+            format="json",
+        )
+        self.assertEqual(old_client.status_code, 200)
+        self.assertEqual(old_client.data["data"]["settings"]["signalConfigs"]["ema-pullback"]["targetGroups"], ["losers"])
+        cleared = self.client.patch(
+            "/api/web/settings",
+            {"patch": {"signalConfigs": {"ema-pullback": {"targetGroups": []}}}, "baseVersion": 2},
+            format="json",
+        )
+        self.assertEqual(cleared.status_code, 200)
+        self.assertEqual(cleared.data["data"]["settings"]["signalConfigs"], {
+            "ema-pullback": {"intervals": ["15m"], "targetGroups": []},
+        })

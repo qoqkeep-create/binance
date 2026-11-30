@@ -3,7 +3,7 @@ import { Radio, RefreshCw } from "lucide-react";
 import { fetchRecentSignals, filterRecentSignals, signalAge, signalsWithinFourHours, SIGNAL_INTERVAL_LABEL, SIGNAL_TYPES, type SignalRow } from "./lib/signals";
 import { useSignalClock } from "./useSignalClock";
 import { useSignalConfigurations } from "./useSignalDetection";
-import { getSignalDetectionConfig, selectSignalTargets } from "./lib/signalConfig";
+import { getSignalDetectionConfig, selectConfiguredSignalTargets } from "./lib/signalConfig";
 import type { MarketRow } from "./lib/binance";
 import "./signal-market-rail.css";
 
@@ -29,7 +29,9 @@ export default function SignalMarketRail({ active, selectedSymbol, selectedInter
   const [configs] = useSignalConfigurations();
   const config = useMemo(() => getSignalDetectionConfig(configs, type), [configs, type]);
   const intervalKey = config.intervals.join(",");
-  const targetSymbols = useMemo(() => new Set(selectSignalTargets(markets, watchlistSymbols, config.targetGroup).map((row) => row.symbol)), [markets, watchlistSymbols, config.targetGroup]);
+  const targetGroupsKey = config.targetGroups.join(",");
+  const configured = config.targetGroups.length > 0;
+  const targetSymbols = useMemo(() => new Set(selectConfiguredSignalTargets(markets, watchlistSymbols, config.targetGroups).map((row) => row.symbol)), [markets, watchlistSymbols, config.targetGroups]);
 
   useEffect(() => {
     const changed = () => setVisible(!document.hidden);
@@ -39,6 +41,14 @@ export default function SignalMarketRail({ active, selectedSymbol, selectedInter
 
   useEffect(() => {
     if (!active || !visible) return;
+    if (!targetGroupsKey) {
+      setItems([]);
+      setLoaded(true);
+      setRefreshing(false);
+      setUpdatedAt(null);
+      setError(null);
+      return;
+    }
     const controller = new AbortController();
     let timer: number | undefined;
     const refresh = async () => {
@@ -61,14 +71,14 @@ export default function SignalMarketRail({ active, selectedSymbol, selectedInter
     };
     void refresh();
     return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [active, visible, attempt, intervalKey]);
+  }, [active, visible, attempt, intervalKey, targetGroupsKey]);
 
   const recent = useMemo(() => signalsWithinFourHours(items, now).filter((row) => targetSymbols.has(row.symbol) && config.intervals.includes(row.interval)), [items, now, targetSymbols, config.intervals]);
   const rows = useMemo(() => filterRecentSignals(recent, type, config.intervals.includes(interval) ? interval : "all"), [recent, type, interval, config.intervals]);
   const counts = useMemo(() => new Map(SIGNAL_TYPES.map((candidate) => [candidate.id, filterRecentSignals(recent, candidate.id).length])), [recent]);
 
   return <section className="signal-market-rail" aria-label="最近信号">
-    <div className="signal-market-heading"><span>信号类型</span><button type="button" className="signal-market-refresh" aria-label="刷新最近信号" title="刷新最近信号" disabled={refreshing} onClick={() => setAttempt((value) => value + 1)}><RefreshCw size={13} className={refreshing ? "spin" : ""} /></button></div>
+    <div className="signal-market-heading"><span>信号类型</span><button type="button" className="signal-market-refresh" aria-label="刷新最近信号" title="刷新最近信号" disabled={refreshing || !configured} onClick={() => setAttempt((value) => value + 1)}><RefreshCw size={13} className={refreshing ? "spin" : ""} /></button></div>
     <div className="signal-market-types" role="group" aria-label="信号类型">
       {SIGNAL_TYPES.map((candidate) => <button type="button" key={candidate.id} className={type === candidate.id ? "active" : ""} aria-pressed={type === candidate.id} onClick={() => setType(candidate.id)}>
         <span className="signal-market-type-icon"><Radio size={14} aria-hidden="true" /></span><strong>{candidate.name}</strong><span className="signal-market-count" aria-label={`${candidate.name}最新信号数量`}>{loaded ? counts.get(candidate.id) : "—"}</span>
@@ -77,10 +87,11 @@ export default function SignalMarketRail({ active, selectedSymbol, selectedInter
     <div className="signal-market-periods" role="group" aria-label="信号周期" style={{ gridTemplateColumns: `repeat(${config.intervals.length + 1}, 1fr)` }}>
       {["all", ...config.intervals].map((candidate) => <button type="button" key={candidate} className={(config.intervals.includes(interval) ? interval : "all") === candidate ? "active" : ""} aria-pressed={(config.intervals.includes(interval) ? interval : "all") === candidate} onClick={() => setInterval(candidate)} title={SIGNAL_INTERVAL_LABEL[candidate]}>{candidate === "all" ? "全部" : candidate === "1d" ? "1D" : candidate}</button>)}
     </div>
-    {error && <div className="signal-market-error" role="alert"><span>{loaded ? "更新失败，正在显示上次信号" : error}</span><button type="button" disabled={refreshing} onClick={() => setAttempt((value) => value + 1)}>重试</button></div>}
+    {error && <div className="signal-market-error" role="alert"><span>{loaded ? "更新失败，正在显示上次信号" : error}</span><button type="button" disabled={refreshing || !configured} onClick={() => setAttempt((value) => value + 1)}>重试</button></div>}
     <div className="signal-market-list" aria-busy={refreshing && !loaded}>
-      {!loaded && !error && <p className="signal-market-empty" role="status"><RefreshCw size={14} className="spin" />正在同步信号…</p>}
-      {loaded && rows.length === 0 && <p className="signal-market-empty">最近 4 小时暂无信号</p>}
+      {!configured && <p className="signal-market-empty">请先在信号配置中添加扫描标的</p>}
+      {configured && !loaded && !error && <p className="signal-market-empty" role="status"><RefreshCw size={14} className="spin" />正在同步信号…</p>}
+      {configured && loaded && rows.length === 0 && <p className="signal-market-empty">最近 4 小时暂无信号</p>}
       {rows.map((row) => {
         const age = signalAge(row.trigger_time, now);
         return <button type="button" key={`${row.symbol}-${row.interval}-${row.signal_type}-${row.trigger_time}-${row.level}-${row.direction}`}
@@ -92,6 +103,6 @@ export default function SignalMarketRail({ active, selectedSymbol, selectedInter
         </button>;
       })}
     </div>
-    <div className="signal-market-footer"><span><span className={`status-light ${loaded && !error ? "is-live" : ""}`} />{updatedAt ? `${signalAge(updatedAt, now)}更新` : "等待同步"}</span><span>{loaded ? `${rows.length} 条信号` : "—"}</span></div>
+    <div className="signal-market-footer"><span><span className={`status-light ${configured && loaded && !error ? "is-live" : ""}`} />{updatedAt ? `${signalAge(updatedAt, now)}更新` : configured ? "等待同步" : "等待配置"}</span><span>{loaded ? `${rows.length} 条信号` : "—"}</span></div>
   </section>;
 }

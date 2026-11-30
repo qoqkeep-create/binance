@@ -5,10 +5,16 @@ export type SignalTargetGroup = "watchlist" | "top20" | "gainers" | "losers";
 
 export interface SignalDetectionConfig {
   intervals: string[];
+  targetGroups: SignalTargetGroup[];
+}
+
+interface LegacySignalDetectionConfig {
+  intervals: string[];
   targetGroup: SignalTargetGroup;
 }
 
-export type SignalConfigurations = Record<string, SignalDetectionConfig>;
+/** Persisted input includes the prior single-group format; consumers use the getter. */
+export type SignalConfigurations = Record<string, SignalDetectionConfig | LegacySignalDetectionConfig>;
 
 const signalTypes = new Set(SIGNAL_TYPES.map(({ id }) => id));
 const targetGroups = new Set<unknown>(["watchlist", "top20", "gainers", "losers"]);
@@ -22,7 +28,18 @@ function isSignalDetectionConfig(value: unknown): value is SignalDetectionConfig
   return isRecord(value)
     && Array.isArray(value.intervals)
     && value.intervals.length > 0
-    && value.intervals.every((interval) => supportedIntervals.has(interval))
+    && [...value.intervals].every((interval) => supportedIntervals.has(interval))
+    && Array.isArray(value.targetGroups)
+    && value.targetGroups.length <= 4
+    && [...value.targetGroups].every((group) => targetGroups.has(group));
+}
+
+function isLegacySignalDetectionConfig(value: unknown): value is LegacySignalDetectionConfig {
+  return isRecord(value)
+    && !("targetGroups" in value)
+    && Array.isArray(value.intervals)
+    && value.intervals.length > 0
+    && [...value.intervals].every((interval) => supportedIntervals.has(interval))
     && targetGroups.has(value.targetGroup);
 }
 
@@ -33,15 +50,24 @@ export function normalizeSignalIntervals(intervals: unknown): string[] {
   return ordered.length ? ordered : ["15m"];
 }
 
+export function normalizeSignalTargetGroups(value: unknown): SignalTargetGroup[] {
+  const groups = Array.isArray(value) ? value.filter((group): group is SignalTargetGroup => targetGroups.has(group)) : [];
+  return [...new Set(groups)];
+}
+
 export function isSignalConfigurations(value: unknown): value is SignalConfigurations {
-  return isRecord(value) && Object.entries(value).every(([type, config]) => signalTypes.has(type) && isSignalDetectionConfig(config));
+  return isRecord(value) && Object.entries(value).every(([type, config]) => signalTypes.has(type)
+    && (isSignalDetectionConfig(config) || isLegacySignalDetectionConfig(config)));
 }
 
 /** Return a fresh value so drafts and account changes cannot mutate saved defaults. */
 export function getSignalDetectionConfig(configs: unknown, type: string): SignalDetectionConfig {
   const config = signalTypes.has(type) && isRecord(configs) && Object.prototype.hasOwnProperty.call(configs, type) ? configs[type] : undefined;
-  if (!isSignalDetectionConfig(config)) return { intervals: ["15m"], targetGroup: "watchlist" };
-  return { intervals: normalizeSignalIntervals(config.intervals), targetGroup: config.targetGroup };
+  if (isSignalDetectionConfig(config)) {
+    return { intervals: normalizeSignalIntervals(config.intervals), targetGroups: normalizeSignalTargetGroups(config.targetGroups) };
+  }
+  // A previously implicit single group is never treated as an explicit scan choice.
+  return { intervals: isLegacySignalDetectionConfig(config) ? normalizeSignalIntervals(config.intervals) : ["15m"], targetGroups: [] };
 }
 
 /** Match the market screen's saved watchlist, capitalization and change rankings. */
@@ -61,4 +87,19 @@ export function selectSignalTargets(
     const row = bySymbol.get(symbol);
     return row ? [row] : [];
   });
+}
+
+/** Merge explicitly selected groups in selection order, keeping the first symbol. */
+export function selectConfiguredSignalTargets(
+  markets: { all: MarketRow[]; top20: MarketRow[] },
+  watchlist: readonly string[],
+  groups: readonly SignalTargetGroup[],
+): MarketRow[] {
+  const selected = new Map<string, MarketRow>();
+  for (const group of groups) {
+    for (const row of selectSignalTargets(markets, watchlist, group)) {
+      if (!selected.has(row.symbol)) selected.set(row.symbol, row);
+    }
+  }
+  return [...selected.values()];
 }

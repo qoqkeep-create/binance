@@ -1,5 +1,5 @@
 import type { MarketRow } from "../src/lib/binance.js";
-import { getSignalDetectionConfig, isSignalConfigurations, normalizeSignalIntervals, selectSignalTargets } from "../src/lib/signalConfig.js";
+import { getSignalDetectionConfig, isSignalConfigurations, normalizeSignalIntervals, normalizeSignalTargetGroups, selectConfiguredSignalTargets, selectSignalTargets } from "../src/lib/signalConfig.js";
 
 function assert(condition: unknown, message: string): asserts condition { if (!condition) throw new Error(message); }
 function equal(actual: unknown, expected: unknown, message: string) {
@@ -11,36 +11,51 @@ equal(normalizeSignalIntervals(["1d", "5m", null, 60, "1h"]), ["1h", "1d"], "onl
 for (const intervals of [undefined, null, [], "1h", ["5m"], {}]) {
   equal(normalizeSignalIntervals(intervals), ["15m"], "normalization must retain at least one supported period");
 }
+equal(normalizeSignalTargetGroups(["losers", "watchlist", "losers", null, "all", "top20", "gainers", "watchlist"]), ["losers", "watchlist", "top20", "gainers"], "group normalization must filter unknown values and deduplicate in selected order");
+for (const groups of [undefined, null, [], "watchlist", ["all"], {}]) {
+  equal(normalizeSignalTargetGroups(groups), [], "group normalization must never choose an unconfigured target");
+}
 
 assert(isSignalConfigurations({}), "missing saved signal types must remain valid and use defaults");
 for (const targetGroup of ["watchlist", "top20", "gainers", "losers"]) {
-  assert(isSignalConfigurations({ "ema-pullback": { intervals: ["4h", "15m", "4h"], targetGroup } }), "each existing market group and unordered supported periods must be accepted");
+  assert(isSignalConfigurations({ "ema-pullback": { intervals: ["4h", "15m", "4h"], targetGroups: [targetGroup] } }), "each existing market group and unordered supported periods must be accepted");
+  assert(isSignalConfigurations({ "ema-pullback": { intervals: ["4h", "15m"], targetGroup } }), "existing single-group settings must remain readable");
 }
-const validConfig = { intervals: ["1h"], targetGroup: "watchlist" };
+assert(isSignalConfigurations({ "ema-pullback": { intervals: ["15m"], targetGroups: [] } }), "zero selected target groups must be a valid explicit configuration");
+assert(isSignalConfigurations({ "ema-pullback": { intervals: ["15m"], targetGroups: ["watchlist", "top20", "gainers", "losers"] } }), "all four target groups must be supported together");
+const validConfig = { intervals: ["1h"], targetGroups: ["watchlist"] };
 for (const configs of [undefined, null, [], true, "settings", { unknown: validConfig }, { "ema-pullback": null }, { "ema-pullback": [] }, { "ema-pullback": {} }]) {
   assert(!isSignalConfigurations(configs), "malformed containers and unknown signal types must be rejected");
 }
-for (const intervals of [undefined, [], ["5m"], ["15m", "5m"], [null], [15], "15m"]) {
-  assert(!isSignalConfigurations({ "ema-pullback": { intervals, targetGroup: "watchlist" } }), "saved periods must be a nonempty supported array");
+for (const intervals of [undefined, [], ["5m"], ["15m", "5m"], [null], [15], new Array(1), "15m"]) {
+  assert(!isSignalConfigurations({ "ema-pullback": { intervals, targetGroups: ["watchlist"] } }), "saved periods must be a nonempty supported array");
+}
+for (const targetGroups of [undefined, "watchlist", ["all"], ["volume"], [""], [null], [20], new Array(1), ["watchlist", "top20", "gainers", "losers", "watchlist"]]) {
+  assert(!isSignalConfigurations({ "ema-pullback": { intervals: ["15m"], targetGroups } }), "target groups must be an array of zero to four known entries");
 }
 for (const targetGroup of [undefined, "all", "volume", "", null, 20]) {
-  assert(!isSignalConfigurations({ "ema-pullback": { intervals: ["15m"], targetGroup } }), "unknown market groups must be rejected");
+  assert(!isSignalConfigurations({ "ema-pullback": { intervals: ["15m"], targetGroup } }), "invalid legacy market groups must be rejected");
 }
 
-const saved = { "ema-pullback": { intervals: ["1d", "1h", "1h"], targetGroup: "gainers" } };
+const saved = { "ema-pullback": { intervals: ["1d", "1h", "1h"], targetGroups: ["gainers", "watchlist", "gainers", "top20"] } };
 const firstAccount = getSignalDetectionConfig(saved, "ema-pullback");
-equal(firstAccount, { intervals: ["1h", "1d"], targetGroup: "gainers" }, "saved detection settings must normalize without losing the selected group");
+equal(firstAccount, { intervals: ["1h", "1d"], targetGroups: ["gainers", "watchlist", "top20"] }, "saved groups must be deduplicated in their selected order");
 firstAccount.intervals.push("15m");
-firstAccount.targetGroup = "losers";
-equal(getSignalDetectionConfig(saved, "ema-pullback"), { intervals: ["1h", "1d"], targetGroup: "gainers" }, "editing a draft must not mutate saved settings");
+firstAccount.targetGroups.push("losers");
+equal(getSignalDetectionConfig(saved, "ema-pullback"), { intervals: ["1h", "1d"], targetGroups: ["gainers", "watchlist", "top20"] }, "editing either draft array must not mutate saved settings");
 const firstDefaults = getSignalDetectionConfig({}, "ema-pullback");
 firstDefaults.intervals.push("4h");
-firstDefaults.targetGroup = "top20";
-equal(getSignalDetectionConfig({}, "ema-pullback"), { intervals: ["15m"], targetGroup: "watchlist" }, "another account's defaults must not inherit an earlier draft");
-for (const configs of [undefined, { "ema-pullback": { intervals: [], targetGroup: "gainers" } }, { "ema-pullback": { intervals: ["15m"], targetGroup: "volume" } }]) {
-  equal(getSignalDetectionConfig(configs, "ema-pullback"), { intervals: ["15m"], targetGroup: "watchlist" }, "invalid saved settings must have deterministic defaults");
+firstDefaults.targetGroups.push("top20");
+equal(getSignalDetectionConfig({}, "ema-pullback"), { intervals: ["15m"], targetGroups: [] }, "another account must start with no targets selected");
+for (const configs of [undefined, { "ema-pullback": { intervals: [], targetGroups: ["gainers"] } }, { "ema-pullback": { intervals: ["15m"], targetGroups: ["volume"] } }]) {
+  equal(getSignalDetectionConfig(configs, "ema-pullback"), { intervals: ["15m"], targetGroups: [] }, "invalid saved settings must not select any scan group");
 }
-equal(getSignalDetectionConfig({ unknown: validConfig }, "unknown"), { intervals: ["15m"], targetGroup: "watchlist" }, "unknown signal types cannot enable unsupported saved settings");
+equal(getSignalDetectionConfig({ unknown: validConfig }, "unknown"), { intervals: ["15m"], targetGroups: [] }, "unknown signal types cannot enable unsupported saved settings");
+for (const targetGroup of ["watchlist", "top20", "gainers", "losers"]) {
+  equal(getSignalDetectionConfig({ "ema-pullback": { intervals: ["1d", "1h", "1h"], targetGroup } }, "ema-pullback"), { intervals: ["1h", "1d"], targetGroups: [] }, "legacy settings must retain periods without automatically selecting their old target group");
+}
+equal(getSignalDetectionConfig({ "ema-pullback": { intervals: ["4h"], targetGroup: "watchlist", targetGroups: [] } }, "ema-pullback"), { intervals: ["4h"], targetGroups: [] }, "clearing the new selection must take precedence over any legacy group field");
+assert(!isSignalConfigurations({ "ema-pullback": { intervals: ["15m"], targetGroup: "watchlist", targetGroups: ["volume"] } }), "a legacy field must not conceal an invalid new group selection");
 
 const all: MarketRow[] = Array.from({ length: 25 }, (_, index) => ({
   symbol: `COIN${index}USDT`, baseAsset: `COIN${index}`, lastPrice: index + 1,
@@ -62,4 +77,16 @@ equal(all.map((row) => row.symbol), originalAll, "sorting detection targets must
 const tied = { all: [{ ...all[0], priceChangePercent: 0 }, { ...all[1], priceChangePercent: 0 }], top20: [] };
 equal(selectSignalTargets(tied, [], "losers").map((row) => row.symbol), ["COIN0USDT", "COIN1USDT"], "equal changes must keep the market list's stable order");
 
-console.log("signal configurations: defaults, validation, period normalization, account isolation and market target semantics passed");
+const watchlist = ["COIN24USDT", "COIN2USDT"];
+equal(selectConfiguredSignalTargets(markets, watchlist, []), [], "no selected group must produce no scan targets");
+equal(selectConfiguredSignalTargets(markets, watchlist, ["watchlist", "top20"]).map((row) => row.symbol), ["COIN24USDT", "COIN2USDT", "COIN6USDT", "COIN0USDT"], "group union must preserve selection order and deduplicate overlapping contracts");
+equal(selectConfiguredSignalTargets(markets, watchlist, ["top20", "watchlist"]).map((row) => row.symbol), ["COIN6USDT", "COIN2USDT", "COIN0USDT", "COIN24USDT"], "changing the selected group order must change union order consistently");
+equal(selectConfiguredSignalTargets(markets, watchlist, ["watchlist", "watchlist", "top20"]).map((row) => row.symbol), ["COIN24USDT", "COIN2USDT", "COIN6USDT", "COIN0USDT"], "repeated groups must not duplicate scan targets");
+const combined = selectConfiguredSignalTargets(markets, watchlist, ["watchlist", "top20", "gainers", "losers"]);
+equal(combined.map((row) => row.symbol), ["COIN24USDT", "COIN2USDT", "COIN6USDT", "COIN0USDT", ...originalAll.filter((symbol) => !["COIN24USDT", "COIN2USDT", "COIN6USDT", "COIN0USDT"].includes(symbol))], "combining all groups must keep every available contract exactly once");
+const capVersion = { ...all[2], lastPrice: 999 };
+assert(selectConfiguredSignalTargets({ all, top20: [capVersion] }, ["COIN2USDT"], ["top20", "watchlist"])[0] === capVersion, "overlap must retain the first selected group's market row");
+equal(selectConfiguredSignalTargets(markets, watchlist, []), [], "clearing a previous selection must leave no retained scan targets");
+equal(all.map((row) => row.symbol), originalAll, "merging selected groups must not mutate the shared market list");
+
+console.log("signal configurations: explicit empty defaults, legacy compatibility, multiple group unions, validation, normalization and account isolation passed");

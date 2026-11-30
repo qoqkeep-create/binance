@@ -132,7 +132,7 @@ def _validate_signal_configs(value: object) -> dict:
         raise SettingsValidationError("信号配置类型无效。")
     result = {}
     for signal_type, config in value.items():
-        if not isinstance(config, dict) or set(config) - {"intervals", "targetGroup"}:
+        if not isinstance(config, dict) or set(config) - {"intervals", "targetGroup", "targetGroups"}:
             raise SettingsValidationError("信号配置字段不正确。")
         checked = {}
         if "intervals" in config:
@@ -143,9 +143,17 @@ def _validate_signal_configs(value: object) -> dict:
             checked["intervals"] = [interval for interval in _SIGNAL_INTERVALS if interval in intervals]
         if "targetGroup" in config:
             target_group = config["targetGroup"]
-            if not isinstance(target_group, str) or target_group not in _SIGNAL_TARGET_GROUPS:
+            legacy_valid = isinstance(target_group, str) and target_group in _SIGNAL_TARGET_GROUPS
+            if not legacy_valid and "targetGroups" not in config:
                 raise SettingsValidationError("信号目标币种范围无效。")
-            checked["targetGroup"] = target_group
+            if legacy_valid:
+                checked["targetGroup"] = target_group
+        if "targetGroups" in config:
+            target_groups = config["targetGroups"]
+            if (not isinstance(target_groups, list) or len(target_groups) > 4
+                    or any(not isinstance(group, str) or group not in _SIGNAL_TARGET_GROUPS for group in target_groups)):
+                raise SettingsValidationError("信号目标币种范围须为最多四个有效分组。")
+            checked["targetGroups"] = list(dict.fromkeys(target_groups))
         result[signal_type] = checked
     return result
 
@@ -191,8 +199,10 @@ def merge_settings(existing: object, patch: object) -> dict:
         configs = _validate_signal_configs(current.get("signalConfigs", {}))
         for signal_type, fields in checked.get("signalConfigs", {}).items():
             configs[signal_type] = {**configs.get(signal_type, {}), **fields}
+            if "targetGroups" in fields:
+                configs[signal_type].pop("targetGroup", None)
         merged["signalConfigs"] = {
-            signal_type: {"intervals": ["15m"], "targetGroup": "watchlist", **fields}
+            signal_type: {"intervals": ["15m"], "targetGroups": [], **fields}
             for signal_type, fields in configs.items()
         }
     return validate_patch(merged)
