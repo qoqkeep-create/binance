@@ -1,3 +1,14 @@
+## Web 自选与行情／信号侧栏同源发布（2026-11-30，北京时间）
+
+源码 **`f172ec42700685aaccc4eb073d26f44b1bf9c40b`** 已推送 GitHub `codex/integrated-ios`，并部署到 **47.80.22.243（首尔服务器）**。包含当前完整整合工作区、前轮未上线的自选、盘面价格卡布局／星标以及新的左栏行情／信号切换；此前已提交的配套后端一并纳入。
+
+- 后端：北京时间 **17:53:20** 发布 `integrated-quick-f172ec4`，四应用统一镜像；归档 SHA-256 `fe9770e2f7f424796d0b261e02d3a06be160aabf57425eae7073b5f24b320db8`。已纳入 `watchlist` 偏好校验及此前 EMA 扫描源码（实际信号扫描仍由独立服务提供）；无新 migration。发布前 PENDING／RUNNING／UNKNOWN 命令均为 0，已有活动持仓 2；使用日常应用快路径，没有数据库备份或真实开平仓，MySQL／Redis 未替换。切换后 database／migrations／scheduler 全 true。
+- Web：原子切换 `/opt/trade-tools-integrated/web/integrated/market` 至 `trade-web-20261130-watchlist-signals-f172ec4`；包 SHA-256 `aca5bca8e5485abd09025105c467cd0295032dcd2ae3d1609290ae9fafc7fb4e`，传输校验、Nginx `-t` 和 reload 通过；保留上版 `trade-web-20261130-trade-feedback-798c374`。
+- IP 与 `ba.wow211.com` 的 HTTP 资源校验：HTML `40bbdaa1276a56980ae0c1faaca91d7a4b12c0678e598f1c0a9e157cd9ddc3d1`，JS `index-mMK3A6zC.js`／`3da0f4b6772e5f029a2dd437eed10ec7634614510948477c1ee07f7947837bab`，CSS `index-h1MWgUma.css`／`9fdce8bed9c3211ea5a29a48d58d48155846e70b3270f0052fd27ea101723c88`，两入口均为 200 且与本地逐字节一致。
+- 四周期线上只读信号接口成功，采样数量 15m=147、1h=317、4h=35、1d=176（随扫描变化）；浏览器 IP 入口打开新版登录界面并确认加载上述 JS／CSS。本轮未用真实账号登录验收；完整交互由本地替身覆盖。内置浏览器访问 `ba.wow211.com` 时转到既有 RISKON 登录页，故不把其 HTTP 资源一致等同于浏览器交互验收。`tt.wow211.com` 当前本机 DNS 无法解析，交付使用 IP 入口。
+
+本地 Web 全套测试／构建、后端隔离 15 项、Django check／migration 漂移及差异检查通过。未做真实交易、资金或保护单操作。发布资源及只读验收证据保留在忽略目录 `.integration-runtime/WebSignalsNov30/`。
+
 ## Web 绿色主题统一与交易反馈同源发布（2026-11-30，北京时间）
 
 本次 Web 静态包统一使用“开始验证”按钮的绿色 **`#00A88F`（RGB 0,168,143）**：导航选中态、指标默认色与历史旧色迁移、K 线多头/正值、持仓状态、信号标记、绘图工具和账户 CTA 均改用同一绿色；浅色主题也使用相同品牌色，按钮文字改为对应深色字。当前工作区已完成的持仓免确认、开仓成功反馈和交易抽屉高度调节一并纳入同源 Web 包，后端交易逻辑未修改。
