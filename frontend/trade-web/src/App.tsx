@@ -315,7 +315,7 @@ function TerminalApp() {
         </div>
       </header>
 
-      <div className={`workspace${panelVisible ? "" : " without-insight"}`} data-rail-mode={railMode} hidden={activeNav !== "行情"}>
+      <div className={`workspace${panelVisible ? "" : " without-insight"}`} hidden={activeNav !== "行情"}>
         <aside className="market-rail">
           <div className="market-rail-top">
             <div className="market-rail-switch" data-mode={railMode} role="group" aria-label="左侧列表">
@@ -323,7 +323,7 @@ function TerminalApp() {
               <button type="button" aria-pressed={railMode === "signals"} onClick={() => setRailMode("signals")}><Radio size={14} aria-hidden="true" />信号</button>
             </div>
           </div>
-          {railMode === "signals" ? <SignalMarketRail active={activeNav === "行情"} selectedSymbol={selectedSymbol} selectedInterval={chartPreference.interval} onOpenSymbol={(symbol, interval) => { setSelectedSymbol(symbol); setChartPreference((previous) => ({ ...previous, interval })); setShowAssistant(false); }} /> : <>
+          {railMode === "signals" ? <SignalMarketRail markets={markets} watchlistSymbols={watchlist.symbols} active={activeNav === "行情"} selectedSymbol={selectedSymbol} selectedInterval={chartPreference.interval} onOpenSymbol={(symbol, interval) => { setSelectedSymbol(symbol); setChartPreference((previous) => ({ ...previous, interval })); setShowAssistant(false); }} /> : <>
           <div className="market-tabs"><button className={group === "watchlist" ? "active" : ""} onClick={() => setGroup("watchlist")}>自选</button><button className={group === "top20" ? "active" : ""} onClick={() => setGroup("top20")}>市值前 20</button><button className={group === "gainers" ? "active" : ""} onClick={() => setGroup("gainers")}>涨幅榜</button><button className={group === "losers" ? "active" : ""} onClick={() => setGroup("losers")}>跌幅榜</button></div>
           <div className="search-box"><Search size={15} /><input value={query} maxLength={80} onChange={(event) => setQuery(event.target.value.replace(/\p{C}/gu, ""))} placeholder="搜索交易对" />{query && <button className="clear-search" onClick={() => setQuery("")} aria-label="清除"><X size={13} /></button>}</div>
           {group === "watchlist" && <div className="market-watchlist-actions"><button type="button" className="market-add-watchlist" aria-haspopup="dialog" onClick={() => setWatchlistDialogOpen(true)}><Star size={14} aria-hidden="true" />添加自选</button></div>}

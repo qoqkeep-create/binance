@@ -67,6 +67,18 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
 }
 
 {
+  const calls: string[] = [];
+  await withFetch(async (input) => { const interval = intervalOf(input); calls.push(interval); return response(interval, [row("BTCUSDT", interval, 1000)]); }, async () => {
+    const rows = await fetchRecentSignals(undefined, ["1h", "15m", "1h"]);
+    equal(calls, ["1h", "15m"], "account detection requests only its configured periods once each");
+    equal(rows.map((item) => item.interval).sort(), ["15m", "1h"], "unconfigured periods never enter the account feed");
+    await rejected(fetchRecentSignals(undefined, []), "周期");
+    await rejected(fetchRecentSignals(undefined, ["5m"]), "周期");
+    assert(calls.length === 2, "invalid configured periods cannot trigger requests");
+  });
+}
+
+{
   const signals: AbortSignal[] = [];
   await withFetch(async (_input, init) => new Promise<Response>((_resolve, reject) => {
     const signal = init?.signal;

@@ -4,13 +4,12 @@ import { v1Path } from "./lib/runtime";
 import { getPerpetualSymbols } from "./lib/binance";
 import KlineChart from "./KlineChart";
 import type { SignalMarker } from "./lib/signalMarkerView";
-import { SIGNAL_TYPES, SIGNAL_INTERVALS as INTERVALS, SIGNAL_INTERVAL_LABEL as INTERVAL_LABEL, fetchSignalList, signalAge, signalsWithinFourHours, type SignalRow } from "./lib/signals";
+import { SIGNAL_TYPES, SIGNAL_INTERVALS as INTERVALS, SIGNAL_INTERVAL_LABEL as INTERVAL_LABEL, signalAge, type SignalRow } from "./lib/signals";
 import { useSignalClock } from "./useSignalClock";
+import SignalConfiguration from "./SignalConfiguration";
 export type { SignalRow } from "./lib/signals";
 interface HistoryPayload { symbol: string; interval: string; window_days: number; items: SignalRow[] }
 interface Envelope<T> { code: number; message?: string; data: T }
-
-const SIGNAL_DESC = "EMA21/55/144 多头排列满 30 根后，下影线回踩 EMA55 或 EMA144；信号由日本行情探测机独立计算，回发展示";
 
 function rowToMarker(row: SignalRow): SignalMarker {
   return { time: Math.floor(row.trigger_time / 1000), price: row.price };
@@ -31,14 +30,7 @@ export default function SignalPage({ onOpenSymbol }: {
 }) {
   const [view, setView] = useState<"types" | "verify">("types");
   const [activeType, setActiveType] = useState(SIGNAL_TYPES[0].id);
-  const [interval, setInterval] = useState("1h");
-  const [items, setItems] = useState<SignalRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [refreshedAt, setRefreshedAt] = useState<number | null>(null);
-  const [scopeOpen, setScopeOpen] = useState(false);
   const now = useSignalClock();
-  const recentRows = signalsWithinFourHours(items, Math.max(now, refreshedAt ?? 0));
 
   // 信号验证：币种搜索（下拉结果）＋验证类型＋周期（含全部）＋开始验证
   const [verifySymbols, setVerifySymbols] = useState<string[] | null>(null);
@@ -50,31 +42,6 @@ export default function SignalPage({ onOpenSymbol }: {
   const [verifyLoading, setVerifyLoading] = useState(false);
   const [verifyError, setVerifyError] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ symbol: string; interval: string; periodLabel: string; markers: SignalMarker[] } | null>(null);
-
-  const load = (signal?: AbortSignal) => {
-    setLoading(true);
-    setError(null);
-    fetchSignalList(interval, signal)
-      .then((rows) => { setItems(rows); setRefreshedAt(Date.now()); })
-      .catch((cause: unknown) => {
-        if (signal?.aborted) return;
-        setError(cause instanceof Error ? cause.message : "信号服务不可用");
-        setItems([]);
-      })
-      .finally(() => { if (!signal?.aborted) setLoading(false); });
-  };
-
-  useEffect(() => {
-    const controller = new AbortController();
-    load(controller.signal);
-    const timer = window.setInterval(() => {
-      fetchSignalList(interval)
-        .then((rows) => { setItems(rows); setRefreshedAt(Date.now()); })
-        .catch(() => { /* 轮询失败保持上次列表 */ });
-    }, 30_000);
-    return () => { controller.abort(); window.clearInterval(timer); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [interval]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -131,15 +98,13 @@ export default function SignalPage({ onOpenSymbol }: {
     });
   };
 
-  const activeTypeMeta = useMemo(() => SIGNAL_TYPES.find((type) => type.id === activeType) ?? SIGNAL_TYPES[0], [activeType]);
-
   return (
     <div className="pg-scroll signal-page">
       <div className="signal-layout">
         <aside className="signal-rail">
           <div className="signal-rail-head">
             <div><div className="eyebrow">SIGNALS</div><h2>{view === "verify" ? "信号验证" : "信号类型"}</h2></div>
-            <button type="button" className={`signal-verify-toggle ${view === "verify" ? "active" : ""}`} onClick={() => setView(view === "verify" ? "types" : "verify")} title={view === "verify" ? "返回信号列表" : "信号验证"} aria-label={view === "verify" ? "返回信号列表" : "信号验证"} aria-pressed={view === "verify"}>
+            <button type="button" className={`signal-verify-toggle ${view === "verify" ? "active" : ""}`} onClick={() => setView(view === "verify" ? "types" : "verify")} title={view === "verify" ? "返回信号配置" : "信号验证"} aria-label={view === "verify" ? "返回信号配置" : "信号验证"} aria-pressed={view === "verify"}>
               <FlaskConical size={16} aria-hidden="true" />
             </button>
           </div>
@@ -199,56 +164,7 @@ export default function SignalPage({ onOpenSymbol }: {
         </aside>
         <main className="signal-main">
           {view === "types" ? (
-            <>
-              <div className="signal-toolbar">
-                <div className="signal-toolbar-left">
-                  <div className="signal-filters">
-                    {INTERVALS.map((candidate) => (
-                      <button key={candidate} className={`signal-chip ${interval === candidate ? "active" : ""}`} onClick={() => setInterval(candidate)}>{INTERVAL_LABEL[candidate]}</button>
-                    ))}
-                  </div>
-                  <div className="signal-toolbar-actions">
-                    <div className="scope-select">
-                      <button className="signal-chip scope-chip" onClick={() => setScopeOpen((open) => !open)} aria-expanded={scopeOpen}>
-                        扫描范围：全市场
-                      </button>
-                      {scopeOpen && (
-                        <div className="scope-popover">
-                          <div className="scope-popover-head"><strong>扫描范围</strong><span className="signal-chip">全市场</span></div>
-                          <p>当前扫描全部 USDT 合约；自定义范围配置即将上线。</p>
-                        </div>
-                      )}
-                    </div>
-                    <div className="signal-refresh-row">
-                      <button className="signal-refresh" type="button" onClick={() => load()} title="立即刷新">
-                        <RefreshCw size={14} className={loading ? "spin" : ""} /> 刷新
-                      </button>
-                      {refreshedAt !== null && <span className="signal-updated">{signalAge(refreshedAt, now)}更新</span>}
-                    </div>
-                  </div>
-                </div>
-                <div className="signal-desc">
-                  <strong>{activeTypeMeta.name}</strong>
-                  <span>{SIGNAL_DESC}</span>
-                </div>
-              </div>
-              <div className="signal-table-head"><span>币种</span><span>最近 4 小时</span></div>
-              {loading && <div className="loading-row" role="status"><RefreshCw size={14} className="spin" /> 正在同步信号…</div>}
-              {!loading && error && (
-                <div className="loading-row"><span role="status">{error}</span><button className="market-retry" type="button" onClick={() => load()}>重试</button></div>
-              )}
-              {!loading && !error && recentRows.length === 0 && <div className="signal-empty">最近 4 小时暂无信号</div>}
-              {!loading && !error && recentRows.length > 0 && (
-                <div className="signal-verify-list">
-                  {recentRows.map((row) => (
-                    <button key={`${row.symbol}-${row.trigger_time}`} type="button" className="signal-row" onClick={() => onOpenSymbol(row.symbol, row.interval)}>
-                      <span className="signal-symbol"><strong>{row.symbol.replace(/USDT$/, "")}<small>/USDT</small></strong></span>
-                      <time className="signal-time" dateTime={new Date(row.trigger_time).toISOString()}>{signalAge(row.trigger_time, now)}</time>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </>
+            <SignalConfiguration signalType={activeType} onOpenSymbol={onOpenSymbol} />
           ) : (
             <>
               <div className="signal-verify-head">

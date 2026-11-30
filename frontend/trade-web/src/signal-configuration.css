@@ -1,0 +1,47 @@
+.signal-configuration { display: flex; flex: 1; flex-direction: column; gap: 18px; min-width: 0; min-height: 0; overflow-y: auto; color: var(--text); font-family: var(--font-ui); scrollbar-width: thin; scrollbar-color: var(--line-bright) transparent; }
+.signal-config-periods { display: flex; flex: none; align-items: center; gap: 8px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.signal-config-periods h2 { flex: none; margin: 0; font-size: 12px; font-weight: 600; }
+.signal-config-selected-periods { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.signal-config-period { display: inline-flex; align-items: center; min-height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg-elevated); font-size: 11px; }
+.signal-config-add-period { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 5px; color: var(--green); background: var(--bg-elevated); }
+.signal-config-add-period:hover { border-color: var(--green); background: color-mix(in srgb, var(--green) 10%, var(--bg-elevated)); }
+.signal-config-scan { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.signal-config-scan h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.signal-config-groups { display: flex; flex-wrap: wrap; gap: 6px; }
+.signal-config-groups button { min-height: 30px; padding: 0 12px; border: 1px solid var(--line); border-radius: 5px; color: var(--muted); background: var(--bg-elevated); font: 500 11px var(--font-ui); }
+.signal-config-groups button:hover { color: var(--text); border-color: var(--line-bright); }
+.signal-config-groups button.active { color: var(--green); border-color: var(--green); background: color-mix(in srgb, var(--green) 12%, var(--bg-elevated)); }
+.signal-config-target-heading { display: flex; align-items: center; gap: 10px; padding-top: 4px; }
+.signal-config-target-heading h4 { margin: 0; font-size: 12px; font-weight: 600; }
+.signal-config-target-heading > span { color: var(--muted-dark); font-size: 10px; }
+.signal-config-markets { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 8px; min-width: 0; }
+.signal-config-market { display: flex; flex: 0 1 230px; align-items: center; gap: 10px; width: 230px; max-width: 100%; min-width: 0; min-height: 58px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 6px; color: var(--text); background: var(--panel); text-align: left; }
+.signal-config-market:hover { border-color: var(--line-bright); background: var(--panel-hover); }
+.signal-config-symbol { flex: 1; min-width: 0; }
+.signal-config-symbol strong { overflow-wrap: anywhere; font-size: 13px; font-weight: 700; }
+.signal-config-symbol small { margin-left: 3px; color: var(--muted); font-size: 9px; font-weight: 500; white-space: nowrap; }
+.signal-config-quote { display: flex; flex: none; flex-direction: column; align-items: flex-end; gap: 3px; font-variant-numeric: tabular-nums; }
+.signal-config-quote strong { font-size: 13px; font-weight: 500; }
+.signal-config-quote small { font-size: 11px; }
+.signal-config-status { display: flex; align-items: center; gap: 7px; margin: 0; min-height: 58px; color: var(--muted-dark); font-size: 12px; line-height: 1.5; }
+.signal-config-error { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 58px; color: var(--red); font-size: 12px; line-height: 1.5; }
+.signal-config-error button { flex: none; min-height: 28px; padding: 0 9px; border: 1px solid var(--line); border-radius: 5px; color: var(--text); background: var(--bg-elevated); font: inherit; }
+.signal-configuration button:focus-visible, .signal-period-dialog button:focus-visible, .signal-period-dialog input:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.signal-period-dialog { width: min(360px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); margin: auto; padding: 0; overflow-y: auto; border: 1px solid var(--line-bright); border-radius: 10px; color: var(--text); background: var(--panel); font-family: var(--font-ui); box-shadow: 0 24px 64px #0006; }
+.signal-period-dialog::backdrop { background: #0008; }
+.signal-period-dialog header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px 10px; }
+.signal-period-dialog h2 { margin: 0; font-size: 14px; font-weight: 600; }
+.signal-period-close { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 5px; color: var(--muted); background: transparent; }
+.signal-period-close:hover { color: var(--text); background: var(--panel-hover); }
+.signal-period-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 0 16px 16px; }
+.signal-period-options label { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg-elevated); font-size: 12px; cursor: pointer; }
+.signal-period-options label:has(input:checked) { border-color: color-mix(in srgb, var(--green) 45%, var(--line)); background: color-mix(in srgb, var(--green) 8%, var(--bg-elevated)); }
+.signal-period-options input { flex: none; width: 14px; height: 14px; margin: 0; accent-color: var(--green); cursor: pointer; }
+.signal-period-error { margin: -4px 16px 12px; color: var(--red); font-size: 11px; }
+.signal-period-dialog footer { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); }
+.signal-period-dialog footer button { min-width: 66px; min-height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 5px; font: 500 12px var(--font-ui); }
+.signal-period-cancel { color: var(--text); background: var(--bg-elevated); }
+.signal-period-cancel:hover { background: var(--panel-hover); }
+.signal-period-dialog footer .signal-period-confirm { border-color: var(--green); color: #06281c; background: var(--green); }
+.signal-period-confirm:disabled { opacity: .45; cursor: default; }
+@media (max-width: 700px) { .signal-configuration { overflow-y: visible; }.signal-config-periods { align-items: flex-start; }.signal-config-periods h2 { padding-top: 7px; } }

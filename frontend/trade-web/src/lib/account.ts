@@ -20,7 +20,7 @@ export interface SettingsResponse {
   updatedAt: string | number | null;
 }
 
-export const preferenceKeys = ["theme", "activeNav", "marketGroup", "selectedSymbol", "marketQuery", "showInsightPanel", "assistantTopInterval", "chart"] as const;
+export const preferenceKeys = ["theme", "activeNav", "marketGroup", "selectedSymbol", "marketQuery", "showInsightPanel", "assistantTopInterval", "chart", "signalConfigs"] as const;
 
 export class AccountApiError extends Error {
   readonly status: number;
@@ -48,10 +48,28 @@ export function isPreferenceObject(value: unknown): value is Record<string, unkn
 export function mergePreferenceSettings(base: AccountSettings, patch: AccountSettings): AccountSettings {
   const merged = { ...base, ...patch };
   if (isPreferenceObject(base.chart) && isPreferenceObject(patch.chart)) merged.chart = { ...base.chart, ...patch.chart };
+  if (isPreferenceObject(patch.signalConfigs)) {
+    const configs = isPreferenceObject(base.signalConfigs) ? { ...base.signalConfigs } : {};
+    for (const [type, fields] of Object.entries(patch.signalConfigs)) {
+      configs[type] = isPreferenceObject(configs[type]) && isPreferenceObject(fields) ? { ...configs[type], ...fields } : fields;
+    }
+    merged.signalConfigs = configs;
+  }
   return merged;
 }
 
 export function preferencePatch(key: string, previous: unknown, next: unknown): AccountSettings {
+  if (key === "signalConfigs" && isPreferenceObject(next)) {
+    const prior = isPreferenceObject(previous) ? previous : {};
+    const changed: AccountSettings = {};
+    for (const [type, fields] of Object.entries(next)) {
+      if (!isPreferenceObject(fields)) continue;
+      const previousFields = isPreferenceObject(prior[type]) ? prior[type] : {};
+      const patch = Object.fromEntries(Object.entries(fields).filter(([field, value]) => value !== undefined && JSON.stringify(value) !== JSON.stringify(previousFields[field])));
+      if (Object.keys(patch).length) changed[type] = patch;
+    }
+    return Object.keys(changed).length ? { signalConfigs: changed } : {};
+  }
   if (key !== "chart" || !isPreferenceObject(next)) return { [key]: next };
   const prior = isPreferenceObject(previous) ? previous : {};
   const changed = Object.fromEntries(Object.entries(next).filter(([field, value]) => value !== undefined && JSON.stringify(value) !== JSON.stringify(prior[field])));
@@ -62,7 +80,18 @@ export function preferencePatch(key: string, previous: unknown, next: unknown): 
 export function acknowledgePreferencePatch(pending: AccountSettings, sent: AccountSettings): AccountSettings {
   const remaining = { ...pending };
   for (const [key, value] of Object.entries(sent)) {
-    if (key === "chart" && isPreferenceObject(value) && isPreferenceObject(remaining.chart)) {
+    if (key === "signalConfigs" && isPreferenceObject(value) && isPreferenceObject(remaining.signalConfigs)) {
+      const configs = { ...remaining.signalConfigs };
+      for (const [type, fields] of Object.entries(value)) {
+        if (!isPreferenceObject(fields) || !isPreferenceObject(configs[type])) continue;
+        const pendingFields = { ...configs[type] };
+        for (const [field, setting] of Object.entries(fields)) if (JSON.stringify(pendingFields[field]) === JSON.stringify(setting)) delete pendingFields[field];
+        if (Object.keys(pendingFields).length) configs[type] = pendingFields;
+        else delete configs[type];
+      }
+      if (Object.keys(configs).length) remaining.signalConfigs = configs;
+      else delete remaining.signalConfigs;
+    } else if (key === "chart" && isPreferenceObject(value) && isPreferenceObject(remaining.chart)) {
       const chart = { ...remaining.chart };
       for (const [field, setting] of Object.entries(value)) if (JSON.stringify(chart[field]) === JSON.stringify(setting)) delete chart[field];
       if (Object.keys(chart).length) remaining.chart = chart;

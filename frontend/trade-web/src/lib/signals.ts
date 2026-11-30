@@ -78,13 +78,15 @@ function identity(row: SignalRow) {
 }
 
 /** Latest hit per symbol/interval from all four scans, ordered globally before any UI limit. */
-export async function fetchRecentSignals(signal?: AbortSignal): Promise<SignalRow[]> {
+export async function fetchRecentSignals(signal?: AbortSignal, intervals: readonly string[] = SIGNAL_INTERVALS): Promise<SignalRow[]> {
   if (signal?.aborted) throw aborted();
+  const requested = [...new Set(intervals)];
+  if (!requested.length || !requested.every(validInterval)) throw new Error("信号周期不正确。");
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal?.addEventListener("abort", abort, { once: true });
   try {
-    const groups = await Promise.all(SIGNAL_INTERVALS.map((interval) => fetchSignalList(interval, controller.signal)));
+    const groups = await Promise.all(requested.map((interval) => fetchSignalList(interval, controller.signal)));
     if (signal?.aborted) throw aborted();
     const unique = new Map<string, SignalRow>();
     groups.flat().forEach((row) => { if (!unique.has(identity(row))) unique.set(identity(row), row); });

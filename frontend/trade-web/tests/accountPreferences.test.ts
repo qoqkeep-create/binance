@@ -17,4 +17,9 @@ equal(acknowledgePreferencePatch({ chart: { interval: "240", timeFrame: "6M" } }
   { chart: { timeFrame: "6M" } }, "acknowledgment clears only fields sent by the request");
 equal(acknowledgePreferencePatch({ marketQuery: "SOL", chart: { interval: "60" } }, { marketQuery: "SOL", chart: { interval: "60" } }), {}, "successful write drains matching pending fields");
 equal(sanitizeSettings({ theme: "dark", userId: "other", session: "secret", password: "private" }), { theme: "dark" }, "only preference keys are accepted");
+const signalPatch = preferencePatch("signalConfigs", { "ema-pullback": { intervals: ["15m"], targetGroup: "watchlist" } }, { "ema-pullback": { intervals: ["15m", "4h"], targetGroup: "watchlist" } });
+equal(signalPatch, { signalConfigs: { "ema-pullback": { intervals: ["15m", "4h"] } } }, "period changes do not overwrite another device's selected targets");
+equal(mergePreferenceSettings({ signalConfigs: { "ema-pullback": { intervals: ["15m"], targetGroup: "top20" } } }, signalPatch), { signalConfigs: { "ema-pullback": { intervals: ["15m", "4h"], targetGroup: "top20" } } }, "retry merges remote targets with local periods");
+equal(acknowledgePreferencePatch({ signalConfigs: { "ema-pullback": { intervals: ["1h"], targetGroup: "gainers" } } }, { signalConfigs: { "ema-pullback": { intervals: ["15m"], targetGroup: "gainers" } } }), { signalConfigs: { "ema-pullback": { intervals: ["1h"] } } }, "an older signal save cannot clear newer period edits");
+equal(acknowledgePreferencePatch(signalPatch, signalPatch), {}, "successful signal save drains matching dirty fields");
 console.log("Account preference merge tests passed");

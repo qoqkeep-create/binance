@@ -1,4 +1,3 @@
-.workspace[data-rail-mode="signals"] { --market-rail-width: 198px; }
 .market-rail-top { flex: none; padding: 14px 12px 12px; }
 .market-rail-switch { position: relative; display: grid; grid-template-columns: 1fr 1fr; isolation: isolate; padding: 3px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-deep); }
 .market-rail-switch::before { content: ''; position: absolute; z-index: -1; inset: 3px auto 3px 3px; width: calc(50% - 3px); border: 1px solid color-mix(in srgb, var(--line-bright) 45%, var(--line)); border-radius: 5px; background: var(--panel-hover); box-shadow: 0 1px 3px #0001; transition: transform .2s ease; }

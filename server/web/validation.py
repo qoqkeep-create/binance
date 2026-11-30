@@ -123,6 +123,33 @@ def _validate_indicator_settings(value: object) -> dict:
     return result
 
 
+_SIGNAL_INTERVALS = ("15m", "1h", "4h", "1d")
+_SIGNAL_TARGET_GROUPS = {"watchlist", "top20", "gainers", "losers"}
+
+
+def _validate_signal_configs(value: object) -> dict:
+    if not isinstance(value, dict) or set(value) - {"ema-pullback"}:
+        raise SettingsValidationError("信号配置类型无效。")
+    result = {}
+    for signal_type, config in value.items():
+        if not isinstance(config, dict) or set(config) - {"intervals", "targetGroup"}:
+            raise SettingsValidationError("信号配置字段不正确。")
+        checked = {}
+        if "intervals" in config:
+            intervals = config["intervals"]
+            if (not isinstance(intervals, list) or not 1 <= len(intervals) <= 4
+                    or any(not isinstance(interval, str) or interval not in _SIGNAL_INTERVALS for interval in intervals)):
+                raise SettingsValidationError("信号周期须为 15m、1h、4h 或 1d，且至少选择一个。")
+            checked["intervals"] = [interval for interval in _SIGNAL_INTERVALS if interval in intervals]
+        if "targetGroup" in config:
+            target_group = config["targetGroup"]
+            if not isinstance(target_group, str) or target_group not in _SIGNAL_TARGET_GROUPS:
+                raise SettingsValidationError("信号目标币种范围无效。")
+            checked["targetGroup"] = target_group
+        result[signal_type] = checked
+    return result
+
+
 def validate_patch(value: object) -> dict:
     if not isinstance(value, dict):
         raise SettingsValidationError("设置须为 JSON 对象。")
@@ -132,7 +159,7 @@ def validate_patch(value: object) -> dict:
         "marketGroup": {"top20", "watchlist", "alts", "gainers", "losers"},
         "assistantTopInterval": {"2m", "5m", "10m"},
     }
-    allowed = set(enums) | {"selectedSymbol", "marketQuery", "showInsightPanel", "chart"}
+    allowed = set(enums) | {"selectedSymbol", "marketQuery", "showInsightPanel", "chart", "signalConfigs"}
     if set(value) - allowed:
         raise SettingsValidationError("包含不支持的个人设置。")
     result = {}
@@ -145,15 +172,27 @@ def validate_patch(value: object) -> dict:
             _visible_text(item, max_length=80, message="搜索条件须不超过 80 个可见字符。")
         if key == "showInsightPanel" and type(item) is not bool:
             raise SettingsValidationError("面板设置须为布尔值。")
-        result[key] = _validate_chart(item) if key == "chart" else item
+        if key == "chart":
+            item = _validate_chart(item)
+        elif key == "signalConfigs":
+            item = _validate_signal_configs(item)
+        result[key] = item
     return result
 
 
 def merge_settings(existing: object, patch: object) -> dict:
-    allowed = {"theme", "activeNav", "marketGroup", "selectedSymbol", "marketQuery", "showInsightPanel", "assistantTopInterval", "chart"}
+    allowed = {"theme", "activeNav", "marketGroup", "selectedSymbol", "marketQuery", "showInsightPanel", "assistantTopInterval", "chart", "signalConfigs"}
     current = {key: value for key, value in existing.items() if key in allowed} if isinstance(existing, dict) else {}
     checked = validate_patch(patch)
     merged = {**current, **checked}
     if isinstance(current.get("chart"), dict) and isinstance(checked.get("chart"), dict):
         merged["chart"] = {**current["chart"], **checked["chart"]}
+    if "signalConfigs" in merged:
+        configs = _validate_signal_configs(current.get("signalConfigs", {}))
+        for signal_type, fields in checked.get("signalConfigs", {}).items():
+            configs[signal_type] = {**configs.get(signal_type, {}), **fields}
+        merged["signalConfigs"] = {
+            signal_type: {"intervals": ["15m"], "targetGroup": "watchlist", **fields}
+            for signal_type, fields in configs.items()
+        }
     return validate_patch(merged)
