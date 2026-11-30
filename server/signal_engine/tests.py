@@ -13,23 +13,32 @@ from market_stream.models import MarketCandle
 
 def trend_rows(count, step, base=100.0):
     rows = []
-    for i in range(count):
+    # The updated rule requires an observable Supertrend down→up event. Keep a
+    # rising EMA structure, add one decisive bearish candle, then recover
+    # rapidly; the final pullback remains inside the 60-bar ST window.
+    crash_index = max(10, count - 70)
+    for i in range(crash_index):
         close = base + i * step
-        rows.append((i * 900_000, close * 0.998, close))
+        rows.append((i * 900_000, close - 0.1, close))
+    # 0.7 keeps enough EMA alignment after the real down→up flip while the
+    # final pullback remains exactly inside the new 60-bar window.
+    crash_close = base * 0.7
+    rows.append((crash_index * 900_000, crash_close - 1, crash_close))
+    for i in range(crash_index + 1, count):
+        close = crash_close + (i - crash_index) * max(step, 2.0)
+        rows.append((i * 900_000, close - 1, close))
     return rows
 
 
 def pullback_at(rows, level_period, dip_ratio, close_target=None):
     """最后一根 K 线最低价打穿均线、收盘仍在其上方。返回修改后的 rows。"""
-    closes = [row[2] for row in rows]
-    series = ema.ema(closes, level_period)
-    level = series[-1]
     last = list(rows[-1])
+    last[2] = rows[-1][2] if close_target is None else close_target
+    rows[-1] = tuple(last)
+    # Recompute after setting the trigger close so the synthetic low touches
+    # the same EMA value the detector sees at t.
+    level = ema.ema([row[2] for row in rows], level_period)[-1]
     last[1] = level * (1 - dip_ratio)
-    if close_target is None:
-        last[2] = closes[-1]
-    else:
-        last[2] = close_target
     rows[-1] = tuple(last)
     return rows
 
@@ -93,7 +102,7 @@ class PullbackScanTests(TestCase):
         e144_value = ema.ema([row[2] for row in rows], ema.SLOW)[-1]
         last = list(rows[-1])
         last[1] = e144_value * 0.99
-        last[2] = e144_value * 0.999  # 收盘跌破 EMA144：有效跌破，不算回踩
+        last[2] = e144_value * 0.95  # 收盘跌破 EMA144：有效跌破，不算回踩
         rows[-1] = tuple(last)
         hit = pullback_scan("BTCUSDT", "15m", rows)
         self.assertIsNone(hit)
@@ -119,15 +128,15 @@ class PullbackHitsTests(TestCase):
         rows = trend_rows(300, 0.01)
         closes = [row[2] for row in rows]
         e55 = ema.ema(closes, ema.MID)
-        # 220 与 225 间隔 5（≥3）都触发；222 与 220 间隔 2（<3）被去重。
-        for index in (220, 225):
+        # 285 与 290 间隔 5（≥3）都触发；287 与 285 间隔 2（<3）被去重。
+        for index in (285, 290):
             self._dip(rows, index, e55, None)
-        self._dip(rows, 222, e55, None)
+        self._dip(rows, 287, e55, None)
         hits = pullback_hits("BTCUSDT", "15m", rows)
         self.assertEqual(len(hits), 2)
         self.assertTrue(all(h["trigger_time"] for h in hits))
-        self.assertEqual(hits[0]["trigger_time"], rows[220][0] + ema.INTERVAL_MS["15m"] - 1)
-        self.assertEqual(hits[1]["trigger_time"], rows[225][0] + ema.INTERVAL_MS["15m"] - 1)
+        self.assertEqual(hits[0]["trigger_time"], rows[285][0] + ema.INTERVAL_MS["15m"] - 1)
+        self.assertEqual(hits[1]["trigger_time"], rows[290][0] + ema.INTERVAL_MS["15m"] - 1)
 
     def test_no_hits_before_30_aligned_bars(self):
         rows = decline_then_rise(decline=235, rise=25)
@@ -141,10 +150,31 @@ class PullbackHitsTests(TestCase):
         e144 = ema.ema(closes, ema.SLOW)
         last = list(rows[-1])
         last[1] = e144[-1] * 0.99
-        last[2] = e144[-1] * 0.999
+        last[2] = e144[-1] * 0.95
         rows[-1] = tuple(last)
         hits = pullback_hits("BTCUSDT", "15m", rows)
         self.assertEqual(hits, [])
+
+    def test_supertrend_flip_window_is_one_to_sixty_bars_inclusive(self):
+        rows = [(index * 900_000, 99.9 + index * 0.1, 100.0 + index * 0.1) for index in range(260)]
+        closes = [row[2] for row in rows]
+        e55 = ema.ema(closes, ema.MID)
+        flip = 198
+        directions = ["down"] * flip + ["up"] * (len(rows) - flip)
+        with patch("signal_engine.ema._supertrend_directions", return_value=directions):
+            for distance in (1, 60):
+                candidate = flip + distance
+                current = list(rows[candidate])
+                current[1] = e55[candidate - ema.MID + 1] * 0.999
+                rows[candidate] = tuple(current)
+                hits = pullback_hits("BTCUSDT", "15m", rows)
+                self.assertTrue(any(hit["trigger_time"] == rows[candidate][0] + ema.INTERVAL_MS["15m"] - 1 for hit in hits))
+            candidate = flip + 61
+            current = list(rows[candidate])
+            current[1] = e55[candidate - ema.MID + 1] * 0.999
+            rows[candidate] = tuple(current)
+            hits = pullback_hits("BTCUSDT", "15m", rows)
+            self.assertFalse(any(hit["trigger_time"] == rows[candidate][0] + ema.INTERVAL_MS["15m"] - 1 for hit in hits))
 
 
 class HistoryScanTests(TestCase):
@@ -152,7 +182,7 @@ class HistoryScanTests(TestCase):
         import time
 
         rows = pullback_at(trend_rows(260, 0.01), ema.MID, 0.001)
-        base_open = int(time.time() * 1000) - 259 * 900_000
+        base_open = int(time.time() * 1000) - 260 * 900_000
         MarketCandle.objects.bulk_create([
             MarketCandle(
                 symbol="BTCUSDT",

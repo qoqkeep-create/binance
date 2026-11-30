@@ -1,7 +1,8 @@
 """EMA 21/55/144 多头排列回踩信号（信号模块，日本部署）。
 
-规则（用户拍板）：EMA21 > EMA55 > EMA144 多头排列成立满 30 根 K 线后，
-出现下影线回踩（最低价触及/穿过 EMA55 或 EMA144、收盘价仍在其上方）。
+规则（用户拍板）：最近一次 Supertrend 从空头翻为多头后的 60 根 K 线内，
+EMA21 > EMA55 > EMA144 多头排列成立满 30 根 K 线后，出现下影线回踩
+（最低价触及/穿过 EMA55 或 EMA144、收盘价仍在其上方）。
 
 扫描结果写缓存供 API 读取；本模块只读本地行情库，不依赖首尔任何服务。
 """
@@ -18,6 +19,7 @@ logger = logging.getLogger(__name__)
 
 FAST, MID, SLOW = 21, 55, 144
 ALIGNMENT_BARS = 30
+SUPERTREND_LOOKBACK = 60
 INTERVALS = ("15m", "1h", "4h", "1d")
 INTERVAL_MS = {"15m": 900_000, "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000}
 # 覆盖 EMA144 完整热身 + 排列窗口 + 回踩判断；220 根足够且留出余量。
@@ -28,7 +30,7 @@ MIN_GAP_BARS = 3
 HISTORY_DAYS = 365
 RECENT_SIGNAL_WINDOW_MS = 4 * 60 * 60 * 1000
 
-LIST_CACHE_KEY = "signal:list:v2"
+LIST_CACHE_KEY = "signal:list:v3"
 LIST_CACHE_TTL = RECENT_SIGNAL_WINDOW_MS // 1000
 SCAN_SYMBOL_BATCH_SIZE = 32
 CONFIG_KEY = "signal:scan:config"
@@ -59,7 +61,7 @@ def _at(series, period, index):
     return series[index - period + 1]
 
 
-def _hit(symbol, interval, rows, index, e21, e55, e144):
+def _hit(symbol, interval, rows, index, e21, e55, e144, *, supertrend_flip_index=None):
     """构建 index 处回踩信号 dict；不满足返回 None。"""
     e55_value = _at(e55, MID, index)
     e144_value = _at(e144, SLOW, index)
@@ -78,7 +80,7 @@ def _hit(symbol, interval, rows, index, e21, e55, e144):
     strength = (mid_value - level_value) / level_value if level_value else 0.0
     depth = (close - level_value) / level_value if level_value else 0.0
     score = min(100, max(1, int((strength * 500 + depth * 300 + 20))))
-    return {
+    hit = {
         "symbol": symbol,
         "interval": interval,
         "direction": "long",
@@ -88,7 +90,48 @@ def _hit(symbol, interval, rows, index, e21, e55, e144):
         "price": round(close, 8),
         "trigger_time": rows[index][0] + INTERVAL_MS[interval] - 1,
         "score": score,
+        "supertrend_lookback": SUPERTREND_LOOKBACK,
     }
+    if supertrend_flip_index is not None:
+        hit["supertrend_flip_time"] = rows[supertrend_flip_index][0]
+    return hit
+
+
+def _candle_rows(rows, interval):
+    """Convert production OHLC rows for the shared project Supertrend code."""
+    from signal_engine.st_ema_wick import Candle
+
+    duration = INTERVAL_MS[interval]
+    candles = []
+    for index, row in enumerate(rows):
+        if len(row) >= 6:
+            open_time, open_price, high, low, close, close_time = row[:6]
+            candles.append(Candle(
+                int(open_time), float(open_price), float(high), float(low),
+                float(close), int(close_time), True,
+            ))
+            continue
+        # Legacy pure-EMA rows contain (open_time, low, close). This keeps the
+        # helper deterministic for callers while production always supplies
+        # complete OHLC from MarketCandle.
+        open_time, low, close = row[:3]
+        close = float(close)
+        low = float(low)
+        open_price = float(rows[index - 1][2]) if index else close
+        high = max(open_price, close, low)
+        candles.append(Candle(
+            int(open_time), open_price, high, low, close,
+            int(open_time) + duration - 1, True,
+        ))
+    return candles
+
+
+def _supertrend_directions(rows, interval):
+    """Return semantic up/down values from the current Web ST implementation."""
+    from signal_engine.st_ema_wick import supertrend
+
+    _, directions = supertrend(_candle_rows(rows, interval))
+    return directions
 
 
 def pullback_hits(symbol, interval, rows):
@@ -108,11 +151,21 @@ def pullback_hits(symbol, interval, rows):
     e144 = ema(closes, SLOW)
     if e21 is None or e55 is None or e144 is None:
         return []
+    directions = _supertrend_directions(rows, interval)
 
     hits = []
     last_break = -1
     last_hit_index = -SLOW
+    last_flip = None
     for index in range(SLOW - 1, n):
+        direction = directions[index]
+        # The requested addition is a time window after the latest down→up
+        # event. It does not add a separate "still bullish at t" requirement;
+        # an intervening down leg therefore does not erase the event window.
+        if direction == "up" and index > 0 and directions[index - 1] == "down":
+            last_flip = index
+        if last_flip is None or not 1 <= index - last_flip <= SUPERTREND_LOOKBACK:
+            continue
         if _at(e21, FAST, index) <= _at(e55, MID, index) or _at(e55, MID, index) <= _at(e144, SLOW, index):
             last_break = index
             continue
@@ -120,7 +173,7 @@ def pullback_hits(symbol, interval, rows):
             continue
         if index - last_hit_index < MIN_GAP_BARS:
             continue
-        hit = _hit(symbol, interval, rows, index, e21, e55, e144)
+        hit = _hit(symbol, interval, rows, index, e21, e55, e144, supertrend_flip_index=last_flip)
         if hit is not None:
             hits.append(hit)
             last_hit_index = index
@@ -128,15 +181,17 @@ def pullback_hits(symbol, interval, rows):
 
 
 def lows_at(rows, index):
-    return float(rows[index][1])
+    row = rows[index]
+    return float(row[3] if len(row) >= 6 else row[1])
 
 
 def closes_at(rows, index):
-    return float(rows[index][2])
+    row = rows[index]
+    return float(row[4] if len(row) >= 6 else row[2])
 
 
 def pullback_scan(symbol, interval, rows):
-    """rows: [(open_time_ms, low, close)] 升序。返回最近一个信号 dict 或 None。"""
+    """rows: complete OHLC tuples (or legacy low/close tuples), ascending."""
     hits = pullback_hits(symbol, interval, rows)
     return hits[-1] if hits else None
 
@@ -157,7 +212,8 @@ def scan_interval(interval, scope="all"):
     # exact 220-bar query window can return only 218–219 rows and skip every
     # symbol before EMA calculation.
     since = int(time.time() * 1000) - (LOOKBACK_BARS + 2) * INTERVAL_MS[interval]
-    query = MarketCandle.objects.filter(interval=interval, open_time__gte=since)
+    now_ms = int(time.time() * 1000)
+    query = MarketCandle.objects.filter(interval=interval, open_time__gte=since, close_time__lt=now_ms)
     if scope == "pinned":
         query = query.filter(symbol__in=_scope_symbols(scope))
     symbols = list(query.order_by().values_list("symbol", flat=True).distinct())
@@ -166,10 +222,10 @@ def scan_interval(interval, scope="all"):
         batch = symbols[start:start + SCAN_SYMBOL_BATCH_SIZE]
         rows_by_symbol = defaultdict(list)
         batch_rows = query.filter(symbol__in=batch).order_by("symbol", "open_time").values_list(
-            "symbol", "open_time", "low_price", "close_price",
+            "symbol", "open_time", "open_price", "high_price", "low_price", "close_price", "close_time",
         )
-        for symbol, open_time, low_price, close_price in batch_rows.iterator(chunk_size=1000):
-            rows_by_symbol[symbol].append((open_time, float(low_price), float(close_price)))
+        for symbol, open_time, open_price, high_price, low_price, close_price, close_time in batch_rows.iterator(chunk_size=1000):
+            rows_by_symbol[symbol].append((open_time, float(open_price), float(high_price), float(low_price), float(close_price), close_time))
         for symbol, rows in rows_by_symbol.items():
             if len(rows) >= LOOKBACK_BARS:
                 hit = pullback_scan(symbol, interval, rows)
@@ -207,9 +263,10 @@ def history_scan(symbol, interval, days=HISTORY_DAYS):
     from market_stream.models import MarketCandle
 
     since = int(time.time() * 1000) - (days * 86_400_000 + LOOKBACK_BARS * INTERVAL_MS[interval])
+    now_ms = int(time.time() * 1000)
     rows = list(
-        MarketCandle.objects.filter(symbol=symbol, interval=interval, open_time__gte=since)
-        .values_list("open_time", "low_price", "close_price")
+        MarketCandle.objects.filter(symbol=symbol, interval=interval, open_time__gte=since, close_time__lt=now_ms)
+        .values_list("open_time", "open_price", "high_price", "low_price", "close_price", "close_time")
     )
     rows.sort(key=lambda row: row[0])
     hits = pullback_hits(symbol, interval, rows)

@@ -46,7 +46,7 @@ export default function SignalConfiguration({ signalType, onOpenSymbol }: {
           <button className="signal-config-add" type="button" aria-label="设置检测周期" title="设置检测周期" aria-haspopup="dialog" onClick={() => setDialog("periods")}><Plus size={15} aria-hidden="true" /></button>
         </div>
       </div>
-      {signalType === "ema-pullback" && <p className="signal-config-description"><span>EMA21 &gt; EMA55 &gt; EMA144 多头排列满 30 根。</span><span>下影线回踩 EMA55／144，收盘回到对应均线上方。</span></p>}
+      {signalType === "ema-pullback" && <p className="signal-config-description"><span>Supertrend 翻空转多后 60 根内，EMA21 &gt; EMA55 &gt; EMA144 多头排列满 30 根。</span><span>下影线回踩 EMA55／144，收盘回到对应均线上方。</span></p>}
       {signalType === "st-ema-wick-pullback" && <p className="signal-config-description"><span>超级趋势翻多后 1～20 根内，EMA21／55 上行且三线汇聚。</span><span>近期 EMA21 上穿 EMA55，长下影覆盖 EMA144；每次翻多仅记录首次命中。</span></p>}
     </div>
     <section className="signal-config-scan" aria-label="扫描标的">
