@@ -17,6 +17,9 @@ for (const groups of [undefined, null, [], "watchlist", ["all"], {}]) {
 }
 
 assert(isSignalConfigurations({}), "missing saved signal types must remain valid and use defaults");
+const independentTypes = { "ema-pullback": { intervals: ["1h"], targetGroups: ["watchlist"] }, "st-ema-wick-pullback": { intervals: ["4h"], targetGroups: ["gainers"] } };
+assert(isSignalConfigurations(independentTypes), "both signal rules must be valid saved preference keys");
+equal(getSignalDetectionConfig(independentTypes, "st-ema-wick-pullback"), { intervals: ["4h"], targetGroups: ["gainers"] }, "second-rule settings must be isolated from the original signal rule");
 for (const targetGroup of ["watchlist", "top20", "gainers", "losers"]) {
   assert(isSignalConfigurations({ "ema-pullback": { intervals: ["4h", "15m", "4h"], targetGroups: [targetGroup] } }), "each existing market group and unordered supported periods must be accepted");
   assert(isSignalConfigurations({ "ema-pullback": { intervals: ["4h", "15m"], targetGroup } }), "existing single-group settings must remain readable");

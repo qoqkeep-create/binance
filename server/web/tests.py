@@ -10,6 +10,26 @@ class WebSettingsTests(TestCase):
         self.second = get_user_model().objects.create_user(email="web-two@example.com", password="StrongPassword8!")
         self.client.force_authenticate(self.first)
 
+    def test_second_signal_config_is_saved_and_merged_independently(self):
+        first = {"intervals": ["1h"], "targetGroups": ["watchlist"]}
+        second = {"intervals": ["4h", "15m"], "targetGroups": ["top20"]}
+        response = self.client.patch("/api/web/settings", {
+            "patch": {"signalConfigs": {"ema-pullback": first, "st-ema-wick-pullback": second}},
+            "baseVersion": 0,
+        }, format="json")
+        self.assertEqual(response.status_code, 200)
+        saved = self.client.patch("/api/web/settings", {
+            "patch": {"signalConfigs": {"st-ema-wick-pullback": {"targetGroups": []}}},
+            "baseVersion": 1,
+        }, format="json")
+        self.assertEqual(saved.status_code, 200)
+        self.assertEqual(saved.data["data"]["settings"]["signalConfigs"], {
+            "ema-pullback": first,
+            "st-ema-wick-pullback": {"intervals": ["15m", "4h"], "targetGroups": []},
+        })
+        self.client.force_authenticate(self.second)
+        self.assertNotIn("signalConfigs", self.client.get("/api/web/settings").data["data"]["settings"])
+
     def test_settings_are_created_and_patched_with_optimistic_version(self):
         initial = self.client.get("/api/web/settings")
         self.assertEqual(initial.status_code, 200)

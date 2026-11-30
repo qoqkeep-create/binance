@@ -1,5 +1,8 @@
-.signal-configuration { display: flex; flex: 1; flex-direction: column; gap: 18px; min-width: 0; min-height: 0; overflow-y: auto; color: var(--text); font-family: var(--font-ui); scrollbar-width: thin; scrollbar-color: var(--line-bright) transparent; }
-.signal-config-periods { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 24px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.signal-page:has(.signal-configuration) { display: flex; flex-direction: column; }
+.signal-page:has(.signal-configuration) .signal-layout { flex: 1; height: auto; overflow: hidden; }
+.signal-page:has(.signal-configuration) .signal-main { overflow: hidden; }
+.signal-configuration { display: flex; flex: 1; flex-direction: column; gap: 18px; min-width: 0; min-height: 0; overflow: hidden; color: var(--text); font-family: var(--font-ui); }
+.signal-config-periods { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
 .signal-config-period-controls, .signal-config-scan-heading { display: flex; align-items: center; gap: 8px; }
 .signal-config-period-controls { flex-wrap: wrap; }
 .signal-config-periods h2, .signal-config-scan h3 { flex: none; margin: 0; font-size: 12px; font-weight: 600; }
@@ -7,16 +10,17 @@
 .signal-config-period { display: inline-flex; align-items: center; min-height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg-elevated); font-size: 11px; }
 .signal-config-add { display: grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 5px; color: var(--green); background: var(--bg-elevated); }
 .signal-config-add:hover { border-color: var(--green); background: color-mix(in srgb, var(--green) 10%, var(--bg-elevated)); }
-.signal-config-description { display: flex; flex: none; flex-direction: column; gap: 3px; margin: 0; padding-left: 16px; border-left: 1px solid var(--line); color: var(--muted); font-size: 10px; line-height: 1.5; }
-.signal-config-scan { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.signal-config-group-cards { display: flex; align-items: flex-start; gap: 12px; min-width: 0; overflow-x: auto; padding-bottom: 6px; scrollbar-width: thin; scrollbar-color: var(--line-bright) transparent; }
-.signal-config-group-card { display: flex; flex: 0 0 246px; flex-direction: column; width: 246px; max-width: 100%; min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
-.signal-config-group-heading { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 8px 6px 12px; border-bottom: 1px solid var(--line); }
+.signal-config-description { display: flex; flex: 0 1 auto; flex-direction: column; gap: 3px; min-width: 0; margin: 0; padding-left: 16px; border-left: 1px solid var(--line); color: var(--muted); font-size: 10px; line-height: 1.5; }
+.signal-config-scan { display: flex; flex: 1; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
+.signal-config-scan-heading { flex: none; }
+.signal-config-group-cards { display: flex; flex: 1; align-items: stretch; gap: 12px; min-width: 0; min-height: 0; overflow-x: auto; padding-bottom: 6px; scrollbar-width: thin; scrollbar-color: var(--line-bright) transparent; }
+.signal-config-group-card { display: flex; flex: 0 0 246px; flex-direction: column; width: 246px; max-width: 100%; min-width: 0; min-height: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.signal-config-group-heading { display: flex; flex: none; align-items: center; gap: 8px; min-height: 40px; padding: 6px 8px 6px 12px; border-bottom: 1px solid var(--line); }
 .signal-config-group-heading h4 { margin: 0; font-size: 12px; font-weight: 600; }
 .signal-config-group-heading > span { color: var(--muted-dark); font-size: 10px; font-variant-numeric: tabular-nums; }
 .signal-config-remove { display: grid; place-items: center; flex: none; width: 24px; height: 24px; margin-left: auto; padding: 0; border-radius: 4px; color: var(--muted-dark); background: transparent; }
 .signal-config-remove:hover { color: var(--red); background: color-mix(in srgb, var(--red) 8%, transparent); }
-.signal-config-markets { min-width: 0; max-height: min(460px, 55vh); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-bright) transparent; }
+.signal-config-markets { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-bright) transparent; }
 .signal-config-market { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; min-height: 46px; padding: 5px 12px 5px 10px; border-left: 2px solid transparent; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); color: var(--text); background: transparent; text-align: left; }
 .signal-config-market:last-child { border-bottom: 0; }
 .signal-config-market:hover { background: var(--panel-hover); }
@@ -49,5 +53,5 @@
 .signal-selection-cancel:hover { background: var(--panel-hover); }
 .signal-selection-dialog footer .signal-selection-confirm { border-color: var(--green); color: #06281c; background: var(--green); }
 .signal-selection-confirm:disabled { opacity: .45; cursor: default; }
-@media (max-width: 1000px) { .signal-config-periods { flex-wrap: wrap; gap: 12px; }.signal-config-description { padding-left: 0; border-left: 0; } }
-@media (max-width: 700px) { .signal-configuration { overflow-y: visible; }.signal-config-description { flex: 1 1 100%; } }
+@media (max-width: 920px) { .terminal-shell:has(.signal-configuration) { min-height: 0; height: 100dvh; overflow: hidden; } }
+@media (max-width: 700px) { .signal-config-periods { gap: 12px; }.signal-config-description { flex-basis: 100%; padding-left: 0; border-left: 0; } }

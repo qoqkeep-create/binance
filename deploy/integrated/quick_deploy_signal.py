@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
-"""Fast, signal-module-only deployment for the Japan market probe server.
+"""Deploy the independent Japan signal module from a clean committed source tree.
 
-Targets 8.216.45.0 (Japan) with password SSH via an expect wrapper.  Skips the
-api/worker services and the trading activity gate that the Seoul quick path
-enforces; only market + scheduler + mysql + redis run here.  Data volumes are
-reused by fixed external names, so switching releases keeps K-line data.
+SSH credentials stay in a local ignored 0600 file or an existing SSH key.
+The remote workflow preserves MySQL/Redis and backs up before schema changes.
 """
 
 from __future__ import annotations
@@ -15,6 +13,7 @@ import io
 import json
 import os
 import stat
+import shlex
 import subprocess
 import tarfile
 import tempfile
@@ -28,7 +27,6 @@ INCLUDED_PATHS = (
     "deploy/integrated",
     ".dockerignore",
 )
-EXPECT_PASSWORD = "#Mimashi123"
 
 
 def run(command: list[str], *, cwd: Path | None = None, capture: bool = False) -> str:
@@ -45,21 +43,10 @@ def run(command: list[str], *, cwd: Path | None = None, capture: bool = False) -
 def archive_source(repo: Path, staging: Path) -> tuple[Path, dict[str, object]]:
     staging.mkdir(parents=True, exist_ok=True)
     commit = run(["git", "rev-parse", "HEAD"], cwd=repo, capture=True).strip()
-    # 门禁仅覆盖本脚本交付路径；并发会话在其他文件（如 market_stream 测试）的
-    # 进行中工作不阻塞，git archive 打包 HEAD 时天然排除未提交改动。
-    delivery_paths = (
-        "server/signal_engine",
-        "server/riskon/settings.py",
-        "server/riskon/urls_signal.py",
-        "server/common/exceptions.py",
-        "server/common/management/commands/rotate_encrypted_credentials.py",
-        "server/market_stream/retention.py",
-        "deploy/integrated",
-        ".dockerignore",
-    )
-    dirty = run(["git", "status", "--porcelain", "--", *delivery_paths], cwd=repo, capture=True).strip()
+    # All published components must come from the same reviewed commit.
+    dirty = run(["git", "status", "--porcelain"], cwd=repo, capture=True).strip()
     if dirty:
-        raise SystemExit("交付路径有未提交改动；请先提交后再执行快速部署")
+        raise SystemExit("工作区有未提交改动；请先整合提交后再发布")
     short = commit[:7]
     release = f"integrated-signal-{short}"
     raw = subprocess.check_output(
@@ -90,47 +77,83 @@ def archive_source(repo: Path, staging: Path) -> tuple[Path, dict[str, object]]:
         "sha256": digest,
         "archiveBytes": archive.stat().st_size,
         "includedPaths": list(INCLUDED_PATHS),
-        "databaseBackup": False,
+        "databaseBackup": "before-pending-migrations",
         "isolatedTests": False,
     }
     (staging / "package.json").write_text(json.dumps(metadata, indent=2) + "\n")
     return archive, metadata
 
 
-def _expect_body(spawn_line: str) -> str:
-    # spawn_line 为 expect spawn 的 Tcl 命令行；参数需用 Tcl 双引号包裹，
-    # 否则 expect 将整行视为单一程序名。password 由 expect 自动应答；
-    # Tcl 中单引号是普通字符，密码必须原样（不经过 shlex 加引号）。
-    return (
-        f"set timeout 300\n"
-        f"spawn {spawn_line}\n"
-        f"expect {{\n"
-        f"    -re {{[Pp]assword:}} {{send \"{EXPECT_PASSWORD}\\r\"; exp_continue}}\n"
-        f"    -re {{yes/no}} {{send yes\\r; exp_continue}}\n"
-        f"    eof\n"
-        f"}}\n"
-    )
+EXPECT_SCRIPT = r"""
+set timeout 600
+log_user 0
+spawn -noecho {*}$argv
+expect {
+    -re {[Pp]assword:} {send -- "$env(TRADETOOLS_JAPAN_SSH_PASSWORD)\r"; exp_continue}
+    timeout {puts stderr "SSH authentication or command timed out"; exit 124}
+    eof
+}
+set outcome [wait]
+if {[lindex $outcome 2] != 0} {exit 1}
+exit [lindex $outcome 3]
+"""
 
 
-def jp_ssh(host: str, remote_command: str) -> None:
-    remote = remote_command.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$")
-    spawn_line = f"ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 {DEFAULT_SSH_USER}@{host} \"{remote}\""
-    run(["expect", "-c", _expect_body(spawn_line)])
+def ssh_auth(repo: Path, password_file: Path | None, ssh_key: Path | None) -> dict[str, str] | None:
+    if ssh_key is not None:
+        if not ssh_key.expanduser().is_file():
+            raise SystemExit("SSH 私钥文件不存在")
+        return None
+    if password_file is None:
+        raise SystemExit("请提供现有 SSH 私钥或忽略且权限为 0600 的密码文件")
+    path = password_file.expanduser().resolve(strict=True)
+    info = path.stat()
+    if not stat.S_ISREG(info.st_mode) or stat.S_IMODE(info.st_mode) != 0o600 or info.st_uid != os.getuid():
+        raise SystemExit("SSH 密码文件必须属于当前用户且权限为 0600")
+    ignored = subprocess.run(["git", "check-ignore", "--quiet", str(path)], cwd=repo)
+    if ignored.returncode != 0:
+        raise SystemExit("SSH 密码文件必须位于仓库忽略目录，不能纳入源码")
+    password = path.read_text().rstrip("\r\n")
+    if not password or "\n" in password or "\r" in password:
+        raise SystemExit("SSH 密码文件必须包含一行有效凭证")
+    return dict(os.environ, TRADETOOLS_JAPAN_SSH_PASSWORD=password)
 
 
-def shlex_quote(value: str) -> str:
-    import shlex
+def transport(command: list[str], auth_env: dict[str, str] | None) -> None:
+    # Capture authenticated output: neither a remote error nor an SSH prompt
+    # should echo credentials. Remote logs/results remain available on the host.
+    if auth_env is None:
+        subprocess.run(command, check=True)
+    else:
+        with tempfile.NamedTemporaryFile("w", prefix="signal-ssh-", suffix=".exp") as script:
+            script.write(EXPECT_SCRIPT)
+            script.flush()
+            subprocess.run(["expect", script.name, *command], env=auth_env, check=True)
 
-    return shlex.quote(value)
+
+def ssh_options(ssh_key: Path | None) -> list[str]:
+    options = ["-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=20"]
+    if ssh_key is not None:
+        options += ["-i", str(ssh_key.expanduser()), "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes"]
+    return options
+
+
+def jp_ssh(host: str, remote_command: str, ssh_key: Path | None, auth_env: dict[str, str] | None) -> None:
+    transport(["ssh", *ssh_options(ssh_key), f"{DEFAULT_SSH_USER}@{host}", remote_command], auth_env)
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="快速发布信号模块到日本探测机，不备份数据库")
+    parser = argparse.ArgumentParser(description="发布日本独立信号模块；迁移前受限备份数据库")
     parser.add_argument("--host", default=DEFAULT_HOST)
+    auth = parser.add_mutually_exclusive_group()
+    auth.add_argument("--ssh-key", type=Path, help="使用已有 SSH 私钥")
+    auth.add_argument("--ssh-password-file", type=Path, help="忽略目录内的 0600 单行密码文件")
     parser.add_argument("--dry-run", action="store_true", help="只生成归档，不连接服务器")
     args = parser.parse_args()
 
     repo = Path(__file__).resolve().parents[2]
+    if args.host != DEFAULT_HOST:
+        raise SystemExit("日本信号部署仅允许目标 8.216.45.0（日本服务器）")
     remote_script = Path(__file__).with_name("quick_deploy_signal_remote.py")
     if not remote_script.is_file():
         raise SystemExit(f"缺少远端快速部署脚本：{remote_script}")
@@ -144,21 +167,17 @@ def main() -> int:
             print("dry-run：未连接服务器，未执行部署")
             return 0
 
-        mkdir_cmd = f"mkdir -p -m 700 {remote_incoming}"
-        jp_ssh(args.host, mkdir_cmd)
-        dest_escaped = remote_incoming.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$")
+        password_file = args.ssh_password_file or repo / ".integration-runtime/credentials/japan-ssh-password"
+        auth_env = ssh_auth(repo, password_file, args.ssh_key)
+        mkdir_cmd = f"mkdir -p -m 700 {shlex.quote(remote_incoming)}"
+        jp_ssh(args.host, mkdir_cmd, args.ssh_key, auth_env)
         for src in (archive, staging / "package.json", remote_script):
-            src_escaped = str(src).replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$")
-            # 远端目标路径无空格，不加引号；Tcl 引号会被 expect 保留成字面字符导致远端路径失效。
-            spawn_line = (
-                f"scp -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 "
-                f"\"{src_escaped}\" {DEFAULT_SSH_USER}@{args.host}:{dest_escaped}/"
-            )
-            run(["expect", "-c", _expect_body(spawn_line)])
-        jp_ssh(
-            args.host,
-            f"python3 {shlex_quote(remote_incoming + '/quick_deploy_signal_remote.py')} {shlex_quote(remote_incoming)}",
-        )
+            transport(["scp", *ssh_options(args.ssh_key), str(src),
+                       f"{DEFAULT_SSH_USER}@{args.host}:{remote_incoming}/"], auth_env)
+        jp_ssh(args.host,
+               f"python3 {shlex.quote(remote_incoming + '/quick_deploy_signal_remote.py')} {shlex.quote(remote_incoming)}",
+               args.ssh_key, auth_env)
+        print(f"8.216.45.0（日本服务器）：部署命令完成，结果见 {remote_incoming}/quick-deploy-result.json")
     return 0
 
 

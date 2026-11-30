@@ -4,102 +4,90 @@ import {
   type ICustomSeriesPaneRenderer, type ICustomSeriesPaneView, type PaneRendererCustomData, type Time,
 } from "lightweight-charts";
 
-/** K 线信号标记：验证出的历史信号在触发 K 线处画圆点。time 为秒时间戳。 */
+/** K 线信号标记。time 是实际触发 K 线的开盘秒时间戳。 */
 export interface SignalMarker {
   time: number;
   price: number;
+  position?: "below-candle";
+  shape?: "triangle-up";
+}
+
+export interface SignalMarkerPoint extends CustomData<Time> {
+  value: number;
+  /** time 会被图表库从 originalData 剥离，另带非保留字段保存 candle 时间。 */
+  candleTime: number;
 }
 
 export interface SignalMarkerViewConfig {
   visibleRange?: () => { from: number; to: number } | null;
 }
 
-const DOT_RADIUS = 4;
+interface MarkerBar { time: number; index: number; x: number }
+const TRIANGLE_HALF_WIDTH = 5;
+const TRIANGLE_HEIGHT = 9;
 
-/** 用统一的中性色圆点标记信号触发位置。 */
+/** 黄色三角的尖端精确落在触发 K 线的横坐标和信号价格上。 */
 export function createSignalMarkerView(config: SignalMarkerViewConfig) {
   let markers: SignalMarker[] = [];
-  let barSpacing = 6;
-  let times: number[] = [];
-  let xs: number[] = [];
+  let bars = new Map<number, MarkerBar>();
   let range: { from: number; to: number } | null = null;
-
   const setMarkers = (next: SignalMarker[]) => { markers = next; };
-
-  const visibleTimeRange = () => {
-    const vr = (config.visibleRange ? config.visibleRange() : null) || range;
-    if (!vr || times.length < 2) return null;
-    const from = Math.max(0, Math.min(times.length - 1, Math.round(vr.from)));
-    const to = Math.max(0, Math.min(times.length - 1, Math.round(vr.to)));
-    return { from, to };
+  const visibleBar = (time: number) => {
+    const bar = bars.get(time);
+    const vr = config.visibleRange?.() ?? range;
+    return bar && (!vr || (bar.index >= vr.from - 1 && bar.index <= vr.to + 1)) ? bar : null;
   };
-
   const visiblePriceRange = () => {
-    const vr = visibleTimeRange();
-    if (!vr) return null;
     let min = Infinity;
     let max = -Infinity;
-    const tMin = times[vr.from];
-    const tMax = times[vr.to];
     for (const marker of markers) {
-      if (marker.time < tMin || marker.time > tMax) continue;
+      if (!visibleBar(marker.time)) continue;
       min = Math.min(min, marker.price);
       max = Math.max(max, marker.price);
     }
     return Number.isFinite(min) && Number.isFinite(max) ? { min, max } : null;
   };
-
   const renderer: ICustomSeriesPaneRenderer = {
     draw(target, priceConverter) {
       target.useMediaCoordinateSpace(({ context, mediaSize }) => {
-        const vr = visibleTimeRange();
-        if (!vr || xs.length < 2 || !markers.length) return;
-        const i0 = Math.max(0, Math.min(xs.length - 1, vr.from));
-        const i1 = Math.max(0, Math.min(xs.length - 1, vr.to));
-        const x0 = xs[i0];
-        const t0 = times[i0];
-        const x1 = xs[i1];
-        const t1 = times[i1];
-        const width = mediaSize.width;
-        const half = DOT_RADIUS;
-        const xAt = (t: number) => (t1 === t0 ? x0 : x0 + (t - t0) * (x1 - x0) / (t1 - t0));
-        const tMin = t0 < t1 ? t0 : t1;
-        const tMax = t0 < t1 ? t1 : t0;
         for (const marker of markers) {
-          if (marker.time < tMin || marker.time > tMax) continue;
-          const xa = xAt(marker.time);
-          if (xa < -half * 2 || xa > width + half * 2) continue;
-          const ya = priceConverter(marker.price);
-          if (ya === null) continue;
-          context.fillStyle = "#8191aa";
+          const bar = visibleBar(marker.time);
+          if (!bar || bar.x < -TRIANGLE_HALF_WIDTH || bar.x > mediaSize.width + TRIANGLE_HALF_WIDTH) continue;
+          const y = priceConverter(marker.price);
+          if (y === null) continue;
+          context.fillStyle = "#F0B90B";
           context.beginPath();
-          context.arc(xa, ya, DOT_RADIUS, 0, Math.PI * 2);
+          const tipY = marker.position === "below-candle" ? y + 6 : y;
+          const baseY = marker.shape === "triangle-up" ? tipY + TRIANGLE_HEIGHT : tipY - TRIANGLE_HEIGHT;
+          context.moveTo(bar.x, tipY);
+          context.lineTo(bar.x - TRIANGLE_HALF_WIDTH, baseY);
+          context.lineTo(bar.x + TRIANGLE_HALF_WIDTH, baseY);
+          context.closePath();
           context.fill();
         }
       });
     },
   };
-
-  const view: ICustomSeriesPaneView<Time, CustomSeriesWhitespaceData<Time>, CustomSeriesOptions> = {
+  const view: ICustomSeriesPaneView<Time, SignalMarkerPoint, CustomSeriesOptions> = {
     renderer: () => renderer,
-    update(data: PaneRendererCustomData<Time, CustomSeriesWhitespaceData<Time>>) {
-      barSpacing = data.barSpacing;
+    update(data: PaneRendererCustomData<Time, SignalMarkerPoint>) {
       if (data.visibleRange && data.bars.length) {
-        const fromItem = data.bars[Math.max(0, Math.min(data.bars.length - 1, data.visibleRange.from))];
-        const toItem = data.bars[Math.max(0, Math.min(data.bars.length - 1, data.visibleRange.to - 1))];
-        range = { from: fromItem.time as number, to: toItem.time as number };
-      } else {
-        range = null;
-      }
-      times = [];
-      xs = [];
+        const from = data.bars[Math.max(0, Math.min(data.bars.length - 1, data.visibleRange.from))];
+        const to = data.bars[Math.max(0, Math.min(data.bars.length - 1, data.visibleRange.to - 1))];
+        range = { from: from.time, to: to.time };
+      } else range = null;
+      bars = new Map();
       for (const bar of data.bars) {
-        times.push(bar.time as number);
-        xs.push(bar.x);
+        // bar.time 是库的逻辑序号；保留字段 time 不会出现在 originalData。
+        // 使用实际 bar.x，缺 K 线时绝不按墙上时间插值到别的蜡烛。
+        const time = bar.originalData.candleTime;
+        if (typeof time === "number") bars.set(time, { time, index: bar.time, x: bar.x });
       }
     },
-    priceValueBuilder: () => [] as number[],
-    isWhitespace: (data): data is CustomSeriesWhitespaceData<Time> => (data as CustomData<Time> & { value?: unknown }).value === undefined,
+    // 库即使隐藏 lastValue 也会读取此值；空数组会把 undefined 传给价格格式化。
+    // 价格域由 visiblePriceRange 的 autoscale provider 接管，0 仅用于有效的数据点。
+    priceValueBuilder: (data) => [data.value],
+    isWhitespace: (data): data is CustomSeriesWhitespaceData<Time> => (data as SignalMarkerPoint).value === undefined,
     defaultOptions: () => ({ ...customSeriesDefaultOptions }),
   };
   return { view, visiblePriceRange, setMarkers };

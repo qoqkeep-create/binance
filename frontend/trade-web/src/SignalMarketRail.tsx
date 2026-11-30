@@ -7,13 +7,13 @@ import { getSignalDetectionConfig, selectConfiguredSignalTargets } from "./lib/s
 import type { MarketRow } from "./lib/binance";
 import "./signal-market-rail.css";
 
-export default function SignalMarketRail({ active, selectedSymbol, selectedInterval, markets, watchlistSymbols, onOpenSymbol }: {
+export default function SignalMarketRail({ active, selectedSymbol, selectedInterval, markets, watchlistSymbols, onOpenSignal }: {
   active: boolean;
   selectedSymbol: string;
   selectedInterval: string;
   markets: { all: MarketRow[]; top20: MarketRow[] };
   watchlistSymbols: readonly string[];
-  onOpenSymbol: (symbol: string, interval: string) => void;
+  onOpenSignal: (row: SignalRow) => void;
 }) {
   const [type, setType] = useState<string>(SIGNAL_TYPES[0].id);
   const [interval, setInterval] = useState("all");
@@ -28,8 +28,12 @@ export default function SignalMarketRail({ active, selectedSymbol, selectedInter
   const now = Math.max(clock, updatedAt ?? 0);
   const [configs] = useSignalConfigurations();
   const config = useMemo(() => getSignalDetectionConfig(configs, type), [configs, type]);
-  const intervalKey = config.intervals.join(",");
-  const targetGroupsKey = config.targetGroups.join(",");
+  const scopes = useMemo(() => SIGNAL_TYPES.map((candidate) => {
+    const detection = getSignalDetectionConfig(configs, candidate.id);
+    return { type: candidate.id, config: detection, symbols: new Set(selectConfiguredSignalTargets(markets, watchlistSymbols, detection.targetGroups).map((row) => row.symbol)) };
+  }), [configs, markets, watchlistSymbols]);
+  const intervalKey = [...new Set(scopes.filter((scope) => scope.config.targetGroups.length > 0).flatMap((scope) => scope.config.intervals))].join(",");
+  const targetGroupsKey = scopes.map((scope) => `${scope.type}:${scope.config.targetGroups.join(",")}`).join("|");
   const configured = config.targetGroups.length > 0;
   const targetSymbols = useMemo(() => new Set(selectConfiguredSignalTargets(markets, watchlistSymbols, config.targetGroups).map((row) => row.symbol)), [markets, watchlistSymbols, config.targetGroups]);
 
@@ -41,7 +45,7 @@ export default function SignalMarketRail({ active, selectedSymbol, selectedInter
 
   useEffect(() => {
     if (!active || !visible) return;
-    if (!targetGroupsKey) {
+    if (!intervalKey) {
       setItems([]);
       setLoaded(true);
       setRefreshing(false);
@@ -73,9 +77,9 @@ export default function SignalMarketRail({ active, selectedSymbol, selectedInter
     return () => { controller.abort(); window.clearTimeout(timer); };
   }, [active, visible, attempt, intervalKey, targetGroupsKey]);
 
-  const recent = useMemo(() => signalsWithinFourHours(items, now).filter((row) => targetSymbols.has(row.symbol) && config.intervals.includes(row.interval)), [items, now, targetSymbols, config.intervals]);
-  const rows = useMemo(() => filterRecentSignals(recent, type, config.intervals.includes(interval) ? interval : "all"), [recent, type, interval, config.intervals]);
-  const counts = useMemo(() => new Map(SIGNAL_TYPES.map((candidate) => [candidate.id, filterRecentSignals(recent, candidate.id).length])), [recent]);
+  const recent = useMemo(() => signalsWithinFourHours(items, now), [items, now]);
+  const rows = useMemo(() => filterRecentSignals(recent, type, config.intervals.includes(interval) ? interval : "all").filter((row) => targetSymbols.has(row.symbol) && config.intervals.includes(row.interval)), [recent, type, interval, config.intervals, targetSymbols]);
+  const counts = useMemo(() => new Map(scopes.map((scope) => [scope.type, recent.filter((row) => row.signal_type === scope.type && scope.config.intervals.includes(row.interval) && scope.symbols.has(row.symbol)).length])), [recent, scopes]);
 
   return <section className="signal-market-rail" aria-label="最近信号">
     <div className="signal-market-heading"><span>信号类型</span><button type="button" className="signal-market-refresh" aria-label="刷新最近信号" title="刷新最近信号" disabled={refreshing || !configured} onClick={() => setAttempt((value) => value + 1)}><RefreshCw size={13} className={refreshing ? "spin" : ""} /></button></div>
@@ -97,12 +101,12 @@ export default function SignalMarketRail({ active, selectedSymbol, selectedInter
         return <button type="button" key={`${row.symbol}-${row.interval}-${row.signal_type}-${row.trigger_time}-${row.level}-${row.direction}`}
           className={`signal-market-item${selectedSymbol === row.symbol && selectedInterval === row.interval ? " selected" : ""}`}
           aria-label={`${row.symbol} ${age}，查看 ${SIGNAL_INTERVAL_LABEL[row.interval] ?? row.interval} K 线`}
-          onClick={() => onOpenSymbol(row.symbol, row.interval)}>
+          onClick={() => onOpenSignal(row)}>
           <strong>{row.symbol.replace(/USDT$/, "")}<small>/USDT</small></strong>
           <time dateTime={new Date(row.trigger_time).toISOString()}>{age}</time>
         </button>;
       })}
     </div>
-    <div className="signal-market-footer"><span><span className={`status-light ${configured && loaded && !error ? "is-live" : ""}`} />{updatedAt ? `${signalAge(updatedAt, now)}更新` : configured ? "等待同步" : "等待配置"}</span><span>{loaded ? `${rows.length} 条信号` : "—"}</span></div>
+    <div className="signal-market-footer"><span><span className={`status-light ${configured && loaded && !error ? "is-live" : ""}`} />{configured && updatedAt ? `${signalAge(updatedAt, now)}更新` : configured ? "等待同步" : "等待配置"}</span><span>{loaded ? `${rows.length} 条信号` : "—"}</span></div>
   </section>;
 }

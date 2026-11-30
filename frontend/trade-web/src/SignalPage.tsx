@@ -4,16 +4,12 @@ import { v1Path } from "./lib/runtime";
 import { getPerpetualSymbols } from "./lib/binance";
 import KlineChart from "./KlineChart";
 import type { SignalMarker } from "./lib/signalMarkerView";
-import { SIGNAL_TYPES, SIGNAL_INTERVALS as INTERVALS, SIGNAL_INTERVAL_LABEL as INTERVAL_LABEL, signalAge, type SignalRow } from "./lib/signals";
+import { SIGNAL_TYPES, SIGNAL_INTERVALS as INTERVALS, SIGNAL_INTERVAL_LABEL as INTERVAL_LABEL, signalAge, signalRowToMarker as rowToMarker, validateSignalRows, type SignalRow } from "./lib/signals";
 import { useSignalClock } from "./useSignalClock";
 import SignalConfiguration from "./SignalConfiguration";
 export type { SignalRow } from "./lib/signals";
 interface HistoryPayload { symbol: string; interval: string; window_days: number; items: SignalRow[] }
 interface Envelope<T> { code: number; message?: string; data: T }
-
-function rowToMarker(row: SignalRow): SignalMarker {
-  return { time: Math.floor(row.trigger_time / 1000), price: row.price };
-}
 
 async function fetchSignalHistory(symbol: string, interval: string, signal?: AbortSignal): Promise<SignalRow[]> {
   const response = await fetch(`${v1Path("/signal/history")}?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}`, { signal, headers: { accept: "application/json" } });
@@ -22,7 +18,7 @@ async function fetchSignalHistory(symbol: string, interval: string, signal?: Abo
   if (!response.ok || !payload || payload.code !== 200) {
     throw new Error(payload?.message ?? `信号服务 ${response.status}`);
   }
-  return payload.data.items;
+  return validateSignalRows(payload.data.items, interval);
 }
 
 export default function SignalPage({ onOpenSymbol }: {
@@ -41,7 +37,7 @@ export default function SignalPage({ onOpenSymbol }: {
   const [verifyRows, setVerifyRows] = useState<SignalRow[] | null>(null);
   const [verifyLoading, setVerifyLoading] = useState(false);
   const [verifyError, setVerifyError] = useState<string | null>(null);
-  const [preview, setPreview] = useState<{ symbol: string; interval: string; periodLabel: string; markers: SignalMarker[] } | null>(null);
+  const [preview, setPreview] = useState<{ symbol: string; interval: string; periodLabel: string; markers: SignalMarker[]; focusTime?: number } | null>(null);
   const verifyRequest = useRef<AbortController | null>(null);
   useEffect(() => () => verifyRequest.current?.abort(), []);
 
@@ -101,11 +97,14 @@ export default function SignalPage({ onOpenSymbol }: {
         .finally(() => { if (verifyRequest.current === request) setVerifyLoading(false); });
       return;
     }
+    const previewInterval = verifyInterval === "all" ? (verifyRows[0]?.interval ?? "1h") : verifyInterval;
+    const previewMarkers = verifyRows.filter((row) => row.interval === previewInterval).map(rowToMarker);
     setPreview({
       symbol: verifySymbol,
-      interval: verifyInterval === "all" ? "1h" : verifyInterval,
-      periodLabel: verifyPeriodLabel(verifyInterval),
-      markers: verifyRows.map(rowToMarker),
+      interval: previewInterval,
+      periodLabel: verifyPeriodLabel(previewInterval),
+      markers: previewMarkers,
+      focusTime: previewMarkers[0]?.time,
     });
   };
 
@@ -187,10 +186,10 @@ export default function SignalPage({ onOpenSymbol }: {
               {verifySymbol && !verifyLoading && !verifyError && verifyRows !== null && verifyRows.length === 0 && <div className="signal-empty">过去一年 {verifySymbol} 无匹配信号</div>}
               {verifySymbol && !verifyLoading && !verifyError && verifyRows !== null && verifyRows.length > 0 && (
                 <>
-                  <div className="signal-verify-count">共 {verifyRows.length} 个信号 · 点击「开始验证」弹出 K 线标记全部点位，或点击某条信号定位到该触发点</div>
+                  <div className="signal-verify-count">共 {verifyRows.length} 个信号 · 点击「开始验证」查看{verifyInterval === "all" ? "最新信号所属周期的" : "当前周期的"}全部点位，或点击某条信号定位到该触发点</div>
                   <div className="signal-verify-list">
                     {verifyRows.map((row) => (
-                      <button key={`${row.symbol}-${row.interval}-${row.trigger_time}`} className="signal-row" type="button" onClick={() => setPreview({ symbol: row.symbol, interval: row.interval, periodLabel: INTERVAL_LABEL[row.interval], markers: [rowToMarker(row)] })}>
+                      <button key={`${row.symbol}-${row.interval}-${row.trigger_time}`} className="signal-row" type="button" onClick={() => setPreview({ symbol: row.symbol, interval: row.interval, periodLabel: INTERVAL_LABEL[row.interval], markers: [rowToMarker(row)], focusTime: rowToMarker(row).time })}>
                         <span className="signal-symbol"><strong>{row.symbol.replace(/USDT$/, "")}<small>/USDT</small></strong></span>
                         <time className="signal-time" dateTime={new Date(row.trigger_time).toISOString()}>{signalAge(row.trigger_time, now)}</time>
                       </button>
@@ -208,7 +207,7 @@ export default function SignalPage({ onOpenSymbol }: {
 }
 
 function SignalKlineOverlay({ preview, onClose }: {
-  preview: { symbol: string; interval: string; periodLabel: string; markers: SignalMarker[] };
+  preview: { symbol: string; interval: string; periodLabel: string; markers: SignalMarker[]; focusTime?: number };
   onClose: () => void;
 }) {
   return (
@@ -222,7 +221,7 @@ function SignalKlineOverlay({ preview, onClose }: {
           <button className="signal-kline-close" type="button" onClick={onClose} aria-label="关闭"><X size={16} /></button>
         </div>
         <div className="signal-kline-body">
-          <KlineChart key={`${preview.symbol}-${preview.interval}`} symbol={preview.symbol} intervalOverride={preview.interval} markers={preview.markers} />
+          <KlineChart key={`${preview.symbol}-${preview.interval}`} symbol={preview.symbol} intervalOverride={preview.interval} markers={preview.markers} focusTime={preview.focusTime} />
         </div>
       </div>
     </div>

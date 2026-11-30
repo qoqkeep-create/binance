@@ -5,7 +5,7 @@ import {
   createChart, ColorType, CrosshairMode, LineStyle,
   CandlestickSeries, LineSeries,
   type IChartApi, type ISeriesApi, type IPriceLine, type Logical, type Time as ChartTime,
-  type CandlestickData, type LineData, type WhitespaceData, type CustomSeriesWhitespaceData,
+  type CandlestickData, type LineData, type WhitespaceData,
 } from "lightweight-charts";
 import { useAccount, usePreference } from "./AccountProvider";
 import { getKlines, type Candle } from "./lib/binance";
@@ -21,7 +21,8 @@ import { BRAND_GREEN, DEFAULT_INDICATORS, mergeIndicatorSettings, type Indicator
 import { createSupertrendBandView, type BandPoint, type BandFillConfig } from "./lib/supertrendBand";
 import { createSupertrendLineView, type SupertrendLinePoint, type SupertrendLineConfig } from "./lib/supertrendLine";
 import { createMacdHistogramView, type MacdBarPoint, type MacdHistogramConfig } from "./lib/macdHistogram";
-import { createSignalMarkerView } from "./lib/signalMarkerView";
+import { createSignalMarkerView, type SignalMarker, type SignalMarkerPoint } from "./lib/signalMarkerView";
+import { fetchSignalWindow, signalCandleIndex, signalCandleTime, signalFocusRange } from "./lib/signalFocus";
 import IndicatorSettingsPanel from "./IndicatorSettingsPanel";
 import PositionToolOverlay, { type ChartLineOrientation } from "./PositionToolOverlay";
 import type { PositionDirection } from "./lib/positionTools";
@@ -32,6 +33,7 @@ const HISTORY_LIMIT = 300;
 // 自适应高度比例：主图 70%，两个副图各 15%。
 const PANE_STRETCH = { main: 70, sub: 15 };
 const RIGHT_OFFSET = 5;
+const NO_SIGNAL_MARKERS: SignalMarker[] = [];
 
 interface ChartPreference { interval: ChartInterval; indicators?: unknown }
 const defaultChartPreference: ChartPreference = { interval: "15m", indicators: DEFAULT_INDICATORS };
@@ -53,9 +55,8 @@ type CandlePoint = CandlestickData<Time> | WhitespaceData<Time>;
 type BandDataPoint = BandPoint | WhitespaceData<Time>;
 type MacdDataPoint = MacdBarPoint | WhitespaceData<Time>;
 type StLineDataPoint = SupertrendLinePoint | WhitespaceData<Time>;
-// 信号标记自定义系列需带 value 才被库纳入渲染管线（纯 whitespace 系列 update/draw 从不被调用）；
-// 类型上与 addCustomSeries 返回的 TData 保持一致，value 属性运行时保留、类型层多余。
-type MarkerSeriesData = CustomSeriesWhitespaceData<Time> | WhitespaceData<Time>;
+// 信号系列需带 value 才被库纳入渲染；另带 candleTime，避免保留字段 time 被 originalData 剥离。
+type MarkerSeriesData = SignalMarkerPoint | WhitespaceData<Time>;
 
 // 右轴价格标尺分档：<1 四位、1–99 三位、100–9999 两位、≥10000 一位。
 // 右轴价格分档与 minMove 见 lib/priceFormat（tiny 价格需足小数位，否则刻度抹平）。
@@ -97,7 +98,7 @@ const formatCrosshairTime = (seconds: number) => {
   return `${crosshairWeekdays[d.getDay()]} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
-export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDrawer, theme = "dark", onStopPrice, markers = [], intervalOverride }: {
+export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDrawer, theme = "dark", onStopPrice, markers = NO_SIGNAL_MARKERS, intervalOverride, focusTime, focusKey }: {
   symbol: string;
   insightToggle?: ReactNode;
   tradeToggle?: ReactNode;
@@ -105,7 +106,11 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   theme?: "dark" | "light";
   onSymbolChange?: (symbol: string) => void;
   onStopPrice?: (price: number) => void;
-  markers?: import("./lib/signalMarkerView").SignalMarker[];
+  markers?: SignalMarker[];
+  /** 信号触发秒时间戳（开盘／收盘均可），按当前周期精确定位。 */
+  focusTime?: number;
+  /** 同一条信号再次点击时更新此值，重新定位。 */
+  focusKey?: string | number;
   /** 信号验证弹层等外部宿主固定周期：覆盖偏好设置，且隐藏周期切换按钮。 */
   intervalOverride?: string;
 }) {
@@ -133,7 +138,15 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   const stochDRef = useRef<ISeriesApi<"Line"> | null>(null);
   const signalViewRef = useRef<ReturnType<typeof createSignalMarkerView> | null>(null);
   const signalSeriesRef = useRef<ISeriesApi<"Custom", Time, MarkerSeriesData> | null>(null);
-  const markersRef = useRef(markers);
+  const alignedMarkers = useMemo(() => markers.filter((marker) => Number.isFinite(marker.time) && Number.isFinite(marker.price)).map((marker) => ({ ...marker, time: signalCandleTime(marker.time, intervalSeconds[selectedInterval]) })), [markers, selectedInterval]);
+  const markersRef = useRef(alignedMarkers);
+  const targetTime = Number.isFinite(focusTime) ? focusTime! : alignedMarkers.length ? Math.max(...alignedMarkers.map((marker) => marker.time)) : null;
+  const focusIdentity = targetTime === null ? null : `${symbol}:${selectedInterval}:${targetTime}:${focusKey ?? ""}`;
+  const focusRequestRef = useRef({ identity: focusIdentity, symbol, interval: selectedInterval, time: targetTime });
+  focusRequestRef.current = { identity: focusIdentity, symbol, interval: selectedInterval, time: targetTime };
+  const focusControllerRef = useRef<AbortController | null>(null);
+  const historicalWindowRef = useRef(false);
+  const [signalFocusStatus, setSignalFocusStatus] = useState<"idle" | "loading" | "missing" | "error">("idle");
   const candlesLoadingRef = useRef(false);
   const candlesRef = useRef<Candle[]>([]);
   const paneLegendRefs = useRef<Array<HTMLDivElement | null>>([null, null]);
@@ -428,11 +441,9 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     bandRef.current?.applyOptions({ visible: config.supertrend.enabled });
     if (signalViewRef.current) {
       signalViewRef.current.setMarkers(markersRef.current);
-      signalSeriesRef.current?.setData(times.map((time) => ({ time: time as Time, value: 0 })));
+      signalSeriesRef.current?.setData(times.map((time) => ({ time: time as Time, candleTime: time, value: 0 })));
       signalSeriesRef.current?.applyOptions({ visible: markersRef.current.length > 0 });
     }
-    // 信号定位：数据加载后若尚未定位到信号触发位置，自动回填历史并居中。
-    revealMarkersRef.current?.();
     macdConfigRef.current.upColor = config.macd.upColor;
     macdConfigRef.current.downColor = config.macd.downColor;
     macdConfigRef.current.zeroColor = t.zero;
@@ -475,64 +486,91 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     if (resetView || (viewModeRef.current === "auto" && !preserveView)) {
       chart.timeScale().setVisibleLogicalRange(autoRange(candles.length));
     }
+    // 最后执行信号定位，避免上面的默认视口把目标 K 线覆盖回最新。
+    revealMarkersRef.current?.();
   }, []);
 
-  // 信号定位：把信号触发位置居中显示。数据不足时先分页回填到触发点（上限 3000 根），
-  // 回填途中不重定位，完成后一次居中；同一组 markers 只定位一次，不干扰用户手动平移。
-  const markerRevealDoneRef = useRef(-1);
-  const markerBackfillRef = useRef(false);
+  // 每次点击只定位一次；异步请求由币种／周期世代与点击身份共同隔离。
+  const markerRevealDoneRef = useRef<string | null>(null);
+  const markerRevealFailedRef = useRef<string | null>(null);
+  const markerBackfillRef = useRef<string | null>(null);
   const revealMarkers = useCallback(() => {
     const chart = chartRef.current;
-    const markers = markersRef.current;
+    const request = focusRequestRef.current;
     const candles = candlesRef.current;
-    if (!chart || !markers.length || !candles.length) return;
-    const earliest = Math.min(...markers.map((marker) => marker.time));
-    if (markerRevealDoneRef.current === earliest) return;
+    if (!chart || !request.identity || request.time === null || !candles.length || candlesLoadingRef.current
+      || candlesSymbolRef.current !== request.symbol || intervalRef.current !== request.interval
+      || markerRevealDoneRef.current === request.identity || markerRevealFailedRef.current === request.identity
+      || markerBackfillRef.current === request.identity) return;
+    const width = intervalSeconds[request.interval];
     const centerOn = () => {
-      const candlesNow = candlesRef.current;
-      let index = candlesNow.length - 1;
-      for (let i = 0; i < candlesNow.length; i += 1) {
-        if (candlesNow[i].time >= earliest) { index = i; break; }
-      }
-      const range = chart.timeScale().getVisibleLogicalRange();
-      const count = Math.max(60, Math.round((range ? range.to - range.from : 120) / 2));
-      const from = Math.max(0, index - count);
-      chart.timeScale().setVisibleLogicalRange({ from, to: Math.min(candlesNow.length - 1, from + count * 2) });
-      markerRevealDoneRef.current = earliest;
+      if (chartRef.current !== chart || focusRequestRef.current.identity !== request.identity) return;
+      const index = signalCandleIndex(candlesRef.current, request.time!, width);
+      if (index < 0) { markerRevealFailedRef.current = request.identity; setSignalFocusStatus("missing"); return; }
+      viewModeRef.current = "manual";
+      setViewMode("manual");
+      viewModeApplyRef.current("manual");
+      chart.priceScale("right", 0).applyOptions({ autoScale: true });
+      chart.timeScale().setVisibleLogicalRange(signalFocusRange(index, autoVisibleBars()));
+      markerRevealDoneRef.current = request.identity;
+      setSignalFocusStatus("idle");
     };
-    if (earliest >= candles[0].time) { centerOn(); return; }
-    const symbol = symbolRef.current;
-    const interval = intervalRef.current;
-    if (!symbol || markerBackfillRef.current) return;
-    markerBackfillRef.current = true;
-    (async () => {
+    if (signalCandleIndex(candles, request.time, width) >= 0) { centerOn(); return; }
+    const gen = loadGenRef.current;
+    focusControllerRef.current?.abort();
+    const controller = new AbortController();
+    focusControllerRef.current = controller;
+    markerBackfillRef.current = request.identity;
+    // 定位在途也属于手动查看；“自动”可随时取消定位并留在最新行情。
+    viewModeRef.current = "manual";
+    setViewMode("manual");
+    viewModeApplyRef.current("manual");
+    setSignalFocusStatus("loading");
+    const isCurrent = () => !controller.signal.aborted && chartRef.current === chart && gen === loadGenRef.current
+      && focusRequestRef.current.identity === request.identity;
+    void (async () => {
       try {
-        while (candlesRef.current.length < 3000 && candlesRef.current[0].time > earliest) {
-          const older = await getKlines(symbol, interval, 300, undefined, candlesRef.current[0].time * 1000);
-          const fresh = older.filter((candle) => candle.time < candlesRef.current[0].time);
-          if (!fresh.length) break;
-          candlesRef.current = [...fresh, ...candlesRef.current];
-          putCachedKlines(symbol, interval, candlesRef.current);
-          renderData(candlesRef.current, false, false, true);
-        }
-      } catch { /* 回填失败保留现有数据 */ }
-      finally { markerBackfillRef.current = false; }
-      centerOn();
+        const history = await fetchSignalWindow(request.time!, width,
+          (limit, before, signal) => getKlines(request.symbol, request.interval, limit, AbortSignal.any([signal, AbortSignal.timeout(15_000)]), before), controller.signal);
+        if (!isCurrent()) return;
+        if (signalCandleIndex(history, request.time!, width) < 0) { markerRevealFailedRef.current = request.identity; setSignalFocusStatus("missing"); return; }
+        // 历史定位窗口独立于最新行情缓存；实时行情不能把历史视口拉回当前。
+        historicalWindowRef.current = true;
+        hasMoreRef.current = history.length >= HISTORY_LIMIT;
+        loadGenRef.current += 1;
+        candlesRef.current = history;
+        renderData(history, false, false, true);
+        centerOn();
+      } catch {
+        if (isCurrent()) { markerRevealFailedRef.current = request.identity; setSignalFocusStatus("error"); }
+      } finally {
+        if (markerBackfillRef.current === request.identity) markerBackfillRef.current = null;
+        if (focusControllerRef.current === controller) focusControllerRef.current = null;
+      }
     })();
   }, [renderData]);
   const revealMarkersRef = useRef(revealMarkers);
   revealMarkersRef.current = revealMarkers;
 
   useEffect(() => {
-    markersRef.current = markers;
-    if (signalViewRef.current) signalViewRef.current.setMarkers(markers);
+    focusControllerRef.current?.abort();
+    focusControllerRef.current = null;
+    markerBackfillRef.current = null;
+    markerRevealDoneRef.current = null;
+    markerRevealFailedRef.current = null;
+    setSignalFocusStatus("idle");
+    return () => { focusControllerRef.current?.abort(); };
+  }, [focusIdentity]);
+
+  useEffect(() => {
+    markersRef.current = alignedMarkers;
+    signalViewRef.current?.setMarkers(alignedMarkers);
     const series = signalSeriesRef.current;
-    series?.applyOptions({ visible: markers.length > 0 });
-    // markers 变化不经过 renderData：用尾根 update 触发一次重绘。
+    series?.applyOptions({ visible: alignedMarkers.length > 0 });
     const candles = candlesRef.current;
-    if (series && candles.length) { const point = { time: candles[candles.length - 1].time as Time, value: 0 }; series.update(point); }
+    if (series && candles.length) { const time = candles[candles.length - 1].time; series.update({ time: time as Time, candleTime: time, value: 0 }); }
     revealMarkersRef.current?.();
-  }, [markers]);
+  }, [alignedMarkers, focusIdentity]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -771,7 +809,12 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     intervalRef.current = selectedInterval;
     hasMoreRef.current = true;
     loadingOlderRef.current = false;
-    candlesLoadingRef.current = false;
+    candlesLoadingRef.current = true;
+    focusControllerRef.current?.abort();
+    focusControllerRef.current = null;
+    markerBackfillRef.current = null;
+    historicalWindowRef.current = false;
+    if (markerRevealFailedRef.current !== focusRequestRef.current.identity) setSignalFocusStatus("idle");
     loadGenRef.current += 1;
     closedThroughRef.current = 0;
     tickDirRef.current = 1;
@@ -833,11 +876,11 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       tickPending = true;
       window.setTimeout(() => {
         tickPending = false;
-        if (active && candlesSymbolRef.current === symbol && candlesRef.current.length) renderData(candlesRef.current, false, true);
+        if (active && !historicalWindowRef.current && candlesSymbolRef.current === symbol && candlesRef.current.length) renderData(candlesRef.current, false, true);
       }, 120);
     };
     const unsubscribe = marketRealtime.subscribe({ symbol, interval: selectedInterval, handler: (event) => {
-      if (!active || candlesSymbolRef.current !== symbol) return;
+      if (!active || historicalWindowRef.current || candlesSymbolRef.current !== symbol) return;
       if (event.type === "gap") {
         if (event.symbol === symbol && event.interval === "1m" && Date.now() - gapReloadAtRef.current > 1000) {
           gapReloadAtRef.current = Date.now();
@@ -897,7 +940,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       const prev = chart.timeScale().getVisibleLogicalRange();
       const merged = [...fresh, ...candlesRef.current];
       candlesRef.current = merged;
-      putCachedKlines(symbol, intervalRef.current, merged);
+      if (!historicalWindowRef.current) putCachedKlines(symbol, intervalRef.current, merged);
       renderData(merged, false, false, true);
       if (prev) chart.timeScale().setVisibleLogicalRange({ from: prev.from + fresh.length, to: prev.to + fresh.length });
     } catch { /* 保留现有历史，下次滚动再试 */ }
@@ -906,6 +949,16 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   loadOlderRef.current = loadOlder;
 
   function resetView() {
+    focusControllerRef.current?.abort();
+    focusControllerRef.current = null;
+    markerBackfillRef.current = null;
+    markerRevealFailedRef.current = null;
+    markerRevealDoneRef.current = focusRequestRef.current.identity;
+    setSignalFocusStatus("idle");
+    if (historicalWindowRef.current) {
+      historicalWindowRef.current = false;
+      setAttempt((value) => value + 1);
+    }
     viewModeRef.current = "auto";
     setViewMode("auto");
     const chart = chartRef.current;
@@ -938,10 +991,19 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   async function refreshChart() {
     if (refreshing) return;
     setRefreshing(true);
+    focusControllerRef.current?.abort();
+    focusControllerRef.current = null;
+    markerBackfillRef.current = null;
+    markerRevealDoneRef.current = focusRequestRef.current.identity;
+    historicalWindowRef.current = false;
+    setSignalFocusStatus("idle");
     loadGenRef.current += 1;
+    const gen = loadGenRef.current;
+    const isCurrent = () => gen === loadGenRef.current && symbolRef.current === symbol && intervalRef.current === selectedInterval;
     closedThroughRef.current = 0;
     try {
       const candles = await getKlines(symbol, selectedInterval, HISTORY_LIMIT);
+      if (!isCurrent()) return;
       if (!candles.length) { candlesLoadingRef.current = false; setStatus("error"); return; }
       putCachedKlines(symbol, selectedInterval, candles);
       candlesRef.current = candles;
@@ -952,8 +1014,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       resetView();
       setStatus("ready");
     } catch {
-      candlesLoadingRef.current = false;
-      setStatus("error");
+      if (isCurrent()) { candlesLoadingRef.current = false; setStatus("error"); }
     } finally {
       setRefreshing(false);
     }
@@ -1011,6 +1072,10 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       {tradeDrawer}
       <div className="kline-stage" data-chart-theme={theme} style={{ "--position-tool-main-height": mainPaneHeight > 0 ? `${mainPaneHeight}px` : "100%" } as CSSProperties}>
         {status === "loading" && <div className="kline-loading" role="status" aria-label="K 线加载中"><span className="kline-bars" aria-hidden="true"><i /><i /><i /><i /></span></div>}
+        {status === "ready" && signalFocusStatus !== "idle" && <div className="chart-widget-notice" role="status">
+          <p>{signalFocusStatus === "loading" ? "正在定位信号 K 线…" : signalFocusStatus === "missing" ? "暂未取得信号对应的 K 线" : "信号 K 线加载失败"}</p>
+          {signalFocusStatus !== "loading" && <button className="chart-restore" type="button" onClick={() => { markerRevealFailedRef.current = null; revealMarkersRef.current?.(); }}>重试定位</button>}
+        </div>}
         {status === "error" && <div className="chart-widget-notice chart-widget-error"><p role="status">K 线加载失败</p><button className="chart-restore" type="button" onClick={() => setAttempt((previous) => previous + 1)}>重试</button></div>}
         <div ref={containerRef} className="kline-container">
           {clickMenu && <div ref={clickMenuRef} className="kline-click-menu" role="menu" aria-label="K 线右键菜单" style={{ left: clickMenu.x, top: clickMenu.y }} onClick={(event) => event.stopPropagation()}>

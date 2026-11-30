@@ -1,4 +1,4 @@
-import { fetchRecentSignals, fetchSignalList, filterRecentSignals, signalAge, signalsWithinFourHours, SIGNAL_INTERVALS, type SignalRow } from "../src/lib/signals.js";
+import { fetchRecentSignals, fetchSignalList, filterRecentSignals, signalAge, signalRowToMarker, signalsWithinFourHours, SIGNAL_INTERVALS, SIGNAL_TYPES, ST_EMA_WICK_TYPE, type SignalRow } from "../src/lib/signals.js";
 
 function assert(condition: unknown, message: string): asserts condition { if (!condition) throw new Error(message); }
 function equal(actual: unknown, expected: unknown, message: string) {
@@ -30,6 +30,27 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
     if (expected) assert(error instanceof Error && error.message.includes(expected), `expected error containing ${expected}`);
     return error;
   });
+}
+
+{
+  const open = 1_800_000_000_000;
+  const wick: SignalRow = { ...row("BTCUSDT", "1h", open + 3_600_000 - 1, ST_EMA_WICK_TYPE),
+    name: "翻多长影回踩", level: 144, rule_version: "1", supertrend_flip_time: open - 3_600_000, trigger_open_time: open,
+    ohlc: { open: 100, high: 101, low: 90, close: 99 }, ema21: 100, ema55: 99, ema144: 98, ema_spread: 2, lower_wick_range_ratio: 9 / 11,
+    parameters: { supertrendLookback: 20, emaCrossLookback: 30, emaSlopeLookback: 3, maxEmaSpreadRangeRatio: 0.5, minLowerWickRangeRatio: 0.4, minLowerWickBodyRatio: 1.5 } };
+  assert(SIGNAL_TYPES.some(({ id, name }) => id === ST_EMA_WICK_TYPE && name === "翻多长影回踩"), "the second rule must appear in the shared navigation and verification catalog");
+  await withFetch(async () => response("1h", [wick, row("ETHUSDT", "1h", 1000)]), async () => {
+    const signals = await fetchSignalList("1h");
+    for (const key of Object.keys(wick) as Array<keyof SignalRow>) equal(signals[0][key], wick[key], `API parsing preserves recorded ${key} without calculating indicators`);
+    equal(signalRowToMarker(signals[0]), { time: open / 1000, price: 90, position: "below-candle", shape: "triangle-up" }, "second-rule navigation uses exact candle open time and low for a triangle underneath the candle");
+    equal(signalRowToMarker(signals[1]), { time: 1, price: 100 }, "legacy signals retain their existing price marker placement");
+    equal(filterRecentSignals(signals, ST_EMA_WICK_TYPE).map(({ trigger_time }) => trigger_time), [wick.trigger_time], "the new type filters independently of the first rule");
+  });
+  for (const patch of [{ trigger_open_time: undefined }, { ohlc: undefined }, { ohlc: { ...wick.ohlc, low: NaN } }, { rule_version: undefined }, { parameters: {} }, { ema144: null }]) {
+    await withFetch(async () => response("1h", [{ ...wick, ...patch }]), async () => {
+      await rejected(fetchSignalList("1h"), "数据返回异常");
+    });
+  }
 }
 
 {

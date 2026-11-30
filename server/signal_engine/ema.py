@@ -28,11 +28,16 @@ MIN_GAP_BARS = 3
 HISTORY_DAYS = 365
 RECENT_SIGNAL_WINDOW_MS = 4 * 60 * 60 * 1000
 
-LIST_CACHE_KEY = "signal:list"
+LIST_CACHE_KEY = "signal:list:v2"
 LIST_CACHE_TTL = 90
 CONFIG_KEY = "signal:scan:config"
 CONFIG_CACHE_TTL = 300
 SCOPES = ("all", "pinned")
+
+
+def ema_next(previous, value, period):
+    """EMA 的共同递推核心；批量与持久化增量检测使用相同浮点运算顺序。"""
+    return (value - previous) * (2.0 / (period + 1)) + previous
 
 
 def ema(values, period):
@@ -42,11 +47,10 @@ def ema(values, period):
     """
     if len(values) < period:
         return None
-    multiplier = 2.0 / (period + 1)
     seed = sum(values[:period]) / period
     out = [seed]
     for value in values[period:]:
-        out.append((value - out[-1]) * multiplier + out[-1])
+        out.append(ema_next(out[-1], value, period))
     return out
 
 

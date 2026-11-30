@@ -4,6 +4,7 @@
 """
 
 import json
+import unicodedata
 
 from django.core.cache import cache
 from django.conf import settings
@@ -30,7 +31,11 @@ def signal_list(request):
     signals = cache.get(f"{ema.LIST_CACHE_KEY}:{interval}")
     if signals is None:
         # 缓存缺失（调度器刚重启）时同步兜底扫一次，避免空列表误导。
-        signals = ema.scan_interval(interval, scope=ema.load_config()["scope"])
+        if settings.SIGNAL_MODULE_ONLY:
+            from signal_engine.patterns import combined_scan_interval
+            signals = combined_scan_interval(interval, scope=ema.load_config()["scope"], monitor=False)
+        else:
+            signals = ema.scan_interval(interval, scope=ema.load_config()["scope"])
         cache.set(f"{ema.LIST_CACHE_KEY}:{interval}", signals, timeout=ema.LIST_CACHE_TTL)
     return _json_ok({"interval": interval, "items": ema.recent_signals(signals)})
 
@@ -40,11 +45,16 @@ def signal_history(request):
     """信号验证：单币种单周期历史溯源，返回过去 1 年全部匹配信号。"""
     symbol = (request.GET.get("symbol") or "").strip().upper()
     interval = request.GET.get("interval", "1h")
-    if not symbol or not symbol.endswith("USDT"):
+    if (not symbol or len(symbol) > 32 or not symbol.endswith("USDT")
+            or any(not (char.isalnum() or unicodedata.category(char).startswith("L")) for char in symbol)):
         return _json_fail("币种参数不正确，需为 USDT 合约（如 BTCUSDT）")
     if interval not in ema.INTERVALS:
         return _json_fail("周期参数不正确，可选：15m/1h/4h/1d")
     items = ema.history_scan(symbol, interval)
+    if settings.SIGNAL_MODULE_ONLY:
+        from signal_engine.patterns import history_scan
+        items.extend(history_scan(symbol, interval))
+        items.sort(key=lambda item: item["trigger_time"], reverse=True)
     return _json_ok({"symbol": symbol, "interval": interval, "window_days": ema.HISTORY_DAYS, "items": items})
 
 

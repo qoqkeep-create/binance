@@ -112,6 +112,10 @@ def persist(rows):
     closed = [row for row in rows if row["closed"]]
     if not closed:
         return
+    pattern_changes = []
+    if getattr(settings, "SIGNAL_MODULE_ONLY", False):
+        from signal_engine.patterns import changed_candles
+        pattern_changes = changed_candles(closed)
     # Duplicate close events and REST repair share the same database identity.
     objects = [MarketCandle(symbol=row["symbol"], interval=row["interval"],
                             open_time=row["openTime"], close_time=row["closeTime"],
@@ -119,6 +123,9 @@ def persist(rows):
     MarketCandle.objects.bulk_create(objects, update_conflicts=True,
                                     update_fields=["close_time", *FIELD_MAP.values()],
                                     unique_fields=["symbol", "interval", "open_time"] if connection.vendor != "mysql" else None)
+    if pattern_changes:
+        from signal_engine.patterns import candles_changed
+        transaction.on_commit(lambda: candles_changed(pattern_changes))
     for symbol, interval in {(row["symbol"], row["interval"]) for row in closed}:
         transaction.on_commit(lambda symbol=symbol, interval=interval: history_cache.invalidate(symbol, interval))
 

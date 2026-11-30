@@ -1,5 +1,6 @@
 import { v1Path } from "./runtime.js";
 import { isUsdtMarketSymbol } from "./marketSymbol.js";
+import type { SignalMarker } from "./signalMarkerView.js";
 
 export interface SignalRow {
   symbol: string;
@@ -11,9 +12,20 @@ export interface SignalRow {
   price: number;
   trigger_time: number;
   score: number;
+  rule_version?: string;
+  supertrend_flip_time?: number;
+  trigger_open_time?: number;
+  ohlc?: { open: number; high: number; low: number; close: number };
+  ema21?: number;
+  ema55?: number;
+  ema144?: number;
+  ema_spread?: number;
+  lower_wick_range_ratio?: number;
+  parameters?: Record<string, number>;
 }
 
-export const SIGNAL_TYPES = [{ id: "ema-pullback", name: "EMA 多头回踩" }];
+export const ST_EMA_WICK_TYPE = "st-ema-wick-pullback";
+export const SIGNAL_TYPES = [{ id: "ema-pullback", name: "EMA 多头回踩" }, { id: ST_EMA_WICK_TYPE, name: "翻多长影回踩" }];
 export const SIGNAL_INTERVALS = ["15m", "1h", "4h", "1d"] as const;
 export const SIGNAL_INTERVAL_LABEL: Record<string, string> = { "15m": "15 分钟", "1h": "1 小时", "4h": "4 小时", "1d": "1 日" };
 export const RECENT_SIGNAL_WINDOW_MS = 4 * 60 * 60 * 1000;
@@ -34,8 +46,38 @@ function validateRow(value: unknown, interval: string): SignalRow {
       || !finiteNumber(row.price) || row.price <= 0
       || !finiteNumber(row.trigger_time) || !Number.isSafeInteger(row.trigger_time) || row.trigger_time <= 0 || row.trigger_time > 8_640_000_000_000_000
       || !finiteNumber(row.score) || row.score < 0 || row.score > 100) throw invalidResponse();
-  return { symbol: row.symbol, interval, direction: row.direction, signal_type: row.signal_type, name: row.name,
+  const result: SignalRow = { symbol: row.symbol, interval, direction: row.direction, signal_type: row.signal_type, name: row.name,
     level: row.level, price: row.price, trigger_time: row.trigger_time, score: row.score };
+  if (row.signal_type === ST_EMA_WICK_TYPE) {
+    const ohlc = row.ohlc as Record<string, unknown> | null;
+    const parameters = row.parameters as Record<string, unknown> | null;
+    const parameterKeys = ["supertrendLookback", "emaCrossLookback", "emaSlopeLookback", "maxEmaSpreadRangeRatio", "minLowerWickRangeRatio", "minLowerWickBodyRatio"];
+    if (!visibleText(row.rule_version, 80)
+        || !finiteNumber(row.supertrend_flip_time) || !Number.isSafeInteger(row.supertrend_flip_time) || row.supertrend_flip_time <= 0
+        || !finiteNumber(row.trigger_open_time) || !Number.isSafeInteger(row.trigger_open_time) || row.trigger_open_time <= row.supertrend_flip_time || row.trigger_open_time > row.trigger_time
+        || !ohlc || typeof ohlc !== "object" || Array.isArray(ohlc) || !["open", "high", "low", "close"].every((key) => finiteNumber(ohlc[key]) && ohlc[key] > 0)
+        || !finiteNumber(row.ema21) || !finiteNumber(row.ema55) || !finiteNumber(row.ema144)
+        || !finiteNumber(row.ema_spread) || row.ema_spread < 0
+        || !finiteNumber(row.lower_wick_range_ratio) || row.lower_wick_range_ratio < 0 || row.lower_wick_range_ratio > 1
+        || !parameters || typeof parameters !== "object" || Array.isArray(parameters) || !parameterKeys.every((key) => finiteNumber(parameters[key]))) throw invalidResponse();
+    Object.assign(result, { rule_version: row.rule_version, supertrend_flip_time: row.supertrend_flip_time, trigger_open_time: row.trigger_open_time,
+      ohlc: { open: ohlc.open, high: ohlc.high, low: ohlc.low, close: ohlc.close }, ema21: row.ema21, ema55: row.ema55, ema144: row.ema144,
+      ema_spread: row.ema_spread, lower_wick_range_ratio: row.lower_wick_range_ratio, parameters: { ...parameters } });
+  }
+  return result;
+}
+
+export function validateSignalRows(items: unknown, interval: string): SignalRow[] {
+  if (!validInterval(interval) || !Array.isArray(items)) throw invalidResponse();
+  return items.map((row) => validateRow(row, interval));
+}
+
+/** New-rule markers use the recorded candle low and exact open time; legacy markers retain their price placement. */
+export function signalRowToMarker(row: SignalRow): SignalMarker {
+  if (row.signal_type === ST_EMA_WICK_TYPE && row.trigger_open_time !== undefined && row.ohlc) {
+    return { time: row.trigger_open_time / 1000, price: row.ohlc.low, position: "below-candle", shape: "triangle-up" };
+  }
+  return { time: Math.floor(row.trigger_time / 1000), price: row.price };
 }
 
 /** The public signal service accepts one interval; every request has a bounded lifetime. */
@@ -62,7 +104,7 @@ export async function fetchSignalList(interval: string, signal?: AbortSignal): P
     if (!data || typeof data !== "object" || Array.isArray(data)) throw invalidResponse();
     const result = data as Record<string, unknown>;
     if (result.interval !== interval || !Array.isArray(result.items)) throw invalidResponse();
-    return result.items.map((row) => validateRow(row, interval));
+    return validateSignalRows(result.items, interval);
   } catch (error) {
     if (signal?.aborted) throw aborted();
     if (timedOut) throw new Error("信号读取超时，请重试。");
