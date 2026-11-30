@@ -1,0 +1,42 @@
+.market-add-watchlist { display: inline-flex; align-items: center; gap: 4px; flex: none; min-height: 30px; padding: 0 7px; border: 1px solid var(--line); border-radius: 5px; background: transparent; color: var(--green); font: 11px var(--font-ui); white-space: nowrap; }
+.market-add-watchlist:hover { border-color: var(--green); background: color-mix(in srgb, var(--green) 10%, transparent); }
+.market-rail .watchlist-error { margin: 8px 12px; }
+.market-watchlist-dialog { width: min(480px, calc(100vw - 32px)); max-height: min(620px, calc(100dvh - 48px)); margin: auto; padding: 0; border: 1px solid var(--line-bright); border-radius: 10px; background: var(--panel); color: var(--text); font-family: var(--font-ui); box-shadow: 0 24px 80px #0006; }
+.market-watchlist-dialog[open] { display: flex; flex-direction: column; }
+.market-watchlist-dialog::backdrop { background: #0008; }
+.market-watchlist-dialog header { display: flex; flex: none; align-items: center; justify-content: space-between; padding: 14px 16px 10px 20px; }
+.market-watchlist-dialog h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 16px; font-weight: 600; }
+.market-watchlist-dialog h2 svg { color: var(--green); }
+.watchlist-search { display: flex; align-items: center; flex: none; gap: 9px; margin: 0 20px 12px; min-height: 40px; padding: 0 10px; border: 1px solid var(--line-bright); border-radius: 6px; background: var(--bg); color: var(--muted); }
+.watchlist-search:focus-within { border-color: var(--green); }
+.watchlist-search input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font: 13px var(--font-ui); }
+.watchlist-search .icon-btn { width: 24px; height: 26px; flex: none; }
+.watchlist-results { flex: 1 1 auto; min-height: 100px; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--line); }
+.watchlist-result { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; padding: 9px 20px; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.watchlist-result-symbol { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.watchlist-result-symbol strong { overflow-wrap: anywhere; font-size: 13px; font-weight: 600; }
+.watchlist-result-symbol small { margin-left: 3px; font-size: 10px; font-weight: 400; color: var(--muted); }
+.watchlist-result-symbol > span { font-size: 10px; color: var(--muted-dark); }
+.watchlist-add { display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: none; min-width: 82px; min-height: 30px; padding: 0 9px; border: 1px solid var(--green); border-radius: 5px; color: var(--green); background: color-mix(in srgb, var(--green) 10%, transparent); font: 12px var(--font-ui); }
+.watchlist-add:hover:not(:disabled) { background: color-mix(in srgb, var(--green) 20%, transparent); }
+.watchlist-add.is-added { color: var(--muted-dark); border-color: var(--line); background: transparent; }
+.watchlist-add:disabled { cursor: default; }
+.watchlist-add:disabled:not(.is-added) { opacity: .5; }
+.watchlist-error { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--red); font: 11px/1.5 var(--font-ui); }
+.watchlist-error > span { flex: 1 1 100%; }
+.market-watchlist-dialog .watchlist-error { padding: 0 20px 12px; }
+.watchlist-error button { flex: none; padding: 3px 6px; border: 1px solid var(--line); border-radius: 4px; color: var(--text); background: transparent; font: inherit; }
+.watchlist-empty { display: flex; justify-content: center; align-items: center; gap: 7px; margin: 0; padding: 28px 16px; color: var(--muted); text-align: center; font: 12px/1.6 var(--font-ui); }
+.market-watchlist-dialog footer { display: flex; flex: none; justify-content: space-between; gap: 12px; padding: 12px 20px; color: var(--muted-dark); font-size: 10px; }
+.price-card { position: relative; padding-top: 40px; }
+.price-card-top { align-items: center; }
+.price-card-identity { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.price-card-change { align-items: flex-start; gap: 3px; }
+.price-card-quote { min-width: 0; text-align: right; }
+.price-card-quote .price-card-number { margin-top: 4px; font-size: clamp(18px, 1.8vw, 26px); }
+.price-card-quote .price-card-label { margin-top: 0; }
+.price-card-favorite { position: absolute; top: 7px; right: 8px; }
+.price-card-favorite[aria-pressed="true"] { color: var(--green); }
+.price-card-favorite:disabled { cursor: default; opacity: .45; }
+.price-card .watchlist-error { margin-top: 10px; }
+@media (max-width: 700px) { .market-watchlist-dialog { max-height: calc(100dvh - 32px); }.price-card-quote .price-card-number { font-size: 24px; } }

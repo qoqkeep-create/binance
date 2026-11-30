@@ -4,28 +4,12 @@ import { v1Path } from "./lib/runtime";
 import { getPerpetualSymbols } from "./lib/binance";
 import KlineChart from "./KlineChart";
 import type { SignalMarker } from "./lib/signalMarkerView";
-
-export interface SignalRow {
-  symbol: string;
-  interval: string;
-  direction: "long" | "short";
-  signal_type: string;
-  name: string;
-  level: number;
-  price: number;
-  trigger_time: number;
-  score: number;
-}
-interface SignalPayload { interval: string; items: SignalRow[] }
+import { SIGNAL_TYPES, SIGNAL_INTERVALS as INTERVALS, SIGNAL_INTERVAL_LABEL as INTERVAL_LABEL, fetchSignalList, type SignalRow } from "./lib/signals";
+export type { SignalRow } from "./lib/signals";
 interface HistoryPayload { symbol: string; interval: string; window_days: number; items: SignalRow[] }
 interface Envelope<T> { code: number; message?: string; data: T }
 
-const SIGNAL_TYPES = [
-  { id: "ema-pullback", name: "EMA 多头回踩", badge: "多" as const },
-];
 const SIGNAL_DESC = "EMA21/55/144 多头排列满 30 根后，下影线回踩 EMA55 或 EMA144；信号由日本行情探测机独立计算，回发展示";
-const INTERVALS = ["15m", "1h", "4h", "1d"] as const;
-const INTERVAL_LABEL: Record<string, string> = { "15m": "15 分钟", "1h": "1 小时", "4h": "4 小时", "1d": "1 日" };
 
 function relativeTime(epochMs: number): string {
   const seconds = Math.max(1, Math.round((Date.now() - epochMs) / 1000));
@@ -50,16 +34,6 @@ function formatPrice(price: number): string {
 
 function rowToMarker(row: SignalRow): SignalMarker {
   return { time: Math.floor(row.trigger_time / 1000), price: row.price, direction: row.direction, level: row.level };
-}
-
-async function fetchSignalList(interval: string, signal?: AbortSignal): Promise<SignalRow[]> {
-  const response = await fetch(`${v1Path("/signal/list")}?interval=${encodeURIComponent(interval)}`, { signal, headers: { accept: "application/json" } });
-  let payload: Envelope<SignalPayload> | undefined;
-  try { payload = await response.json(); } catch { /* fall through */ }
-  if (!response.ok || !payload || payload.code !== 200) {
-    throw new Error(payload?.message ?? `信号服务 ${response.status}`);
-  }
-  return payload.data.items;
 }
 
 async function fetchSignalHistory(symbol: string, interval: string, signal?: AbortSignal): Promise<SignalRow[]> {

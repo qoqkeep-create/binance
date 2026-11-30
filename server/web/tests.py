@@ -29,6 +29,43 @@ class WebSettingsTests(TestCase):
         invalid = self.client.patch("/api/web/settings", {"patch": {"role": "admin"}, "baseVersion": 0}, format="json")
         self.assertEqual(invalid.status_code, 400)
 
+    def test_watchlist_market_group_is_persisted_by_settings_api(self):
+        response = self.client.patch(
+            "/api/web/settings",
+            {"patch": {"marketGroup": "watchlist"}, "baseVersion": 0},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["data"]["version"], 1)
+        stored = self.client.get("/api/web/settings").data["data"]
+        self.assertEqual(stored["settings"]["marketGroup"], "watchlist")
+        self.assertEqual(stored["version"], 1)
+        self.assertEqual(self.first.web_settings.settings["marketGroup"], "watchlist")
+
+    def test_legacy_alts_market_group_can_be_retained_then_switched_to_watchlist(self):
+        legacy = self.client.patch(
+            "/api/web/settings",
+            {"patch": {"marketGroup": "alts"}, "baseVersion": 0},
+            format="json",
+        )
+        self.assertEqual(legacy.status_code, 200)
+        unrelated = self.client.patch(
+            "/api/web/settings",
+            {"patch": {"theme": "light"}, "baseVersion": 1},
+            format="json",
+        )
+        self.assertEqual(unrelated.status_code, 200)
+        self.assertEqual(unrelated.data["data"]["settings"]["marketGroup"], "alts")
+        changed = self.client.patch(
+            "/api/web/settings",
+            {"patch": {"marketGroup": "watchlist"}, "baseVersion": 2},
+            format="json",
+        )
+        self.assertEqual(changed.status_code, 200)
+        stored = self.client.get("/api/web/settings").data["data"]
+        self.assertEqual(stored["settings"], {"marketGroup": "watchlist", "theme": "light"})
+        self.assertEqual(stored["version"], 3)
+
     def test_chart_rejects_empty_indicator_input_names(self):
         response = self.client.patch(
             "/api/web/settings",

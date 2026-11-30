@@ -3,8 +3,6 @@
 import { getAccessToken, accountApi } from "./account.js";
 import { apiPath } from "./runtime.js";
 
-export type MarketGroup = "top20" | "alts";
-
 export interface FuturesSymbol { symbol: string; baseAsset: string; quoteAsset: string; status: string; contractType: string; onboardDate?: number }
 export interface Ticker24h { symbol: string; lastPrice: number; priceChangePercent: number; quoteVolume: number; highPrice: number; lowPrice: number; volume: number; count?: number; eventTime?: number }
 export interface Candle { time: number; open: number; high: number; low: number; close: number; volume: number; seeded?: boolean }
@@ -12,6 +10,7 @@ export interface MarketRow extends Ticker24h { baseAsset: string; rank?: number 
 interface Envelope<T> { code: number; message?: string; data: T }
 interface TickerPayload { symbol: string; lastPrice: number | string; quoteVolume24h: number | string; priceChangePercent24h: number | string; eventTime?: number }
 interface KlinePayload { symbol: string; interval: string; items: Array<Record<string, unknown>> }
+export interface MarketWatchlistPayload { symbols: string[]; quoteAsset: string; availableSymbols: string[]; isCustomized: boolean }
 
 const toNumber = (value: unknown) => { const parsed = typeof value === "number" ? value : Number(value); return Number.isFinite(parsed) ? parsed : 0; };
 const mapTicker = (row: TickerPayload): Ticker24h => ({ symbol: row.symbol, lastPrice: toNumber(row.lastPrice), priceChangePercent: toNumber(row.priceChangePercent24h), quoteVolume: toNumber(row.quoteVolume24h), highPrice: 0, lowPrice: 0, volume: 0, eventTime: row.eventTime });
@@ -43,13 +42,23 @@ export async function get24hTickers(signal?: AbortSignal): Promise<Ticker24h[]> 
   const data = await request<{ tickers?: TickerPayload[]; items?: TickerPayload[] }>("/api/market/tickers", { signal });
   return (data.tickers ?? data.items ?? []).map(mapTicker);
 }
-export async function getMarketGroups(): Promise<{ top20: MarketRow[]; alts: MarketRow[]; all: MarketRow[] }> {
+export async function getMarketWatchlist(signal?: AbortSignal): Promise<MarketWatchlistPayload> {
+  // An account-scoped request must not retry with a token installed by a later login.
+  const timeout = AbortSignal.timeout(15_000);
+  return request<MarketWatchlistPayload>("/api/market/watchlist/defaults", { signal: signal ? AbortSignal.any([signal, timeout]) : timeout }, false);
+}
+export async function saveMarketWatchlist(symbols: readonly string[], signal?: AbortSignal): Promise<{ symbols: string[] }> {
+  const timeout = AbortSignal.timeout(15_000);
+  return request<{ symbols: string[] }>("/api/market/watchlist", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ symbols }), signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+  }, false);
+}
+export async function getMarketGroups(): Promise<{ top20: MarketRow[]; all: MarketRow[] }> {
   const [symbols, tickers] = await Promise.all([getPerpetualSymbols(), get24hTickers()]);
   const available = new Set(symbols.map((item) => item.symbol));
   const all = tickers.filter((ticker) => available.has(ticker.symbol)).map((ticker) => ({ ...ticker, baseAsset: ticker.symbol.replace(/USDT$/, "") })).sort((a, b) => b.quoteVolume - a.quoteVolume);
   const top20 = all.slice(0, 20).map((row, index) => ({ ...row, rank: index + 1 }));
-  const topSymbols = new Set(top20.map((row) => row.symbol));
-  return { top20, alts: all.filter((row) => !topSymbols.has(row.symbol)), all };
+  return { top20, all };
 }
 export async function getKlines(symbol: string, interval = "15m", limit = 500, signal?: AbortSignal, beforeOpenTime?: number): Promise<Candle[]> {
   const query = new URLSearchParams({ symbol: symbol.toUpperCase(), interval, limit: String(Math.min(1500, Math.max(1, limit))) });

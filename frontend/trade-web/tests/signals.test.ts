@@ -1,0 +1,134 @@
+import { fetchRecentSignals, fetchSignalList, filterRecentSignals, SIGNAL_INTERVALS, type SignalRow } from "../src/lib/signals.js";
+
+function assert(condition: unknown, message: string): asserts condition { if (!condition) throw new Error(message); }
+function equal(actual: unknown, expected: unknown, message: string) {
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(`${message}: ${JSON.stringify(actual)} !== ${JSON.stringify(expected)}`);
+}
+function row(symbol: string, interval: string, time: number, type = "ema-pullback"): SignalRow {
+  return { symbol, interval, trigger_time: time, signal_type: type, direction: "long", name: "EMA 多头回踩", level: 55, price: 100, score: 40 };
+}
+const response = (interval: string, items: unknown) => new Response(JSON.stringify({ code: 200, data: { interval, items } }), { status: 200 });
+const intervalOf = (input: RequestInfo | URL) => new URL(String(input), "https://example.invalid").searchParams.get("interval")!;
+async function withFetch(implementation: typeof fetch, test: () => Promise<void>) {
+  const original = globalThis.fetch;
+  globalThis.fetch = implementation;
+  try { await test(); } finally { globalThis.fetch = original; }
+}
+async function rejected(operation: Promise<unknown>, expected?: string): Promise<unknown> {
+  return operation.then(() => { throw new Error("operation unexpectedly succeeded"); }, (error: unknown) => {
+    if (expected) assert(error instanceof Error && error.message.includes(expected), `expected error containing ${expected}`);
+    return error;
+  });
+}
+
+{
+  const calls: string[] = [];
+  const groups: Record<string, SignalRow[]> = {
+    "15m": [row("BTCUSDT", "15m", 1000)],
+    "1h": [row("ETHUSDT", "1h", 3000), row("ETHUSDT", "1h", 3000)],
+    "4h": [row("BTCUSDT", "4h", 2000)],
+    "1d": [row("ADAUSDT", "1d", 3000, "other-signal")],
+  };
+  await withFetch(async (input) => { const interval = intervalOf(input); calls.push(interval); return response(interval, groups[interval]); }, async () => {
+    const rows = await fetchRecentSignals();
+    equal(calls, [...SIGNAL_INTERVALS], "all supported intervals must be requested once");
+    equal(rows.map((item) => item.trigger_time), [3000, 3000, 2000, 1000], "recent signals must be globally sorted before any display limit");
+    assert(rows.length === 4, "duplicate signal identities must be removed");
+    assert(rows.filter((item) => item.symbol === "BTCUSDT").length === 2, "the same symbol's different intervals are distinct signals");
+    equal(filterRecentSignals(rows, "ema-pullback", "all").map((item) => item.symbol), ["ETHUSDT", "BTCUSDT", "BTCUSDT"], "type filtering keeps global time order");
+    equal(filterRecentSignals(rows, "all", "4h").map((item) => [item.symbol, item.interval, item.trigger_time]), [["BTCUSDT", "4h", 2000]], "period filtering uses each row's actual interval");
+    assert(filterRecentSignals(rows, "missing", "all").length === 0, "an unmatched signal type yields no rows");
+    equal(filterRecentSignals(rows), rows, "all/all retains all unique recent signals");
+    assert(groups["1h"].length === 2, "merging must not mutate source arrays");
+  });
+}
+
+{
+  let calls = 0;
+  await withFetch(async () => { calls += 1; return response("1h", []); }, async () => {
+    await rejected(fetchSignalList("all"), "周期");
+    const controller = new AbortController();
+    controller.abort();
+    const failure = await rejected(fetchRecentSignals(controller.signal));
+    assert(failure instanceof DOMException && failure.name === "AbortError", "pre-cancelled requests must reject as AbortError");
+    assert(calls === 0, "invalid and cancelled input must not start network requests");
+  });
+}
+
+{
+  const signals: AbortSignal[] = [];
+  await withFetch(async (_input, init) => new Promise<Response>((_resolve, reject) => {
+    const signal = init?.signal;
+    assert(signal instanceof AbortSignal, "each child request must carry an abort signal");
+    signals.push(signal);
+    signal.addEventListener("abort", () => reject(new DOMException("cancelled", "AbortError")), { once: true });
+  }), async () => {
+    const controller = new AbortController();
+    const pending = fetchRecentSignals(controller.signal);
+    assert(signals.length === 4, "all four requests should share the cancellation lifetime");
+    controller.abort();
+    const failure = await rejected(pending);
+    assert(failure instanceof DOMException && failure.name === "AbortError", "parent cancellation must retain AbortError semantics");
+    assert(signals.every((signal) => signal.aborted), "parent cancellation must abort every interval request");
+  });
+}
+
+{
+  const signals: AbortSignal[] = [];
+  await withFetch(async (input, init) => {
+    assert(init?.signal instanceof AbortSignal, "request must have an abort signal");
+    signals.push(init.signal);
+    if (intervalOf(input) === "15m") return new Response(JSON.stringify({ code: 503, message: "scan busy" }), { status: 503 });
+    return new Promise<Response>((_resolve, reject) => { init.signal!.addEventListener("abort", () => reject(new DOMException("cancelled", "AbortError")), { once: true }); });
+  }, async () => {
+    await rejected(fetchRecentSignals(), "scan busy");
+    assert(signals.slice(1).every((signal) => signal.aborted), "one failed interval must cancel its pending siblings and prevent a partial recent list");
+  });
+}
+
+{
+  const invalid = [
+    null,
+    { code: 200, data: { interval: "4h", items: [] } },
+    { code: 200, data: { interval: "1h", items: null } },
+    { code: 200, data: { interval: "1h", items: [{ ...row("BTCUSDT", "1h", 1000), price: "100" }] } },
+    { code: 200, data: { interval: "1h", items: [{ ...row("BTCUSDT", "1h", 1000), interval: "1d" }] } },
+    { code: 200, data: { interval: "1h", items: [{ ...row("BTCUSDT", "1h", 1000), trigger_time: -1 }] } },
+  ];
+  for (const payload of invalid) {
+    await withFetch(async () => new Response(JSON.stringify(payload), { status: 200 }), async () => {
+      await rejected(fetchSignalList("1h"), "数据返回异常");
+    });
+  }
+  await withFetch(async () => new Response("not json", { status: 200 }), async () => { await rejected(fetchSignalList("1h"), "数据返回异常"); });
+}
+
+{
+  let resolveJson!: (value: unknown) => void;
+  await withFetch(async () => ({ ok: true, status: 200, json: () => new Promise((resolve) => { resolveJson = resolve; }) } as Response), async () => {
+    const controller = new AbortController();
+    const pending = fetchSignalList("1h", controller.signal);
+    await Promise.resolve();
+    controller.abort();
+    resolveJson({ code: 200, data: { interval: "1h", items: [row("BTCUSDT", "1h", 1000)] } });
+    const failure = await rejected(pending);
+    assert(failure instanceof DOMException && failure.name === "AbortError", "cancellation during JSON parsing must reject a late successful payload");
+  });
+}
+
+{
+  const originalTimeout = globalThis.setTimeout;
+  let timeout!: () => void;
+  globalThis.setTimeout = ((callback: TimerHandler) => { assert(typeof callback === "function", "timeout must use a callback"); timeout = callback as () => void; return 0; }) as typeof setTimeout;
+  try {
+    await withFetch(async (_input, init) => new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(new DOMException("timeout", "AbortError")), { once: true });
+    }), async () => {
+      const pending = fetchSignalList("1h");
+      timeout();
+      await rejected(pending, "超时");
+    });
+  } finally { globalThis.setTimeout = originalTimeout; }
+}
+
+console.log("signals: four-period merge, identity, sorting, filters, response validation, failure, abort and timeout checks passed");

@@ -271,8 +271,8 @@ if (!source.includes("pane-legend") || !source.includes("getHTMLElement()") || !
 if (!source.includes('grid: "rgba(240, 244, 250, 0.045)"')) {
   throw new Error("Chart grid must stay finer than the pane separators");
 }
-if (!app.includes("price-card-coin") || !app.includes("price-card-label") || !app.includes("price-card-top") || app.includes("price-card-right") || app.includes("price-card-row") || app.includes(">24H<")) {
-  throw new Error("Price card must put the two-line change top-right aligned with the coin, then label, then number");
+if (!app.includes("price-card-identity") || !app.includes("price-card-quote") || !app.includes("price-card-favorite") || !app.includes("aria-pressed={selectedIsFavorite}")) {
+  throw new Error("Price card must group coin and change on the left, show the price on the right and expose the shared watchlist star");
 }
 if (!styles.includes(".price-card-top") || !styles.includes(".price-card-label")) {
   throw new Error("Price card top row must fit inside the card (change column flex-none, number nowrap)");
