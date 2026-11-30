@@ -4,6 +4,7 @@ The initial local candle is a fixed seed anchor. Subsequent runs restore exact
 indicator state; neither live scans nor history requests seed a rolling window.
 """
 
+import logging
 import time
 from collections import defaultdict
 from decimal import Decimal
@@ -18,6 +19,11 @@ from signal_engine.st_ema_wick import RULE_VERSION, SIGNAL_TYPE, WickDetector
 
 ROW_FIELDS = ("open_time", "open_price", "high_price", "low_price", "close_price", "close_time")
 CHUNK_SIZE = 1000
+logger = logging.getLogger(__name__)
+
+
+class MissingReplayAnchor(ValueError):
+    """The stored indicator seed predates the locally retained candle history."""
 
 
 def _japan_only():
@@ -50,7 +56,7 @@ def scan_symbol(symbol, interval, *, now_ms=None):
         cursor = checkpoint.last_open_time
         if replay:
             if checkpoint.anchor_open_time is not None and not query.filter(open_time=checkpoint.anchor_open_time).exists():
-                raise ValueError("固定指标起点行情缺失；须先恢复原始行情后重放，不使用移动窗口重新播种")
+                raise MissingReplayAnchor("固定指标起点行情缺失；须先恢复原始行情后重放")
             query = query.filter(open_time__gte=checkpoint.anchor_open_time)
             cursor = None
             PatternSignal.objects.filter(**identity).delete()
@@ -140,9 +146,16 @@ def scan_interval(interval, scope="all"):
     if scope == "pinned":
         symbols = symbols.filter(symbol__in=ema._scope_symbols(scope))
     # Evaluate only the small symbol directory; candle history stays paged.
-    symbols = list(symbols)
+    symbols = list(symbols.order_by("symbol"))
+    missing_anchors = []
     for symbol in symbols:
-        scan_symbol(symbol, interval, now_ms=now_ms)
+        try:
+            scan_symbol(symbol, interval, now_ms=now_ms)
+        except MissingReplayAnchor:
+            missing_anchors.append(symbol)
+    if missing_anchors:
+        logger.warning("形态扫描等待恢复固定起点 interval=%s count=%s sample=%s",
+                       interval, len(missing_anchors), ",".join(missing_anchors[:5]))
     return recent_records(interval, scope=scope, now_ms=now_ms)
 
 

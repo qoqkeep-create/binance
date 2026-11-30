@@ -11,7 +11,7 @@ from market_stream.models import MarketCandle
 from market_stream.service import from_model, persist
 from signal_engine.models import PatternScanState, PatternSignal
 from signal_engine.patterns import history_scan, scan_symbol
-from signal_engine.st_ema_wick import SIGNAL_TYPE, wick_hits
+from signal_engine.st_ema_wick import RULE_VERSION, SIGNAL_TYPE, wick_hits
 from signal_engine.test_st_ema_wick import DURATION, real_rows
 
 
@@ -132,6 +132,21 @@ class PersistentPatternTests(TestCase):
         with self.assertRaisesRegex(ValueError, "固定指标起点"):
             scan_symbol("BTCUSDT", "15m", now_ms=self.now)
         self.assertEqual(PatternSignal.objects.get().payload, original)
+
+    def test_missing_original_seed_does_not_block_other_contracts(self):
+        from signal_engine.patterns import scan_interval
+
+        self.store(self.rows)
+        MarketCandle.objects.create(symbol="AAAUSDT", interval="15m", open_time=DURATION,
+                                    close_time=2 * DURATION - 1, open_price=1, high_price=1,
+                                    low_price=1, close_price=1, volume=0, quote_volume=0)
+        checkpoint = PatternScanState.objects.create(symbol="AAAUSDT", interval="15m", signal_type=SIGNAL_TYPE,
+                                                     rule_version=RULE_VERSION, anchor_open_time=0,
+                                                     last_open_time=DURATION, dirty_from=DURATION)
+        with patch("signal_engine.patterns.time.time", return_value=self.rows[246].close_time / 1000 + .001):
+            self.assertEqual([hit["symbol"] for hit in scan_interval("15m")], ["BTCUSDT"])
+        checkpoint.refresh_from_db()
+        self.assertEqual(checkpoint.dirty_from, DURATION)
 
     def test_identical_close_upsert_does_not_force_historical_replay(self):
         self.store(self.rows)
