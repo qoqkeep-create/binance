@@ -1,3 +1,15 @@
+## Web 账号信号配置与扫描标的发布（2026-11-30，北京时间）
+
+源码 **`fed3096c0e808ae756ddfed983968d06d3121760`** 已推送 GitHub `codex/integrated-ios`，配套后端 **`integrated-quick-fed3096`** 与 Web **`trade-web-20261130-signal-config-fed3096`** 已部署到 **47.80.22.243（首尔服务器）**。整合工作区一并包含侧栏等宽收尾；上一轮紧凑价格卡和信号验证栏继续保留。
+
+信号模块右侧改为账号独立配置：默认 15 分钟，通过加号弹窗选择并按周期排序；四类扫描标的按行情口径展示，230px 卡片横向排列。`signalConfigs` 使用现有账号设置、版本冲突重读和字段合并，行情信号栏只请求当前账号启用的周期并匹配目标集合，移除列表标题行。历史验证入口及公共扫描继续保留。
+
+后端于北京时间 **19:18:24** 完成快速应用发布，四应用使用同一源码镜像；无新迁移，MySQL／Redis 未替换。**8.216.45.0（日本服务器）** 三应用的 `signal_engine` 源码与本次工作区一致，继续使用 `integrated-signal-4d74d3e`。Web 通过发布锁、完整包校验和绝对路径软链原子切换，Nginx 检查及 reload 通过，前版 `trade-web-20261130-recent-signals-4d74d3e` 保留可回退。
+
+发布包 SHA-256 `5c5c8bffd722d22a003b1725914c2d2d5e31e00f0e0f030d4ff741e2f5ba9a28`；HTML `4a14e25de8e7b8feff7e38c109421e24d195b91a9d47170284f90ea637503c0c`、JS `d962fba8933925671de45466a3b753699498f93c0cdbb55a336097b1de80f454`、CSS `08e1864cd25546a2d2f0cc006dec0a49888c26da34aae0f516b07a31469cf85d` 在 IP 与 `ba.wow211.com` 双入口均为 200 且逐字节一致。线上纯函数只读检查确认周期排序、缺省、稀疏合并及空周期拒绝，`validation.py` 与本地哈希一致；HTTPS health 的 database／migrations／scheduler 全 true。
+
+Web 全套测试／生产构建、隔离后端 `web` 15 项、系统检查／迁移漂移和本地替身浏览器交互通过，详见[开发验证](development.md#web-账号信号周期与扫描标的配置2026-11-30)。线上未修改真实账号偏好或执行交易。证据保存在忽略目录 `.integration-runtime/WebLayoutNov30/`。
+
 ## Web 最近 4 小时信号与旧记录清理（2026-11-30，北京时间）
 
 同源提交 `4d74d3e` 已推送。**8.216.45.0（日本服务器）** 发布 `integrated-signal-4d74d3e`，清理前查询发现旧版 `market_analysis_signal` 有 628 条过期记录。应用 `signal_engine.0001_prune_expired_legacy_signals` 后，该表余 0 条。原 MySQL／Redis 容器仍在运行，K 线用于扫描及按需历史验证。新扫描覆盖旧 Redis 列表，API 在读取时按触发时间再次核对 4 小时边界。五个容器和健康接口均通过。
