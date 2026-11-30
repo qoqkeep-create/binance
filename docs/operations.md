@@ -10,6 +10,14 @@
 
 本地旧版 SSH 监控存在 600 秒总时限，备份期间暂停本地 expect 保持 SSH，远端成功并五服务健康后恢复；本地最终仍返回 124，实际成功依据为远端结果文件、实际镜像和独立 API 核对。交付工具已另行修正为 SSH 保活、长任务无固定总时限，并将在线备份校验放在暂停应用之前；备份失败不停止应用，切换失败恢复实际旧版本。工具编译、退出码、备份完整性与成功／切换失败／备份失败隔离模拟通过，工具修复不需要重建已上线的应用代码。
 
+## Web 持仓与价格卡片主图裁切发布（2026-11-30，北京时间）
+
+源码 **`795d9fc2282431521336ac487ca572ef6766197e`** 已推送 GitHub `codex/integrated-ios`，Web **`trade-web-20261130-position-clip-795d9fc`** 已部署到 **47.80.22.243（首尔服务器）**。止盈／止损、开仓、浮盈亏卡片及横线右轴价格卡片按主图边界裁切，进入 MACD／RSI 时被遮挡；拖动主附图分隔线、开关附图及展开交易抽屉时同步边界。
+
+发布包从固定提交独立构建，SHA-256 **`b16dc1c3c59d9e1b410bfa47ddbb347cf6c48b791643ee9aca5dbbabc4c37018`**；经过发布锁、传输／逐文件校验和绝对路径软链原子切换，Nginx 检查／reload 通过。IP 与 `ba.wow211.com` 双入口 HTML／JS／CSS 均与本地包逐字节一致（HTML `19dc2fe7…`、JS `8f6b584d…`、CSS `539f5fb1…`），health 的 database／migrations／scheduler 全 true，前版 `trade-web-20261130-st-ema-wick-8c75f97` 保留可回退。
+
+本轮 Web 全套测试、构建、主图边界的真实 App 本地替身浏览器回归及 `git diff --check` 通过，详见[开发验证](development.md#web-主图价格与持仓标签裁切2026-11-30)。首尔后端 **`integrated-quick-8c75f97`** 的 347 个 `server/` 文件已逐一核对与本次工作区一致，无待上线配套后端，因此仅切换 Web；未修改真实账号设置或执行交易。证据保存在忽略目录 `.integration-runtime/PositionLabelClipNov30/`。
+
 ## Web 手动扫描分组与验证下拉发布（2026-11-30，北京时间）
 
 源码 **`9a67a65162343e3bc318aaae60a061defae9ed5d`** 已推送 GitHub `codex/integrated-ios`，后端 **`integrated-quick-9a67a65`** 与 Web **`trade-web-20261130-signal-groups-9a67a65`** 已同源部署到 **47.80.22.243（首尔服务器）**。周期行右侧显示 EMA 检测简述，两标题统一样式；扫描标的默认空，通过“＋”手动选择，每组大卡片内纵向显示行情，多组横排。验证模式使用现有信号的下拉框，切换条件取消旧历史请求。
