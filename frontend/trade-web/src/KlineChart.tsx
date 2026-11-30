@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { ArrowLeftRight, Maximize2, Minus, MoveVertical, SlidersHorizontal, TrendingDown, TrendingUp } from "lucide-react";
 import {
@@ -189,19 +189,26 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   const chartTickPendingRef = useRef(false);
   const gapReloadAtRef = useRef(0);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const menu = clickMenuRef.current;
-    if (!menu) return;
-    // 在菜单本身截断原生事件，早于图表容器和绘图工具的 window 监听。
+    const chart = chartRef.current;
+    const container = containerRef.current;
+    if (!menu || !clickMenu || !chart || !container) return;
+    const height = chart.panes()[0]?.getHeight() ?? 0;
+    const width = container.clientWidth - chart.priceScale("right", 0).width();
+    menu.style.maxHeight = `${height}px`;
+    menu.style.left = `${Math.max(0, Math.min(clickMenu.x, width - menu.offsetWidth))}px`;
+    menu.style.top = `${Math.max(0, Math.min(clickMenu.y, height - menu.offsetHeight))}px`;
+    // 菜单独立于图表容器，显示前截断原生事件和绘图工具的 window 监听。
     // click 留给 React 的按钮回调处理，再由菜单的 onClick 截断。
     const stopChartInput = (event: Event) => {
       event.stopPropagation();
-      if (event.type === "wheel" || event.type === "contextmenu") event.preventDefault();
+      if (event.type === "wheel" || event.type === "contextmenu" || event.type === "auxclick") event.preventDefault();
     };
-    const events = ["pointerdown", "pointermove", "pointerup", "pointercancel", "mousedown", "mousemove", "mouseup", "dblclick", "contextmenu", "wheel"];
+    const events = ["pointerdown", "pointermove", "pointerup", "pointercancel", "mousedown", "mousemove", "mouseup", "touchstart", "touchmove", "touchend", "touchcancel", "dblclick", "auxclick", "contextmenu", "wheel"];
     events.forEach((name) => menu.addEventListener(name, stopChartInput, { passive: false }));
     return () => events.forEach((name) => menu.removeEventListener(name, stopChartInput));
-  }, [!!clickMenu]);
+  }, [clickMenu, mainPaneHeight, axisW]);
 
   useEffect(() => {
     setActivePositionTool(null);
@@ -696,11 +703,17 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       event.preventDefault();
       if ((event.target as HTMLElement).closest(".kline-click-menu")) return;
       const rect = container.getBoundingClientRect();
+      const x = event.clientX - rect.left;
+      const y = event.clientY - rect.top;
+      const height = chart.panes()[0]?.getHeight() ?? 0;
+      const width = rect.width - chart.priceScale("right", 0).width();
+      // 附图、时间轴和价格标尺不属于主图绘图区。
+      if (x < 0 || x >= width || y < 0 || y >= height) { setClickMenu(null); return; }
       // 复制语义＝鼠标所处横线价格，非最新市价。
-      const pRaw = candleRef.current?.coordinateToPrice(event.clientY - rect.top) ?? null;
+      const pRaw = candleRef.current?.coordinateToPrice(y) ?? null;
       setClickMenu({
-        x: Math.min(Math.max(8, event.clientX - rect.left), Math.max(8, rect.width - 130)),
-        y: Math.min(Math.max(8, event.clientY - rect.top), Math.max(8, rect.height - 76)),
+        x,
+        y,
         price: pRaw === null ? null : Number(pRaw),
       });
     };
@@ -1092,13 +1105,12 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
           {signalFocusStatus !== "loading" && <button className="chart-restore" type="button" onClick={() => { markerRevealFailedRef.current = null; revealMarkersRef.current?.(); }}>重试定位</button>}
         </div>}
         {status === "error" && <div className="chart-widget-notice chart-widget-error"><p role="status">K 线加载失败</p><button className="chart-restore" type="button" onClick={() => setAttempt((previous) => previous + 1)}>重试</button></div>}
-        <div ref={containerRef} className="kline-container">
-          {clickMenu && <div ref={clickMenuRef} className="kline-click-menu" role="menu" aria-label="K 线右键菜单" style={{ left: clickMenu.x, top: clickMenu.y }} onClick={(event) => event.stopPropagation()}>
+        <div ref={containerRef} className="kline-container" />
+        {clickMenu && <div ref={clickMenuRef} className="kline-click-menu" role="menu" aria-label="K 线右键菜单" style={{ left: clickMenu.x, top: clickMenu.y }} onClick={(event) => event.stopPropagation()}>
             <button type="button" onClick={() => { setClickMenu(null); void refreshChart(); }}>刷新</button>
             <button type="button" onClick={() => { if (clickMenu.price !== null) onStopPrice?.(clickMenu.price); setClickMenu(null); }}>设为止损价</button>
             <button type="button" onClick={() => { void copyCurrentPrice(); setClickMenu(null); }}>复制当前价格</button>
-          </div>}
-        </div>
+        </div>}
         <button type="button" className={`view-mode ${viewMode === "auto" ? "active" : ""}`} aria-pressed={viewMode === "auto"} title={viewMode === "auto" ? "自动缩放已开启，点击切为手动" : "当前手动缩放，点击切为自动"} style={axisW > 6 ? { width: axisW - 6 } : undefined} onClick={() => { if (viewMode === "auto") { viewModeRef.current = "manual"; setViewMode("manual"); viewModeApplyRef.current("manual"); } else { viewModeApplyRef.current("auto"); resetView(); } }}><Maximize2 size={12} aria-hidden="true" />自动</button>
         {status === "ready" && <PositionToolOverlay currentPrice={candlesRef.current[candlesRef.current.length - 1]?.close ?? 0} readOnly={false} activeTool={activePositionTool} onActiveToolChange={setActivePositionTool} activeLineTool={activeLineTool} onActiveLineToolChange={setActiveLineTool} api={chartRef.current} clearSignal={clearToolsTick} />}
         {crosshair && (() => {
