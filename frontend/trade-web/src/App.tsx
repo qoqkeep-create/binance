@@ -74,7 +74,6 @@ function formatPointChange(value?: number) {
 
 const isTheme = (value: unknown): value is "dark" | "light" => value === "dark" || value === "light";
 const isNav = (value: unknown): value is NavItem => value === "行情" || value === "历史" || value === "账户" || value === "信号" || value === "引擎" || value === "记事";
-const isQuery = (value: unknown): value is string => typeof value === "string" && [...value].length <= 80 && !/\p{C}/u.test(value);
 const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
 
 function TerminalApp() {
@@ -97,7 +96,6 @@ function TerminalApp() {
   useEffect(() => {
     if (signalTarget && !chartSignal) setSignalTarget(null);
   }, [signalTarget, chartSignal]);
-  const [query, setQuery] = usePreference("marketQuery", "", isQuery);
   const [showInsightPanel, setShowInsightPanel] = usePreference("showInsightPanel", true, isBoolean);
   const [marketStatus, setMarketStatus] = useState<"loading" | "ready" | "error">("loading");
   const [marketAttempt, setMarketAttempt] = useState(0);
@@ -219,14 +217,12 @@ function TerminalApp() {
     } else {
       rows = [...markets.all].sort((a, b) => group === "gainers" ? b.priceChangePercent - a.priceChangePercent : a.priceChangePercent - b.priceChangePercent);
     }
-    const normalized = query.trim().replace(/\//g, "").toUpperCase();
-    return normalized ? rows.filter((row) => row.symbol.includes(normalized) || row.baseAsset.includes(normalized)) : rows;
-  }, [dailyRanges, group, markets, query, watchlist.symbols]);
+    return rows;
+  }, [dailyRanges, group, markets, watchlist.symbols]);
   const needsDailyRanges = extremeGroup && Object.keys(dailyRanges).length === 0;
   const emptyMarketMessage = needsDailyRanges
     ? { loading: "正在读取日线区间…", error: "日线区间读取失败，稍后自动重试", ready: "两年日线正在补齐" }[dailyRangesStatus]
-    : query.trim() ? "未找到相关交易对"
-      : group === "watchlist" ? "暂无自选，点击上方添加自选"
+    : group === "watchlist" ? "暂无自选，点击搜索交易对添加"
         : group === "top20" ? "市值排名暂未就绪，请稍后重试"
           : extremeGroup ? "暂无符合 5% 条件的合约" : "暂无行情";
   const selectedIsFavorite = watchlist.symbols.includes(selectedSymbol);
@@ -385,8 +381,7 @@ function TerminalApp() {
               <button key={key} type="button" className={group === key ? "active" : ""} aria-pressed={group === key} onClick={() => setGroup(key)}>{label}</button>
             ))}
           </div>
-          <div className="search-box"><Search size={15} /><input value={query} maxLength={80} onChange={(event) => setQuery(event.target.value.replace(/\p{C}/gu, ""))} placeholder="搜索交易对" />{query && <button className="clear-search" onClick={() => setQuery("")} aria-label="清除"><X size={13} /></button>}</div>
-          {group === "watchlist" && <div className="market-watchlist-actions"><button type="button" className="market-add-watchlist" aria-haspopup="dialog" onClick={() => setWatchlistDialogOpen(true)}><Star size={14} aria-hidden="true" />添加自选</button></div>}
+          <button type="button" className="search-box search-trigger" aria-haspopup="dialog" onClick={() => setWatchlistDialogOpen(true)}><Search size={15} aria-hidden="true" /><span>搜索交易对</span></button>
           <div className="rail-label-row"><span>交易对</span><span>最新价 / {group === "nearHigh" ? "距两年高点" : group === "nearLow" ? "距两年低点" : "24H"}</span></div>
           {group === "watchlist" && watchlist.error && <div className="watchlist-error" role="alert"><span>{watchlist.error}</span><button type="button" onClick={watchlist.retry} disabled={watchlist.loading || watchlist.saving}>重试</button><button type="button" onClick={reloadWatchlist} disabled={watchlist.loading || watchlist.saving}>重新读取</button></div>}
           <div className="market-list">
@@ -474,7 +469,7 @@ function TerminalApp() {
       {activeNav === "记事" && <div className="pg-scroll"><NotesPage /></div>}
       {activeNav === "信号" && <SignalPage onOpenSymbol={(symbol, interval) => { setSelectedSymbol(symbol); setChartPreference((previous) => ({ ...previous, interval })); setActiveNav("行情"); }} />}
       {activeNav === "引擎" && <section className="empty-state"><div className="empty-orbit"><Cpu size={34} /></div><h1>引擎模块即将上线</h1><p>信号引擎将在这里管理扫描规则与自定义配置。切换回行情查看实时盘面。</p><button onClick={() => setActiveNav("行情")}><LayoutDashboard size={15} /> 返回行情</button></section>}
-      {watchlistDialogOpen && <MarketWatchlistDialog markets={markets.all} symbols={watchlist.symbols} loading={watchlist.loading} saving={watchlist.saving} error={watchlist.error} onToggle={(symbol) => { void watchlist.toggle(symbol); }} onRetry={watchlist.retry} onReload={reloadWatchlist} onClose={() => setWatchlistDialogOpen(false)} />}
+      {watchlistDialogOpen && <MarketWatchlistDialog markets={markets.all} symbols={watchlist.symbols} loading={watchlist.loading} saving={watchlist.saving} error={watchlist.error} onToggle={(symbol) => { void watchlist.toggle(symbol); }} onSelect={(symbol) => { setSelectedSymbol(symbol); setWatchlistDialogOpen(false); }} onRetry={watchlist.retry} onReload={reloadWatchlist} onClose={() => setWatchlistDialogOpen(false)} />}
       <footer className="statusbar"><span><Wifi size={13} /> 币安 API <strong>{marketStatus === "ready" ? "已同步" : marketStatus === "loading" ? "同步中" : "同步失败"}</strong></span><span><Activity size={13} /> WebSocket <strong className={connection === "live" ? "positive" : ""}>{connectionLabel}</strong></span><span className="statusbar-right">ORBITAL TERMINAL <b>v0.1.0</b></span></footer>
     </div>
   );

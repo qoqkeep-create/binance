@@ -4,13 +4,14 @@ import { Check, LoaderCircle, Search, Star, X } from "lucide-react";
 import type { MarketRow } from "./lib/binance";
 import "./market-watchlist.css";
 
-export default function MarketWatchlistDialog({ markets, symbols, loading, saving, error, onToggle, onRetry, onReload, onClose }: {
+export default function MarketWatchlistDialog({ markets, symbols, loading, saving, error, onToggle, onSelect, onRetry, onReload, onClose }: {
   markets: MarketRow[];
   symbols: readonly string[];
   loading: boolean;
   saving: boolean;
   error: string | null;
   onToggle: (symbol: string) => void;
+  onSelect: (symbol: string) => void;
   onRetry: () => void;
   onReload: () => void;
   onClose: () => void;
@@ -45,7 +46,9 @@ export default function MarketWatchlistDialog({ markets, symbols, loading, savin
       {!loading && results.map((row) => {
         const added = favorites.has(row.symbol);
         return <div className="watchlist-result" key={row.symbol}>
-          <div className="watchlist-result-symbol"><strong>{row.baseAsset}<small>/USDT</small></strong><span>永续合约</span></div>
+          <button type="button" className="watchlist-result-symbol" aria-label={`查看 ${row.symbol} K 线`} onClick={() => onSelect(row.symbol)}>
+            <strong>{row.baseAsset}<small>/USDT</small></strong><span>永续合约</span>
+          </button>
           <button type="button" className={`watchlist-add${added ? " is-added" : ""}`} disabled={saving || !!error} aria-label={`${added ? "取消自选" : "加自选"} ${row.symbol}`} aria-pressed={added} title={added ? "点击取消自选" : "添加自选"} onClick={() => onToggle(row.symbol)}>{added ? <Check size={13} aria-hidden="true" /> : <Star size={13} aria-hidden="true" />}{added ? "已自选" : "加自选"}</button>
         </div>;
       })}

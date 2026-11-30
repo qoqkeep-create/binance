@@ -224,6 +224,17 @@ html[data-theme="light"] .nav-item.active .nav-badge { border-color: color-mix(i
   margin: 8px var(--market-panel-inset);
 }
 
+.search-trigger {
+  width: calc(100% - (var(--market-panel-inset) * 2));
+  color: var(--muted-dark);
+  text-align: left;
+}
+
+.search-trigger span {
+  color: var(--muted-dark);
+  font-size: 12px;
+}
+
 .rail-label-row {
   padding: 0 var(--market-panel-inset) 6px;
 }
