@@ -88,7 +88,7 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
   }, []);
 
   const startResize = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!open || !event.isPrimary || !dockRef.current) return;
+    if (!open || !event.isPrimary || event.button !== 0 || !dockRef.current) return;
     event.preventDefault();
     const currentHeight = dockRef.current.getBoundingClientRect().height;
     const { min, max } = dockBounds();
@@ -102,17 +102,17 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
   const moveResize = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     const active = resizeRef.current;
     if (!active || !event.isPrimary || event.pointerId !== active.pointerId) return;
-    // The dock is above the chart, so moving up increases its height.
-    updateDockHeight(active.startHeight + active.startY - event.clientY);
+    // The bottom edge follows the pointer: moving down increases the height.
+    updateDockHeight(active.startHeight + event.clientY - active.startY);
   }, [updateDockHeight]);
 
   const keyResize = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (!open) return;
-    const current = dockRef.current?.getBoundingClientRect().height ?? dockHeight ?? dockBounds().min;
+    const current = dockHeight ?? dockRef.current?.getBoundingClientRect().height ?? dockBounds().min;
     const { min, max } = dockBounds();
     let next: number | null = null;
-    if (event.key === "ArrowUp") next = current + 16;
-    if (event.key === "ArrowDown") next = current - 16;
+    if (event.key === "ArrowUp") next = current - 16;
+    if (event.key === "ArrowDown") next = current + 16;
     if (event.key === "Home") next = min;
     if (event.key === "End") next = max;
     if (next === null) return;
@@ -241,21 +241,6 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
         </button>)}
       </div>
     </div>
-    <div
-      className="positions-dock-resize-handle"
-      role="separator"
-      aria-orientation="horizontal"
-      aria-label="调整交易抽屉高度"
-      aria-valuemin={Math.round(dockBounds().min)}
-      aria-valuemax={Math.round(dockBounds().max)}
-      aria-valuenow={Math.round(dockHeight ?? dockRef.current?.getBoundingClientRect().height ?? dockBounds().min)}
-      tabIndex={0}
-      onPointerDown={startResize}
-      onPointerMove={moveResize}
-      onPointerUp={finishResize}
-      onPointerCancel={finishResize}
-      onKeyDown={keyResize}
-    ><span aria-hidden="true" /></div>
     <div className="positions-dock-body">
       {tab === "positions" && <><div className="positions-dock-head" role="row">
         <span>方向/币种</span><span>仓位</span><span>保证金</span><span>开仓价</span><span>现价</span><span>浮盈浮亏</span><span>手续费</span><span>市价止损</span><span>市价止盈</span><span className="positions-dock-action-heading"><span>操作/无需确认</span><label title="无需确认"><input type="checkbox" aria-label="无需确认" checked={skipCloseConfirmation} onChange={(event) => setSkipCloseConfirmation(event.target.checked)} /></label></span>
@@ -306,6 +291,22 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
       </>}
       {notice && <p className="positions-dock-notice">{notice}</p>}
     </div>
+    <div
+      className="positions-dock-resize-handle"
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label="调整交易抽屉高度"
+      aria-valuemin={Math.round(dockBounds().min)}
+      aria-valuemax={Math.round(dockBounds().max)}
+      aria-valuenow={Math.round(dockHeight ?? dockRef.current?.getBoundingClientRect().height ?? dockBounds().min)}
+      tabIndex={0}
+      onPointerDown={startResize}
+      onPointerMove={moveResize}
+      onPointerUp={finishResize}
+      onPointerCancel={finishResize}
+      onLostPointerCapture={() => finishResize()}
+      onKeyDown={keyResize}
+    />
     {confirmRow && <div className="pg-confirm-backdrop"><div className="pg-confirm" role="dialog" aria-modal="true"><header><strong>确认平仓</strong><button type="button" aria-label="关闭" onClick={() => setConfirmRow(null)}><X size={15} /></button></header><p>将以市价平掉 {confirmRow.symbol.replace(/USDT$/, "")}/USDT 持仓，实际成交以交易所为准。确认继续？</p><footer><button type="button" onClick={() => setConfirmRow(null)}>取消</button><button type="button" className="is-danger" disabled={closing} onClick={() => void closePosition(confirmRow)}>{closing ? "平仓中…" : "确认平仓"}</button></footer></div></div>}
     {tpRow && <div className="pg-confirm-backdrop"><div className="pg-confirm" role="dialog" aria-modal="true"><header><strong>自动止盈策略</strong><button type="button" aria-label="关闭" onClick={() => setTpRow(null)}><X size={15} /></button></header>{tpRow.strategy_config?.length ? <><p className="pg-tp-name">{tpRow.strategy_name || "自动止盈"}{tpRow.strategy_status === 1 ? "（运行中）" : tpRow.strategy_status === 2 ? "（已取消）" : ""}</p><TpLevels levels={tpRow.strategy_config} /></> : <p>该持仓未绑定自动止盈策略。</p>}<footer><button type="button" onClick={() => setTpRow(null)}>关闭</button></footer></div></div>}
   </div>;

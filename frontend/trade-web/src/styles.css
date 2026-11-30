@@ -585,14 +585,11 @@ html[data-theme="light"] .pd-side.long { color: #06281c; }
 .trade-static { flex-direction: row; align-items: center; justify-content: space-between; }.trade-static strong { color: var(--text); font: 600 14px var(--font-ui); font-variant-numeric: tabular-nums; }.trade-fee-row { padding: 2px 0; }.trade-info { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }.trade-info > div { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }.trade-info span { color: var(--muted-dark); font: 10px var(--font-ui); }.trade-info strong { color: var(--text); font: 500 12px var(--font-ui); font-variant-numeric: tabular-nums; }.insight-panel, .pg-scroll { scrollbar-width: none; }.insight-panel::-webkit-scrollbar, .pg-scroll::-webkit-scrollbar { display: none; }
 .positions-dock-action-heading { display: flex; align-items: center; justify-content: flex-start; gap: 5px; overflow: visible !important; }.positions-dock-action-heading > label { display: inline-flex; align-items: center; cursor: pointer; }.positions-dock-action-heading input[type="checkbox"] { width: 12px; height: 12px; margin: 0; accent-color: var(--green); cursor: pointer; }
 
-/* 交易抽屉高度由底部拖拽条控制；默认值沿用原来的 182px，拖动时不能缩到默认值以下。 */
+/* 交易抽屉下边缘为透明拖动区域，默认最小高度保持 182px。 */
 .positions-dock { --positions-dock-min-height: min(182px, 58vh); min-height: var(--positions-dock-min-height); }
 .positions-dock.dock-closing { min-height: 0 !important; height: 0 !important; }
 .positions-dock-body { flex: 1 1 auto; height: auto; min-height: 0; }
-.positions-dock-resize-handle { position: relative; z-index: 2; flex: none; display: flex; align-items: center; justify-content: center; height: 10px; margin: 0 8px; cursor: ns-resize; touch-action: none; color: var(--muted-dark); }
-.positions-dock-resize-handle::before { content: ''; position: absolute; inset: 0; border-top: 1px solid transparent; border-bottom: 1px solid transparent; }
-.positions-dock-resize-handle span { width: 42px; height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--muted-dark) 68%, transparent); transition: width .15s, background .15s; }
-.positions-dock-resize-handle:hover span, .positions-dock.is-resizing .positions-dock-resize-handle span { width: 58px; background: var(--green); }
+.positions-dock-resize-handle { position: absolute; z-index: 2; bottom: 0; left: 0; right: 0; height: 8px; cursor: ns-resize; touch-action: none; }
 .positions-dock-resize-handle:focus-visible { outline: 1px solid var(--green); outline-offset: -1px; }
 .positions-dock.is-resizing { transition: none; user-select: none; }
 
