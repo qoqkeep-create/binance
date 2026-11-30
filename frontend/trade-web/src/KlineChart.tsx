@@ -232,7 +232,10 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     const strip = posLabelRefs.current.get("entry")?.offsetWidth || posLabelRefs.current.get("stop")?.offsetWidth || 64;
     // 开仓/止损整体左移一条宽（用户要求更靠左）；浮盈亏仍在其右一条宽错开。
     const base = leftEdge + strip;
-    const height = container.clientHeight;
+    const height = chartRef.current?.panes()[0]?.getHeight() ?? 0;
+    // Price coordinates belong to the main pane, including when panned outside
+    // its viewport. Clip the whole card, not just its centre, before subcharts.
+    layer.style.height = `${height}px`;
     posLabelRefs.current.forEach((el, key) => {
       const price = labelPriceRefs.current.get(key);
       const y = price !== undefined ? series.priceToCoordinate(price) : null;
@@ -624,6 +627,16 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     // D 先加、K 后加：绿 K 压在紫 D 之上。
     stochDRef.current = chart.addSeries(LineSeries, { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, ...fixedRange, ...NO_CROSSHAIR_MARKER }, 2);
     stochKRef.current = chart.addSeries(LineSeries, { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, ...fixedRange, ...NO_CROSSHAIR_MARKER }, 2);
+    // Pane separator drags do not resize the chart container. Keep every main
+    // pane overlay clipped to the actual pane after those drags and study toggles.
+    const mainPaneObserver = new ResizeObserver(() => {
+      if (chartRef.current !== chart) return;
+      setMainPaneHeight(chart.panes()[0]?.getHeight() ?? 0);
+      layoutPosLabels();
+      setChartTick((t) => t + 1);
+    });
+    const mainPaneElement = chart.panes()[0]?.getHTMLElement();
+    if (mainPaneElement) mainPaneObserver.observe(mainPaneElement);
     const resizeObserver = new ResizeObserver(() => {
       if (!chartRef.current) return;
       applyPaneLayout(chartRef.current, settingsRef.current);
@@ -666,6 +679,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       const perPixel = (vdrag.to - vdrag.from) / Math.max(1, height);
       const shift = (event.clientY - vdrag.startY) * perPixel;
       chart.priceScale("right", 0).setVisibleRange({ from: vdrag.from + shift, to: vdrag.to + shift });
+      layoutPosLabels();
     };
     const onPointerUp = () => {
       // auto 模式拖拽价格条拉伸＝价格轴被用户手动接管（autoScale 关闭）。
@@ -765,6 +779,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       window.removeEventListener("pointerup", onPointerUp);
       chart.timeScale().unsubscribeVisibleLogicalRangeChange(onRange);
       resizeObserver.disconnect();
+      mainPaneObserver.disconnect();
       chart.remove();
       chartRef.current = null;
       bandRef.current = null;
