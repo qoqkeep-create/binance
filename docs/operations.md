@@ -1,3 +1,9 @@
+## Web 右侧价格卡片恢复两行布局发布（2026-12-02，北京时间）
+
+源码提交 **`aec5d60`** 已推送 GitHub `codex/integrated-ios`，Web 静态 release **`trade-web-20261202-pricecard-restore-aec5d60`** 已原子切换（flock＋哈希校验＋`nginx -t`＋`os.replace`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。上一版单行价格卡片格式错乱，恢复为改版前两行：第一行币名左、星标右（space-between），第二行左侧大号价格（`clamp(18px,1.8vw,26px)`）、右侧涨跌竖向两行右对齐（`flex-direction: column`）；22px 卡片间距、单页堆叠、列宽 280px 与其余模块不变。后端容器、Nginx 与日本信号模块未切换，后端沿用 `integrated-quick-3ee1fad`。
+
+**验证**：`npm test`（`klineChart.test.mjs` 契约同步回两行断言）、`npm run build`、`git diff --check` 通过。发布包 tar SHA-256 `11b679ecb2d3564c05cf0466ab53213d964a24985cc645610059a7a8d383132c` 传输前后一致；线上 index `67042be7cbd5d4fb8be079921a2c25df285c993ddb16da7254accf0905cc4d68`、JS `b796aba9d9a732006d7de2c6082cc1ec64c29c3ced3408ee52b476272fb064df`、CSS `16f369138bd5572e33af58558da74b167f9ef3317e1eaabf74015b80c0c5a4dd`，`ba.wow211.com` 与 `https://47.80.22.243/integrated/market` 双入口 `?cb=` 哈希与本地构建逐字节一致；health database／migrations／scheduler 全 true。内置浏览器合成 DOM 量测确认 `.price-card-heading` space-between／center、`.price-card-top` flex space-between、`.price-card-change` flex-direction column／align flex-end、价格字号回到 24px、卡片 margin-bottom 22px。旧 Web `trade-web-20261202-dock-breakeven-39f03bf` 保留可回退；证据在忽略目录 `.integration-runtime/PriceCardRestoreDec2/`。未改动任何交易、资金与信号链路。
+
 ## Web 持仓列合并与一键保本发布（2026-12-02，北京时间）
 
 源码提交 **`39f03bf`** 已推送 GitHub `codex/integrated-ios`，Web 静态 release **`trade-web-20261202-dock-breakeven-39f03bf`** 已原子切换（flock＋哈希校验＋`nginx -t`＋`os.replace`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。持仓抽屉：选中币种整行浅绿底、盈亏汇总与批量按钮加高至 34px／字号 12px、“仓位/保证金”“开仓价/现价”斜杠合并、止盈后新增“保本”列（一键保本弹窗沿用 iOS 同源 `break-even` 命令与 `/v1/position/break-even-stop`，含手续费保本在浮盈不足覆盖手续费时禁用）。后端容器、Nginx 与日本信号模块未切换，后端沿用 `integrated-quick-3ee1fad`。
