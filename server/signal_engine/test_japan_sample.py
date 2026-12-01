@@ -17,10 +17,10 @@ class JapanOHLCPositiveTests(TestCase):
         hits = wick_hits(fixture["symbol"], fixture["interval"], rows, now_ms=now)
         hit = next(row for row in hits if row["trigger_open_time"] == fixture["expected_trigger_open_time"])
         self.assertEqual(hit["supertrend_flip_time"], fixture["expected_flip_open_time"])
-        self.assertEqual(hit["ohlc"], {"open": 82088.4, "high": 82539.0, "low": 81724.0, "close": 82274.3})
+        self.assertEqual(hit["ohlc"], {"open": 82729.3, "high": 82856.5, "low": 82058.0, "close": 82379.4})
         self.assertLess(hit["ema55"], hit["ema144"])
         self.assertGreater(hit["ema21"], hit["ema144"])
-        self.assertAlmostEqual(hit["lower_wick_range_ratio"], .4471165644171708)
+        self.assertAlmostEqual(hit["lower_wick_range_ratio"], .4025046963055657)
         prefix = [row for row in rows if row[0] <= hit["trigger_open_time"]]
         self.assertEqual(wick_hits(fixture["symbol"], fixture["interval"], prefix, now_ms=prefix[-1][5]+1), hits)
         detector = WickDetector(fixture["symbol"], fixture["interval"])

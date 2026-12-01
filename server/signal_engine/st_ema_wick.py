@@ -1,4 +1,4 @@
-"""翻多长影回踩：只识别已收盘形态，不执行或发送交易。
+"""翻多回踩EMA144：只识别已收盘形态，不执行或发送交易。
 
 EMA 复用本应用的 SMA 种子 EMA。Supertrend 是 Web 图表
 ``chartIndicators.ts`` 中现有算法的 Python 对等实现：Wilder ATR 的 SMA
@@ -17,8 +17,8 @@ from typing import Mapping, Optional, Sequence
 from signal_engine.ema import FAST, INTERVAL_MS, MID, SLOW, ema, ema_next
 
 SIGNAL_TYPE = "st-ema-wick-pullback"
-SIGNAL_NAME = "翻多长影回踩"
-RULE_VERSION = "1"
+SIGNAL_NAME = "翻多回踩EMA144"
+RULE_VERSION = "2"
 SUPERTREND_PERIOD = 10
 SUPERTREND_MULTIPLIER = 6
 
@@ -29,8 +29,6 @@ class RuleParameters:
     emaCrossLookback: int = 30
     emaSlopeLookback: int = 3
     maxEmaSpreadRangeRatio: float = 0.50
-    minLowerWickRangeRatio: float = 0.40
-    minLowerWickBodyRatio: float = 1.50
 
 
 DEFAULT_PARAMETERS = RuleParameters()
@@ -44,7 +42,7 @@ def _parameters(value):
         number = getattr(result, name)
         if isinstance(number, bool) or not isinstance(number, int) or number < 1:
             raise ValueError(f"{name} 必须为正整数")
-    for name in ("maxEmaSpreadRangeRatio", "minLowerWickRangeRatio", "minLowerWickBodyRatio"):
+    for name in ("maxEmaSpreadRangeRatio",):
         number = getattr(result, name)
         if not _finite(number) or number < 0:
             raise ValueError(f"{name} 必须为非负有限数")
@@ -224,15 +222,14 @@ def candidate_at(symbol, interval, candles, index, indicators, *, now_ms=None, p
     if not (e21 > slope21 and e55 > slope55 and e21 > e55 and e21 >= e144):
         return None
     amplitude = candle.high - candle.low
-    body = abs(candle.close - candle.open)
     lower_wick = min(candle.open, candle.close) - candle.low
     spread = max(e21, e55, e144) - min(e21, e55, e144)
-    if not all(_finite(value) for value in (amplitude, body, lower_wick, spread)) or amplitude <= 0:
+    if not all(_finite(value) for value in (amplitude, lower_wick, spread)) or amplitude <= 0:
         return None
     if spread > amplitude * params.maxEmaSpreadRangeRatio:
         return None
-    if lower_wick < amplitude * params.minLowerWickRangeRatio or lower_wick < body * params.minLowerWickBodyRatio:
-        return None
+    # The pullback may touch EMA144 with either the body or a shadow; no
+    # minimum lower-wick shape is required.
     if not candle.low <= e144 <= candle.high:
         return None
     flip_candle = Candle.from_row(candles[flip])

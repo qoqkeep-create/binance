@@ -35,10 +35,10 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
 {
   const open = 1_800_000_000_000;
   const wick: SignalRow = { ...row("BTCUSDT", "1h", open + 3_600_000 - 1, ST_EMA_WICK_TYPE),
-    name: "翻多长影回踩", level: 144, rule_version: "1", supertrend_flip_time: open - 3_600_000, trigger_open_time: open,
+    name: "翻多回踩EMA144", level: 144, rule_version: "2", supertrend_flip_time: open - 3_600_000, trigger_open_time: open,
     ohlc: { open: 100, high: 101, low: 90, close: 99 }, ema21: 100, ema55: 99, ema144: 98, ema_spread: 2, lower_wick_range_ratio: 9 / 11,
-    parameters: { supertrendLookback: 20, emaCrossLookback: 30, emaSlopeLookback: 3, maxEmaSpreadRangeRatio: 0.5, minLowerWickRangeRatio: 0.4, minLowerWickBodyRatio: 1.5 } };
-  assert(SIGNAL_TYPES.some(({ id, name }) => id === ST_EMA_WICK_TYPE && name === "翻多长影回踩"), "the second rule must appear in the shared navigation and verification catalog");
+    parameters: { supertrendLookback: 20, emaCrossLookback: 30, emaSlopeLookback: 3, maxEmaSpreadRangeRatio: 0.5 } };
+  assert(SIGNAL_TYPES.some(({ id, name }) => id === ST_EMA_WICK_TYPE && name === "翻多回踩EMA144"), "the second rule must appear in the shared navigation and verification catalog");
   assert(SIGNAL_TYPES.some(({ id, name }) => id === MACD_REVERSAL_TYPE && name === "翻多 MACD 反转"), "the MACD reversal rule must appear in the shared navigation and verification catalog");
   const macd: SignalRow = { ...row("SOLUSDT", "1h", open + 3_600_000 - 1, MACD_REVERSAL_TYPE), name: "翻多 MACD 反转", level: 155,
     grade: "excellent", grade_label: "优", grade_labels: ["良", "优"], ema155: 100, macd_dif: 1, macd_dea: 1.1, macd_histogram: -0.1 };

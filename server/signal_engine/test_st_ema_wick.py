@@ -59,7 +59,7 @@ class CandidateTests(TestCase):
         self.assertEqual(hit["parameters"]["emaCrossLookback"], 30)
         self.assertEqual(hit["supertrend_parameters"], {"period": 10, "multiplier": 6})
         self.assertEqual(hit["ohlc"], {"open": 104, "high": 105, "low": 98, "close": 104.5})
-        self.assertEqual(hit["rule_version"], "1")
+        self.assertEqual(hit["rule_version"], "2")
         self.assertAlmostEqual(hit["ema_spread"], max(series.ema21[-1], series.ema55[-1], series.ema144[-1])
                                - min(series.ema21[-1], series.ema55[-1], series.ema144[-1]))
         self.assertAlmostEqual(hit["lower_wick_range_ratio"], 6 / 7)
@@ -95,8 +95,9 @@ class CandidateTests(TestCase):
                 rows[-1] = row
                 self.assertIsNone(self.hit(rows, series))
 
-    def test_short_wick_and_wide_emas_fail(self):
+    def test_no_ema144_touch_and_wide_emas_fail(self):
         rows, series = injected()
+        # low=101.8 stays above EMA144≈101, so the candle never touches it.
         rows[-1] = candle(199, open=102, close=103, low=101.8)
         self.assertIsNone(self.hit(rows, series))
         rows, series = injected()
@@ -110,10 +111,12 @@ class CandidateTests(TestCase):
         rows[-1] = candle(199, open=101, high=101, low=101, close=101)
         self.assertIsNone(self.hit(rows, series))
 
-    def test_wick_body_ratio_is_independent_from_wick_range_ratio(self):
+    def test_body_touch_without_long_wick_is_accepted(self):
         rows, series = injected()
+        # wick=3, body=3, range=6: no long lower shadow, but the body reaches
+        # EMA144, so the pullback now qualifies.
         rows[-1] = candle(199, open=104, close=101, low=98, high=104)
-        self.assertIsNone(self.hit(rows, series))  # wick=3, body=3, range=6.
+        self.assertIsNotNone(self.hit(rows, series))
 
     def test_flip_age_inclusive_and_current_flip_not_eligible(self):
         for flip, expected in ((198, True), (179, True), (178, False), (199, False)):
@@ -171,7 +174,8 @@ class CandidateTests(TestCase):
 class ReplayTests(TestCase):
     def test_true_indicators_first_candidate_only_and_ordinary_touch_not_consumed(self):
         rows = real_rows()
-        # Earlier ordinary touch has no long lower wick; it must not consume b.
+        # Earlier body touch at 245 still fails EMA21>=EMA144, so it must not
+        # consume the flip; the first qualifying candidate is 246.
         base = build_indicators(rows)
         row = rows[245]
         rows[245] = Candle(row.open_time, base.ema144[245], row.high,
@@ -233,7 +237,7 @@ class ReplayTests(TestCase):
     def test_parameters_are_frozen_serializable_and_validated(self):
         with self.assertRaises((AttributeError, TypeError)):
             DEFAULT_PARAMETERS.emaCrossLookback = 1
-        for parameters in ({"emaCrossLookback": 0}, {"emaSlopeLookback": True}, {"minLowerWickBodyRatio": math.nan}):
+        for parameters in ({"emaCrossLookback": 0}, {"emaSlopeLookback": True}, {"maxEmaSpreadRangeRatio": math.nan}):
             with self.subTest(parameters=parameters), self.assertRaises(ValueError):
                 WickDetector("BTCUSDT", "15m", parameters=parameters)
         detector = WickDetector("BTCUSDT", "15m", parameters={"emaCrossLookback": 7})
