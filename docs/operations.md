@@ -1,3 +1,9 @@
+## 后端移除全局两笔持仓上限（2026-12-02，北京时间）
+
+按用户要求移除“同时最多两笔持仓”的全局开仓笔数上限。功能提交 **`6a32f72`** 已推送 GitHub `codex/integrated-ios`，配套后端 **`integrated-quick-3ee1fad`**（同源提交 `3ee1fad`，含 `6a32f72` 及并发会话已推送的 Web／文档提交）已部署到 **47.80.22.243（首尔服务器）**。删除 `trading/constants.py` 的 `MAX_CONCURRENT_POSITIONS` 常量、`check_duplicate_order` 中本地兜底计数与交易所持仓＋增险挂单计数两处拦截，以及随之失效的 `_pending_order_increases_risk` 辅助函数；**保留不变**：同币种去重（同一交易对仅 1 单）、首仓资金预检、交易所对账失败时的保守拦截。无新增迁移，不动 Nginx 与日本信号模块。
+
+**验证**：隔离 sqlite＋交易所替身 `trading.tests` 全套 122 项通过（`ConcurrentPositionEntryTests` 改为断言跨币种多持仓不再阻止开新仓）。为避开并发会话瞬时弄脏触发 porcelain 门禁，在 `3ee1fad` 上建干净分离 worktree 执行快速部署；部署前 activityBefore 的 pending／running／unknown 均为 0、openPositions 4，四个应用容器健康检查通过，MySQL／Redis 容器未替换，`/integrated/v1/health` 的 database／migrations／scheduler 全 true。线上 api 容器只读核验：`hasattr(constants, "MAX_CONCURRENT_POSITIONS")` 为 False、`check_duplicate_order` 源码不含“同时持仓上限”文案、`_pending_order_increases_risk` 已不存在。旧后端 `integrated-quick-04cceb6` 保留可回退。**风险口径**：原两笔上限把“最坏情况同时止损＝2×止损额”约束在 5×资金缓冲可吸收范围内；移除后同时持仓总笔数不再受全局约束，极端行情下多仓同时止损的总敞口可能超出该缓冲设计，同币种去重与资金预检仍在。本轮未执行真实开平仓。
+
 ## Web 手动止盈去紫改绿／暗橙上线复核（2026-12-02，北京时间）
 
 止盈配色与悬停下划线改动（提交 **`fc2e451`** 的一部分）已推送 GitHub `codex/integrated-ios`，并随并发会话的同源 release **`trade-web-20261202-insight-stack-fc2e451`** 上线 **47.80.22.243（首尔服务器）**：本地重新 `npm test`＋`npm run build` 后与线上产物逐字节一致，故未再切换软链、未新建 release 目录。线上复核（`?cb=` 破缓存）：`ba.wow211.com/integrated/market` 与 `https://47.80.22.243/integrated/market` 双入口 index `068d775b24466885cd7cb76ab3b8105d5eda76b16c7e210e7ab1b5e9e60cd158`、JS `9dc0f7281195b2a56e7d2d53982619ca264967c81ab0eab8aecc8d67d2d5609b`、CSS `9c2b3b844a25c2e5ef476bd80adc78c4dc9a9ff5c05b3842e9fdb76459a527fc`，与本地 `dist` 三哈希完全相同。后端容器、Nginx 与日本信号模块未切换；test 账号无活动持仓，弹窗提单与暗橙止盈线仍以用户实仓验收，本轮未执行真实开平仓或挂单。
