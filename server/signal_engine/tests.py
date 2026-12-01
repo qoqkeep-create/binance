@@ -334,9 +334,9 @@ class SignalApiTests(TestCase):
         self.assertTrue(body["data"]["emaPending"])
 
     @override_settings(ROOT_URLCONF="riskon.urls_signal")
-    def test_cached_signal_ages_out_at_the_four_hour_boundary(self):
+    def test_cached_signal_ages_out_at_the_three_day_boundary(self):
         now = 1_800_000_000_000
-        boundary = now - 4 * 60 * 60 * 1000
+        boundary = now - 3 * 24 * 60 * 60 * 1000
         rows = [{"trigger_time": t} for t in (now + 1, now, boundary, boundary - 1)]
         with patch("signal_engine.ema.time.time", return_value=now / 1000):
             cache.set(f"{ema.LIST_CACHE_KEY}:1h", rows, timeout=90)

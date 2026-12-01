@@ -28,7 +28,8 @@ LOOKBACK_BARS = 220
 # 避免一次下影回踩被拆成多个密集触发点。
 MIN_GAP_BARS = 3
 HISTORY_DAYS = 365
-RECENT_SIGNAL_WINDOW_MS = 4 * 60 * 60 * 1000
+# 信号列表保留窗口：条目自触发起保留 3 天，超窗才从列表淡出（历史溯源仍按 HISTORY_DAYS）。
+RECENT_SIGNAL_WINDOW_MS = 3 * 24 * 60 * 60 * 1000
 
 LIST_CACHE_KEY = "signal:list:v3"
 LIST_CACHE_TTL = RECENT_SIGNAL_WINDOW_MS // 1000
