@@ -14,8 +14,8 @@
 .signal-market-refresh { display: grid; place-items: center; width: 24px; height: 24px; color: var(--muted-dark); background: transparent; border-radius: 4px; }
 .signal-market-refresh:hover { color: var(--text); background: var(--panel-hover); }
 .signal-market-refresh:disabled { cursor: default; }
-.signal-market-types { padding: 0 12px 13px; border-bottom: 1px solid var(--line); }
-.signal-market-types button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg-elevated); text-align: left; }
+.signal-market-types { display: grid; gap: 4px; padding: 0 12px 13px; border-bottom: 1px solid var(--line); }
+.signal-market-types button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg-elevated); text-align: left; }
 .signal-market-types button.active { border-color: color-mix(in srgb, var(--green) 35%, var(--line)); }
 .signal-market-types .signal-market-type-watch { border-color: color-mix(in srgb, #FF5C33 40%, var(--line)); background: color-mix(in srgb, #FF5C33 7%, var(--bg-elevated)); }
 .signal-market-types .signal-market-type-watch.active { border-color: color-mix(in srgb, #FF5C33 65%, var(--line)); background: color-mix(in srgb, #FF5C33 14%, var(--bg-elevated)); }
