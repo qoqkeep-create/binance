@@ -1,3 +1,9 @@
+## Web 信号类型选择框去重叠（2026-12-01，北京时间）
+
+源码提交 **`071a441`** 已推送 GitHub `codex/integrated-ios`，Web 静态 release **`trade-web-20261201-signal-type-gap-071a441`** 已原子切换到 **47.80.22.243（首尔服务器）**；后端沿用 `integrated-quick-6a39ef9`，未变更。行情页左栏“信号”页签顶部四个信号类型选择框（观察列表／EMA 多头回踩／翻多长影回踩／翻多 MACD 反转）此前块级堆叠、边框相切导致视觉重叠：`.signal-market-types` 改为 grid 并加 4px 间距，选项按钮纵向 padding 由 9px 微缩为 7px（窄屏 ≤700px 媒体规则维持 5px 覆盖），框体只略微缩小、不再重合。
+
+本地隔离 sqlite＋内置浏览器 DOM 量测：四选项间各留 4px、边框不再相切，桌面口径框高由 45px 缩至 41px，截图验收；`tsc --noEmit`、`npm test`、`npm run build`、`git diff --check` 通过。发布包 SHA-256 `f81a603ff58ecf74a7a3d101d7a75891172ba6544162cb273b356158c8f56eed` 传输前后一致；IP 与 `ba.wow211.com` 双入口 5 项资源均与构建哈希一致（index `493fb5f9…`、JS `bb5dfcc2…`、CSS `3508c235…`），health 的 database／migrations／scheduler 全 true，生产 CSS 已含 `gap:4px` grid 规则。旧 Web `trade-web-20261201-toolbar-taller-600b02d` 保留可回退；证据在忽略目录 `.integration-runtime/SignalTypeGapDec1/`。说明：本次 Web bundle 继续包含并发会话工作区内的 `PositionsDock.tsx` 未提交前端改动，其未提交后端改动（`server/positions/views.py` 等）未纳入本发布。信号计算、交易与资金链路未改动，未执行真实开平仓。
+
 ## Web 工具条加高、交易按钮并组与纯文字自动开关（2026-12-01，北京时间）
 
 源码提交 **`600b02d`** 已推送 GitHub `codex/integrated-ios`，Web 静态 release **`trade-web-20261201-toolbar-taller-600b02d`** 已原子切换到 **47.80.22.243（首尔服务器）**；后端沿用 `integrated-quick-6a39ef9`，未变更。图表工具条：时间周期／划线工具／指标条三个底框高度由 28px 增至 34px（46px 工具条上下留白由 9px 收窄为 6px），内部按钮统一 32px、组内竖线加长为 18px；「交易」按钮移入划线工具组内、指标按钮左侧并以竖线分隔，宽度由 54px 加长至 88px（≤700px 窄屏媒体规则仍保留 50px 紧凑宽度）；K 线右下角「自动」开关去掉图标只保留文字，字号 10px→12px 并加粗，取消跟随价格轴的宽度内联样式、条体按文字自适应。

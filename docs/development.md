@@ -1,5 +1,11 @@
 # 开发与验证
 
+## Web 信号类型选择框去重叠（2026-12-01）
+
+`signal-market-rail.css`：`.signal-market-types` 由块级堆叠改为 `display: grid; gap: 4px`，选项按钮纵向 padding 9px→7px（≤700px 媒体规则仍覆盖为 5px），四个信号类型框之间不再边框相切。
+
+**验证范围**：`tsc --noEmit`、`npm test`、`npm run build` 与 `git diff --check` 通过；本地隔离 sqlite＋内置浏览器 DOM 量测确认四框各留 4px 间距、桌面口径框高 45px→41px 并截图确认。线上双入口资源哈希一致、health 全 true，生产 CSS 含 `gap:4px` grid 规则。bundle 含并发会话的 `PositionsDock.tsx` 未提交前端改动，其未提交后端改动未纳入。信号计算与资金链路未改动。
+
 ## Web 工具条加高与交易按钮并组（2026-12-01）
 
 `KlineChart.tsx`：`{tradeToggle}` 从 toolbar-right 移入 `chart-tool-group`（一键清除与指标按钮之间，前后各一条 `tool-sep`）；「自动」按钮删除 `Maximize2` 图标与 `style={axisW…}` 内联宽度，仅保留文字。`position-tools.css`/`kline-chart.css`：划线工具、时间周期、指标条三底框 28px→34px，内部按钮（周期、指标开关、图标、指标设置、交易）26px→32px，组内竖线 16px→18px；`.view-mode` 字号 10px→`600 12px`、高 25px→28px。`styles.css`：`.chart-trade-toggle` min-width 54px→88px、height 28px→32px、padding 0 10px（≤700px 媒体规则仍覆盖为 50px 紧凑宽度）。
