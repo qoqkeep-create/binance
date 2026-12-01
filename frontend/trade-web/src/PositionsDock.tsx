@@ -38,6 +38,18 @@ const signedPnl = (value: number) => {
   const magnitude = Math.abs(value).toLocaleString("zh-CN", { maximumFractionDigits: 2 });
   return value > 0 ? `+${magnitude}` : value < 0 ? `-${magnitude}` : "0";
 };
+const takeProfitPnl = (row: PositionRow, price: number) => {
+  const reported = nullableNumber(row.manual_take_profit_pnl);
+  if (reported !== null) return reported;
+  const entry = num(row.open_price);
+  return entry > 0 ? (price - entry) / entry * num(row.position_amount) * (isLongSide(row.side) ? 1 : -1) : null;
+};
+const takeProfitCellText = (row: PositionRow) => {
+  const price = nullableNumber(row.manual_take_profit_price);
+  if (price === null || price <= 0) return "未设置";
+  const pnl = takeProfitPnl(row, price);
+  return pnl === null ? fmt(price, 4) : `${fmt(price, 4)}（${signedPnl(pnl)} U）`;
+};
 const nullableNumber = (value: number | string | null | undefined) => {
   if (value === null || value === undefined || String(value).trim() === "") return null;
   const parsed = Number(value);
@@ -370,7 +382,7 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
             <span>{fmt(notional)} U</span><span>{fmt(row.margin)} U</span><span>{fmt(entry, 4)}</span><span>{fmt(mark, 4)}</span>
             <span className={pnl >= 0 ? "pd-up" : "pd-down"}>{pnl >= 0 ? "+" : "-"}{fmt(Math.abs(pnl))} U（{ratio >= 0 ? "+" : "-"}{fmt(Math.abs(ratio))}%）</span>
             <span title={positionFeeText(row)}>{positionFeeText(row)}</span>
-            <span>{row.market_stop_price ? fmt(row.market_stop_price, 4) : "未设置"}</span><span><button type="button" className={`pd-tp-set${row.manual_take_profit_price ? " is-set" : ""}`} onClick={(event) => { event.stopPropagation(); setTpPriceRow(row); }}>{row.manual_take_profit_price ? fmt(row.manual_take_profit_price, 4) : "未设置"}</button></span>
+            <span>{row.market_stop_price ? fmt(row.market_stop_price, 4) : "未设置"}</span><span><button type="button" className={`pd-tp-set${row.manual_take_profit_price ? " is-set" : ""}`} onClick={(event) => { event.stopPropagation(); setTpPriceRow(row); }}>{takeProfitCellText(row)}</button></span>
             <span className="pd-actions"><button type="button" className={`pg-tp-btn ${row.strategy_status === 1 ? "is-running" : ""}`} onClick={(event) => { event.stopPropagation(); setTpRow(row); }}>{row.strategy_status === 1 ? "自动止盈中" : "自动止盈"}</button><button type="button" className="pg-close-btn" disabled={closing} onClick={(event) => { event.stopPropagation(); skipCloseConfirmation ? void closePosition(row) : setConfirmRow(row); }}>立即平仓</button></span>
           </div>;
         })}

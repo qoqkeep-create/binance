@@ -191,8 +191,8 @@ if (!source.includes("createPriceLine") || !source.includes("止损 -") || !sour
 if (!source.includes("const leftEdge = 8") || !source.includes("const base = leftEdge + strip;") || !source.includes("base + strip + 8") || !source.includes("container.clientWidth / 6") || !source.includes("pos-label-layer") || !source.includes("axisLabelVisible: spec.axisLabel === true") || !source.includes("tickDirRef.current = close >= refClose ? 1 : -1") || !source.includes("paneEl.getBoundingClientRect()") || !source.includes("kline-crosshair-time") || !source.includes("formatCrosshairTime") || !source.includes("crosshair.pane === 0") || !source.includes("labelColor: pnlColor") || !source.includes("spec.labelColor ?? spec.color") || !source.includes('order.order_kind.endsWith("take_profit")')) {
   throw new Error("Entry/stop at left edge+2 strips, PnL one strip right of them, TP at 1/6; tick-colored price line; TP orders drawn");
 }
-if (!source.includes('desired.set("manual-tp"') || !source.includes("#A78BFA") || !source.includes("manual_take_profit_price") || !source.includes("manual_take_profit_pnl")) {
-  throw new Error("Manual take-profit draws a purple dashed line whose left chip shows projected PnL and whose right-axis label shows the take-profit price");
+if (!source.includes('desired.set("manual-tp"') || !source.includes("#D97706") || !source.includes("manual_take_profit_price") || !source.includes("manual_take_profit_pnl")) {
+  throw new Error("Manual take-profit draws a dark-orange dashed line whose left chip shows projected PnL and whose right-axis label shows the take-profit price");
 }
 if (!source.includes("kline-attempt-timeout") || !source.includes("Promise.race([getKlines(symbol, selectedInterval, HISTORY_LIMIT, controller.signal), guard])")) {
   throw new Error("Each history attempt must time out (backend sync-thread queue hang) and retry with backoff");
@@ -282,10 +282,11 @@ if (!source.includes('grid: "rgba(240, 244, 250, 0.045)"')) {
   throw new Error("Chart grid must stay finer than the pane separators");
 }
 if (!app.includes("price-card-heading") || !app.includes("price-card-quote") || !app.includes("price-card-favorite") || !app.includes("aria-pressed={selectedIsFavorite}")) {
-  throw new Error("Price card must show a coin heading, a price beneath it, a change column and the shared watchlist star");
+  throw new Error("Price card must show coin, watchlist star, price and change together on one row");
 }
-if (!styles.includes(".price-card-top") || !styles.includes(".price-card-label")) {
-  throw new Error("Price card top row must fit inside the card (change column flex-none, number nowrap)");
+const watchlistCss2 = readFileSync(fileURLToPath(new URL("../src/market-watchlist.css", import.meta.url)), "utf8");
+if (!watchlistCss2.includes(".price-card-heading { display: flex; align-items: baseline;") || !watchlistCss2.includes(".price-card-quote .price-card-number { margin-top: 0;") || !styles.includes(".price-card-change { display: flex; flex-direction: row; align-items: baseline;")) {
+  throw new Error("Price card must keep coin, star, price and change on a single baseline row (number margin 0, change row pushed right)");
 }
 if (!source.includes("candlesSymbolRef.current !== symbol") || !source.includes("candlesSymbolRef.current = null")) {
   throw new Error("New-symbol ticks must never merge into the previous symbol's candles");

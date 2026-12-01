@@ -69,8 +69,8 @@ if (!panel.includes("确认继续？") || !panel.includes("pg-confirm-backdrop")
 if (!api.includes("idempotencyKey?: string") || !api.includes('"/strategy/list"')) {
   throw new Error("tradeApi must support stable idempotency keys and the strategy list");
 }
-if (!app.includes('useState<"trade" | "pulse">("pulse")') || !app.includes("pulse-mode-toggle") || !app.includes("<TradePanel symbol={selectedSymbol}") || !app.includes('role="group" aria-label="面板模式"') || app.includes("market-pulse-title") || app.indexOf("盘面</button>") > app.indexOf("交易</button>") || !app.includes("<LayoutDashboard size={13}") || !app.includes("<ArrowLeftRight size={13}") || !styles.includes(".pulse-mode-toggle button.active { color: var(--green); border-color: var(--green)")) {
-  throw new Error("Insight panel must default to 盘面, keep 盘面 before 交易 as big icon buttons, and drop the duplicated panel title");
+if (app.includes("pulse-mode-toggle") || app.includes('useState<"trade" | "pulse">') || !app.includes("<TradePanel symbol={selectedSymbol}") || !app.includes('visible={activeNav === "行情"}') || app.indexOf('className="price-card"') > app.indexOf("insight-card trade-card") || app.indexOf("insight-card trade-card") > app.indexOf("insight-card pulse-card") || !styles.includes(".insight-card { margin: 0 0 18px;") || !styles.includes(".price-card { margin: 0 0 22px;") || !styles.includes("grid-template-columns: 256px minmax(450px, 1fr) 280px")) {
+  throw new Error("Insight panel must be one stacked page: standalone price card, then trade card, then pulse card, with a wider column and no mode toggle");
 }
 
 for (const marker of ["makerPending", "maker-status", 'maker-fallback', 'cancel_only: true', "等待成交中", "只做 Maker", "runMakerAction(\"cancel\")", "runMakerAction(\"chase\")", 'state === "PENDING_MAKER"', "makerPending && (() => {", "市价", "开仓价"]) {

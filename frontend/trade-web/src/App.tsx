@@ -122,7 +122,6 @@ function TerminalApp() {
   const [tickerOk, setTickerOk] = useState(false);
   const [klineOk, setKlineOk] = useState(false);
   const [showAssistant, setShowAssistant] = useState(false);
-  const [insightMode, setInsightMode] = useState<"trade" | "pulse">("pulse");
   const [accountFocus, setAccountFocus] = useState<{ kind: "stop-loss" | "strategy"; at: number } | null>(null);
   const [stopPriceRequest, setStopPriceRequest] = useState<{ value: string; at: number } | null>(null);
   const pendingTickersRef = useRef(new Map<string, { price: number; change: number }>());
@@ -433,18 +432,10 @@ function TerminalApp() {
         </main>
         {panelVisible && <aside className="insight-panel" ref={setStructuresContainer} aria-label={showAssistant ? undefined : "盘面面板"} aria-labelledby={showAssistant ? "assistant-structures-title" : undefined}>
           <div hidden={showAssistant}>
-          <div className="pulse-mode-toggle" role="group" aria-label="面板模式">
-            <button type="button" className={insightMode === "pulse" ? "active" : ""} aria-pressed={insightMode === "pulse"} onClick={() => { setInsightMode("pulse"); setShowAssistant(false); }}><LayoutDashboard size={13} aria-hidden="true" />盘面</button>
-            <button type="button" className={insightMode === "trade" ? "active" : ""} aria-pressed={insightMode === "trade"} onClick={() => { setInsightMode("trade"); setShowAssistant(false); }}><ArrowLeftRight size={13} aria-hidden="true" />交易</button>
-          </div>
-          <div hidden={insightMode !== "trade"}><TradePanel symbol={selectedSymbol} price={selectedPrice} visible={insightMode === "trade" && activeNav === "行情"} stopPriceRequest={stopPriceRequest} onOpenSuccess={handleOpenSuccess} onViewPosition={handleViewPosition} onNavigate={(kind) => { setAccountFocus({ kind, at: Date.now() }); setActiveNav("账户"); }} /></div>
-          <div hidden={insightMode !== "pulse"}>
           <div className="price-card" aria-label="当前价格与涨跌">
             <div className="price-card-heading">
               <div className="price-card-coin">{selected?.baseAsset ?? selectedSymbol.replace(/USDT$/, "")}</div>
               <button type="button" className="icon-btn price-card-favorite" aria-label={`${selectedIsFavorite ? "取消自选" : "添加自选"} ${selectedSymbol}`} title={selectedIsFavorite ? "取消自选" : "添加自选"} aria-pressed={selectedIsFavorite} disabled={watchlist.loading || watchlist.saving || !!watchlist.error || !selected} onClick={() => void watchlist.toggle(selectedSymbol)}><Star size={17} fill={selectedIsFavorite ? "currentColor" : "none"} aria-hidden="true" /></button>
-            </div>
-            <div className="price-card-top">
               <div className="price-card-quote">
                 <strong className="price-card-number" aria-label="当前价格">{formatPrice(selectedPrice)}</strong>
               </div>
@@ -455,6 +446,8 @@ function TerminalApp() {
             </div>
             {watchlist.error && <div className="watchlist-error" role="alert"><span>{watchlist.error}</span><button type="button" onClick={watchlist.retry} disabled={watchlist.loading || watchlist.saving}>重试</button><button type="button" onClick={reloadWatchlist} disabled={watchlist.loading || watchlist.saving}>重新读取</button></div>}
           </div>
+          <div className="insight-card trade-card"><TradePanel symbol={selectedSymbol} price={selectedPrice} visible={activeNav === "行情"} stopPriceRequest={stopPriceRequest} onOpenSuccess={handleOpenSuccess} onViewPosition={handleViewPosition} onNavigate={(kind) => { setAccountFocus({ kind, at: Date.now() }); setActiveNav("账户"); }} /></div>
+          <div className="insight-card pulse-card">
           <div className="sentiment-card">
             <div className="sentiment-top"><span>短线情绪</span><span className="sentiment-status">偏多</span></div>
             <div className="sentiment-meter"><div className="meter-fill" /><div className="meter-notch" /></div>
@@ -474,9 +467,9 @@ function TerminalApp() {
             <div className="key-level"><span>支撑</span><strong>{formatPrice(selectedPrice === undefined ? undefined : selectedPrice * .976)}</strong><span className="positive">−2.4%</span></div>
           </div>
           </div>
-          {insightMode === "pulse" && <button className="assistant-entry panel-more" type="button" onClick={openAssistant} aria-expanded={showAssistant} aria-controls="contract-analysis-assistant">
+          <button className="assistant-entry panel-more" type="button" onClick={openAssistant} aria-expanded={showAssistant} aria-controls="contract-analysis-assistant">
             合约分析助手 <ArrowUpRight size={16} aria-hidden="true" />
-          </button>}
+          </button>
           </div>
         </aside>}
       </div>

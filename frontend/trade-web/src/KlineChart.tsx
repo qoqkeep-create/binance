@@ -281,13 +281,13 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
         tpOrdersRef.current.forEach((tp, index) => {
           if (Number.isFinite(tp.price) && tp.price > 0) desired.set(tp.key, { price: tp.price, text: `止盈${tpOrdersRef.current.length > 1 ? ` L${index + 1}` : ""} ${priceScaleFormatter(tp.price)}`, color: BRAND_GREEN, style: LineStyle.Dashed });
         });
-        // 手动止盈：紫色线，左端信息条显示止盈盈亏，右侧价格轴显示止盈价。
+        // 手动止盈：暗橙线，左端信息条显示止盈盈亏，右侧价格轴显示止盈价。
         const manualTp = Number(row.manual_take_profit_price);
         if (Number.isFinite(manualTp) && manualTp > 0) {
           const rawPnl = row.manual_take_profit_pnl;
           const pnlParsed = rawPnl === null || rawPnl === undefined || String(rawPnl).trim() === "" ? null : Number(rawPnl);
           const tpPnl = pnlParsed !== null && Number.isFinite(pnlParsed) ? pnlParsed : (manualTp - entry) / entry * notional * (long ? 1 : -1);
-          desired.set("manual-tp", { price: manualTp, text: `止盈 ${priceScaleFormatter(manualTp)}（${tpPnl >= 0 ? "+" : "-"}${Math.abs(tpPnl).toFixed(2)}U）`, color: "#A78BFA", style: LineStyle.Dashed, axisLabel: true });
+          desired.set("manual-tp", { price: manualTp, text: `止盈 ${priceScaleFormatter(manualTp)}（${tpPnl >= 0 ? "+" : "-"}${Math.abs(tpPnl).toFixed(2)}U）`, color: "#D97706", style: LineStyle.Dashed, axisLabel: true });
         }
       }
     }
