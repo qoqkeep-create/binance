@@ -542,15 +542,17 @@ html[data-theme="light"] .pg-close-btn { color: var(--green); }
 .positions-dock-tabs { display: flex; align-items: stretch; gap: 2px; height: 28px; }
 .positions-dock-overview { display: flex; align-items: center; justify-content: flex-end; gap: 12px; min-width: max-content; margin-left: auto; }
 .positions-dock-pnl-summary, .positions-dock-batch-actions { display: flex; align-items: center; gap: 9px; }
-.positions-dock-pnl-item { display: inline-flex; align-items: baseline; gap: 4px; color: var(--muted); font: 10px var(--font-ui); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.positions-dock-pnl-item strong { color: var(--text); font: 600 11px var(--font-ui); }
-.positions-dock-pnl-item em { margin-right: 2px; color: var(--muted-dark); font-style: normal; font-weight: 500; }
+.positions-dock-pnl-item { display: inline-flex; align-items: baseline; justify-content: space-between; gap: 4px; width: 112px; color: var(--muted); font: 10px var(--font-ui); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.positions-dock-pnl-item strong { display: inline-flex; align-items: baseline; justify-content: flex-end; width: 72px; color: var(--text); font: 600 11px var(--font-ui); }
+.positions-dock-pnl-item em { display: inline-block; width: 34px; margin-right: 2px; color: var(--muted-dark); font-style: normal; font-weight: 500; text-align: right; }
 .positions-dock-pnl-item.is-profit strong, .positions-dock-batch-action.is-profit { color: var(--green); }
 .positions-dock-pnl-item.is-loss strong, .positions-dock-batch-action.is-loss { color: var(--red); }
 .positions-dock-pnl-item.is-total strong, .positions-dock-batch-action.is-total { color: var(--text); }
-.positions-dock-batch-action { min-height: 24px; padding: 0 8px; border: 1px solid var(--line); border-radius: 4px; background: transparent; font: 600 10px var(--font-ui); white-space: nowrap; }
+.positions-dock-batch-action { width: 84px; min-height: 24px; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; background: transparent; font: 600 10px var(--font-ui); white-space: nowrap; }
 .positions-dock-batch-action:hover:not(:disabled) { border-color: currentColor; background: color-mix(in srgb, currentColor 10%, transparent); }
 .positions-dock-batch-action:disabled { cursor: default; opacity: .38; }
+.positions-dock-no-confirm-toggle { display: inline-flex; align-items: center; flex: none; gap: 5px; margin-left: 10px; color: var(--muted); font: 10px var(--font-ui); white-space: nowrap; }
+.positions-dock-no-confirm-toggle input[type="checkbox"] { width: 12px; height: 12px; margin: 0; accent-color: var(--green); cursor: pointer; }
 @media (max-width: 900px) { .positions-dock-topbar { align-items: flex-start; flex-wrap: wrap; row-gap: 4px; }.positions-dock-overview { width: 100%; margin-left: 0; justify-content: flex-start; gap: 8px; overflow-x: auto; }.positions-dock-pnl-summary, .positions-dock-batch-actions { gap: 6px; } }
 .positions-dock-tab { min-width: 66px; padding: 0 12px; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font: 12px var(--font-ui); }
 .positions-dock-tab:hover { color: var(--text); }
@@ -607,8 +609,6 @@ html[data-theme="light"] .pd-side.long { color: #06281c; }
 }
 
 .trade-static { flex-direction: row; align-items: center; justify-content: space-between; }.trade-static strong { color: var(--text); font: 600 14px var(--font-ui); font-variant-numeric: tabular-nums; }.trade-fee-row { padding: 2px 0; }.trade-info { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }.trade-info > div { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }.trade-info span { color: var(--muted-dark); font: 10px var(--font-ui); }.trade-info strong { color: var(--text); font: 500 12px var(--font-ui); font-variant-numeric: tabular-nums; }.insight-panel, .pg-scroll { scrollbar-width: none; }.insight-panel::-webkit-scrollbar, .pg-scroll::-webkit-scrollbar { display: none; }
-.positions-dock-action-heading { display: flex; align-items: center; justify-content: flex-start; gap: 5px; overflow: visible !important; }.positions-dock-action-heading > label { display: inline-flex; align-items: center; cursor: pointer; }.positions-dock-action-heading input[type="checkbox"] { width: 12px; height: 12px; margin: 0; accent-color: var(--green); cursor: pointer; }
-
 /* 交易抽屉下边缘为透明拖动区域，默认最小高度保持 182px。 */
 .positions-dock { --positions-dock-min-height: min(182px, 58vh); min-height: var(--positions-dock-min-height); }
 .positions-dock.dock-closing { min-height: 0 !important; height: 0 !important; }

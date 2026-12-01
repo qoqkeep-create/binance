@@ -28,12 +28,12 @@ assert(source.includes("skipCloseConfirmation") && source.includes("useState(fal
 assert(source.includes("盈利单") && source.includes("亏损单") && source.includes("总盈亏") && source.includes("一键平盈利单") && source.includes("一键平亏损单") && source.includes("一键平全部单"), "Position drawer must expose pnl summary and batch close actions");
 assert(source.includes("positionPnl(row, prices)") && source.includes("closePositions(targetRows)"), "Batch close actions must use the live mark pnl grouping and durable close command path");
 assert(source.includes('type="checkbox"') && source.includes("checked={skipCloseConfirmation}") && source.includes("无需确认"), "Position actions heading must expose the no-confirm checkbox");
-assert(source.includes("操作/无需确认") && source.includes('aria-label="无需确认"'), "No-confirm checkbox must follow the combined actions heading");
+assert(source.includes("positions-dock-no-confirm-toggle") && source.includes('aria-label="无需确认"'), "No-confirm checkbox must sit in the shared transaction toolbar");
 assert(source.includes("skipCloseConfirmation ? void closePosition(row) : setConfirmRow(row)"), "Checked no-confirm option must submit close without opening the confirmation dialog");
 assert(source.includes('className="positions-dock-row" role="row" tabIndex={0}') && source.includes("onClick={openChart}"), "Position rows must open the matching chart from non-action cells");
 assert(source.includes("event.stopPropagation(); setTpRow(row)") && source.includes("event.stopPropagation(); skipCloseConfirmation ?"), "Position action buttons must not trigger row chart navigation");
 assert(source.includes("confirmRow &&"), "Unchecked close actions must keep the confirmation dialog");
-assert(styles.includes(".positions-dock-action-heading") && styles.includes('input[type="checkbox"]'), "No-confirm checkbox must have compact heading styles");
+assert(styles.includes(".positions-dock-no-confirm-toggle") && styles.includes('input[type="checkbox"]'), "No-confirm checkbox must have compact toolbar styles");
 assert(source.includes("positions-dock-resize-handle") && source.includes("setDockHeight") && source.includes("onPointerMove={moveResize}"), "Transaction drawer must expose a pointer-resizable height handle");
 assert(source.includes('role="separator"') && source.includes('aria-orientation="horizontal"') && source.includes("onKeyDown={keyResize}"), "Drawer resize handle must be keyboard accessible");
 assert(source.includes("event.isPrimary") && source.includes('window.addEventListener("resize", constrainHeight)'), "Drawer resizing must ignore secondary pointers and clamp the saved height after viewport changes");
