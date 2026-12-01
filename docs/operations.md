@@ -1827,3 +1827,13 @@ python manage.py chart_load_reports --trace-id <追踪UUID> --limit 1
 源码 **`5f36190`** 已推送 GitHub `codex/integrated-ios`。Web 静态版本 **`trade-web-20261201-market-search-5f36190`** 已原子部署到 **47.80.22.243（首尔服务器）**。发布前后端版本保持 `integrated-quick-8abc603`，未切换数据库、Redis 或交易服务。IP 与 `ba.wow211.com` 两个入口的五项静态资源 SHA-256 和健康检查均通过。
 
 本地浏览器回归确认行情栏移除“添加自选”，点击“搜索交易对”打开自选搜索弹窗，输入 ETH 后结果只显示 ETH/USDT，点击币种名称关闭弹窗并切换选中 K 线。旧 Web 版本 `trade-web-20261130-drawer-bottom-e07330c` 保留回退。
+
+## 翻多回踩EMA144 放宽发布（2026-12-01，北京时间）
+
+源码 **`5c28919`** 已推送 GitHub `codex/integrated-ios`。按用户拍板去掉长下影门槛（实体或影线触及 EMA144 即可）、显示名改为「翻多回踩EMA144」、规则版本提升到 `2`，信号类型 ID `st-ema-wick-pullback` 与上报的 `lower_wick_range_ratio` 不变。
+
+信号引擎部署到 **8.216.45.0（日本服务器）**：`quick_deploy_signal.py` 从干净提交归档，发布 **`integrated-signal-5c28919`**（上一版 `integrated-signal-63db17d`）。无新增迁移（`migrations: []`），MySQL/Redis 容器保留未替换，market/scheduler/api 切换后健康检查通过；规则版本提升后检查点按身份新建并从日本保留行情重放。
+
+Web 静态版本 **`trade-web-20261201-signal-ema144-5c28919`** 已原子部署到 **47.80.22.243（首尔服务器）**，发布前后端版本保持 `integrated-quick-04cceb6`，未切换数据库、Redis 或交易服务。因并发会话同时在改信号通知相关文件，本次从 `5c28919` 的干净 detached worktree 构建 dist 并打包，避免半成品混入；旧 Web 版本 `trade-web-20261201-star-to-end-db21da2` 保留回退。
+
+验收：`ba.wow211.com` 入口返回新 bundle `index-UegWopdx.js`／`index-CfRBTx38.css`；经首尔反代 `/integrated/v1/signal/list` 读取日本结果，15m 命中 BTCDOMUSDT 记录 `rule_version=2`、名称「翻多回踩EMA144」、参数仅 `supertrendLookback／emaCrossLookback／emaSlopeLookback／maxEmaSpreadRangeRatio` 四项（无 `minLowerWick*`），与新前端契约一致。本地后端 `signal_engine` 73 项、前端契约与 `tsc`／构建均通过。规则与样本见[信号](signals-and-notifications.md#第二信号翻多回踩ema1442026-11-302026-12-01-放宽)。
