@@ -1,5 +1,11 @@
 # 开发与验证
 
+## Web 指标条合并指标入口与交易按钮独立（2026-12-01）
+
+`KlineChart.tsx`：`{tradeToggle}` 移出 `chart-tool-group`，改为 toolbar-right 首项（指标条左侧）；`indicator-master`（图形＋“指标”文字）从划线组移入 `.indicator-group` 作为首项，指标条＝入口＋ST／EMA／BOLL／MACD／RSI 五开关一组；划线组收尾恢复为一键清除。`kline-chart.css`：`.indicator-master` 加 `position: relative`，竖线分割选择器追加 `.indicator-group .indicator-master + .indicator-toggle::before`。`position-tools.css`：删除 `.chart-tool-group .indicator-master`／`.chart-tool-group .chart-trade-toggle` 两条已失效规则。
+
+**验证范围**：`tsc --noEmit`、`npm test`（`klineChart.test.mjs` 契约改为源码顺序“划线清除＜交易＜指标条＜入口在条内”＋master 后竖线选择器＋禁止划线组再含两者）、`npm run build` 与 `git diff --check` 通过；本地隔离 sqlite＋内置浏览器 DOM 量测确认 toolbar-right 顺序＝交易(88px)→指标条(34px，入口“指标”＋五个 32px 开关)、相邻 ::before 竖线 1px×18px、划线组末项一键清除（浏览器面板不可见，截图以量测代替）。线上双入口资源哈希一致、health 全 true，生产 CSS 含 master 后竖线规则；发布期间并发会话先后上线后端 `integrated-quick-04cceb6` 与 Web `manual-reconcile-04cceb6`，门禁拦下后按实时指针重发，bundle 为含其提交的同源版本。指标开关逻辑与资金链路未改动。
+
 ## Web 信号类型选择框去重叠（2026-12-01）
 
 `signal-market-rail.css`：`.signal-market-types` 由块级堆叠改为 `display: grid; gap: 4px`，选项按钮纵向 padding 9px→7px（≤700px 媒体规则仍覆盖为 5px），四个信号类型框之间不再边框相切。

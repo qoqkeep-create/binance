@@ -1,3 +1,9 @@
+## Web 指标条合并指标入口与交易按钮独立（2026-12-01，北京时间）
+
+源码提交 **`141dc22`** 已推送 GitHub `codex/integrated-ios`，Web 静态 release **`trade-web-20261201-indicator-bar-merge-141dc22`** 已原子切换到 **47.80.22.243（首尔服务器）**；后端沿用并发会话刚上线的 `integrated-quick-04cceb6`，未变更。图表工具条按用户澄清重排：「交易」按钮脱离划线工具组、独立放在指标条左侧（toolbar-right 首项，88px 宽不变）；「指标」设置按钮（图形＋“指标”文字）并入指标条作为首项，指标条＝图形＋指标文字＋ST／EMA／BOLL／MACD／RSI 开关整体一组；入口与首个开关之间及其后各开关之间全部使用同款 1px×18px 竖线分割；划线工具组恢复为四图标＋刷子＋一键清除收尾。
+
+本地隔离 sqlite＋内置浏览器 DOM 量测：toolbar-right 顺序＝交易按钮→指标条→洞察入口，指标条 34px 高、首项 indicator-master（“指标”文字）＋五个 32px 开关、各相邻项 ::before 竖线 1px×18px，交易按钮 88px、划线组末项为一键清除；浏览器面板不可见致截图未附，以几何量测为准。`tsc --noEmit`、`npm test`（`klineChart.test.mjs` 契约改为“交易独立并置指标条左侧＋指标入口并入指标条＋master 后竖线分割”，并禁止划线组再含两者）、`npm run build`、`git diff --check` 通过。发布过程两次被门禁拦下：并发会话先上线后端 `integrated-quick-04cceb6`、随后上线 Web `trade-web-20261201-manual-reconcile-04cceb6`，守卫指针按实时状态更新后重发；本次 bundle 已含该并发提交的同源前端。发布包 SHA-256 `3622fd5f50826eb49c8b3cd4373d59ee438feebac1de350c71d0e8031108d9e4` 传输前后一致；IP 与 `ba.wow211.com` 双入口 5 项资源与构建哈希一致（index `fbf92cd3…`、JS `50f50149…`、CSS `c85640e1…`），health 的 database／migrations／scheduler 全 true，生产 CSS 已含 `indicator-master+.indicator-toggle:before` 竖线规则。旧 Web `trade-web-20261201-manual-reconcile-04cceb6` 保留可回退；证据在忽略目录 `.integration-runtime/IndicatorBarMergeDec1/`。指标开关逻辑、交易命令与资金链路未改动，未执行真实开平仓。
+
 ## Web 信号类型选择框去重叠（2026-12-01，北京时间）
 
 源码提交 **`071a441`** 已推送 GitHub `codex/integrated-ios`，Web 静态 release **`trade-web-20261201-signal-type-gap-071a441`** 已原子切换到 **47.80.22.243（首尔服务器）**；后端沿用 `integrated-quick-6a39ef9`，未变更。行情页左栏“信号”页签顶部四个信号类型选择框（观察列表／EMA 多头回踩／翻多长影回踩／翻多 MACD 反转）此前块级堆叠、边框相切导致视觉重叠：`.signal-market-types` 改为 grid 并加 4px 间距，选项按钮纵向 padding 由 9px 微缩为 7px（窄屏 ≤700px 媒体规则维持 5px 覆盖），框体只略微缩小、不再重合。
