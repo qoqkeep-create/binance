@@ -103,7 +103,10 @@ export default function SignalMarketRail({ active, selectedSymbol, selectedInter
           aria-label={`${row.symbol} ${age}，查看 ${SIGNAL_INTERVAL_LABEL[row.interval] ?? row.interval} K 线`}
           onClick={() => onOpenSignal(row)}>
           <strong>{row.symbol.replace(/USDT$/, "")}<small>/USDT</small></strong>
-          {row.grade_labels?.map((label) => <span key={label} className={`signal-grade signal-grade-${label === "良" ? "good" : "excellent"}`}>{label}</span>)}
+          <span className="signal-market-meta">
+            {row.grade_labels?.map((label) => <span key={label} className={`signal-grade signal-grade-${label === "良" ? "good" : "excellent"}`}>{label}</span>)}
+            <span className={`signal-interval-badge interval-${row.interval}`}>{row.interval === "1d" ? "1D" : row.interval}</span>
+          </span>
           <time dateTime={new Date(row.trigger_time).toISOString()}>{age}</time>
         </button>;
       })}

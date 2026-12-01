@@ -2348,6 +2348,8 @@ class TradeOpenView(APIView):
                                 "maker_order_id": binance_order_id,
                                 "maker_price": format(maker_price or 0, "f"),
                                 "market_price": format(maker_market_price or entry_price, "f"),
+                                "filled_size": "0",
+                                "size": format(requested_size, "f"),
                                 "symbol": normalized_symbol,
                                 "client_request_id": str(open_request.client_request_id),
                             },
@@ -2427,6 +2429,26 @@ class TradeOpenView(APIView):
                     if protection_error:
                         return fail(protection_error)
                 _invalidate_position_list_cache(request.user, api_key_fingerprint, trading_mode=request_trading_mode(request))
+                if is_maker and is_partial_fill:
+                    # The adopted position covers only the confirmed fill; the
+                    # GTX remainder is still live. Report PENDING_MAKER so the
+                    # client keeps tracking the cumulative quantity in the same
+                    # waiting dialog until the order fully fills or ends.
+                    return ok(
+                        message="Maker部分成交，已按实际成交仓位挂止损，剩余委托继续等待成交",
+                        data={
+                            "state": "PENDING_MAKER",
+                            "position_id": order.id,
+                            "stop_protection_status": order.stop_protection_status,
+                            "maker_order_id": binance_order_id,
+                            "maker_price": format(maker_price or 0, "f"),
+                            "market_price": format(maker_market_price or entry_price, "f"),
+                            "filled_size": format(confirmed_size, "f"),
+                            "size": format(requested_size, "f"),
+                            "symbol": normalized_symbol,
+                            "client_request_id": str(open_request.client_request_id),
+                        },
+                    )
                 return ok(
                     message=message,
                     data={"position_id": order.id, "stop_protection_status": order.stop_protection_status},
@@ -2866,17 +2888,9 @@ class MakerOpenStatusView(APIView):
             account, open_request, intent = _maker_request_for_user(
                 request, request.data.get("client_request_id")
             )
-            existing_order = _find_existing_order_by_open_request(open_request)
-            if existing_order:
-                return _entry_status_response(
-                    client_request_id=str(open_request.client_request_id),
-                    state="SUCCEEDED",
-                    message="开仓已成交，持仓已确认",
-                    data={"position_id": existing_order.id, "symbol": open_request.symbol},
-                    command_status="SUCCEEDED",
-                )
             client = BinanceFuturesClient(account.credentials)
             inst_id = to_inst_id(open_request.symbol)
+            requested_size = _to_decimal(intent["size"], "开仓数量")
             row = client.get_order(inst_id=inst_id, order_id=open_request.binance_order_id).get("data", [])
             exchange_row = row[0] if row else {}
             raw_state = str(exchange_row.get("state") or "").strip().lower()
@@ -2884,11 +2898,48 @@ class MakerOpenStatusView(APIView):
                 client,
                 inst_id=inst_id,
                 order_id=open_request.binance_order_id,
-                requested_size=_to_decimal(intent["size"], "开仓数量"),
+                requested_size=requested_size,
                 initial_row=exchange_row,
                 retry_delays=(),
             )
             terminal_states = {"canceled", "cancelled", "expired", "expired_in_match", "rejected", "failed"}
+            existing_order = _find_existing_order_by_open_request(open_request)
+            if existing_order:
+                if (
+                    raw_state not in terminal_states
+                    and execution.state in {"pending", "partially_filled"}
+                    and execution.filled_size < requested_size
+                ):
+                    # A partial fill was already adopted, but the GTX remainder
+                    # is still working. Keep reporting PENDING_MAKER so the
+                    # client tracks the cumulative quantity until it completes.
+                    return _entry_status_response(
+                        client_request_id=str(open_request.client_request_id),
+                        state="PENDING_MAKER",
+                        message="Maker部分成交，剩余委托等待成交",
+                        data={
+                            "position_id": existing_order.id,
+                            "maker_order_id": open_request.binance_order_id,
+                            "maker_price": intent.get("maker_price", ""),
+                            "market_price": intent.get("maker_market_price", ""),
+                            "filled_size": format(execution.filled_size, "f"),
+                            "size": format(requested_size, "f"),
+                            "symbol": open_request.symbol,
+                        },
+                        command_status="SUCCEEDED",
+                    )
+                return _entry_status_response(
+                    client_request_id=str(open_request.client_request_id),
+                    state="SUCCEEDED",
+                    message="开仓已成交，持仓已确认",
+                    data={
+                        "position_id": existing_order.id,
+                        "filled_size": format(execution.filled_size if execution.filled_size > 0 else existing_order.size, "f"),
+                        "size": format(requested_size, "f"),
+                        "symbol": open_request.symbol,
+                    },
+                    command_status="SUCCEEDED",
+                )
             if raw_state in terminal_states and execution.state == "pending" and execution.filled_size <= 0:
                 # The exchange has conclusively ended the Maker order without
                 # a fill.  Keep the receipt visible, but release the durable
@@ -2922,7 +2973,12 @@ class MakerOpenStatusView(APIView):
                     client_request_id=str(open_request.client_request_id),
                     state="SUCCEEDED",
                     message="Maker已成交，持仓已确认",
-                    data={"position_id": order.id, "symbol": open_request.symbol},
+                    data={
+                        "position_id": order.id,
+                        "filled_size": format(execution.filled_size, "f"),
+                        "size": format(requested_size, "f"),
+                        "symbol": open_request.symbol,
+                    },
                     command_status="SUCCEEDED",
                 )
             if execution.has_fill and execution.state == "filled":
@@ -2939,7 +2995,12 @@ class MakerOpenStatusView(APIView):
                     client_request_id=str(open_request.client_request_id),
                     state="SUCCEEDED",
                     message="Maker已成交，持仓已确认",
-                    data={"position_id": order.id, "symbol": open_request.symbol},
+                    data={
+                        "position_id": order.id,
+                        "filled_size": format(execution.filled_size, "f"),
+                        "size": format(requested_size, "f"),
+                        "symbol": open_request.symbol,
+                    },
                     command_status="SUCCEEDED",
                 )
             if execution.state == "pending" or execution.filled_size > 0:
@@ -2952,6 +3013,7 @@ class MakerOpenStatusView(APIView):
                         "maker_price": intent.get("maker_price", ""),
                         "market_price": intent.get("maker_market_price", ""),
                         "filled_size": format(execution.filled_size, "f"),
+                        "size": format(requested_size, "f"),
                         "symbol": open_request.symbol,
                     },
                     command_status="SUCCEEDED",

@@ -45,6 +45,12 @@
 .signal-grade { display: inline-grid; place-items: center; min-width: 20px; height: 19px; padding: 0 4px; border-radius: 3px; color: #111; font-size: 11px; font-weight: 700; }
 .signal-grade-good { background: #F0B90B; }
 .signal-grade-excellent { background: #2DBD85; }
+.signal-market-meta { display: inline-flex; align-items: center; gap: 5px; }
+.signal-interval-badge { display: inline-grid; place-items: center; min-width: 30px; height: 19px; padding: 0 6px; border-radius: 5px; font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: .02em; white-space: nowrap; }
+.signal-interval-badge.interval-15m { color: #38BDF8; background: color-mix(in srgb, #38BDF8 16%, transparent); }
+.signal-interval-badge.interval-1h { color: #A78BFA; background: color-mix(in srgb, #A78BFA 16%, transparent); }
+.signal-interval-badge.interval-4h { color: #FB923C; background: color-mix(in srgb, #FB923C 16%, transparent); }
+.signal-interval-badge.interval-1d { color: #F472B6; background: color-mix(in srgb, #F472B6 16%, transparent); }
 .signal-market-item small { margin-left: 3px; color: var(--muted-dark); font-size: 9px; font-weight: 400; white-space: nowrap; }
 .signal-market-item time { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .signal-market-empty { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 24px 12px; margin: 0; text-align: center; color: var(--muted-dark); font-size: 11px; line-height: 1.8; }

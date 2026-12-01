@@ -402,6 +402,79 @@ class TradingApiTests(APITestCase):
         request.refresh_from_db()
         self.assertEqual(request.order_id, projected.pk)
 
+    def _adopted_maker_order(self, request, *, size="0.4"):
+        order = Order.objects.create(
+            user=self.user,
+            api_key_fingerprint="",
+            trading_mode="ordinary",
+            position_origin=Order.ORIGIN_WEB,
+            symbol="BTCUSDT",
+            side=0,
+            open_price=Decimal("100"),
+            stop_loss_price=Decimal("90"),
+            stop_loss_amount=Decimal("10"),
+            size=Decimal(size),
+            exchange_size=Decimal(size),
+            position_amount=Decimal("40"),
+            leverage=10,
+            status=0,
+            binance_order_id=request.binance_order_id,
+        )
+        request.order_id = order.pk
+        request.save(update_fields=["order_id"])
+        return order
+
+    def test_maker_status_reports_pending_while_partial_remainder_live(self):
+        request = self._create_maker_request()
+        order = self._adopted_maker_order(request, size="0.4")
+        exchange = MagicMock()
+        exchange.get_order.return_value = {"data": [{
+            "ordId": request.binance_order_id,
+            "state": "live",
+            "sz": "1",
+            "fillSz": "0.4",
+            "accFillSz": "0.4",
+            "avgPx": "100",
+        }]}
+        with patch("trading.views.BinanceFuturesClient", return_value=exchange):
+            response = self.client.post(
+                "/v1/trade/maker/status",
+                {"client_request_id": request.client_request_id},
+                format="json",
+            )
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        data = response.data["data"]
+        self.assertEqual(data["state"], "PENDING_MAKER")
+        self.assertEqual(data["position_id"], order.pk)
+        self.assertEqual(Decimal(data["filled_size"]), Decimal("0.4"))
+        self.assertEqual(Decimal(data["size"]), Decimal("1"))
+        exchange.place_market_order.assert_not_called()
+
+    def test_maker_status_reports_succeeded_with_quantity_when_fully_filled(self):
+        request = self._create_maker_request()
+        order = self._adopted_maker_order(request, size="1")
+        exchange = MagicMock()
+        exchange.get_order.return_value = {"data": [{
+            "ordId": request.binance_order_id,
+            "state": "filled",
+            "sz": "1",
+            "fillSz": "1",
+            "accFillSz": "1",
+            "avgPx": "100",
+        }]}
+        with patch("trading.views.BinanceFuturesClient", return_value=exchange):
+            response = self.client.post(
+                "/v1/trade/maker/status",
+                {"client_request_id": request.client_request_id},
+                format="json",
+            )
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        data = response.data["data"]
+        self.assertEqual(data["state"], "SUCCEEDED")
+        self.assertEqual(data["position_id"], order.pk)
+        self.assertEqual(Decimal(data["filled_size"]), Decimal("1"))
+        self.assertEqual(Decimal(data["size"]), Decimal("1"))
+
     def test_market_fill_promotes_read_time_external_projection(self):
         projected = Order.objects.create(
             user=self.user,

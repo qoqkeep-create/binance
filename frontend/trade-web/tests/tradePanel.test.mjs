@@ -73,14 +73,17 @@ if (!app.includes('useState<"trade" | "pulse">("pulse")') || !app.includes("puls
   throw new Error("Insight panel must default to 盘面, keep 盘面 before 交易 as big icon buttons, and drop the duplicated panel title");
 }
 
-for (const marker of ["makerPending", "maker-status", 'maker-fallback', 'cancel_only: true', "等待成交中", "只做 Maker", "runMakerAction(\"cancel\")", "runMakerAction(\"chase\")", 'state === "PENDING_MAKER"', "makerPending && <div className=\"pg-confirm-backdrop\"", "市价", "开仓价"]) {
+for (const marker of ["makerPending", "maker-status", 'maker-fallback', 'cancel_only: true', "等待成交中", "只做 Maker", "runMakerAction(\"cancel\")", "runMakerAction(\"chase\")", 'state === "PENDING_MAKER"', "makerPending && (() => {", "市价", "开仓价"]) {
   if (!panel.includes(marker)) throw new Error(`Maker pending open flow missing ${marker}`);
 }
-for (const marker of ["OpenSuccess", "openSuccess", "hasConfirmedPosition", "开仓成功", "查看仓位", "onOpenSuccess", "onViewPosition", "viewOpenedPosition"]) {
+for (const marker of ["OpenSuccess", "openSuccess", "hasConfirmedPosition", "开仓成功", "查看持仓", "onOpenSuccess", "onViewPosition", "viewOpenedPosition"]) {
   if (!panel.includes(marker)) throw new Error(`Successful open receipt is missing ${marker}`);
 }
-if (!panel.includes('state !== "PENDING_MAKER"') || !panel.includes("filledSize > 0") || !panel.includes("showOpenSuccess(symbol, data.position_id)")) {
-  throw new Error("Maker receipt must show success only after a confirmed fill, including a partial fill");
+if (!panel.includes("completeMaker") || !panel.includes('status: "filled"') || !panel.includes("maker-fill-progress") || !panel.includes("viewMakerPosition")) {
+  throw new Error("Maker partial/full fill must morph the same dialog to success with a live quantity progress, not pop a separate success dialog");
+}
+if (!panel.includes("makerPending.status === \"filled\"") || !panel.includes("fmtQty(filled)") || !panel.includes("fmtQty(total)")) {
+  throw new Error("Maker dialog must keep polling while pending and always show filled/total quantity");
 }
 if (!app.includes("handleOpenSuccess") || !app.includes("handleViewPosition") || !app.includes("setDockOpen(true)") || !app.includes("void refreshPositions()")) {
   throw new Error("App must refresh positions after entry and open the transaction drawer for 查看仓位");
@@ -88,7 +91,7 @@ if (!app.includes("handleOpenSuccess") || !app.includes("handleViewPosition") ||
 if (!api.includes("client_request_id: string") || !api.includes("result?: CommandResult")) {
   throw new Error("tradeApi must expose client_request_id on order rows and command result data");
 }
-if (!styles.includes(".maker-pending-prices") || !styles.includes(".maker-waiting::before") || !styles.includes(".maker-only-badge") || !styles.includes(".pg-order-actions") || !styles.includes(".open-success footer { display: grid; grid-template-columns: 1fr 1fr;")) {
+if (!styles.includes(".maker-pending-prices") || !styles.includes(".maker-waiting::before") || !styles.includes(".maker-only-badge") || !styles.includes(".pg-order-actions") || !styles.includes(".open-success footer { display: grid; grid-template-columns: 1fr;") || !styles.includes(".maker-fill-track")) {
   throw new Error("Maker waiting popup and order action styles missing");
 }
 if (!panel.includes('className="maker-only-badge">只做 Maker</em>') || panel.includes('<strong>{makerPending.makerPrice ? priceScaleFormatter(Number(makerPending.makerPrice)) : "—"}<em>只做 Maker</em></strong>')) {

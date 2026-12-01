@@ -32,6 +32,7 @@ assert(source.includes("exchange_refresh_required") && source.includes('tradeApi
 assert(source.includes("position_origin === \"exchange_external\"") && source.includes("nullableSignedPnl(row.pnl)"), "History cards must label manual rows and preserve nullable pnl fields");
 assert(source.includes('type="checkbox"') && source.includes("checked={skipCloseConfirmation}") && source.includes("无需确认"), "Position actions heading must expose the no-confirm checkbox");
 assert(source.includes("positions-dock-no-confirm-toggle") && source.includes('aria-label="无需确认"'), "No-confirm checkbox must sit in the shared transaction toolbar");
+assert(source.includes('{tab === "positions" && <label className="positions-dock-no-confirm-toggle"'), "No-confirm checkbox must only render on the positions tab");
 assert(source.includes("skipCloseConfirmation ? void closePosition(row) : setConfirmRow(row)"), "Checked no-confirm option must submit close without opening the confirmation dialog");
 assert(source.includes('className="positions-dock-row" role="row" tabIndex={0}') && source.includes("onClick={openChart}"), "Position rows must open the matching chart from non-action cells");
 assert(source.includes("event.stopPropagation(); setTpRow(row)") && source.includes("event.stopPropagation(); skipCloseConfirmation ?"), "Position action buttons must not trigger row chart navigation");

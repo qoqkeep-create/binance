@@ -1099,6 +1099,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       </div>
       {tradeDrawer}
       <div className="kline-stage" data-chart-theme={theme} style={{ "--position-tool-main-height": mainPaneHeight > 0 ? `${mainPaneHeight}px` : "100%" } as CSSProperties}>
+        <div className="kline-symbol" aria-hidden="true"><strong>{symbol.replace(/USDT$/, "")}<span>/USDT</span></strong></div>
         {status === "loading" && <div className="kline-loading" role="status" aria-label="K 线加载中"><span className="kline-bars" aria-hidden="true"><i /><i /><i /><i /></span></div>}
         {status === "ready" && signalFocusStatus !== "idle" && <div className="chart-widget-notice" role="status">
           <p>{signalFocusStatus === "loading" ? "正在定位信号 K 线…" : signalFocusStatus === "missing" ? "暂未取得信号对应的 K 线" : "信号 K 线加载失败"}</p>

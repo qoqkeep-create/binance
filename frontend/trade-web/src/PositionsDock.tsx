@@ -333,7 +333,7 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
           <button type="button" className="positions-dock-batch-action is-total" disabled={closing || !rows.length} onClick={() => requestBatchClose("全部持仓", rows)}>一键平全部单</button>
         </div>
       </div>}
-      <label className="positions-dock-no-confirm-toggle" title="批量和逐笔平仓均跳过确认"><span>无需确认</span><input type="checkbox" aria-label="无需确认" checked={skipCloseConfirmation} onChange={(event) => setSkipCloseConfirmation(event.target.checked)} /></label>
+      {tab === "positions" && <label className="positions-dock-no-confirm-toggle" title="批量和逐笔平仓均跳过确认"><span>无需确认</span><input type="checkbox" aria-label="无需确认" checked={skipCloseConfirmation} onChange={(event) => setSkipCloseConfirmation(event.target.checked)} /></label>}
     </div>
     <div className="positions-dock-body">
       {tab === "positions" && <><div className="positions-dock-head" role="row">
