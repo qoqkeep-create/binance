@@ -30,6 +30,7 @@
   background: transparent;
   color: var(--muted);
   font: 11px var(--font-ui);
+  white-space: nowrap;
 }
 .indicator-master:hover { color: var(--text); }
 
@@ -43,8 +44,33 @@
   background: color-mix(in srgb, var(--line) 40%, transparent);
 }
 
+/* 时间周期组：与指标条同款底框，高度对齐交易按钮（28px）。 */
+.timeframe-group {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 3px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--line) 40%, transparent);
+}
+.timeframe-group .timeframe { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; }
+.timeframe-group .timeframe.active::after { left: 8px; right: 8px; bottom: 2px; }
+
+/* 时间周期与指标条内部沿用划线工具同款的竖线分割。 */
+.timeframe-group .timeframe + .timeframe::before, .indicator-group .indicator-toggle + .indicator-toggle::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 1px;
+  height: 16px;
+  background: var(--line);
+}
+
 /* 指标开关（ST/EMA/BOLL/MACD/RSI）：普通显示＝未启用，加粗变绿＝启用。 */
 .indicator-toggle {
+  position: relative;
   display: inline-flex;
   align-items: center;
   height: 26px;
