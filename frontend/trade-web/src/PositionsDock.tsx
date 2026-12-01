@@ -69,6 +69,7 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
   const [batchConfirm, setBatchConfirm] = useState<BatchClose | null>(null);
   const [skipCloseConfirmation, setSkipCloseConfirmation] = useState(false);
   const [tpRow, setTpRow] = useState<PositionRow | null>(null);
+  const [tpPriceRow, setTpPriceRow] = useState<PositionRow | null>(null);
   const [closing, setClosing] = useState(false);
   const [notice, setNotice] = useState("");
   const [reloadVersion, setReloadVersion] = useState(0);
@@ -348,7 +349,7 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
     </div>
     <div className="positions-dock-body">
       {tab === "positions" && <><div className="positions-dock-head" role="row">
-        <span>方向/币种</span><span>仓位</span><span>保证金</span><span>开仓价</span><span>现价</span><span>浮盈浮亏</span><span>手续费</span><span>市价止损</span><span>市价止盈</span><span>操作</span>
+        <span>方向/币种</span><span>仓位</span><span>保证金</span><span>开仓价</span><span>现价</span><span>浮盈浮亏</span><span>手续费</span><span>市价止损</span><span>止盈</span><span>操作</span>
       </div><div className="positions-dock-list">
         {rows.length === 0 && <p className="positions-dock-empty">暂无持仓</p>}
         {rows.map((row) => {
@@ -369,7 +370,7 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
             <span>{fmt(notional)} U</span><span>{fmt(row.margin)} U</span><span>{fmt(entry, 4)}</span><span>{fmt(mark, 4)}</span>
             <span className={pnl >= 0 ? "pd-up" : "pd-down"}>{pnl >= 0 ? "+" : "-"}{fmt(Math.abs(pnl))} U（{ratio >= 0 ? "+" : "-"}{fmt(Math.abs(ratio))}%）</span>
             <span title={positionFeeText(row)}>{positionFeeText(row)}</span>
-            <span>{row.market_stop_price ? fmt(row.market_stop_price, 4) : "未设置"}</span><span>{row.manual_take_profit_price ? fmt(row.manual_take_profit_price, 4) : "未设置"}</span>
+            <span>{row.market_stop_price ? fmt(row.market_stop_price, 4) : "未设置"}</span><span><button type="button" className={`pd-tp-set${row.manual_take_profit_price ? " is-set" : ""}`} onClick={(event) => { event.stopPropagation(); setTpPriceRow(row); }}>{row.manual_take_profit_price ? fmt(row.manual_take_profit_price, 4) : "未设置"}</button></span>
             <span className="pd-actions"><button type="button" className={`pg-tp-btn ${row.strategy_status === 1 ? "is-running" : ""}`} onClick={(event) => { event.stopPropagation(); setTpRow(row); }}>{row.strategy_status === 1 ? "自动止盈中" : "自动止盈"}</button><button type="button" className="pg-close-btn" disabled={closing} onClick={(event) => { event.stopPropagation(); skipCloseConfirmation ? void closePosition(row) : setConfirmRow(row); }}>立即平仓</button></span>
           </div>;
         })}
@@ -421,5 +422,62 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
     {confirmRow && <div className="pg-confirm-backdrop"><div className="pg-confirm" role="dialog" aria-modal="true"><header><strong>确认平仓</strong><button type="button" aria-label="关闭" onClick={() => setConfirmRow(null)}><X size={15} /></button></header><p>将以市价平掉 {confirmRow.symbol.replace(/USDT$/, "")}/USDT 持仓，实际成交以交易所为准。确认继续？</p><footer><button type="button" onClick={() => setConfirmRow(null)}>取消</button><button type="button" className="is-danger" disabled={closing} onClick={() => void closePosition(confirmRow)}>{closing ? "平仓中…" : "确认平仓"}</button></footer></div></div>}
     {batchConfirm && <div className="pg-confirm-backdrop"><div className="pg-confirm" role="dialog" aria-modal="true"><header><strong>确认批量平仓</strong><button type="button" aria-label="关闭" onClick={() => setBatchConfirm(null)}><X size={15} /></button></header><p>将以市价平掉 {batchConfirm.rows.length} 个{batchConfirm.label}，实际成交以交易所为准。确认继续？</p><footer><button type="button" onClick={() => setBatchConfirm(null)}>取消</button><button type="button" className="is-danger" disabled={closing} onClick={() => void closePositions(batchConfirm.rows)}>确认平仓</button></footer></div></div>}
     {tpRow && <div className="pg-confirm-backdrop"><div className="pg-confirm" role="dialog" aria-modal="true"><header><strong>自动止盈策略</strong><button type="button" aria-label="关闭" onClick={() => setTpRow(null)}><X size={15} /></button></header>{tpRow.strategy_config?.length ? <><p className="pg-tp-name">{tpRow.strategy_name || "自动止盈"}{tpRow.strategy_status === 1 ? "（运行中）" : tpRow.strategy_status === 2 ? "（已取消）" : ""}</p><TpLevels levels={tpRow.strategy_config} /></> : <p>该持仓未绑定自动止盈策略。</p>}<footer><button type="button" onClick={() => setTpRow(null)}>关闭</button></footer></div></div>}
+    {tpPriceRow && <TpPriceDialog row={tpPriceRow} markPrice={prices[tpPriceRow.symbol] ?? num(tpPriceRow.current_price)} onClose={() => setTpPriceRow(null)} onDone={() => { setTpPriceRow(null); onChanged(); }} />}
   </div>;
+}
+
+function TpPriceDialog({ row, markPrice, onClose, onDone }: { row: PositionRow; markPrice: number; onClose: () => void; onDone: () => void }) {
+  const long = isLongSide(row.side);
+  const [orderType, setOrderType] = useState<"market" | "limit">(row.manual_take_profit_order_type === "limit" ? "limit" : "market");
+  const [priceText, setPriceText] = useState(row.manual_take_profit_price ? String(row.manual_take_profit_price) : "");
+  const [busy, setBusy] = useState<"set" | "cancel" | null>(null);
+  const [error, setError] = useState("");
+  const target = Number(priceText);
+  const priceValid = priceText.trim() !== "" && Number.isFinite(target) && target > 0 && (long ? target > markPrice : target < markPrice);
+
+  async function submit() {
+    if (!priceValid || busy) return;
+    setBusy("set");
+    setError("");
+    try {
+      const commandId = await tradeApi.submitCommand("take-profit", { position_id: row.id, take_profit_price: priceText.trim(), order_type: orderType });
+      const result = await tradeApi.pollCommand(commandId);
+      if (result.status === "SUCCEEDED") onDone();
+      else if (result.status === "FAILED") setError(result.result?.message ?? "止盈设置失败，请重试");
+      else setError("止盈设置结果待确认，请稍后在持仓中核对");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "止盈设置失败，请重试");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function cancel() {
+    if (busy) return;
+    setBusy("cancel");
+    setError("");
+    try {
+      await tradeApi.cancelTakeProfit(row.id);
+      onDone();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "取消止盈失败，请重试");
+      setBusy(null);
+    }
+  }
+
+  return <div className="pg-confirm-backdrop"><div className="pg-confirm" role="dialog" aria-modal="true" aria-label="设置止盈">
+    <header><strong>设置止盈</strong><button type="button" aria-label="关闭" onClick={onClose}><X size={15} /></button></header>
+    <p>{row.symbol.replace(/USDT$/, "")}/USDT {long ? "多单" : "空单"} · 现价 {fmt(markPrice, 4)}</p>
+    <div className="tp-type-row" role="group" aria-label="止盈方式">
+      <button type="button" className={orderType === "limit" ? "active" : ""} aria-pressed={orderType === "limit"} onClick={() => { setOrderType("limit"); setError(""); }}>只做 Maker</button>
+      <button type="button" className={orderType === "market" ? "active" : ""} aria-pressed={orderType === "market"} onClick={() => { setOrderType("market"); setError(""); }}>市价</button>
+    </div>
+    <label className="tp-price-row"><span>止盈价</span><input value={priceText} inputMode="decimal" placeholder={long ? "须高于当前价" : "须低于当前价"} onChange={(event) => { setPriceText(event.target.value.replace(/[^\d.]/g, "")); setError(""); }} /></label>
+    {priceText.trim() !== "" && !priceValid && <p className="tp-error">{!Number.isFinite(target) || target <= 0 ? "请输入有效止盈价格" : long ? "止盈价必须高于当前价" : "止盈价必须低于当前价"}</p>}
+    {error && <p className="tp-error">{error}</p>}
+    <footer>
+      {row.manual_take_profit_price && <button type="button" disabled={busy !== null} onClick={() => void cancel()}>{busy === "cancel" ? "处理中…" : "取消止盈"}</button>}
+      <button type="button" className="is-long" disabled={busy !== null || !priceValid} onClick={() => void submit()}>{busy === "set" ? "提交中…" : "确定"}</button>
+    </footer>
+  </div></div>;
 }

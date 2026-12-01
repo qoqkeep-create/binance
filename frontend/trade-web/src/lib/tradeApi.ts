@@ -26,12 +26,15 @@ async function request<T>(url: string, init: RequestInit = {}, retry = true): Pr
 const get = <T>(path: string, signal?: AbortSignal) => request<T>(v1Path(path), { signal });
 const post = <T>(path: string, body: unknown, headers?: Record<string, string>) =>
   request<T>(v1Path(path), { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
+const del = <T>(path: string, body: unknown) =>
+  request<T>(v1Path(path), { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
 export interface PositionStrategyLevel { profitRR: number; reducePosition: number; stopLossType: string; stopLossRR: number | null; stopLossAbsoluteRR: number | null }
 export interface PositionRow {
   id: number; symbol: string; side: number | string; leverage: number; position_amount: number | string;
   margin: number | string; pnl: number | string; pnl_ratio: number | string; open_price: number | string;
   current_price: number | string; market_stop_price: number | string | null; manual_take_profit_price: number | string | null;
+  manual_take_profit_order_type?: string; manual_take_profit_pnl?: number | string | null;
   estimated_total_fee: number | string; entry_realized_fee?: number | string | null; entry_fee_status?: string;
   position_origin: string; opened_at: string; strategy_status?: number;
   strategy_name?: string; strategy_config?: PositionStrategyLevel[] | null;
@@ -89,6 +92,7 @@ export const tradeApi = {
   strategySave: (body: { strategy_id?: string; name: string; levels: unknown[] }) => post<unknown>("/strategy/save", body),
   strategyDelete: (strategyId: string) => post<unknown>("/strategy/delete", { strategy_id: strategyId }),
   strategySetActive: (strategyId: string) => post<unknown>("/strategy/set-active", { strategy_id: strategyId }),
+  cancelTakeProfit: (positionId: number) => del<unknown>("/position/take-profit", { position_id: positionId }),
   apiBind: (body: { api_key: string; secret_key: string; alias: string }) => post<unknown>("/api/bind", body),
   apiUnbind: () => post<unknown>("/api/unbind", {}),
   async submitCommand(action: string, payload: Record<string, unknown>, idempotencyKey?: string) {

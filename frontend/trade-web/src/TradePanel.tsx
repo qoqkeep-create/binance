@@ -345,10 +345,10 @@ export default function TradePanel({ symbol, price, visible, onNavigate, onOpenS
     <button type="button" className={`trade-submit ${isLong ? "is-long" : "is-short"}`} disabled={!valid || !strategy || submitting} onClick={() => { setSubmitError(""); setConfirmOpen(true); }}>
       {submitting ? "提交中…" : stopInput.trim() === "" ? "输入止损价" : orderType === "market" ? (isLong ? "市价开多" : "市价开空") : (isLong ? "限价挂多" : "限价挂空")}
     </button>
-    <button type="button" className="trade-settings-btn" onClick={() => setSettingsOpen((open) => !open)} aria-expanded={settingsOpen}><Settings2 size={13} /> 开仓设置</button>
+    <button type="button" className="trade-settings-btn" onClick={() => setSettingsOpen((open) => !open)} aria-expanded={settingsOpen}><Settings2 size={13} /> 交易设置</button>
     {settingsOpen && <div className="pg-confirm-backdrop" onClick={() => setSettingsOpen(false)}>
-      <div className="pg-confirm" role="dialog" aria-modal="true" aria-label="开仓设置" onClick={(event) => event.stopPropagation()}>
-        <header><strong>开仓设置</strong><button type="button" aria-label="关闭" onClick={() => setSettingsOpen(false)}><X size={15} /></button></header>
+      <div className="pg-confirm" role="dialog" aria-modal="true" aria-label="交易设置" onClick={(event) => event.stopPropagation()}>
+        <header><strong>交易设置</strong><button type="button" aria-label="关闭" onClick={() => setSettingsOpen(false)}><X size={15} /></button></header>
         <label className="trade-maker-row"><span>市价开仓用 Maker</span><input type="checkbox" checked={maker.market} onChange={(event) => setMakerPref("market", event.target.checked)} /></label>
         <label className="trade-maker-row"><span>限价开仓用 Maker</span><input type="checkbox" checked={maker.limit} onChange={(event) => setMakerPref("limit", event.target.checked)} /></label>
         <label className="trade-maker-row"><span>预挂止盈用 Maker</span><input type="checkbox" checked={maker.takeProfit} onChange={(event) => setMakerPref("takeProfit", event.target.checked)} /></label>

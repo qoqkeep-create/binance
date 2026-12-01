@@ -565,6 +565,19 @@ html[data-theme="light"] .pg-close-btn { color: var(--green); }
 .positions-dock-batch-action:disabled { cursor: default; opacity: .38; }
 .positions-dock-no-confirm-toggle { display: inline-flex; align-items: center; flex: none; gap: 5px; margin-left: 10px; color: var(--muted); font: 10px var(--font-ui); white-space: nowrap; }
 .positions-dock-no-confirm-toggle input[type="checkbox"] { width: 12px; height: 12px; margin: 0; accent-color: var(--green); cursor: pointer; }
+
+/* 持仓止盈：单元格按钮＋设置弹窗 */
+.pd-tp-set { border: 0; background: transparent; padding: 0; font: inherit; font-variant-numeric: tabular-nums; color: var(--muted-dark); cursor: pointer; }
+.pd-tp-set.is-set { color: #A78BFA; }
+.pd-tp-set:hover { color: var(--text); }
+.pd-tp-set.is-set:hover { color: #C4B5FD; }
+.tp-type-row { display: flex; gap: 6px; }
+.tp-type-row button { flex: 1; padding: 7px 0; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--muted); font: 600 12px var(--font-ui); }
+.tp-type-row button:hover { color: var(--text); border-color: var(--line-bright); }
+.tp-type-row button.active { color: var(--text); border-color: #A78BFA; background: color-mix(in srgb, #A78BFA 14%, transparent); }
+.tp-price-row { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font: 11px var(--font-ui); }
+.tp-price-row input { padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font: 13px var(--font-ui); }
+.tp-error { margin: 0; color: var(--red); font: 12px var(--font-ui); }
 @media (max-width: 900px) { .positions-dock-topbar { align-items: flex-start; flex-wrap: wrap; row-gap: 4px; }.positions-dock-overview { width: 100%; margin-left: 0; justify-content: flex-start; gap: 8px; overflow-x: auto; }.positions-dock-batch-actions { gap: 6px; } }
 .positions-dock-tab { min-width: 66px; padding: 0 12px; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font: 12px var(--font-ui); }
 .positions-dock-tab:hover { color: var(--text); }
