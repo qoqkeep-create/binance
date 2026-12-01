@@ -1,5 +1,11 @@
 # 开发与验证
 
+## Web 工具条加高与交易按钮并组（2026-12-01）
+
+`KlineChart.tsx`：`{tradeToggle}` 从 toolbar-right 移入 `chart-tool-group`（一键清除与指标按钮之间，前后各一条 `tool-sep`）；「自动」按钮删除 `Maximize2` 图标与 `style={axisW…}` 内联宽度，仅保留文字。`position-tools.css`/`kline-chart.css`：划线工具、时间周期、指标条三底框 28px→34px，内部按钮（周期、指标开关、图标、指标设置、交易）26px→32px，组内竖线 16px→18px；`.view-mode` 字号 10px→`600 12px`、高 25px→28px。`styles.css`：`.chart-trade-toggle` min-width 54px→88px、height 28px→32px、padding 0 10px（≤700px 媒体规则仍覆盖为 50px 紧凑宽度）。
+
+**验证范围**：`tsc --noEmit`、`npm test`（`klineChart.test.mjs` 更新为 34px 底框＋交易按钮并组＋纯文字自动开关契约）、`npm run build` 与 `git diff --check` 通过；本地隔离 sqlite＋内置浏览器 DOM 量测确认三底框 34px、组内顺序四图标／刷子／交易／指标、交易按钮 88px（窄屏媒体覆盖另测）、自动按钮纯文字 12px/600 无内联宽度并截图确认。线上双入口资源哈希一致、health 全 true，生产 CSS 含 34px 底框规则。bundle 含并发会话的 `PositionsDock.tsx` 历史翻页刷新改动（向后兼容），其未提交后端改动未纳入。交易命令与资金链路未改动。
+
 ## Web 图表工具条底框与盈亏框定宽（2026-12-01）
 
 `KlineChart.tsx` 将「指标」设置按钮移入左侧 `chart-tool-group`（一键清除右侧，中间加 `tool-sep` 竖线），时间周期按钮包进新的 `.timeframe-group`；`position-tools.css` 给划线工具组加与指标条同款底框（28px 高、6px 圆角、`color-mix(--line 40%)` 背景，内部按钮 26px），`kline-chart.css` 新增 `.timeframe-group` 同款底框并为时间周期与指标开关相邻项加 1px×16px `::before` 竖线分割，`.indicator-master` 加 `white-space: nowrap`。`styles.css` 盈亏汇总框固定 24px 高（与批量平仓按钮等高），三个 `.positions-dock-pnl-item` 最小宽 84px（与按钮同宽）、数字 `strong` 右对齐并预留 40px（约两位数字），数值变化不再引起框体跳动。

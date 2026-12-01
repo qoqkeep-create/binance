@@ -1,3 +1,9 @@
+## Web 工具条加高、交易按钮并组与纯文字自动开关（2026-12-01，北京时间）
+
+源码提交 **`600b02d`** 已推送 GitHub `codex/integrated-ios`，Web 静态 release **`trade-web-20261201-toolbar-taller-600b02d`** 已原子切换到 **47.80.22.243（首尔服务器）**；后端沿用 `integrated-quick-6a39ef9`，未变更。图表工具条：时间周期／划线工具／指标条三个底框高度由 28px 增至 34px（46px 工具条上下留白由 9px 收窄为 6px），内部按钮统一 32px、组内竖线加长为 18px；「交易」按钮移入划线工具组内、指标按钮左侧并以竖线分隔，宽度由 54px 加长至 88px（≤700px 窄屏媒体规则仍保留 50px 紧凑宽度）；K 线右下角「自动」开关去掉图标只保留文字，字号 10px→12px 并加粗，取消跟随价格轴的宽度内联样式、条体按文字自适应。
+
+本地隔离 sqlite＋内置浏览器 DOM 量测：三底框 34px、内部控件 32px、划线组内顺序＝四图标／刷子／交易／指标、交易按钮 88px（注入桌面口径复测）、「自动」按钮纯文字 12px/600 且无内联宽度，截图验收；`tsc --noEmit`、`npm test`（`klineChart.test.mjs` 契约同步更新为 34px 底框、交易按钮并组、纯文字自动开关）、`npm run build`、`git diff --check` 通过。发布包 SHA-256 `f15c00a6587dbd719e95683985953dba33d305af428a24b649c9278d538d8b2c` 传输前后一致；IP 与 `ba.wow211.com` 双入口 5 项资源均 200 且与构建哈希一致（index `023ca330…`、JS `bb5dfcc2…`、CSS `3ec9bd4e…`），health 的 database／migrations／scheduler 全 true，生产 CSS 已含 34px 底框规则。旧 Web `trade-web-20261201-toolbar-boxes-91e0a4d` 保留可回退；证据在忽略目录 `.integration-runtime/ToolbarTallerDec1/`。说明：本次 Web bundle 一并包含并发会话工作区内的历史翻页刷新前端改动（`PositionsDock.tsx`，依赖的 `exchange_refresh_required` 字段线上后端已具备）；该会话尚未提交的后端改动（`server/positions/views.py` 等）未纳入本发布，仍由其自行验证上线。资金链路与交易命令未改动，未执行真实开平仓。
+
 ## Web 图表工具条底框统一与盈亏框定宽（2026-12-01，北京时间）
 
 源码提交 **`91e0a4d`** 已推送 GitHub `codex/integrated-ios`，Web 静态 release **`trade-web-20261201-toolbar-boxes-91e0a4d`** 已原子切换到 **47.80.22.243（首尔服务器）**；后端沿用 `integrated-quick-6a39ef9`，未变更。图表工具条：「指标」设置按钮从右侧指标组移到划线工具组内、一键清除右侧；时间周期、划线工具与指标条统一为同款浅色底框（28px 高、6px 圆角），高度与交易按钮一致；时间周期各周期之间与指标条各开关之间加入与划线工具同款的 1px×16px 竖线分割。持仓盈亏汇总：三个盈亏条目改为与后方批量平仓按钮同宽（84px）、汇总框等高（24px），数字右对齐并预留约两位数字宽度，数值变化不再引起框体跳动。
