@@ -116,15 +116,12 @@ export default function SignalMarketRail({ active, selectedSymbol, selectedInter
     <div className="signal-market-list" aria-busy={refreshing && !loaded}>
       {!scanActive && <p className="signal-market-empty">请先在信号配置中添加扫描标的</p>}
       {scanActive && !loaded && !error && <p className="signal-market-empty" role="status"><RefreshCw size={14} className="spin" />正在同步信号…</p>}
-      {scanActive && loaded && rows.length === 0 && <p className="signal-market-empty">{isWatchMode ? "暂无观察信号，点击条目左侧星标加入观察" : "最近 4 小时暂无信号"}</p>}
+      {scanActive && loaded && rows.length === 0 && <p className="signal-market-empty">{isWatchMode ? "暂无观察信号，点击条目右侧星标加入观察" : "最近 4 小时暂无信号"}</p>}
       {rows.map((row) => {
         const age = signalAge(row.trigger_time, now);
         const id = signalIdentity(row);
         const isWatched = watched.has(id);
         return <div className="signal-market-row" key={id}>
-          <button type="button" className={`signal-market-watch${isWatched ? " watched" : ""}`} aria-label={isWatched ? `${row.symbol} 移出观察列表` : `${row.symbol} 加入观察列表`} aria-pressed={isWatched} title={isWatched ? "移出观察列表" : "加入观察列表"} onClick={() => toggleWatch(row)}>
-            <Star size={13} aria-hidden="true" fill={isWatched ? "currentColor" : "none"} />
-          </button>
           <button type="button"
             className={`signal-market-item${selectedSymbol === row.symbol && selectedInterval === row.interval ? " selected" : ""}`}
             aria-label={`${row.symbol} ${age}，查看 ${SIGNAL_INTERVAL_LABEL[row.interval] ?? row.interval} K 线`}
@@ -135,6 +132,9 @@ export default function SignalMarketRail({ active, selectedSymbol, selectedInter
               <span className={`signal-interval-badge interval-${row.interval}`}>{row.interval === "1d" ? "1D" : row.interval}</span>
             </span>
             <time dateTime={new Date(row.trigger_time).toISOString()}>{age}</time>
+          </button>
+          <button type="button" className={`signal-market-watch${isWatched ? " watched" : ""}`} aria-label={isWatched ? `${row.symbol} 移出观察列表` : `${row.symbol} 加入观察列表`} aria-pressed={isWatched} title={isWatched ? "移出观察列表" : "加入观察列表"} onClick={() => toggleWatch(row)}>
+            <Star size={13} aria-hidden="true" fill={isWatched ? "currentColor" : "none"} />
           </button>
         </div>;
       })}
