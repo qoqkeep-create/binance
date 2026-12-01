@@ -323,8 +323,8 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
       </div>
       {tab === "positions" && <div className="positions-dock-overview" aria-label="持仓盈亏汇总">
         <div className="positions-dock-pnl-summary">
-          <span className="positions-dock-pnl-item is-profit"><span className="positions-dock-pnl-label"><em>{profitRows.length}</em><span>盈利单</span></span><strong>{signedPnl(profitPnl)}</strong></span>
-          <span className="positions-dock-pnl-item is-loss"><span className="positions-dock-pnl-label"><em>{lossRows.length}</em><span>亏损单</span></span><strong>{signedPnl(lossPnl)}</strong></span>
+          <span className="positions-dock-pnl-item is-profit"><span className="positions-dock-pnl-label"><span>盈利单</span></span><strong>{signedPnl(profitPnl)}</strong></span>
+          <span className="positions-dock-pnl-item is-loss"><span className="positions-dock-pnl-label"><span>亏损单</span></span><strong>{signedPnl(lossPnl)}</strong></span>
           <span className={`positions-dock-pnl-item is-total ${totalPnl > 0 ? "has-profit" : totalPnl < 0 ? "has-loss" : "is-zero"}`}><span className="positions-dock-pnl-label"><span>总盈亏</span></span><strong>{signedPnl(totalPnl)}</strong></span>
         </div>
         <div className="positions-dock-batch-actions">
