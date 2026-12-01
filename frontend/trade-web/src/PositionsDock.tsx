@@ -429,7 +429,10 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
 function TpPriceDialog({ row, markPrice, onClose, onDone }: { row: PositionRow; markPrice: number; onClose: () => void; onDone: () => void }) {
   const long = isLongSide(row.side);
   const [orderType, setOrderType] = useState<"market" | "limit">(row.manual_take_profit_order_type === "limit" ? "limit" : "market");
-  const [priceText, setPriceText] = useState(row.manual_take_profit_price ? String(row.manual_take_profit_price) : "");
+  const [priceText, setPriceText] = useState(() => {
+    const current = nullableNumber(row.manual_take_profit_price);
+    return current === null ? "" : String(current);
+  });
   const [busy, setBusy] = useState<"set" | "cancel" | null>(null);
   const [error, setError] = useState("");
   const target = Number(priceText);
