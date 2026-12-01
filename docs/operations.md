@@ -1,3 +1,9 @@
+## Web 持仓列合并与一键保本发布（2026-12-02，北京时间）
+
+源码提交 **`39f03bf`** 已推送 GitHub `codex/integrated-ios`，Web 静态 release **`trade-web-20261202-dock-breakeven-39f03bf`** 已原子切换（flock＋哈希校验＋`nginx -t`＋`os.replace`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。持仓抽屉：选中币种整行浅绿底、盈亏汇总与批量按钮加高至 34px／字号 12px、“仓位/保证金”“开仓价/现价”斜杠合并、止盈后新增“保本”列（一键保本弹窗沿用 iOS 同源 `break-even` 命令与 `/v1/position/break-even-stop`，含手续费保本在浮盈不足覆盖手续费时禁用）。后端容器、Nginx 与日本信号模块未切换，后端沿用 `integrated-quick-3ee1fad`。
+
+**验证**：`npm test`（`transactionDrawer.test.mjs` 新增合并表头／is-selected／break-even 契约）、`npm run build`、`git diff --check` 通过。发布包 tar SHA-256 `d195ee277f3ee6f41c997ddd2439518e2d719f05ed02f0f60fe7b6321b26876d` 传输前后一致；线上 index `a5799095bab0d174f972c8e899b330517451ca6bfecd60fc204ff9893806e534`、JS `0acaa40b260c0a462b967c9367346c146f77f5164511cdbfff58428f42109783`、CSS `25eb2978b35df48204df054cda5fd1ababc250ac3fcce53e5c25a664b139b585`，`ba.wow211.com` 与 `https://47.80.22.243/integrated/market` 双入口 `?cb=` 哈希与本地构建逐字节一致；health database／migrations／scheduler 全 true。发布后复查软链仍指向新 release。内置浏览器合成 DOM 量测：桌面 9 列／窄屏 7 列且隐藏“手续费”“市价止损”，汇总框与批量按钮 34px、盈亏与页签同为 12px，选中行绿底 `color(srgb 0 0.66 0.56 / 0.14)`、普通行透明，保本弹窗样式解析正常。旧 Web `trade-web-20261202-insight-stack-fc2e451` 保留可回退；证据在忽略目录 `.integration-runtime/DockBreakEvenDec2/`。test 账号无活动持仓，保本命令实单提交留待用户实仓验收，本轮未执行真实开平仓或挂单。
+
 ## 后端移除全局两笔持仓上限（2026-12-02，北京时间）
 
 按用户要求移除“同时最多两笔持仓”的全局开仓笔数上限。功能提交 **`6a32f72`** 已推送 GitHub `codex/integrated-ios`，配套后端 **`integrated-quick-3ee1fad`**（同源提交 `3ee1fad`，含 `6a32f72` 及并发会话已推送的 Web／文档提交）已部署到 **47.80.22.243（首尔服务器）**。删除 `trading/constants.py` 的 `MAX_CONCURRENT_POSITIONS` 常量、`check_duplicate_order` 中本地兜底计数与交易所持仓＋增险挂单计数两处拦截，以及随之失效的 `_pending_order_increases_risk` 辅助函数；**保留不变**：同币种去重（同一交易对仅 1 单）、首仓资金预检、交易所对账失败时的保守拦截。无新增迁移，不动 Nginx 与日本信号模块。
