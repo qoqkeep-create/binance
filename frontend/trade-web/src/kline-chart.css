@@ -24,7 +24,7 @@
   display: flex;
   gap: 4px;
   align-items: center;
-  height: 26px;
+  height: 32px;
   padding: 0 8px;
   border: 0;
   background: transparent;
@@ -38,23 +38,23 @@
 .indicator-group {
   display: inline-flex;
   align-items: center;
-  height: 28px;
+  height: 34px;
   padding: 0 3px;
   border-radius: 6px;
   background: color-mix(in srgb, var(--line) 40%, transparent);
 }
 
-/* 时间周期组：与指标条同款底框，高度对齐交易按钮（28px）。 */
+/* 时间周期组：与指标条同款底框（34px，底框加高、上下留白收窄）。 */
 .timeframe-group {
   display: inline-flex;
   align-items: center;
-  height: 28px;
+  height: 34px;
   padding: 0 3px;
   border-radius: 6px;
   background: color-mix(in srgb, var(--line) 40%, transparent);
 }
-.timeframe-group .timeframe { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; }
-.timeframe-group .timeframe.active::after { left: 8px; right: 8px; bottom: 2px; }
+.timeframe-group .timeframe { display: inline-flex; align-items: center; height: 32px; padding: 0 10px; }
+.timeframe-group .timeframe.active::after { left: 8px; right: 8px; bottom: 3px; }
 
 /* 时间周期与指标条内部沿用划线工具同款的竖线分割。 */
 .timeframe-group .timeframe + .timeframe::before, .indicator-group .indicator-toggle + .indicator-toggle::before {
@@ -64,7 +64,7 @@
   top: 50%;
   transform: translateY(-50%);
   width: 1px;
-  height: 16px;
+  height: 18px;
   background: var(--line);
 }
 
@@ -73,7 +73,7 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  height: 26px;
+  height: 32px;
   padding: 0 8px;
   border: 0;
   background: transparent;
@@ -91,13 +91,13 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 25px;
-  padding: 0 8px;
+  height: 28px;
+  padding: 0 10px;
   border: 0;
   border-radius: 5px;
   background: transparent;
   color: var(--muted);
-  font: 10px var(--font-ui);
+  font: 600 12px var(--font-ui);
   cursor: pointer;
 }
 .view-mode:hover { color: var(--text); }

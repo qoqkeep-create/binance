@@ -118,12 +118,19 @@ if (!styles.includes(".timeframe.active::after") || styles.includes(".timeframe.
 }
 {
   const autoBtn = source.match(/className=\{`view-mode \$\{viewMode === "auto" \? "active" : ""\}`\}/);
+  const autoBtnLine = source.slice(source.indexOf('className={`view-mode'), source.indexOf('className={`view-mode') + 900);
   if (!autoBtn || source.includes(">手动</button>") || !source.includes('aria-pressed={viewMode === "auto"}')) {
     throw new Error("缩放模式 must be one 自动 button: pressed = auto, unpressed = manual, no separate 手动 button");
   }
+  if (source.includes("Maximize2") || autoBtnLine.includes("style={axisW") || !vmBlockText().includes("font: 600 12px var(--font-ui)")) {
+    throw new Error("自动 corner button must be text-only (no icon, no axis-width style) with slightly larger bold text");
+  }
+  function vmBlockText() {
+    return klineCss.slice(klineCss.indexOf(".view-mode {"), klineCss.indexOf(".view-mode:hover"));
+  }
 }
-if (source.includes("createPortal(") || source.includes(">重置</button>") || !source.includes('vertTouchDrag: mode === "manual"') || !source.includes("</div>\n          {tradeToggle}\n          {insightToggle}")) {
-  throw new Error("Reset button removed; auto locks vertical drag/price-axis zoom while manual allows all; indicator group sits left of trade button, insight toggle rightmost");
+if (source.includes("createPortal(") || source.includes(">重置</button>") || !source.includes('vertTouchDrag: mode === "manual"') || !source.includes("</div>\n          {insightToggle}")) {
+  throw new Error("Reset button removed; auto locks vertical drag/price-axis zoom while manual allows all; insight toggle rightmost in toolbar-right");
 }
 if (!source.includes('chart.priceScale("right", index).applyOptions({ autoScale: true })')) {
   throw new Error("Switching manual->auto must reset price-axis zoom too");
@@ -297,7 +304,7 @@ if (!styles.includes(".pg-card footer.pg-times { flex-direction: column; align-i
   throw new Error("History open/close times must sit at the card bottom-left");
 }
 const positionToolsCss = readFileSync(fileURLToPath(new URL("../src/position-tools.css", import.meta.url)), "utf8");
-if (!source.includes("chart-tool-group") || !source.includes("tool-sep") || !source.includes("chart-tool-clear") || !source.includes("一键清除所有划线工具") || !source.includes("clearSignal={clearToolsTick}") || !positionOverlay.includes("clearSignal") || !positionOverlay.includes('selected && <div className="position-tool-stats"') || positionOverlay.includes("position-tool-list") || !positionOverlay.includes("chart-line-editor-center") || !positionOverlay.includes("chart-line-axis-tag") || !positionOverlay.includes("clearLineSelection()") || !positionOverlay.includes('className="chart-line-editor position-tool-detail"') || !positionToolsCss.includes(".chart-tool-group") || !positionToolsCss.includes(".chart-line-editor { position:absolute") || !positionToolsCss.includes(".chart-line-editor-center { left:50%; top:8px; transform:translateX(-50%); }") || !positionToolsCss.includes(".position-tool-detail { left:50%; top:8px; transform:translateX(-50%); white-space:nowrap; z-index:8; }") || !positionToolsCss.includes(".chart-line-axis-tag { position:absolute; right:0; transform:translateY(-50%); z-index:3;") || !positionToolsCss.includes(".chart-line-editor .chart-line-editor-item { display:inline-flex; align-items:center; min-height:24px; padding:4px 6px; border:1px solid var(--line); border-radius:3px; color:var(--muted); font-size:9px; }") || !positionToolsCss.includes(".chart-tool-clear { display:grid; place-items:center; width:30px; height:26px; border:0; background:transparent; color:var(--muted); }") || !positionToolsCss.includes(".chart-tool-group { display:flex; align-items:stretch; height:28px; padding:0 3px; border-radius:6px; border:0; background:color-mix(in srgb,var(--line) 40%,transparent); }") || !styles.includes(".chart-toolbar { position: relative; height: 46px") || !styles.includes("font: 14px var(--font-ui)") || !styles.includes(".chart-clear-confirm") || !klineCss.includes("font: 12px var(--font-ui)") || !source.includes("viewBox=\"0 0 1024 1024\"") || !source.includes("setClearConfirmOpen(true)") || !source.includes("chart-clear-confirm") || positionOverlay.includes('aria-label="关闭测量详情"')) {
+if (!source.includes("chart-tool-group") || !source.includes("tool-sep") || !source.includes("chart-tool-clear") || !source.includes("一键清除所有划线工具") || !source.includes("clearSignal={clearToolsTick}") || !positionOverlay.includes("clearSignal") || !positionOverlay.includes('selected && <div className="position-tool-stats"') || positionOverlay.includes("position-tool-list") || !positionOverlay.includes("chart-line-editor-center") || !positionOverlay.includes("chart-line-axis-tag") || !positionOverlay.includes("clearLineSelection()") || !positionOverlay.includes('className="chart-line-editor position-tool-detail"') || !positionToolsCss.includes(".chart-tool-group") || !positionToolsCss.includes(".chart-line-editor { position:absolute") || !positionToolsCss.includes(".chart-line-editor-center { left:50%; top:8px; transform:translateX(-50%); }") || !positionToolsCss.includes(".position-tool-detail { left:50%; top:8px; transform:translateX(-50%); white-space:nowrap; z-index:8; }") || !positionToolsCss.includes(".chart-line-axis-tag { position:absolute; right:0; transform:translateY(-50%); z-index:3;") || !positionToolsCss.includes(".chart-line-editor .chart-line-editor-item { display:inline-flex; align-items:center; min-height:24px; padding:4px 6px; border:1px solid var(--line); border-radius:3px; color:var(--muted); font-size:9px; }") || !positionToolsCss.includes(".chart-tool-clear { display:grid; place-items:center; width:30px; height:32px; border:0; background:transparent; color:var(--muted); }") || !positionToolsCss.includes(".chart-tool-group { display:flex; align-items:stretch; height:34px; padding:0 3px; border-radius:6px; border:0; background:color-mix(in srgb,var(--line) 40%,transparent); }") || !styles.includes(".chart-toolbar { position: relative; height: 46px") || !styles.includes("font: 14px var(--font-ui)") || !styles.includes(".chart-clear-confirm") || !klineCss.includes("font: 12px var(--font-ui)") || !source.includes("viewBox=\"0 0 1024 1024\"") || !source.includes("setClearConfirmOpen(true)") || !source.includes("chart-clear-confirm") || positionOverlay.includes('aria-label="关闭测量详情"')) {
   throw new Error("Flat tool group with brush clear + confirm; no close X on measurement bar; toned-down 46px toolbar");
 }
 {
@@ -307,8 +314,11 @@ if (!source.includes("chart-tool-group") || !source.includes("tool-sep") || !sou
   if (!(indicatorMasterAt > clearAt && indicatorMasterAt < toolbarRightAt)) {
     throw new Error("指标 settings button must sit right of the drawing-tool clear button inside the left tool group");
   }
-  if (!source.includes('className="timeframe-group"') || !klineCss.includes(".timeframe-group {") || !klineCss.includes("height: 28px") || !klineCss.includes(".timeframe-group .timeframe + .timeframe::before, .indicator-group .indicator-toggle + .indicator-toggle::before")) {
-    throw new Error("Timeframe group must share the indicator-bar box (28px) with vertical dividers inside timeframe and indicator groups");
+  if (!source.includes('className="timeframe-group"') || !klineCss.includes(".timeframe-group {") || !klineCss.includes("height: 34px") || !klineCss.includes(".timeframe-group .timeframe + .timeframe::before, .indicator-group .indicator-toggle + .indicator-toggle::before")) {
+    throw new Error("Timeframe group must share the indicator-bar box (34px) with vertical dividers inside timeframe and indicator groups");
+  }
+  if (!(source.indexOf("{tradeToggle}") > source.indexOf("chart-tool-clear") && source.indexOf("{tradeToggle}") < indicatorMasterAt)) {
+    throw new Error("交易 button must sit inside the left tool group, left of the 指标 settings button");
   }
 }
 if (!positionToolsCss.includes("transform:translateY(calc(-100% - 2px))") || !positionToolsCss.includes("width:11px; height:11px;") || !positionToolsCss.includes(".position-tool-line.stop-line span { background:var(--red); color:#ffffff; border-radius:3px; }") || !positionToolsCss.includes("font-size:8px")) {
