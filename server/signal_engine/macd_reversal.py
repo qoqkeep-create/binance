@@ -91,7 +91,8 @@ def detect_hits(symbol, interval, rows):
             latest_flip = None
         elif directions[index] == "up" and directions[index - 1] == "down":
             latest_flip = index
-        if latest_flip is None or directions[index] != "up" or latest_flip in consumed_flips:
+        if (latest_flip is None or index <= latest_flip or directions[index] != "up"
+                or latest_flip in consumed_flips):
             continue
         previous = candles[index - 1]
         current = candles[index]

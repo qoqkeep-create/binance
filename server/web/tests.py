@@ -30,6 +30,16 @@ class WebSettingsTests(TestCase):
         self.client.force_authenticate(self.second)
         self.assertNotIn("signalConfigs", self.client.get("/api/web/settings").data["data"]["settings"])
 
+    def test_macd_reversal_signal_config_is_supported(self):
+        response = self.client.patch("/api/web/settings", {
+            "patch": {"signalConfigs": {"st-macd-reversal": {"intervals": ["1h"], "targetGroups": ["watchlist"]}}},
+            "baseVersion": 0,
+        }, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["data"]["settings"]["signalConfigs"], {
+            "st-macd-reversal": {"intervals": ["1h"], "targetGroups": ["watchlist"]},
+        })
+
     def test_settings_are_created_and_patched_with_optimistic_version(self):
         initial = self.client.get("/api/web/settings")
         self.assertEqual(initial.status_code, 200)

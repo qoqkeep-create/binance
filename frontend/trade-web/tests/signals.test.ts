@@ -40,6 +40,12 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
     parameters: { supertrendLookback: 20, emaCrossLookback: 30, emaSlopeLookback: 3, maxEmaSpreadRangeRatio: 0.5, minLowerWickRangeRatio: 0.4, minLowerWickBodyRatio: 1.5 } };
   assert(SIGNAL_TYPES.some(({ id, name }) => id === ST_EMA_WICK_TYPE && name === "翻多长影回踩"), "the second rule must appear in the shared navigation and verification catalog");
   assert(SIGNAL_TYPES.some(({ id, name }) => id === MACD_REVERSAL_TYPE && name === "翻多 MACD 反转"), "the MACD reversal rule must appear in the shared navigation and verification catalog");
+  const macd: SignalRow = { ...row("SOLUSDT", "1h", open + 3_600_000 - 1, MACD_REVERSAL_TYPE), name: "翻多 MACD 反转", level: 155,
+    grade: "excellent", grade_label: "优", grade_labels: ["良", "优"], ema155: 100, macd_dif: 1, macd_dea: 1.1, macd_histogram: -0.1 };
+  await withFetch(async () => response("1h", [macd]), async () => {
+    const signals = await fetchSignalList("1h");
+    equal(signals[0].grade_labels, ["良", "优"], "MACD reversal grade badges must survive API validation");
+  });
   await withFetch(async () => response("1h", [wick, row("ETHUSDT", "1h", 1000)]), async () => {
     const signals = await fetchSignalList("1h");
     for (const key of Object.keys(wick) as Array<keyof SignalRow>) equal(signals[0][key], wick[key], `API parsing preserves recorded ${key} without calculating indicators`);
