@@ -1,3 +1,13 @@
+## 2026-12-01：Web 持仓列表整行打开 K 线与开仓失败即时反馈
+
+持仓列表除自动止盈、立即平仓等功能按钮外，点击整行任意区域均打开对应币种 K 线，币种按钮继续支持单独点击，Enter／Space 也可触发。开仓前置校验失败时立即结束持久化开仓请求并保留原始原因，Web 直接显示“已有 2 个持仓，请先平仓后再开仓”等后端文案，避免请求进入 `UNKNOWN` 后延迟覆盖错误。
+
+源码提交 **`aaf6cc1`** 已推送到 GitHub `codex/integrated-ios`。Web 测试、生产构建、交易后端和日本信号模块回归通过。未执行真实交易。
+
+**发布**：47.80.22.243（首尔服务器）后端运行 `integrated-quick-63db17d`，健康检查 database／migrations／scheduler 全 true。Web 当前由并发会话以同一提交 `63db17d` 发布为 `trade-web-20261201-macd-reversal-63db17d`，其 JS `7d9ea7af78301cf33e0d5adb6852d0378f88c3dcc1e3420e5beb9e0de23e010c`、CSS `e69df7d98d5b19f4783b8bc27eeecfaa759a07de24131727233659d392a0d48d` 与本地构建逐字节一致，IP 与 `ba.wow211.com` 双入口均 200。8.216.45.0（日本服务器）运行 `integrated-signal-63db17d`，market／scheduler／api／MySQL／Redis 均 healthy。
+
+部署前发现首尔有一条旧 `UNKNOWN` Maker 撤单命令。只读核对交易所返回 `canceled` 且已成交 `10.3`，与本地 `OGUSDT` 持仓一致后，将本地命令收敛为 `SUCCEEDED`，没有发送新交易请求。
+
 ## 2026-11-30：Web 交易抽屉改为下边缘拖动
 
 删除标题栏下方的小横杠，将拖动区域移至全宽下边缘；悬停显示上下调整光标，向下拖增高、向上拖缩小，保留高度上下限和关闭重开后的高度。真实 App 本地替身已验证鼠标拖动方向、越界捕获、最小／最大高度及深浅主题。测试和发布范围见[开发](development.md#web-交易抽屉下边缘调整高度2026-11-30)与[运维](operations.md)。

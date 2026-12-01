@@ -1,3 +1,9 @@
+## 开仓前置错误与持仓整行导航发布（2026-12-01，北京时间）
+
+**47.80.22.243（首尔服务器）** 已运行后端 release `integrated-quick-63db17d`，`/integrated/v1/health` 返回 200，database／migrations／scheduler 全部为 true。Web 静态资源由并发会话以同一提交 `63db17d` 发布为 `trade-web-20261201-macd-reversal-63db17d`，当前 `/opt/trade-tools-integrated/web/integrated/market` 已指向该版本。IP 与 `ba.wow211.com` 的 index、JS、CSS 均返回 200，JS／CSS SHA-256 分别为 `7d9ea7af78301cf33e0d5adb6852d0378f88c3dcc1e3420e5beb9e0de23e010c` 与 `e69df7d98d5b19f4783b8bc27eeecfaa759a07de24131727233659d392a0d48d`。
+
+前置持仓上限、资金和止盈策略失败会立即落为失败终态并保留原始原因，Web 持仓列表非操作区域可打开对应 K 线，操作按钮仍保持独立行为。**8.216.45.0（日本服务器）** 同源运行 `integrated-signal-63db17d`，三个应用与 MySQL／Redis 均 healthy，信号配置接口返回 200。未执行真实开仓、平仓、撤单、资金或保护单操作。
+
 ## Web 交易抽屉下边缘拖动发布（2026-11-30，北京时间）
 
 源码修正 **`a67f9c1`** 已推送，包含后续市场发布文档的完整提交 **`e07330c3e36d4b29046297b832a382be70255fbf`** 对应 Web **`trade-web-20261130-drawer-bottom-e07330c`** 已部署到 **47.80.22.243（首尔服务器）**。移除标题栏下方的小横杠，抽屉底部全宽 8px 透明区域使用上下调整光标，向下增高、向上缩小；左键主指针捕获、越界拖动及松开清理已验收。保留默认高度、上下限和关闭重开高度；配套后端 `integrated-quick-8abc603` 与当前后端／部署源码一致，本轮无需重复升级。
