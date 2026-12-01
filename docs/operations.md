@@ -1,3 +1,9 @@
+## 手动仓历史核对全额数量与真实平仓时间（2026-12-01，北京时间）
+
+源码提交 **`04cceb6`** 已推送 GitHub `codex/integrated-ios`，配套后端 **`integrated-quick-04cceb6`** 与 Web 静态 release **`trade-web-20261201-manual-reconcile-04cceb6`** 已同源部署到 **47.80.22.243（首尔服务器）**。修复手动仓（`exchange_external`）分批成交后历史长期停留“待核对”：①持仓期间每轮把实时全额数量写进 `size`（原仅更新 `exchange_size`，`size` 冻结在纳管时的部分成交量）；②历史核对匹配数量改用实时全额——持仓时即 `exchange_size`，平仓清零后由保留的全额名义价值 `position_amount/open_price` 反推，使已平仓旧单也能对上；③匹配时间窗由 15 分钟放宽到 6 小时容忍检测滞后，匹配成功后把 `closed_at` 改写为交易所真实平仓时刻（价格 2%／数量 25%／歧义放弃三道身份保护保留）；④前端历史翻页同样触发核对刷新，未完结持续处理。止损保护仍读交易所实时仓位，本次仅报表口径，未改资金与交易命令链路，无新增迁移。
+
+本地隔离 sqlite＋交易所替身：`positions.test_external_api`＋`trading.test_external_positions` 共 65 测试通过，含 2 个新回归（冻结部分量 0.4／全额 1 的分批成交核对成功、检测滞后 1 小时仍按真实平仓时刻对齐）与歧义保护用例；前端持仓抽屉／tradePanel 契约测试、`tsc -b`、`git diff --check` 通过。为排除并发会话工作区内未提交的 K 线半成品（其 `klineChart.test.mjs` 当时失败），本次在 `04cceb6` 上建干净临时 worktree 构建发布，提交态全部契约测试通过；发布包 SHA-256 `8e6e40d79ad92d8cd326e0acacc39c226ad584a6ca2831fd8194b388257be693` 传输前后一致，IP 与 `ba.wow211.com` 双入口 5 项资源均与构建哈希一致（index `493fb5f9…`、JS `bb5dfcc2…`、CSS `3508c235…`），health 的 database／migrations／scheduler 全 true，3 个持仓保留、基础设施未替换。旧 Web `trade-web-20261201-signal-type-gap-071a441` 与旧后端 `integrated-quick-6a39ef9` 保留可回退；证据在忽略目录 `.integration-runtime/ManualReconcileDec1/`。说明：发布后并发会话又上线了更新的 Web `trade-web-20261201-indicator-bar-merge-141dc22`（复用本后端 `04cceb6`），本 Web release 被其覆盖，但 `04cceb6` 的前端翻页修复已在其 ancestry 中保留，后端核对修复持续在线。未执行真实开平仓。
+
 ## Web 指标条合并指标入口与交易按钮独立（2026-12-01，北京时间）
 
 源码提交 **`141dc22`** 已推送 GitHub `codex/integrated-ios`，Web 静态 release **`trade-web-20261201-indicator-bar-merge-141dc22`** 已原子切换到 **47.80.22.243（首尔服务器）**；后端沿用并发会话刚上线的 `integrated-quick-04cceb6`，未变更。图表工具条按用户澄清重排：「交易」按钮脱离划线工具组、独立放在指标条左侧（toolbar-right 首项，88px 宽不变）；「指标」设置按钮（图形＋“指标”文字）并入指标条作为首项，指标条＝图形＋指标文字＋ST／EMA／BOLL／MACD／RSI 开关整体一组；入口与首个开关之间及其后各开关之间全部使用同款 1px×18px 竖线分割；划线工具组恢复为四图标＋刷子＋一键清除收尾。
