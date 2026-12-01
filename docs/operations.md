@@ -1,3 +1,11 @@
+## Web Maker 成交一体化追踪与交易 UI 收尾（2026-12-01，北京时间）
+
+源码提交 **`7e76ca4`** 已推送 GitHub `codex/integrated-ios`，配套后端 **`integrated-quick-7e76ca4`** 与 Web 静态 release **`trade-web-20261201-maker-fill-7e76ca4`** 已同源部署到 **47.80.22.243（首尔服务器）**。Maker 开仓等待弹窗改为一体化追踪：右上角关闭仅关界面（不撤单），持续显示成交数量 `filled/total` 进度，部分成交不再另弹成功界面，完全成交后同一弹窗转为成功态并仅保留单个「查看持仓」按钮；市价开仓成功弹窗同样改为右上角关闭＋单个长按钮。K 线区域左上角显示当前币种名称（13px，与行情币种同号）；「无需确认」开关仅在持仓页签显示；信号列表币种与时间之间新增按周期着色的圆角徽章（15m／1h／4h／1D 四色）。一并纳入并发会话的信号验证 UI 重构。
+
+后端仅补充 maker 状态报告字段（`filled_size`／`size`），部分成交且剩余 GTX 委托仍 live 时持续报告 `PENDING_MAKER`，不改动下单、接管时机与止损保护等资金链路。新增两项回归测试锁定该报告行为；maker 相关 63 项定向测试、`manage.py check`、`makemigrations --check`（无新增迁移）、Web `npm test`、`npm run build` 与 `git diff --check` 均通过。
+
+Web 包 SHA-256 `75526f72200ac8c9fb504c3ca82caa21cf4798db12ad38d4de03172565910bd7`；IP 与 `ba.wow211.com` 双入口 index／JS／CSS／favicon／vendor 共 5 项资源均 200 且与构建哈希一致（index `44b9ad3fd1f390456015151b9b14f651bbd51c7b4951f9208a100f23523d4bb8`、JS `2ed62bfc569ecce15435713e778af226bf2aa34149eb01709823b169b6c43eda`、CSS `19c3a9d1422672154137d016fdb837bd0a7a702cc5ca264cc95c7c4e35432878`）。后端四应用共用同一镜像，MySQL／Redis 未替换，3 个持仓保留，health 的 database／migrations／scheduler 全 true。旧后端 `integrated-quick-63db17d`、旧 Web `trade-web-20261201-manual-history-5ad1df8` 保留可回退；证据在忽略目录 `.integration-runtime/MakerFillDialogDec1/`。**8.216.45.0（日本服务器）** 信号模块未变更。未执行真实开平仓、划转或撤保护单。
+
 ## Web 手动仓历史信息与盈亏栏修复（2026-12-01，北京时间）
 
 Web 静态 release **`trade-web-20261201-manual-history-5ad1df8`** 已原子切换到 **47.80.22.243（首尔服务器）**。本次包含盈亏统计文案和手动仓历史信息修复。历史页先读本地快照，再按 `exchange_refresh_required` 自动读取完整历史，手动仓的可用成交价、盈亏、手续费等字段会显示，未知字段显示“待核对”。
