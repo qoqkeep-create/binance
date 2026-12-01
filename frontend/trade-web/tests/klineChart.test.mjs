@@ -281,12 +281,12 @@ if (!source.includes("pane-legend") || !source.includes("getHTMLElement()") || !
 if (!source.includes('grid: "rgba(240, 244, 250, 0.045)"')) {
   throw new Error("Chart grid must stay finer than the pane separators");
 }
-if (!app.includes("price-card-heading") || !app.includes("price-card-quote") || !app.includes("price-card-favorite") || !app.includes("aria-pressed={selectedIsFavorite}")) {
-  throw new Error("Price card must show coin, watchlist star, price and change together on one row");
+if (!app.includes("price-card-heading") || !app.includes("price-card-top") || !app.includes("price-card-quote") || !app.includes("price-card-favorite") || !app.includes("aria-pressed={selectedIsFavorite}")) {
+  throw new Error("Price card must keep the heading row (coin + star) above the price/change row");
 }
 const watchlistCss2 = readFileSync(fileURLToPath(new URL("../src/market-watchlist.css", import.meta.url)), "utf8");
-if (!watchlistCss2.includes(".price-card-heading { display: flex; align-items: baseline;") || !watchlistCss2.includes(".price-card-quote .price-card-number { margin-top: 0;") || !styles.includes(".price-card-change { display: flex; flex-direction: row; align-items: baseline;")) {
-  throw new Error("Price card must keep coin, star, price and change on a single baseline row (number margin 0, change row pushed right)");
+if (!watchlistCss2.includes(".price-card-heading { display: flex; align-items: center; justify-content: space-between;") || !watchlistCss2.includes(".price-card-quote .price-card-number { margin-top: 0;") || !styles.includes(".price-card-change { display: flex; flex-direction: column; align-items: flex-end;")) {
+  throw new Error("Price card must keep the two-row layout: coin+star heading row, then price left with stacked change right");
 }
 if (!source.includes("candlesSymbolRef.current !== symbol") || !source.includes("candlesSymbolRef.current = null")) {
   throw new Error("New-symbol ticks must never merge into the previous symbol's candles");

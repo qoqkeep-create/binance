@@ -436,6 +436,8 @@ function TerminalApp() {
             <div className="price-card-heading">
               <div className="price-card-coin">{selected?.baseAsset ?? selectedSymbol.replace(/USDT$/, "")}</div>
               <button type="button" className="icon-btn price-card-favorite" aria-label={`${selectedIsFavorite ? "取消自选" : "添加自选"} ${selectedSymbol}`} title={selectedIsFavorite ? "取消自选" : "添加自选"} aria-pressed={selectedIsFavorite} disabled={watchlist.loading || watchlist.saving || !!watchlist.error || !selected} onClick={() => void watchlist.toggle(selectedSymbol)}><Star size={17} fill={selectedIsFavorite ? "currentColor" : "none"} aria-hidden="true" /></button>
+            </div>
+            <div className="price-card-top">
               <div className="price-card-quote">
                 <strong className="price-card-number" aria-label="当前价格">{formatPrice(selectedPrice)}</strong>
               </div>
