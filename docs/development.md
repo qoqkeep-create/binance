@@ -1,5 +1,11 @@
 # 开发与验证
 
+## Web 信号行观察星标移至行尾（2026-12-01）
+
+`SignalMarketRail.tsx`：`.signal-market-row` 内星形观察按钮从信息条按钮之前移到其后（行最右），点击切换、`aria-pressed` 与橙红配色不变；观察列表空态提示改为“点击条目右侧星标加入观察”。CSS 与顺序无关（行 flex 布局、星标 `flex:none`），未改样式。
+
+**验证范围**：`tsc --noEmit`、`npm test`、`npm run build` 与 `git diff --check` 通过；本地无信号数据且浏览器脚本世界隔离致接口桩不可渲染行，行序以源码换位与布局规则确认。线上双入口资源哈希一致、health 全 true，生产 JS 含新提示文案；bundle 为含并发提交 `aa9c9e3` 的同源版本。信号计算与资金链路未改动。
+
 ## Web 指标条合并指标入口与交易按钮独立（2026-12-01）
 
 `KlineChart.tsx`：`{tradeToggle}` 移出 `chart-tool-group`，改为 toolbar-right 首项（指标条左侧）；`indicator-master`（图形＋“指标”文字）从划线组移入 `.indicator-group` 作为首项，指标条＝入口＋ST／EMA／BOLL／MACD／RSI 五开关一组；划线组收尾恢复为一键清除。`kline-chart.css`：`.indicator-master` 加 `position: relative`，竖线分割选择器追加 `.indicator-group .indicator-master + .indicator-toggle::before`。`position-tools.css`：删除 `.chart-tool-group .indicator-master`／`.chart-tool-group .chart-trade-toggle` 两条已失效规则。

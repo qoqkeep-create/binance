@@ -4,6 +4,12 @@
 
 本地隔离 sqlite＋交易所替身：`positions.test_external_api`＋`trading.test_external_positions` 共 65 测试通过，含 2 个新回归（冻结部分量 0.4／全额 1 的分批成交核对成功、检测滞后 1 小时仍按真实平仓时刻对齐）与歧义保护用例；前端持仓抽屉／tradePanel 契约测试、`tsc -b`、`git diff --check` 通过。为排除并发会话工作区内未提交的 K 线半成品（其 `klineChart.test.mjs` 当时失败），本次在 `04cceb6` 上建干净临时 worktree 构建发布，提交态全部契约测试通过；发布包 SHA-256 `8e6e40d79ad92d8cd326e0acacc39c226ad584a6ca2831fd8194b388257be693` 传输前后一致，IP 与 `ba.wow211.com` 双入口 5 项资源均与构建哈希一致（index `493fb5f9…`、JS `bb5dfcc2…`、CSS `3508c235…`），health 的 database／migrations／scheduler 全 true，3 个持仓保留、基础设施未替换。旧 Web `trade-web-20261201-signal-type-gap-071a441` 与旧后端 `integrated-quick-6a39ef9` 保留可回退；证据在忽略目录 `.integration-runtime/ManualReconcileDec1/`。说明：发布后并发会话又上线了更新的 Web `trade-web-20261201-indicator-bar-merge-141dc22`（复用本后端 `04cceb6`），本 Web release 被其覆盖，但 `04cceb6` 的前端翻页修复已在其 ancestry 中保留，后端核对修复持续在线。未执行真实开平仓。
 
+## Web 信号行观察星标移至行尾（2026-12-01，北京时间）
+
+源码提交 **`db21da2`** 已推送 GitHub `codex/integrated-ios`，Web 静态 release **`trade-web-20261201-star-to-end-db21da2`** 已原子切换到 **47.80.22.243（首尔服务器）**；后端沿用并发会话的 `integrated-quick-04cceb6`，未变更。信号列表每行的“加入观察列表”星形按钮由行首（信息条最左）移到信息条末尾（时间右侧、行最右），点击切换观察的逻辑、选中态与橙红配色不变；观察列表空态提示同步改为“点击条目右侧星标加入观察”。
+
+本地 `tsc --noEmit`、`npm test`、`npm run build`、`git diff --check` 通过；行序为纯 JSX 换位、CSS 与顺序无关（`.signal-market-row` flex 布局，星标 `flex:none` 靠右），本地无信号数据且浏览器脚本世界隔离致接口桩不可用，未附行渲染截图。发布包 SHA-256 `45246e4767f8f9aa1e878ac6feb1fcea4dc782fa7dddb027325f6f919be7ab89` 传输前后一致；IP 与 `ba.wow211.com` 双入口资源与构建哈希一致（index `c01bb315…`、JS `c6627860…`、CSS 与上版相同 `c85640e1…`），health 的 database／migrations／scheduler 全 true，生产 JS 已含新提示文案。本次 bundle 为含并发提交 `aa9c9e3` 的同源前端。旧 Web `trade-web-20261201-indicator-bar-merge-141dc22` 保留可回退；证据在忽略目录 `.integration-runtime/StarToEndDec1/`。信号计算、交易与资金链路未改动，未执行真实开平仓。
+
 ## Web 指标条合并指标入口与交易按钮独立（2026-12-01，北京时间）
 
 源码提交 **`141dc22`** 已推送 GitHub `codex/integrated-ios`，Web 静态 release **`trade-web-20261201-indicator-bar-merge-141dc22`** 已原子切换到 **47.80.22.243（首尔服务器）**；后端沿用并发会话刚上线的 `integrated-quick-04cceb6`，未变更。图表工具条按用户澄清重排：「交易」按钮脱离划线工具组、独立放在指标条左侧（toolbar-right 首项，88px 宽不变）；「指标」设置按钮（图形＋“指标”文字）并入指标条作为首项，指标条＝图形＋指标文字＋ST／EMA／BOLL／MACD／RSI 开关整体一组；入口与首个开关之间及其后各开关之间全部使用同款 1px×18px 竖线分割；划线工具组恢复为四图标＋刷子＋一键清除收尾。
