@@ -1,3 +1,9 @@
+## Web 图表工具条底框统一与盈亏框定宽（2026-12-01，北京时间）
+
+源码提交 **`91e0a4d`** 已推送 GitHub `codex/integrated-ios`，Web 静态 release **`trade-web-20261201-toolbar-boxes-91e0a4d`** 已原子切换到 **47.80.22.243（首尔服务器）**；后端沿用 `integrated-quick-6a39ef9`，未变更。图表工具条：「指标」设置按钮从右侧指标组移到划线工具组内、一键清除右侧；时间周期、划线工具与指标条统一为同款浅色底框（28px 高、6px 圆角），高度与交易按钮一致；时间周期各周期之间与指标条各开关之间加入与划线工具同款的 1px×16px 竖线分割。持仓盈亏汇总：三个盈亏条目改为与后方批量平仓按钮同宽（84px）、汇总框等高（24px），数字右对齐并预留约两位数字宽度，数值变化不再引起框体跳动。
+
+本地隔离 sqlite＋页面实测：DOM 量测确认三底框 28px、指标按钮位于划线工具组内、周期与指标竖线分割 1px×16px、盈亏三项均 84px／框高 24px，截图验收；`tsc --noEmit`、`npm test`（含更新后的 K 线工具条与抽屉契约用例）、`npm run build`、`git diff --check` 通过。发布包 SHA-256 `a2e41b3133d3ffc22c044b1eceb60d2fb3a95d091e798f35cf4e84f9f09d849f` 传输前后一致；IP 与 `ba.wow211.com` 双入口 5 项资源均 200 且与构建哈希一致（index `2058b55f…`、JS `8cd508a1…`、CSS `9933d310…`），health 的 database／migrations／scheduler 全 true，生产 CSS 已含 `.timeframe-group` 底框与 84px 盈亏条目规则。旧 Web `trade-web-20261201-pnl-box-127f8f2` 保留可回退；证据在忽略目录 `.integration-runtime/ToolbarBoxesDec1/`。划线工具行为、指标开关逻辑与资金链路未改动，未执行真实开平仓。
+
 ## Web 持仓盈亏汇总底框与去计数（2026-12-01，北京时间）
 
 源码提交 **`127f8f2`** 已推送 GitHub `codex/integrated-ios`，Web 静态 release **`trade-web-20261201-pnl-box-127f8f2`** 已原子切换到 **47.80.22.243（首尔服务器）**；后端沿用 `integrated-quick-6a39ef9`，未变更。持仓顶栏盈亏汇总调整：盈利单／亏损单前的单子数量删除；“盈利单／亏损单／总盈亏”整体包进一个带边框圆角底框，三项之间用竖线分隔；标签与数字间距由固定 112px 宽＋右对齐改为 4px 紧贴排布。

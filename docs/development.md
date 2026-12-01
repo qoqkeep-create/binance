@@ -1,5 +1,11 @@
 # 开发与验证
 
+## Web 图表工具条底框与盈亏框定宽（2026-12-01）
+
+`KlineChart.tsx` 将「指标」设置按钮移入左侧 `chart-tool-group`（一键清除右侧，中间加 `tool-sep` 竖线），时间周期按钮包进新的 `.timeframe-group`；`position-tools.css` 给划线工具组加与指标条同款底框（28px 高、6px 圆角、`color-mix(--line 40%)` 背景，内部按钮 26px），`kline-chart.css` 新增 `.timeframe-group` 同款底框并为时间周期与指标开关相邻项加 1px×16px `::before` 竖线分割，`.indicator-master` 加 `white-space: nowrap`。`styles.css` 盈亏汇总框固定 24px 高（与批量平仓按钮等高），三个 `.positions-dock-pnl-item` 最小宽 84px（与按钮同宽）、数字 `strong` 右对齐并预留 40px（约两位数字），数值变化不再引起框体跳动。
+
+**验证范围**：`tsc --noEmit`、`npm test`（`klineChart.test.mjs` 工具条契约更新为“底框＋指标移位＋组内竖线”，`transactionDrawer.test.mjs` 新增 84px/24px 定宽定高契约）、`npm run build` 与 `git diff --check` 通过；本地隔离 sqlite＋内置浏览器 DOM 量测确认三底框 28px、指标按钮父级为 `chart-tool-group`、周期与指标竖线 1px×16px、盈亏三项均 84px／框高 24px 并截图确认（浏览器面板窄于 700px 时临时注入覆盖样式显示右侧组，桌面布局本身不受影响）。线上双入口资源哈希一致、health 全 true，生产 CSS 已含 `.timeframe-group` 底框与 84px 条目规则。划线工具行为、指标开关逻辑与资金链路未改动。
+
 ## Web 持仓盈亏汇总底框（2026-12-01）
 
 `PositionsDock.tsx` 顶栏汇总去掉盈利单／亏损单前的 `<em>` 计数；`styles.css` 将 `.positions-dock-pnl-summary` 改为统一底框（1px 边框＋6px 圆角＋`--bg-elevated` 背景），条目间用 `border-left` 竖线分隔，标签与数字改为 4px 紧贴（移除 112px／56px 固定宽与右对齐）。窄屏媒体查询仅对批量按钮组保留 gap 收缩。
