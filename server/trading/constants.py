@@ -1,8 +1,3 @@
-# Hard cap on concurrent positions (open orders + pending limit orders that
-# would become positions). Keeps worst-case simultaneous stop-loss loss at 2x
-# stop-loss amount, which the 5x capital buffer can absorb.
-MAX_CONCURRENT_POSITIONS = 2
-
 PINNED_TRADING_SYMBOLS = [
     "DOGEUSDT",
     "BTCUSDT",

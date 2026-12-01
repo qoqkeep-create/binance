@@ -103,7 +103,6 @@ from trading.services import (
 )
 from trading.constants import (
     ALLOWED_TRADING_SYMBOLS,
-    MAX_CONCURRENT_POSITIONS,
     PINNED_TRADING_SYMBOLS,
 )
 from trading.balance_cap import (
@@ -583,18 +582,6 @@ def _exchange_has_symbol_position(pos_rows: list[dict], inst_id: str) -> bool:
     return False
 
 
-def _pending_order_increases_risk(row: dict) -> bool:
-    if row.get("reduceOnly") is True:
-        return False
-    side = str(row.get("side") or "").strip().lower()
-    position_side = str(row.get("positionSide") or "").strip().upper()
-    if position_side == "LONG" and side == "sell":
-        return False
-    if position_side == "SHORT" and side == "buy":
-        return False
-    return True
-
-
 def _set_opening_leverage(
     client: BinanceFuturesClient,
     *,
@@ -698,27 +685,6 @@ def check_duplicate_order(
     inst_id = to_inst_id(symbol)
     normalized_symbol = to_symbol(inst_id)
 
-    # 本地记录仅作为交易所不可用时的保守兜底；客户端可用时，容量判断必须
-    # 以交易所真实持仓和增加风险的普通挂单为准，避免过期本地记录误伤开仓。
-    open_positions = _apply_api_key_scope(
-        Order.objects.filter(user=user, status=0),
-        api_key_fingerprint=api_key_fingerprint,
-        binding_created_at=binding_created_at,
-        trading_mode=trading_mode,
-    ).count()
-    pending_limits = _apply_api_key_scope(
-        LimitOrder.objects.filter(user=user, status=LimitOrder.STATUS_PENDING),
-        api_key_fingerprint=api_key_fingerprint,
-        binding_created_at=binding_created_at,
-        trading_mode=trading_mode,
-    ).count()
-    local_slot_count = open_positions + pending_limits
-    if client is None and local_slot_count >= MAX_CONCURRENT_POSITIONS:
-        return (
-            f"同时持仓上限为 {MAX_CONCURRENT_POSITIONS} 个（当前持仓 {open_positions} 个、"
-            f"待成交限价单 {pending_limits} 个），请先平仓或撤单后再开新单"
-        )
-
     # 检查是否有活跃持仓
     open_qs = _apply_api_key_scope(
         Order.objects.filter(
@@ -736,17 +702,6 @@ def check_duplicate_order(
         try:
             activity = exchange_activity or load_exchange_activity(client)
             pos_rows = activity.positions
-            pending_exchange_orders = [
-                row
-                for row in activity.regular_orders
-                if isinstance(row, dict) and _pending_order_increases_risk(row)
-            ]
-            exchange_slot_count = len(pos_rows) + len(pending_exchange_orders)
-            if exchange_slot_count >= MAX_CONCURRENT_POSITIONS:
-                return (
-                    f"同时持仓上限为 {MAX_CONCURRENT_POSITIONS} 个（交易所当前持仓及普通挂单共 "
-                    f"{exchange_slot_count} 个），请先平仓或撤单后再开新单"
-                )
             exchange_has_position = _exchange_has_symbol_position(pos_rows, inst_id)
             if has_position and not exchange_has_position:
                 closed_count = 0

@@ -47,7 +47,6 @@ from trading.views import (
     _emergency_close_position,
     _has_unresolved_stop_protection,
     _resolve_entry_stop_protection,
-    _pending_order_increases_risk,
     check_duplicate_order,
     _set_opening_leverage,
 )
@@ -646,24 +645,6 @@ class TradingApiTests(APITestCase):
         self.assertEqual(order.status, 0)
         self.assertEqual(order.binance_stop_order_id, "stop-must-remain")
 
-    def test_only_risk_increasing_exchange_orders_consume_entry_slots(self):
-        self.assertFalse(
-            _pending_order_increases_risk(
-                {"side": "sell", "positionSide": "LONG", "reduceOnly": False}
-            )
-        )
-        self.assertFalse(
-            _pending_order_increases_risk(
-                {"side": "buy", "positionSide": "BOTH", "reduceOnly": True}
-            )
-        )
-        self.assertTrue(
-            _pending_order_increases_risk(
-                {"side": "buy", "positionSide": "LONG", "reduceOnly": False}
-            )
-        )
-        self.assertTrue(_pending_order_increases_risk({}))
-
     def test_unresolved_stop_protection_is_scoped_to_current_api_binding(self):
         binding_created_at = timezone.now() - timedelta(minutes=5)
         Order.objects.create(
@@ -812,10 +793,10 @@ class TradingApiTests(APITestCase):
 
     @patch(
         "trading.views.check_duplicate_order",
-        return_value="同时持仓上限为 2 个（交易所当前持仓及普通挂单共 2 个），请先平仓或撤单后再开新单",
+        return_value="您在 BTCUSDT 已有持仓，同一交易对仅允许1个订单",
     )
     @patch("trading.views.BinanceFuturesClient")
-    def test_market_open_position_cap_closes_request_with_original_error(
+    def test_market_open_duplicate_check_error_closes_request_with_original_error(
         self,
         mock_client_cls,
         _mock_duplicate,
@@ -839,7 +820,7 @@ class TradingApiTests(APITestCase):
             format="json",
         )
 
-        message = "同时持仓上限为 2 个（交易所当前持仓及普通挂单共 2 个），请先平仓或撤单后再开新单"
+        message = "您在 BTCUSDT 已有持仓，同一交易对仅允许1个订单"
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(response.data["message"], message)
         request = TradeOpenRequest.objects.get(user=self.user, symbol="BTCUSDT")
@@ -4733,8 +4714,8 @@ class TradingApiTests(APITestCase):
         self.assertEqual(Decimal(mock_client.place_take_profit_order.call_args.kwargs["trigger_price"]), Decimal("120"))
 
 
-class ConcurrencyPositionCapTests(APITestCase):
-    """全局持仓上限：持仓 + 待成交限价单合计最多 2 个。"""
+class ConcurrentPositionEntryTests(APITestCase):
+    """全局笔数上限已移除：跨币种多持仓不再阻止开新仓，仍按交易所真实持仓做同币种去重。"""
 
     def setUp(self):
         cache.clear()
@@ -4743,7 +4724,7 @@ class ConcurrencyPositionCapTests(APITestCase):
         self.exchange_client.get_positions.return_value = {"data": []}
         self.exchange_client.get_pending_orders.return_value = {"data": []}
 
-    def test_exchange_positions_across_symbols_enforce_global_cap(self):
+    def test_multiple_exchange_positions_across_symbols_allow_new_entry(self):
         self.exchange_client.get_positions.return_value = {
             "data": [
                 {"instId": "BTC-USDT-SWAP", "posSide": "long", "pos": "1"},
@@ -4751,11 +4732,9 @@ class ConcurrencyPositionCapTests(APITestCase):
             ]
         }
 
-        error = check_duplicate_order(self.user, "SOLUSDT", client=self.exchange_client)
+        self.assertIsNone(check_duplicate_order(self.user, "SOLUSDT", client=self.exchange_client))
 
-        self.assertIn("交易所当前持仓及普通挂单共 2 个", error)
-
-    def test_exchange_position_and_pending_order_enforce_global_cap(self):
+    def test_exchange_position_and_pending_order_allow_new_symbol_entry(self):
         self.exchange_client.get_positions.return_value = {
             "data": [{"instId": "BTC-USDT-SWAP", "posSide": "long", "pos": "1"}]
         }
@@ -4763,9 +4742,7 @@ class ConcurrencyPositionCapTests(APITestCase):
             "data": [{"ordId": "pending-eth", "instId": "ETH-USDT-SWAP"}]
         }
 
-        error = check_duplicate_order(self.user, "SOLUSDT", client=self.exchange_client)
-
-        self.assertIn("交易所当前持仓及普通挂单共 2 个", error)
+        self.assertIsNone(check_duplicate_order(self.user, "SOLUSDT", client=self.exchange_client))
 
     def _create_open_order(self, symbol: str, binance_order_id: str) -> Order:
         return Order.objects.create(
@@ -4821,7 +4798,7 @@ class ConcurrencyPositionCapTests(APITestCase):
         self._create_open_order("BTCUSDT", "cap-open-1")
         self.assertIsNone(check_duplicate_order(self.user, "SOLUSDT", client=self.exchange_client))
 
-    def test_cancelled_limit_does_not_count_toward_cap(self):
+    def test_cancelled_limit_does_not_block_new_entry(self):
         self._create_open_order("BTCUSDT", "cap-open-1")
         limit = self._create_pending_limit("ETHUSDT", "cap-limit-1")
         limit.status = LimitOrder.STATUS_CANCELLED
