@@ -1,3 +1,9 @@
+## Web 新信号 Chrome 通知发布（2026-12-01，北京时间）
+
+源码提交 **`2b57f18`** 已推送 GitHub `codex/integrated-ios`，Web 静态 release **`trade-web-20261201-signal-notify-2b57f18`** 已原子切换（绝对路径 `ln -sfn`＋`mv -Tf`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。信号栏新增铃铛开关＋App 层常驻 `useSignalNotifier`，授权后标签页在后台也按配置轮询信号接口并弹 Chrome 系统通知，点击通知定位 K 线；`localStorage` 记偏好与 7 天已通知名单，`navigator.locks` 多标签页去重。后端与日本信号模块未切换。
+
+**验证**：`npm test`（新增 `signalNotifications` 用例：口径过滤／引导轮静默／去重轮次／名单保留与文案）、`npm run build`、`git diff --check` 通过。发布包 SHA-256 `8cba3fafdc849ea66b724b8445bae5f47371919dc19d8532768319c32056a3e1` 传输前后一致；线上 index `114146168bd9146b78dfcecc327c4afb3c24e69a7dc459b804a446bd85c45328`、JS `0f18cf661f155f1808abc36b5288138e60f3d1f422e9b0b26ed910a870fb3ab5`、CSS `a314bd73b828641d56175b616b122a6231857b7c0dc6e86b1ae36264f32446f6`，`ba.wow211.com` 与 IP `https://47.80.22.243/integrated/market` 双入口 `?cb=2b57f18` 哈希一致（http 入口为 301→https），线上 JS 含 `signalNotify` 标记；health database／migrations／scheduler 全 true。内置浏览器以 test@qq.com 实测：信号栏渲染铃铛按钮，`Notification.permission=denied` 时按钮置灰并提示到 Chrome 网站设置允许，符合拒绝态设计；系统授权弹窗与真实通知横幅需在用户 Chrome 验收（编号清单见交付消息）。旧 Web `trade-web-20261201-signal-ema144-5c28919` 保留可回退；证据在忽略目录 `.integration-runtime/SignalNotifyDec1/`。未改动信号计算、交易与资金链路，未执行真实开平仓。
+
 ## 手动仓历史核对全额数量与真实平仓时间（2026-12-01，北京时间）
 
 源码提交 **`04cceb6`** 已推送 GitHub `codex/integrated-ios`，配套后端 **`integrated-quick-04cceb6`** 与 Web 静态 release **`trade-web-20261201-manual-reconcile-04cceb6`** 已同源部署到 **47.80.22.243（首尔服务器）**。修复手动仓（`exchange_external`）分批成交后历史长期停留“待核对”：①持仓期间每轮把实时全额数量写进 `size`（原仅更新 `exchange_size`，`size` 冻结在纳管时的部分成交量）；②历史核对匹配数量改用实时全额——持仓时即 `exchange_size`，平仓清零后由保留的全额名义价值 `position_amount/open_price` 反推，使已平仓旧单也能对上；③匹配时间窗由 15 分钟放宽到 6 小时容忍检测滞后，匹配成功后把 `closed_at` 改写为交易所真实平仓时刻（价格 2%／数量 25%／歧义放弃三道身份保护保留）；④前端历史翻页同样触发核对刷新，未完结持续处理。止损保护仍读交易所实时仓位，本次仅报表口径，未改资金与交易命令链路，无新增迁移。
