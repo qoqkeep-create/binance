@@ -2110,6 +2110,7 @@ class TradeOpenView(APIView):
                         exchange_activity=activity,
                     )
                     if dup_error:
+                        mark_open_request_failed(open_request, dup_error)
                         return fail(dup_error)
                     capital_error = _entry_capital_error(
                         request.user,
@@ -2119,6 +2120,7 @@ class TradeOpenView(APIView):
                         trading_mode=request_trading_mode(request),
                     )
                     if capital_error:
+                        mark_open_request_failed(open_request, capital_error)
                         return fail(capital_error)
 
                 instrument = _extract_instrument(inst_id)
@@ -2138,7 +2140,9 @@ class TradeOpenView(APIView):
                     )
                     strategy_payload = None
                 if created_open_request and strategy_payload is None:
-                    return fail("开仓必须选择止盈策略，请先在策略页选择并启用一个止盈策略")
+                    message = "开仓必须选择止盈策略，请先在策略页选择并启用一个止盈策略"
+                    mark_open_request_failed(open_request, message)
+                    return fail(message)
 
                 if recovered_open_row:
                     recovered_side = str(recovered_open_row.get("side") or "").strip().lower()
@@ -3351,6 +3355,7 @@ class LimitOrderCreateView(APIView):
                         exchange_activity=activity,
                     )
                     if dup_error:
+                        mark_open_request_failed(open_request, dup_error)
                         return fail(dup_error)
                     capital_error = _entry_capital_error(
                         request.user,
@@ -3360,6 +3365,7 @@ class LimitOrderCreateView(APIView):
                         trading_mode=request_trading_mode(request),
                     )
                     if capital_error:
+                        mark_open_request_failed(open_request, capital_error)
                         return fail(capital_error)
 
                 raw_limit_price = _to_decimal(data["limit_price"], "限价")
@@ -3372,7 +3378,9 @@ class LimitOrderCreateView(APIView):
                         raise
                     strategy_payload = None
                 if created_open_request and strategy_payload is None:
-                    return fail("开仓必须选择止盈策略，请先在策略页选择并启用一个止盈策略")
+                    message = "开仓必须选择止盈策略，请先在策略页选择并启用一个止盈策略"
+                    mark_open_request_failed(open_request, message)
+                    return fail(message)
 
                 execution_intent = get_open_request_execution_intent(open_request)
                 if recovered_limit_row:
@@ -3898,6 +3906,7 @@ class LimitOrderChaseView(APIView):
                         trading_mode=request_trading_mode(request),
                     )
                     if capital_error:
+                        mark_open_request_failed(open_request, capital_error)
                         return fail(capital_error)
                     original_execution = confirm_entry_execution(
                         client,

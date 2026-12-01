@@ -28,6 +28,8 @@ assert(source.includes("skipCloseConfirmation") && source.includes("useState(fal
 assert(source.includes('type="checkbox"') && source.includes("checked={skipCloseConfirmation}") && source.includes("无需确认"), "Position actions heading must expose the no-confirm checkbox");
 assert(source.includes("操作/无需确认") && source.includes('aria-label="无需确认"'), "No-confirm checkbox must follow the combined actions heading");
 assert(source.includes("skipCloseConfirmation ? void closePosition(row) : setConfirmRow(row)"), "Checked no-confirm option must submit close without opening the confirmation dialog");
+assert(source.includes('className="positions-dock-row" role="row" tabIndex={0}') && source.includes("onClick={openChart}"), "Position rows must open the matching chart from non-action cells");
+assert(source.includes("event.stopPropagation(); setTpRow(row)") && source.includes("event.stopPropagation(); skipCloseConfirmation ?"), "Position action buttons must not trigger row chart navigation");
 assert(source.includes("confirmRow &&"), "Unchecked close actions must keep the confirmation dialog");
 assert(styles.includes(".positions-dock-action-heading") && styles.includes('input[type="checkbox"]'), "No-confirm checkbox must have compact heading styles");
 assert(source.includes("positions-dock-resize-handle") && source.includes("setDockHeight") && source.includes("onPointerMove={moveResize}"), "Transaction drawer must expose a pointer-resizable height handle");

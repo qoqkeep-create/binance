@@ -35,11 +35,12 @@ def signal_list(request):
     if pinned is not None:
         items = [hit for hit in items if hit["symbol"] in pinned]
     if settings.SIGNAL_MODULE_ONLY:
-        from signal_engine import patterns
+        from signal_engine import macd_reversal, patterns
 
         # Older snapshots can contain both rules during a rolling deployment.
-        items = [hit for hit in items if hit.get("signal_type") != patterns.SIGNAL_TYPE]
+        items = [hit for hit in items if hit.get("signal_type") not in {patterns.SIGNAL_TYPE, macd_reversal.SIGNAL_TYPE}]
         items.extend(patterns.recent_records(interval, scope))
+        items.extend(macd_reversal.recent_records(interval, scope))
         items.sort(key=lambda hit: hit["trigger_time"], reverse=True)
     return _json_ok({"interval": interval, "items": items, "emaPending": signals is None})
 
@@ -56,8 +57,10 @@ def signal_history(request):
         return _json_fail("周期参数不正确，可选：15m/1h/4h/1d")
     items = ema.history_scan(symbol, interval)
     if settings.SIGNAL_MODULE_ONLY:
+        from signal_engine import macd_reversal
         from signal_engine.patterns import history_scan
         items.extend(history_scan(symbol, interval))
+        items.extend(macd_reversal.history_scan(symbol, interval))
         items.sort(key=lambda item: item["trigger_time"], reverse=True)
     return _json_ok({"symbol": symbol, "interval": interval, "window_days": ema.HISTORY_DAYS, "items": items})
 

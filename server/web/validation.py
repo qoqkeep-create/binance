@@ -128,7 +128,7 @@ _SIGNAL_TARGET_GROUPS = {"watchlist", "top20", "gainers", "losers"}
 
 
 def _validate_signal_configs(value: object) -> dict:
-    if not isinstance(value, dict) or set(value) - {"ema-pullback", "st-ema-wick-pullback"}:
+    if not isinstance(value, dict) or set(value) - {"ema-pullback", "st-ema-wick-pullback", "st-macd-reversal"}:
         raise SettingsValidationError("信号配置类型无效。")
     result = {}
     for signal_type, config in value.items():

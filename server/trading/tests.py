@@ -733,6 +733,46 @@ class TradingApiTests(APITestCase):
         self.mock_entry_capital_error.assert_called_once()
         self.assertEqual(self.mock_entry_capital_error.call_args.kwargs["purpose"], "entry")
         mock_client.place_market_order.assert_not_called()
+        request = TradeOpenRequest.objects.get(user=self.user, symbol="BTCUSDT")
+        self.assertEqual(request.status, TradeOpenRequest.STATUS_FAILED)
+        self.assertEqual(request.error, "请先处理账户资金")
+
+    @patch(
+        "trading.views.check_duplicate_order",
+        return_value="同时持仓上限为 2 个（交易所当前持仓及普通挂单共 2 个），请先平仓或撤单后再开新单",
+    )
+    @patch("trading.views.BinanceFuturesClient")
+    def test_market_open_position_cap_closes_request_with_original_error(
+        self,
+        mock_client_cls,
+        _mock_duplicate,
+    ):
+        mock_client = MagicMock()
+        mock_client.get_positions.return_value = {"data": []}
+        mock_client.get_pending_orders.return_value = {"data": []}
+        mock_client.get_pending_algo_orders.return_value = {"data": []}
+        mock_client_cls.return_value = mock_client
+
+        response = self.client.post(
+            "/v1/trade/open",
+            {
+                "strategy_id": str(self.strategy.id),
+                "symbol": "BTCUSDT",
+                "stop_loss_price": "90",
+                "stop_loss_amount": "30",
+                "include_fee": True,
+                "ema_check_id": "not-reached",
+            },
+            format="json",
+        )
+
+        message = "同时持仓上限为 2 个（交易所当前持仓及普通挂单共 2 个），请先平仓或撤单后再开新单"
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.data["message"], message)
+        request = TradeOpenRequest.objects.get(user=self.user, symbol="BTCUSDT")
+        self.assertEqual(request.status, TradeOpenRequest.STATUS_FAILED)
+        self.assertEqual(request.error, message)
+        mock_client.place_market_order.assert_not_called()
 
     @patch("trading.entry_guard.get_user_binding_generation", return_value=("changed", None))
     @patch("trading.views.BinanceFuturesClient")

@@ -28,7 +28,7 @@
 .signal-market-list { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .signal-market-item {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 8px;
   width: 100%;
@@ -42,6 +42,9 @@
 .signal-market-item:hover { background: var(--panel-hover); }
 .signal-market-item.selected { border-left-color: var(--green); background: color-mix(in srgb, var(--green) 8%, transparent); }
 .signal-market-item strong { min-width: 0; overflow-wrap: anywhere; color: var(--text); font-size: 13px; font-weight: 600; }
+.signal-grade { display: inline-grid; place-items: center; min-width: 20px; height: 19px; padding: 0 4px; border-radius: 3px; color: #111; font-size: 11px; font-weight: 700; }
+.signal-grade-good { background: #F0B90B; }
+.signal-grade-excellent { background: #2DBD85; }
 .signal-market-item small { margin-left: 3px; color: var(--muted-dark); font-size: 9px; font-weight: 400; white-space: nowrap; }
 .signal-market-item time { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .signal-market-empty { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 24px 12px; margin: 0; text-align: center; color: var(--muted-dark); font-size: 11px; line-height: 1.8; }

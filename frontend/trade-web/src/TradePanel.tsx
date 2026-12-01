@@ -68,6 +68,7 @@ export default function TradePanel({ symbol, price, visible, onNavigate, onOpenS
   const [makerPending, setMakerPending] = useState<MakerPending | null>(null);
   const [makerBusy, setMakerBusy] = useState<"cancel" | "chase" | null>(null);
   const [makerNotice, setMakerNotice] = useState("");
+  const [submitError, setSubmitError] = useState("");
   const [openSuccess, setOpenSuccess] = useState<OpenSuccess | null>(null);
   const attemptKeyRef = useRef<string | null>(null);
 
@@ -164,10 +165,16 @@ export default function TradePanel({ symbol, price, visible, onNavigate, onOpenS
           if (hasConfirmedPosition(data)) showOpenSuccess(symbol, data?.position_id);
         }
       } else if (result.status === "FAILED") {
+        setConfirmOpen(false);
+        attemptKeyRef.current = null;
+        setSubmitError(result.result?.message ?? "开仓失败，请稍后重试");
       } else {
         setConfirmOpen(false);
+        setSubmitError("提交结果待确认，请查看订单状态，勿重复提交");
       }
     } catch (err) {
+      setConfirmOpen(false);
+      setSubmitError(err instanceof Error ? err.message : "开仓失败，请稍后重试");
     } finally {
       setSubmitting(false);
     }
@@ -248,6 +255,7 @@ export default function TradePanel({ symbol, price, visible, onNavigate, onOpenS
   useEffect(() => {
     setMakerPending(null);
     setMakerNotice("");
+    setSubmitError("");
     setMakerBusy(null);
   }, [symbol]);
 
@@ -294,7 +302,8 @@ export default function TradePanel({ symbol, price, visible, onNavigate, onOpenS
       <div><span>预估手续费</span><strong>{valid ? `${fmt(fee)} U` : "—"}</strong></div>
       <div><span>止损回撤</span><strong>{valid ? `${fmt(ratio * 100)}%` : "—"}</strong></div>
     </div>
-    <button type="button" className={`trade-submit ${isLong ? "is-long" : "is-short"}`} disabled={!valid || !strategy || submitting} onClick={() => setConfirmOpen(true)}>
+    {submitError && <p className="trade-submit-error" role="alert">{submitError}</p>}
+    <button type="button" className={`trade-submit ${isLong ? "is-long" : "is-short"}`} disabled={!valid || !strategy || submitting} onClick={() => { setSubmitError(""); setConfirmOpen(true); }}>
       {submitting ? "提交中…" : stopInput.trim() === "" ? "输入止损价" : orderType === "market" ? (isLong ? "市价开多" : "市价开空") : (isLong ? "限价挂多" : "限价挂空")}
     </button>
     <button type="button" className="trade-settings-btn" onClick={() => setSettingsOpen((open) => !open)} aria-expanded={settingsOpen}><Settings2 size={13} /> 开仓设置</button>

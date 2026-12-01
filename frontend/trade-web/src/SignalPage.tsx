@@ -191,6 +191,7 @@ export default function SignalPage({ onOpenSymbol }: {
                     {verifyRows.map((row) => (
                       <button key={`${row.symbol}-${row.interval}-${row.trigger_time}`} className="signal-row" type="button" onClick={() => setPreview({ symbol: row.symbol, interval: row.interval, periodLabel: INTERVAL_LABEL[row.interval], markers: [rowToMarker(row)], focusTime: rowToMarker(row).time })}>
                         <span className="signal-symbol"><strong>{row.symbol.replace(/USDT$/, "")}<small>/USDT</small></strong></span>
+                        {row.grade_labels?.map((label) => <span key={label} className={`signal-grade signal-grade-${label === "良" ? "good" : "excellent"}`}>{label}</span>)}
                         <time className="signal-time" dateTime={new Date(row.trigger_time).toISOString()}>{signalAge(row.trigger_time, now)}</time>
                       </button>
                     ))}

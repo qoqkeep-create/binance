@@ -253,13 +253,19 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
           const notional = num(row.position_amount);
           const pnl = entry > 0 && Number.isFinite(mark) ? (mark - entry) / entry * notional * (long ? 1 : -1) : num(row.pnl);
           const ratio = entry > 0 ? (mark - entry) / entry * 100 * (long ? 1 : -1) : num(row.pnl_ratio) * 100;
-          return <div key={row.id} className="positions-dock-row" role="row">
-            <span className="pd-symbol"><em className={`pd-side ${long ? "long" : "short"}`}>{long ? "多" : "空"}</em><button type="button" className="pd-symbol-name" onClick={() => onOpenSymbol(row.symbol)} aria-label={`查看 ${row.symbol} K线`}><strong>{row.symbol.replace(/USDT$/, "")}</strong><small>/usdt</small></button><small>x{row.leverage}</small></span>
+          const openChart = () => onOpenSymbol(row.symbol);
+          const handleRowKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+            if (event.key !== "Enter" && event.key !== " ") return;
+            event.preventDefault();
+            openChart();
+          };
+          return <div key={row.id} className="positions-dock-row" role="row" tabIndex={0} aria-label={`查看 ${row.symbol} K线`} onClick={openChart} onKeyDown={handleRowKeyDown}>
+            <span className="pd-symbol"><em className={`pd-side ${long ? "long" : "short"}`}>{long ? "多" : "空"}</em><button type="button" className="pd-symbol-name" onClick={(event) => { event.stopPropagation(); openChart(); }} aria-label={`查看 ${row.symbol} K线`}><strong>{row.symbol.replace(/USDT$/, "")}</strong><small>/usdt</small></button><small>x{row.leverage}</small></span>
             <span>{fmt(notional)} U</span><span>{fmt(row.margin)} U</span><span>{fmt(entry, 4)}</span><span>{fmt(mark, 4)}</span>
             <span className={pnl >= 0 ? "pd-up" : "pd-down"}>{pnl >= 0 ? "+" : "-"}{fmt(Math.abs(pnl))} U（{ratio >= 0 ? "+" : "-"}{fmt(Math.abs(ratio))}%）</span>
             <span title={positionFeeText(row)}>{positionFeeText(row)}</span>
             <span>{row.market_stop_price ? fmt(row.market_stop_price, 4) : "未设置"}</span><span>{row.manual_take_profit_price ? fmt(row.manual_take_profit_price, 4) : "未设置"}</span>
-            <span className="pd-actions"><button type="button" className={`pg-tp-btn ${row.strategy_status === 1 ? "is-running" : ""}`} onClick={() => setTpRow(row)}>{row.strategy_status === 1 ? "自动止盈中" : "自动止盈"}</button><button type="button" className="pg-close-btn" disabled={closing} onClick={() => skipCloseConfirmation ? void closePosition(row) : setConfirmRow(row)}>立即平仓</button></span>
+            <span className="pd-actions"><button type="button" className={`pg-tp-btn ${row.strategy_status === 1 ? "is-running" : ""}`} onClick={(event) => { event.stopPropagation(); setTpRow(row); }}>{row.strategy_status === 1 ? "自动止盈中" : "自动止盈"}</button><button type="button" className="pg-close-btn" disabled={closing} onClick={(event) => { event.stopPropagation(); skipCloseConfirmation ? void closePosition(row) : setConfirmRow(row); }}>立即平仓</button></span>
           </div>;
         })}
       </div></>}

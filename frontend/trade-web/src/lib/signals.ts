@@ -22,10 +22,18 @@ export interface SignalRow {
   ema_spread?: number;
   lower_wick_range_ratio?: number;
   parameters?: Record<string, number>;
+  grade?: "good" | "excellent";
+  grade_label?: "良" | "优";
+  grade_labels?: Array<"良" | "优">;
+  ema155?: number;
+  macd_dif?: number;
+  macd_dea?: number;
+  macd_histogram?: number;
 }
 
 export const ST_EMA_WICK_TYPE = "st-ema-wick-pullback";
-export const SIGNAL_TYPES = [{ id: "ema-pullback", name: "EMA 多头回踩" }, { id: ST_EMA_WICK_TYPE, name: "翻多长影回踩" }];
+export const MACD_REVERSAL_TYPE = "st-macd-reversal";
+export const SIGNAL_TYPES = [{ id: "ema-pullback", name: "EMA 多头回踩" }, { id: ST_EMA_WICK_TYPE, name: "翻多长影回踩" }, { id: MACD_REVERSAL_TYPE, name: "翻多 MACD 反转" }];
 export const SIGNAL_INTERVALS = ["15m", "1h", "4h", "1d"] as const;
 export const SIGNAL_INTERVAL_LABEL: Record<string, string> = { "15m": "15 分钟", "1h": "1 小时", "4h": "4 小时", "1d": "1 日" };
 export const RECENT_SIGNAL_WINDOW_MS = 4 * 60 * 60 * 1000;
@@ -63,6 +71,18 @@ function validateRow(value: unknown, interval: string): SignalRow {
     Object.assign(result, { rule_version: row.rule_version, supertrend_flip_time: row.supertrend_flip_time, trigger_open_time: row.trigger_open_time,
       ohlc: { open: ohlc.open, high: ohlc.high, low: ohlc.low, close: ohlc.close }, ema21: row.ema21, ema55: row.ema55, ema144: row.ema144,
       ema_spread: row.ema_spread, lower_wick_range_ratio: row.lower_wick_range_ratio, parameters: { ...parameters } });
+  }
+  if (row.signal_type === MACD_REVERSAL_TYPE) {
+    const gradeLabels = row.grade_labels as unknown;
+    if ((row.grade !== "good" && row.grade !== "excellent")
+        || (row.grade_label !== "良" && row.grade_label !== "优")
+        || !Array.isArray(gradeLabels) || gradeLabels.length < 1 || gradeLabels.some((label) => label !== "良" && label !== "优")
+        || !finiteNumber(row.ema155) || !finiteNumber(row.macd_dif) || !finiteNumber(row.macd_dea)
+        || !finiteNumber(row.macd_histogram)) throw invalidResponse();
+    Object.assign(result, {
+      grade: row.grade, grade_label: row.grade_label, grade_labels: [...gradeLabels], ema155: row.ema155,
+      macd_dif: row.macd_dif, macd_dea: row.macd_dea, macd_histogram: row.macd_histogram,
+    });
   }
   return result;
 }
