@@ -21,6 +21,7 @@
 .kline-symbol strong { color: var(--text); font: 700 13px var(--font-ui); }
 .kline-symbol strong span { color: var(--muted); font-size: 9px; font-weight: 500; white-space: nowrap; }
 .indicator-master {
+  position: relative;
   display: flex;
   gap: 4px;
   align-items: center;
@@ -57,7 +58,7 @@
 .timeframe-group .timeframe.active::after { left: 8px; right: 8px; bottom: 3px; }
 
 /* 时间周期与指标条内部沿用划线工具同款的竖线分割。 */
-.timeframe-group .timeframe + .timeframe::before, .indicator-group .indicator-toggle + .indicator-toggle::before {
+.timeframe-group .timeframe + .timeframe::before, .indicator-group .indicator-toggle + .indicator-toggle::before, .indicator-group .indicator-master + .indicator-toggle::before {
   content: '';
   position: absolute;
   left: 0;

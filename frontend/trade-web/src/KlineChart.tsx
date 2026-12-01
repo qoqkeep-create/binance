@@ -1077,16 +1077,14 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
             <button type="button" className={`position-tool-trigger guide-line ${activeLineTool === "vertical" ? "is-active" : ""}`} aria-label="竖线工具" title="竖线工具" aria-pressed={activeLineTool === "vertical"} disabled={status !== "ready"} onClick={() => { setActivePositionTool(null); setActiveLineTool((current) => current === "vertical" ? null : "vertical"); }}><MoveVertical size={16} /></button>
             <span className="tool-sep" aria-hidden="true" />
             <button type="button" className="chart-tool-clear" aria-label="一键清除所有划线工具" title="一键清除所有划线工具" disabled={status !== "ready"} onClick={() => setClearConfirmOpen(true)}><svg width="16" height="16" viewBox="0 0 1024 1024" aria-hidden="true"><path d="M448 448H224a32 32 0 0 0-32 32v64a32 32 0 0 0 32 32h576a32 32 0 0 0 32-32v-64a32 32 0 0 0-32-32h-224V160a32 32 0 0 0-32-32h-64a32 32 0 0 0-32 32v288z m-64-64V128a64 64 0 0 1 64-64h128a64 64 0 0 1 64 64v256h192a64 64 0 0 1 64 64v128a64 64 0 0 1-64 64v256a64 64 0 0 1-64 64H256a64 64 0 0 1-64-64v-256a64 64 0 0 1-64-64v-128a64 64 0 0 1 64-64h192z m384 256H256v224a32 32 0 0 0 32 32h448a32 32 0 0 0 32-32v-224z m-96 64a32 32 0 0 1 32 32v160h-64v-160a32 32 0 0 1 32-32z m-128 64a32 32 0 0 1 32 32v96h-64v-96a32 32 0 0 1 32-32z m-128 64a32 32 0 0 1 32 32v32h-64v-32a32 32 0 0 1 32-32z" fill="currentColor" /></svg></button>
-            <span className="tool-sep" aria-hidden="true" />
-            {tradeToggle}
-            <span className="tool-sep" aria-hidden="true" />
-            <button type="button" className="indicator-master" aria-label="指标设置" title="指标设置" aria-expanded={showSettings} onClick={() => setShowSettings(true)}>
-              <SlidersHorizontal size={13} /> 指标
-            </button>
           </div>
         </div>
         <div className="toolbar-right">
+          {tradeToggle}
           <div className="indicator-group" role="group" aria-label="指标开关">
+            <button type="button" className="indicator-master" aria-label="指标设置" title="指标设置" aria-expanded={showSettings} onClick={() => setShowSettings(true)}>
+              <SlidersHorizontal size={13} /> 指标
+            </button>
             <button type="button" className={`indicator-toggle ${settings.supertrend.enabled ? "active" : ""}`} aria-label="超级趋势" title="超级趋势开关" aria-pressed={settings.supertrend.enabled} onClick={() => toggleIndicator({ supertrend: { ...settings.supertrend, enabled: !settings.supertrend.enabled } })}>ST</button>
             <button type="button" className={`indicator-toggle ${settings.ema.enabled ? "active" : ""}`} aria-label="EMA 均线" title="EMA 均线开关" aria-pressed={settings.ema.enabled} onClick={() => toggleIndicator({ ema: { ...settings.ema, enabled: !settings.ema.enabled } })}>EMA</button>
             <button type="button" className={`indicator-toggle ${settings.boll.enabled ? "active" : ""}`} aria-label="布林带" title="布林带开关" aria-pressed={settings.boll.enabled} onClick={() => toggleIndicator({ boll: { ...settings.boll, enabled: !settings.boll.enabled } })}>BOLL</button>

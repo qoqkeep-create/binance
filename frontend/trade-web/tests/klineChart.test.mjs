@@ -311,14 +311,16 @@ if (!source.includes("chart-tool-group") || !source.includes("tool-sep") || !sou
   const indicatorMasterAt = source.indexOf('className="indicator-master"');
   const clearAt = source.indexOf("chart-tool-clear");
   const toolbarRightAt = source.indexOf('className="toolbar-right"');
-  if (!(indicatorMasterAt > clearAt && indicatorMasterAt < toolbarRightAt)) {
-    throw new Error("指标 settings button must sit right of the drawing-tool clear button inside the left tool group");
+  const indicatorGroupAt = source.indexOf('className="indicator-group"');
+  const tradeToggleAt = source.indexOf("{tradeToggle}");
+  if (!(clearAt < toolbarRightAt && toolbarRightAt < tradeToggleAt && tradeToggleAt < indicatorGroupAt && indicatorGroupAt < indicatorMasterAt)) {
+    throw new Error("交易 button must sit left of the indicator bar in toolbar-right; 指标 settings button must be the first item inside the indicator bar");
   }
-  if (!source.includes('className="timeframe-group"') || !klineCss.includes(".timeframe-group {") || !klineCss.includes("height: 34px") || !klineCss.includes(".timeframe-group .timeframe + .timeframe::before, .indicator-group .indicator-toggle + .indicator-toggle::before")) {
-    throw new Error("Timeframe group must share the indicator-bar box (34px) with vertical dividers inside timeframe and indicator groups");
+  if (!source.includes('className="timeframe-group"') || !klineCss.includes(".timeframe-group {") || !klineCss.includes("height: 34px") || !klineCss.includes(".timeframe-group .timeframe + .timeframe::before, .indicator-group .indicator-toggle + .indicator-toggle::before, .indicator-group .indicator-master + .indicator-toggle::before")) {
+    throw new Error("Timeframe group must share the indicator-bar box (34px) with vertical dividers inside timeframe and indicator groups, including after the 指标 master");
   }
-  if (!(source.indexOf("{tradeToggle}") > source.indexOf("chart-tool-clear") && source.indexOf("{tradeToggle}") < indicatorMasterAt)) {
-    throw new Error("交易 button must sit inside the left tool group, left of the 指标 settings button");
+  if (positionToolsCss.includes(".chart-tool-group .indicator-master") || positionToolsCss.includes(".chart-tool-group .chart-trade-toggle")) {
+    throw new Error("Drawing tool group must no longer contain the 交易 button or 指标 settings button");
   }
 }
 if (!positionToolsCss.includes("transform:translateY(calc(-100% - 2px))") || !positionToolsCss.includes("width:11px; height:11px;") || !positionToolsCss.includes(".position-tool-line.stop-line span { background:var(--red); color:#ffffff; border-radius:3px; }") || !positionToolsCss.includes("font-size:8px")) {
