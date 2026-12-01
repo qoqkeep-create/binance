@@ -1,3 +1,9 @@
+## Web 持仓盈亏汇总底框与去计数（2026-12-01，北京时间）
+
+源码提交 **`127f8f2`** 已推送 GitHub `codex/integrated-ios`，Web 静态 release **`trade-web-20261201-pnl-box-127f8f2`** 已原子切换到 **47.80.22.243（首尔服务器）**；后端沿用 `integrated-quick-6a39ef9`，未变更。持仓顶栏盈亏汇总调整：盈利单／亏损单前的单子数量删除；“盈利单／亏损单／总盈亏”整体包进一个带边框圆角底框，三项之间用竖线分隔；标签与数字间距由固定 112px 宽＋右对齐改为 4px 紧贴排布。
+
+本地隔离 sqlite＋持仓接口桩实测：底框、竖线、4px 间距与无计数渲染均确认，截图验收；`tsc --noEmit`、`npm test`（含更新后的抽屉契约用例）、`npm run build`、`git diff --check` 通过。发布包 SHA-256 `8710936dd3119854a2900cd7ef0a5baa637b4f3e2924c06cb5327399125268be` 传输前后一致；IP 与 `ba.wow211.com` 双入口 5 项资源均 200 且与构建哈希一致（index `7f00ea49…`、JS `7ba1275e…`、CSS `7e8e0de3…`），health 的 database／migrations／scheduler 全 true。旧 Web `trade-web-20261201-watchlist-6a39ef9` 保留可回退；证据在忽略目录 `.integration-runtime/PnlBoxDec1/`。批量平仓按钮与资金链路未改动，未执行真实开平仓。
+
 ## Web 信号观察列表（2026-12-01，北京时间）
 
 源码提交 **`6a39ef9`** 已推送 GitHub `codex/integrated-ios`，配套后端 **`integrated-quick-6a39ef9`** 与 Web 静态 release **`trade-web-20261201-watchlist-6a39ef9`** 已同源部署到 **47.80.22.243（首尔服务器）**。行情页左栏“信号”页签在三个信号类型上方新增橙红色“观察列表”选项（星形图标＋计数）；每条信号行最前面新增星形观察按钮，点击后该信号同时保留在原类型列表并进入观察列表，再次点击移出；观察列表跨类型汇总已观察信号，支持现有周期筛选，观察状态按账号保存。

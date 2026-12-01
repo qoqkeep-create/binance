@@ -1,5 +1,11 @@
 # 开发与验证
 
+## Web 持仓盈亏汇总底框（2026-12-01）
+
+`PositionsDock.tsx` 顶栏汇总去掉盈利单／亏损单前的 `<em>` 计数；`styles.css` 将 `.positions-dock-pnl-summary` 改为统一底框（1px 边框＋6px 圆角＋`--bg-elevated` 背景），条目间用 `border-left` 竖线分隔，标签与数字改为 4px 紧贴（移除 112px／56px 固定宽与右对齐）。窄屏媒体查询仅对批量按钮组保留 gap 收缩。
+
+**验证范围**：`tsc --noEmit`、`npm test`（`transactionDrawer.test.mjs` 契约更新为“无计数＋底框＋竖线”）、`npm run build` 与 `git diff --check` 通过；本地隔离 sqlite＋`/v1/position/list` 桩下内置浏览器打开交易抽屉实测底框、竖线、间距与计数移除渲染正确并截图确认。线上双入口资源哈希一致、health 全 true，生产 CSS 含底框规则、JS 不再渲染计数。批量平仓与资金链路未改动。
+
 ## Web 信号观察列表（2026-12-01）
 
 行情页左栏信号栏新增“观察列表”页签与每行星形观察按钮，观察状态经 `/api/web/settings` 的 `signalWatchlist` 键按账号持久化（`server/web/validation.py` 白名单＋数组校验，`lib/account.ts` 偏好键，`SignalMarketRail.tsx` 切换与过滤，`signal-market-rail.css` 橙红配色）。观察列表汇总不限类型，周期按钮覆盖 `15m／1h／4h／1D`；计数与筛选基于最近 4 小时窗口。
