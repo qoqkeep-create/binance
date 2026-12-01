@@ -158,6 +158,12 @@ def _validate_signal_configs(value: object) -> dict:
     return result
 
 
+def _validate_signal_watchlist(value: object) -> list[str]:
+    if not isinstance(value, list) or any(not isinstance(entry, str) or not entry.strip() or len(entry) > 160 for entry in value):
+        raise SettingsValidationError("观察列表须为信号标识字符串数组。")
+    return list(dict.fromkeys(entry.strip() for entry in value))[:300]
+
+
 def validate_patch(value: object) -> dict:
     if not isinstance(value, dict):
         raise SettingsValidationError("设置须为 JSON 对象。")
@@ -167,7 +173,7 @@ def validate_patch(value: object) -> dict:
         "marketGroup": {"top20", "watchlist", "alts", "gainers", "losers", "nearHigh", "nearLow"},
         "assistantTopInterval": {"2m", "5m", "10m"},
     }
-    allowed = set(enums) | {"selectedSymbol", "marketQuery", "showInsightPanel", "chart", "signalConfigs"}
+    allowed = set(enums) | {"selectedSymbol", "marketQuery", "showInsightPanel", "chart", "signalConfigs", "signalWatchlist"}
     if set(value) - allowed:
         raise SettingsValidationError("包含不支持的个人设置。")
     result = {}
@@ -184,12 +190,14 @@ def validate_patch(value: object) -> dict:
             item = _validate_chart(item)
         elif key == "signalConfigs":
             item = _validate_signal_configs(item)
+        elif key == "signalWatchlist":
+            item = _validate_signal_watchlist(item)
         result[key] = item
     return result
 
 
 def merge_settings(existing: object, patch: object) -> dict:
-    allowed = {"theme", "activeNav", "marketGroup", "selectedSymbol", "marketQuery", "showInsightPanel", "assistantTopInterval", "chart", "signalConfigs"}
+    allowed = {"theme", "activeNav", "marketGroup", "selectedSymbol", "marketQuery", "showInsightPanel", "assistantTopInterval", "chart", "signalConfigs", "signalWatchlist"}
     current = {key: value for key, value in existing.items() if key in allowed} if isinstance(existing, dict) else {}
     checked = validate_patch(patch)
     merged = {**current, **checked}

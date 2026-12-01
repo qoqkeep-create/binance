@@ -40,6 +40,27 @@ class WebSettingsTests(TestCase):
             "st-macd-reversal": {"intervals": ["1h"], "targetGroups": ["watchlist"]},
         })
 
+    def test_signal_watchlist_is_persisted_and_validated(self):
+        saved = self.client.patch("/api/web/settings", {
+            "patch": {"signalWatchlist": ["BTCUSDT|1h|ema-pullback|long|A|1700000000000", "ETHUSDT|15m|st-macd-reversal|short|B|1700000001000"]},
+            "baseVersion": 0,
+        }, format="json")
+        self.assertEqual(saved.status_code, 200)
+        self.assertEqual(saved.data["data"]["settings"]["signalWatchlist"], [
+            "BTCUSDT|1h|ema-pullback|long|A|1700000000000",
+            "ETHUSDT|15m|st-macd-reversal|short|B|1700000001000",
+        ])
+        replaced = self.client.patch("/api/web/settings", {
+            "patch": {"signalWatchlist": ["BTCUSDT|1h|ema-pullback|long|A|1700000000000"]},
+            "baseVersion": 1,
+        }, format="json")
+        self.assertEqual(replaced.status_code, 200)
+        self.assertEqual(replaced.data["data"]["settings"]["signalWatchlist"], ["BTCUSDT|1h|ema-pullback|long|A|1700000000000"])
+        invalid = self.client.patch("/api/web/settings", {"patch": {"signalWatchlist": "BTCUSDT"}, "baseVersion": 2}, format="json")
+        self.assertEqual(invalid.status_code, 400)
+        blank = self.client.patch("/api/web/settings", {"patch": {"signalWatchlist": ["  "]}, "baseVersion": 2}, format="json")
+        self.assertEqual(blank.status_code, 400)
+
     def test_settings_are_created_and_patched_with_optimistic_version(self):
         initial = self.client.get("/api/web/settings")
         self.assertEqual(initial.status_code, 200)

@@ -135,8 +135,12 @@ export async function fetchSignalList(interval: string, signal?: AbortSignal): P
   }
 }
 
-function identity(row: SignalRow) {
+export function signalIdentity(row: SignalRow) {
   return `${row.symbol}|${row.interval}|${row.signal_type}|${row.direction}|${row.level}|${row.trigger_time}`;
+}
+
+function identity(row: SignalRow) {
+  return signalIdentity(row);
 }
 
 /** Latest hit per symbol/interval from all four scans, ordered globally before any UI limit. */
