@@ -11,6 +11,11 @@
 .market-rail-tools .market-assistant-entry { display: inline-flex; min-height: 30px; }
 .signal-market-rail { display: flex; flex-direction: column; min-height: 0; flex: 1; }
 .signal-market-heading { display: flex; align-items: center; justify-content: space-between; padding: 0 13px 5px; color: var(--muted-dark); font-size: 10px; }
+.signal-market-heading-tools { display: inline-flex; align-items: center; gap: 2px; }
+.signal-market-notify { display: grid; place-items: center; width: 24px; height: 24px; color: var(--muted-dark); background: transparent; border-radius: 4px; }
+.signal-market-notify:hover { color: var(--text); background: var(--panel-hover); }
+.signal-market-notify.on { color: var(--green); }
+.signal-market-notify:disabled { color: var(--muted-dark); opacity: .55; cursor: default; }
 .signal-market-refresh { display: grid; place-items: center; width: 24px; height: 24px; color: var(--muted-dark); background: transparent; border-radius: 4px; }
 .signal-market-refresh:hover { color: var(--text); background: var(--panel-hover); }
 .signal-market-refresh:disabled { cursor: default; }

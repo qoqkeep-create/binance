@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { Radio, RefreshCw, Star } from "lucide-react";
+import { Bell, BellOff, Radio, RefreshCw, Star } from "lucide-react";
 import { fetchRecentSignals, filterRecentSignals, signalAge, signalsWithinFourHours, signalIdentity, SIGNAL_INTERVAL_LABEL, SIGNAL_TYPES, type SignalRow } from "./lib/signals";
+import { NOTIFY_PREF_EVENT, readNotifyEnabled, writeNotifyEnabled } from "./lib/signalNotifications";
 import { useSignalClock } from "./useSignalClock";
 import { useSignalConfigurations } from "./useSignalDetection";
 import { getSignalDetectionConfig, selectConfiguredSignalTargets } from "./lib/signalConfig";
@@ -29,6 +30,24 @@ export default function SignalMarketRail({ active, selectedSymbol, selectedInter
   const [attempt, setAttempt] = useState(0);
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   const [visible, setVisible] = useState(!document.hidden);
+  const [notifyEnabled, setNotifyEnabled] = useState(readNotifyEnabled);
+  const [notifyPermission, setNotifyPermission] = useState<NotificationPermission>(typeof Notification === "undefined" ? "denied" : Notification.permission);
+  useEffect(() => {
+    const sync = () => {
+      setNotifyEnabled(readNotifyEnabled());
+      setNotifyPermission(typeof Notification === "undefined" ? "denied" : Notification.permission);
+    };
+    window.addEventListener(NOTIFY_PREF_EVENT, sync);
+    return () => window.removeEventListener(NOTIFY_PREF_EVENT, sync);
+  }, []);
+  const toggleNotify = async () => {
+    if (notifyEnabled) { writeNotifyEnabled(false); return; }
+    if (typeof Notification === "undefined") return;
+    const permission = Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission;
+    setNotifyPermission(permission);
+    if (permission === "granted") writeNotifyEnabled(true);
+  };
+  const notifyLabel = notifyEnabled ? "关闭新信号浏览器通知" : notifyPermission === "denied" ? "浏览器通知被拒绝，请在 Chrome 网站设置中允许" : "开启新信号浏览器通知";
   const clock = useSignalClock(active && visible);
   const now = Math.max(clock, updatedAt ?? 0);
   const [configs] = useSignalConfigurations();
@@ -100,7 +119,12 @@ export default function SignalMarketRail({ active, selectedSymbol, selectedInter
   };
 
   return <section className="signal-market-rail" aria-label="最近信号">
-    <div className="signal-market-heading"><span>信号类型</span><button type="button" className="signal-market-refresh" aria-label="刷新最近信号" title="刷新最近信号" disabled={refreshing || !scanActive} onClick={() => setAttempt((value) => value + 1)}><RefreshCw size={13} className={refreshing ? "spin" : ""} /></button></div>
+    <div className="signal-market-heading"><span>信号类型</span><span className="signal-market-heading-tools">
+      <button type="button" className={`signal-market-notify${notifyEnabled ? " on" : ""}`} aria-pressed={notifyEnabled} aria-label={notifyLabel} title={notifyLabel} disabled={notifyPermission === "denied" && !notifyEnabled} onClick={() => void toggleNotify()}>
+        {notifyEnabled ? <Bell size={13} aria-hidden="true" /> : <BellOff size={13} aria-hidden="true" />}
+      </button>
+      <button type="button" className="signal-market-refresh" aria-label="刷新最近信号" title="刷新最近信号" disabled={refreshing || !scanActive} onClick={() => setAttempt((value) => value + 1)}><RefreshCw size={13} className={refreshing ? "spin" : ""} /></button>
+    </span></div>
     <div className="signal-market-types" role="group" aria-label="信号类型">
       <button type="button" className={`signal-market-type-watch${isWatchMode ? " active" : ""}`} aria-pressed={isWatchMode} onClick={() => setType(WATCH_TYPE)}>
         <span className="signal-market-type-icon signal-market-watch-icon"><Star size={14} aria-hidden="true" /></span><strong>观察列表</strong><span className="signal-market-count" aria-label="观察列表信号数量">{loaded ? watchCount : "—"}</span>

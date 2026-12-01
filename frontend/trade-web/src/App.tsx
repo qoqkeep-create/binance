@@ -43,6 +43,9 @@ import { AccountControl, AccountGate } from "./AccountDialog";
 import NotesPage from "./Notes";
 import SignalPage from "./SignalPage";
 import SignalMarketRail from "./SignalMarketRail";
+import { useSignalConfigurations } from "./useSignalDetection";
+import { useSignalNotifier } from "./useSignalNotifier";
+import { NOTIFY_PREF_EVENT, readNotifyEnabled } from "./lib/signalNotifications";
 import MarketWatchlistDialog from "./MarketWatchlistDialog";
 import { useMarketWatchlist } from "./useMarketWatchlist";
 import { isUsdtMarketSymbol } from "./lib/marketSymbol";
@@ -84,6 +87,12 @@ function TerminalApp() {
   const watchlist = useMarketWatchlist(user?.id ?? null);
   const [watchlistDialogOpen, setWatchlistDialogOpen] = useState(false);
   const [railMode, setRailMode] = useState<"markets" | "signals">("markets");
+  const [notifyEnabled, setNotifyEnabled] = useState(readNotifyEnabled);
+  useEffect(() => {
+    const sync = () => setNotifyEnabled(readNotifyEnabled());
+    window.addEventListener(NOTIFY_PREF_EVENT, sync);
+    return () => window.removeEventListener(NOTIFY_PREF_EVENT, sync);
+  }, []);
   const [markets, setMarkets] = useState<{ top20: MarketRow[]; all: MarketRow[] }>({ top20: [], all: [] });
   const [dailyRanges, setDailyRanges] = useState<DailyRanges>({});
   const [dailyRangesStatus, setDailyRangesStatus] = useState<"loading" | "ready" | "error">("loading");
@@ -137,6 +146,13 @@ function TerminalApp() {
     setSignalTarget((previous) => ({ row, key: (previous?.key ?? 0) + 1 }));
     setShowAssistant(false);
   }
+
+  const [notifyConfigs] = useSignalConfigurations();
+  useSignalNotifier({ enabled: notifyEnabled, markets, watchlistSymbols: watchlist.symbols, configs: notifyConfigs, onOpen: (row) => {
+    setActiveNav("行情");
+    setRailMode("signals");
+    openSignal(row);
+  } });
 
   function toggleTheme() {
     setTheme((current) => current === "dark" ? "light" : "dark");
