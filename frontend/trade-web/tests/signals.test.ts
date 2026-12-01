@@ -1,4 +1,4 @@
-import { fetchRecentSignals, fetchSignalList, filterRecentSignals, signalAge, signalRowToMarker, signalsWithinFourHours, SIGNAL_INTERVALS, SIGNAL_TYPES, ST_EMA_WICK_TYPE, type SignalRow } from "../src/lib/signals.js";
+import { fetchRecentSignals, fetchSignalList, filterRecentSignals, signalAge, signalRowToMarker, signalsWithinFourHours, SIGNAL_INTERVALS, SIGNAL_TYPES, ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, type SignalRow } from "../src/lib/signals.js";
 
 function assert(condition: unknown, message: string): asserts condition { if (!condition) throw new Error(message); }
 function equal(actual: unknown, expected: unknown, message: string) {
@@ -39,6 +39,7 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
     ohlc: { open: 100, high: 101, low: 90, close: 99 }, ema21: 100, ema55: 99, ema144: 98, ema_spread: 2, lower_wick_range_ratio: 9 / 11,
     parameters: { supertrendLookback: 20, emaCrossLookback: 30, emaSlopeLookback: 3, maxEmaSpreadRangeRatio: 0.5, minLowerWickRangeRatio: 0.4, minLowerWickBodyRatio: 1.5 } };
   assert(SIGNAL_TYPES.some(({ id, name }) => id === ST_EMA_WICK_TYPE && name === "翻多长影回踩"), "the second rule must appear in the shared navigation and verification catalog");
+  assert(SIGNAL_TYPES.some(({ id, name }) => id === MACD_REVERSAL_TYPE && name === "翻多 MACD 反转"), "the MACD reversal rule must appear in the shared navigation and verification catalog");
   await withFetch(async () => response("1h", [wick, row("ETHUSDT", "1h", 1000)]), async () => {
     const signals = await fetchSignalList("1h");
     for (const key of Object.keys(wick) as Array<keyof SignalRow>) equal(signals[0][key], wick[key], `API parsing preserves recorded ${key} without calculating indicators`);

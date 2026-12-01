@@ -1,8 +1,6 @@
 """Supertrend flip + bullish EMA + above-zero MACD reversal signal."""
 
 import time
-from collections import defaultdict
-
 from django.conf import settings
 from django.db import transaction
 
@@ -98,6 +96,7 @@ def detect_hits(symbol, interval, rows):
         previous = candles[index - 1]
         current = candles[index]
         values = (ema21[index], ema55[index], ema144[index], ema155[index],
+                  ema55[index - 1], ema155[index - 1],
                   dif[index - 1], dea[index - 1], dif[index], dea[index])
         if any(value is None or not _finite(value) for value in values):
             continue
