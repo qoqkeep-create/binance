@@ -1,3 +1,7 @@
+## Web 手动止盈去紫改绿／暗橙上线复核（2026-12-02，北京时间）
+
+止盈配色与悬停下划线改动（提交 **`fc2e451`** 的一部分）已推送 GitHub `codex/integrated-ios`，并随并发会话的同源 release **`trade-web-20261202-insight-stack-fc2e451`** 上线 **47.80.22.243（首尔服务器）**：本地重新 `npm test`＋`npm run build` 后与线上产物逐字节一致，故未再切换软链、未新建 release 目录。线上复核（`?cb=` 破缓存）：`ba.wow211.com/integrated/market` 与 `https://47.80.22.243/integrated/market` 双入口 index `068d775b24466885cd7cb76ab3b8105d5eda76b16c7e210e7ab1b5e9e60cd158`、JS `9dc0f7281195b2a56e7d2d53982619ca264967c81ab0eab8aecc8d67d2d5609b`、CSS `9c2b3b844a25c2e5ef476bd80adc78c4dc9a9ff5c05b3842e9fdb76459a527fc`，与本地 `dist` 三哈希完全相同。后端容器、Nginx 与日本信号模块未切换；test 账号无活动持仓，弹窗提单与暗橙止盈线仍以用户实仓验收，本轮未执行真实开平仓或挂单。
+
 ## Web 右侧盘面单页堆叠布局发布（2026-12-02，北京时间）
 
 源码提交 **`fc2e451`** 已推送 GitHub `codex/integrated-ios`，Web 静态 release **`trade-web-20261202-insight-stack-fc2e451`** 已原子切换（`ln -sfn` 绝对路径＋`os.replace`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。右侧面板删除盘面／交易双切页，改为单页堆叠：价格卡片独立置顶（币名、收藏星标、价格、涨跌一行显示）、交易模块整卡、剩余盘面信息（短线情绪／动能状态／关键位置）整卡、合约分析助手按钮收尾；面板列宽 238→280px（≤1180px 窄屏 205→250px），K 线区相应略缩。同批纳入并发会话已完成的手动止盈线改暗橙 `#D97706` 与持仓抽屉止盈单元格盈亏展示。后端容器、Nginx 与日本信号模块未切换。
