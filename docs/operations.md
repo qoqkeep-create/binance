@@ -1,3 +1,9 @@
+## Web 手动止盈设置与交易设置改名发布（2026-12-02，北京时间）
+
+源码提交 **`272001e`** 已推送 GitHub `codex/integrated-ios`，Web 静态 release **`trade-web-20261202-manual-tp-272001e`** 已原子切换（`ln -sfn` 绝对路径）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。持仓抽屉「市价止盈」列改名「止盈」并接入设置弹窗（只做 Maker／市价二选一＋止盈价输入，多单须高于现价、空单须低于，命令沿用 iOS 同源 `take-profit`，支持改价与取消）；K 线紫色虚线标识手动止盈，左端信息条芯片显示止盈盈亏、右侧价格轴显示止盈价签；交易面板「开仓设置」改名「交易设置」。后端容器、Nginx 与日本信号模块未切换。
+
+**验证**：`npm test`（含 `klineChart.test.mjs` 契约更新）、`tsc -b`＋`vite build`、`git diff --check` 通过。发布包 tar SHA-256 `a86bb53e0fce3bbff66765e1aedb0bad745c7f5c5604d32eeaa4e99d09bda154` 传输前后一致；线上 index `10d1edd09d6790d667c871359914dc2a0a5569f459a2aa439af4b8caaf16159d`、JS `558de0a166838365d3531b871b18ed22779c7bc712e14b88906819d38389cd71`、CSS `233a8bd6403c16bb93af65af38a0ca9ad52cf558f3656c86370fc37e6db1d8cd`，`ba.wow211.com` 与 IP `https://47.80.22.243/integrated/market` 双入口 200（http 为 301→https），线上 JS 已含「设置止盈」与紫色标记；health database／migrations／scheduler 全 true。内置浏览器以 test@qq.com 实测：持仓抽屉表头为「止盈」、交易面板按钮与弹窗标题为「交易设置」；该账号无活动持仓，止盈弹窗提单与紫色止盈线留待用户实仓验收（编号清单见交付消息）。旧 Web `trade-web-20261201-signal-notify-2b57f18` 保留可回退；证据在忽略目录 `.integration-runtime/ManualTpDec2/`。未改动止损与任何资金链路，未执行真实开平仓。
+
 ## Web 新信号 Chrome 通知发布（2026-12-01，北京时间）
 
 源码提交 **`2b57f18`** 已推送 GitHub `codex/integrated-ios`，Web 静态 release **`trade-web-20261201-signal-notify-2b57f18`** 已原子切换（绝对路径 `ln -sfn`＋`mv -Tf`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。信号栏新增铃铛开关＋App 层常驻 `useSignalNotifier`，授权后标签页在后台也按配置轮询信号接口并弹 Chrome 系统通知，点击通知定位 K 线；`localStorage` 记偏好与 7 天已通知名单，`navigator.locks` 多标签页去重。后端与日本信号模块未切换。
