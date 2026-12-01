@@ -1,3 +1,9 @@
+## Web 持仓盈亏汇总与批量平仓发布（2026-12-01，北京时间）
+
+Web 静态资源将在 **47.80.22.243（首尔服务器）** 原子切换到本次提交生成的 release。持仓抽屉新增实时盈利／亏损／总盈亏汇总和三项批量平仓按钮，操作复用现有交易命令与未知结果保护。**8.216.45.0（日本服务器）** 信号模块不需要变更。
+
+本地 `npm test`、`npm run build` 和 `git diff --check` 通过。发布前未执行真实交易。
+
 ## 开仓前置错误与持仓整行导航发布（2026-12-01，北京时间）
 
 **47.80.22.243（首尔服务器）** 已运行后端 release `integrated-quick-63db17d`，`/integrated/v1/health` 返回 200，database／migrations／scheduler 全部为 true。Web 静态资源由并发会话以同一提交 `63db17d` 发布为 `trade-web-20261201-macd-reversal-63db17d`，当前 `/opt/trade-tools-integrated/web/integrated/market` 已指向该版本。IP 与 `ba.wow211.com` 的 index、JS、CSS 均返回 200，JS／CSS SHA-256 分别为 `7d9ea7af78301cf33e0d5adb6852d0378f88c3dcc1e3420e5beb9e0de23e010c` 与 `e69df7d98d5b19f4783b8bc27eeecfaa759a07de24131727233659d392a0d48d`。

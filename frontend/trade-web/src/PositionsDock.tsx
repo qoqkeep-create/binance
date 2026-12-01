@@ -4,6 +4,7 @@ import { tradeApi, isLongSide, type HistoryRow, type OrderRow, type PositionRow 
 import { TpLevels } from "./Pages";
 
 type DockTab = "positions" | "orders" | "history";
+type BatchClose = { label: string; rows: PositionRow[] };
 const DEFAULT_DOCK_HEIGHT = 182;
 
 const num = (value: number | string | null | undefined) => {
@@ -26,6 +27,17 @@ const positionFeeText = (row: PositionRow) => {
   const sideFee = num(row.position_amount) * 0.0005;
   return sideFee > 0 ? `估 ${feeFmt(-sideFee)} U（估 ${feeFmt(sideFee * 2)} U）` : "估待核对";
 };
+const positionPnl = (row: PositionRow, prices: Record<string, number>) => {
+  const mark = prices[row.symbol] ?? num(row.current_price);
+  const entry = num(row.open_price);
+  const notional = num(row.position_amount);
+  const long = isLongSide(row.side);
+  return entry > 0 && Number.isFinite(mark) ? (mark - entry) / entry * notional * (long ? 1 : -1) : num(row.pnl);
+};
+const signedPnl = (value: number) => {
+  const magnitude = Math.abs(value).toLocaleString("zh-CN", { maximumFractionDigits: 2 });
+  return value > 0 ? `+${magnitude}` : value < 0 ? `-${magnitude}` : "0";
+};
 
 export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onChanged }: {
   rows: PositionRow[];
@@ -41,6 +53,7 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
   const [listState, setListState] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [actionId, setActionId] = useState<string | null>(null);
   const [confirmRow, setConfirmRow] = useState<PositionRow | null>(null);
+  const [batchConfirm, setBatchConfirm] = useState<BatchClose | null>(null);
   const [skipCloseConfirmation, setSkipCloseConfirmation] = useState(false);
   const [tpRow, setTpRow] = useState<PositionRow | null>(null);
   const [closing, setClosing] = useState(false);
@@ -193,20 +206,57 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
     return () => controller.abort();
   }, [loadList, open, reloadVersion, tab]);
 
-  async function closePosition(row: PositionRow) {
+  async function closePositions(targetRows: PositionRow[]) {
+    if (!targetRows.length) return;
     setClosing(true);
     setNotice("");
-    try {
-      const commandId = await tradeApi.submitCommand("position-close", { position_id: row.id });
-      const result = await tradeApi.pollCommand(commandId);
-      setNotice(result.status === "SUCCEEDED" ? "平仓命令已确认" : result.status === "FAILED" ? `平仓失败：${result.result?.message ?? "请重试"}` : "平仓结果待确认，已刷新持仓");
-      setConfirmRow(null);
-      onChanged();
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : "平仓请求失败");
-    } finally {
-      setClosing(false);
+    let succeeded = 0;
+    let failed = 0;
+    let unknown = 0;
+    let failureMessage = "";
+    for (const row of targetRows) {
+      try {
+        const commandId = await tradeApi.submitCommand("position-close", { position_id: row.id });
+        const result = await tradeApi.pollCommand(commandId);
+        if (result.status === "SUCCEEDED") succeeded += 1;
+        else if (result.status === "FAILED") {
+          failed += 1;
+          if (!failureMessage) failureMessage = result.result?.message ?? "平仓失败，请重试";
+        }
+        else unknown += 1;
+      } catch (error) {
+        failed += 1;
+        if (!failureMessage) failureMessage = error instanceof Error ? error.message : "平仓请求失败";
+      }
     }
+    setConfirmRow(null);
+    setBatchConfirm(null);
+    if (targetRows.length === 1) {
+      setNotice(succeeded ? "平仓命令已确认" : unknown ? "平仓结果待确认，已刷新持仓" : failureMessage || "平仓失败，请重试");
+    } else {
+      const parts = [`已确认 ${succeeded} 笔`];
+      if (failed) parts.push(`失败 ${failed} 笔`);
+      if (unknown) parts.push(`待确认 ${unknown} 笔`);
+      setNotice(`批量平仓完成，${parts.join("，")}`);
+    }
+    onChanged();
+    setClosing(false);
+  }
+
+  function closePosition(row: PositionRow) {
+    void closePositions([row]);
+  }
+
+  function requestBatchClose(label: string, targetRows: PositionRow[]) {
+    if (!targetRows.length) {
+      setNotice(`暂无${label}`);
+      return;
+    }
+    if (skipCloseConfirmation) {
+      void closePositions(targetRows);
+      return;
+    }
+    setBatchConfirm({ label, rows: targetRows });
   }
 
   async function runOrderAction(row: OrderRow, kind: "cancel" | "chase") {
@@ -233,6 +283,11 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
 
   if (!rendered) return null;
   const dockCollapsed = !open || entering;
+  const profitRows = rows.filter((row) => positionPnl(row, prices) > 0);
+  const lossRows = rows.filter((row) => positionPnl(row, prices) < 0);
+  const profitPnl = profitRows.reduce((total, row) => total + positionPnl(row, prices), 0);
+  const lossPnl = lossRows.reduce((total, row) => total + positionPnl(row, prices), 0);
+  const totalPnl = rows.reduce((total, row) => total + positionPnl(row, prices), 0);
   return <div ref={dockRef} className={`positions-dock${dockCollapsed ? " dock-closing" : ""}${resizing ? " is-resizing" : ""}`} style={dockHeight === null ? undefined : { height: `${dockHeight}px` }} role="dialog" aria-label="交易抽屉">
     <div className="positions-dock-topbar">
       <div className="positions-dock-tabs" role="tablist" aria-label="交易信息分类">
@@ -240,6 +295,18 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
           {value === "positions" ? `持仓${rows.length ? ` ${rows.length}` : ""}` : value === "orders" ? "委托" : "历史"}
         </button>)}
       </div>
+      {tab === "positions" && <div className="positions-dock-overview" aria-label="持仓盈亏汇总">
+        <div className="positions-dock-pnl-summary">
+          <span className="positions-dock-pnl-item is-profit"><span>盈利单</span><strong><em>[{profitRows.length}]</em>{signedPnl(profitPnl)}</strong></span>
+          <span className="positions-dock-pnl-item is-loss"><span>亏损单</span><strong><em>[{lossRows.length}]</em>{signedPnl(lossPnl)}</strong></span>
+          <span className="positions-dock-pnl-item is-total"><span>总盈亏</span><strong><em>[{rows.length}]</em>{signedPnl(totalPnl)}</strong></span>
+        </div>
+        <div className="positions-dock-batch-actions">
+          <button type="button" className="positions-dock-batch-action is-profit" disabled={closing || !profitRows.length} onClick={() => requestBatchClose("盈利单", profitRows)}>一键平盈利单</button>
+          <button type="button" className="positions-dock-batch-action is-loss" disabled={closing || !lossRows.length} onClick={() => requestBatchClose("亏损单", lossRows)}>一键平亏损单</button>
+          <button type="button" className="positions-dock-batch-action is-total" disabled={closing || !rows.length} onClick={() => requestBatchClose("全部持仓", rows)}>一键平全部单</button>
+        </div>
+      </div>}
     </div>
     <div className="positions-dock-body">
       {tab === "positions" && <><div className="positions-dock-head" role="row">
@@ -251,7 +318,7 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
           const mark = prices[row.symbol] ?? num(row.current_price);
           const entry = num(row.open_price);
           const notional = num(row.position_amount);
-          const pnl = entry > 0 && Number.isFinite(mark) ? (mark - entry) / entry * notional * (long ? 1 : -1) : num(row.pnl);
+          const pnl = positionPnl(row, prices);
           const ratio = entry > 0 ? (mark - entry) / entry * 100 * (long ? 1 : -1) : num(row.pnl_ratio) * 100;
           const openChart = () => onOpenSymbol(row.symbol);
           const handleRowKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -314,6 +381,7 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
       onKeyDown={keyResize}
     />
     {confirmRow && <div className="pg-confirm-backdrop"><div className="pg-confirm" role="dialog" aria-modal="true"><header><strong>确认平仓</strong><button type="button" aria-label="关闭" onClick={() => setConfirmRow(null)}><X size={15} /></button></header><p>将以市价平掉 {confirmRow.symbol.replace(/USDT$/, "")}/USDT 持仓，实际成交以交易所为准。确认继续？</p><footer><button type="button" onClick={() => setConfirmRow(null)}>取消</button><button type="button" className="is-danger" disabled={closing} onClick={() => void closePosition(confirmRow)}>{closing ? "平仓中…" : "确认平仓"}</button></footer></div></div>}
+    {batchConfirm && <div className="pg-confirm-backdrop"><div className="pg-confirm" role="dialog" aria-modal="true"><header><strong>确认批量平仓</strong><button type="button" aria-label="关闭" onClick={() => setBatchConfirm(null)}><X size={15} /></button></header><p>将以市价平掉 {batchConfirm.rows.length} 个{batchConfirm.label}，实际成交以交易所为准。确认继续？</p><footer><button type="button" onClick={() => setBatchConfirm(null)}>取消</button><button type="button" className="is-danger" disabled={closing} onClick={() => void closePositions(batchConfirm.rows)}>确认平仓</button></footer></div></div>}
     {tpRow && <div className="pg-confirm-backdrop"><div className="pg-confirm" role="dialog" aria-modal="true"><header><strong>自动止盈策略</strong><button type="button" aria-label="关闭" onClick={() => setTpRow(null)}><X size={15} /></button></header>{tpRow.strategy_config?.length ? <><p className="pg-tp-name">{tpRow.strategy_name || "自动止盈"}{tpRow.strategy_status === 1 ? "（运行中）" : tpRow.strategy_status === 2 ? "（已取消）" : ""}</p><TpLevels levels={tpRow.strategy_config} /></> : <p>该持仓未绑定自动止盈策略。</p>}<footer><button type="button" onClick={() => setTpRow(null)}>关闭</button></footer></div></div>}
   </div>;
 }

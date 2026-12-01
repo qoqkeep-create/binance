@@ -25,6 +25,8 @@ assert(source.includes("limit_order_id: row.source_id"), "Limit rows must cancel
 assert(source.includes('row.order_kind === "maker" ? "取消" : "撤单"'), "Maker cancel button must read 取消 while limit reads 撤单");
 assert(source.includes("row.limit_price") && source.includes("row.position_amount") && source.includes("row.average_price"), "Order cards must display the backend field names");
 assert(source.includes("skipCloseConfirmation") && source.includes("useState(false)"), "Close confirmation bypass must default to off for each drawer session");
+assert(source.includes("盈利单") && source.includes("亏损单") && source.includes("总盈亏") && source.includes("一键平盈利单") && source.includes("一键平亏损单") && source.includes("一键平全部单"), "Position drawer must expose pnl summary and batch close actions");
+assert(source.includes("positionPnl(row, prices)") && source.includes("closePositions(targetRows)"), "Batch close actions must use the live mark pnl grouping and durable close command path");
 assert(source.includes('type="checkbox"') && source.includes("checked={skipCloseConfirmation}") && source.includes("无需确认"), "Position actions heading must expose the no-confirm checkbox");
 assert(source.includes("操作/无需确认") && source.includes('aria-label="无需确认"'), "No-confirm checkbox must follow the combined actions heading");
 assert(source.includes("skipCloseConfirmation ? void closePosition(row) : setConfirmRow(row)"), "Checked no-confirm option must submit close without opening the confirmation dialog");
