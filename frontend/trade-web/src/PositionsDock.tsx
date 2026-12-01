@@ -38,6 +38,19 @@ const signedPnl = (value: number) => {
   const magnitude = Math.abs(value).toLocaleString("zh-CN", { maximumFractionDigits: 2 });
   return value > 0 ? `+${magnitude}` : value < 0 ? `-${magnitude}` : "0";
 };
+const nullableNumber = (value: number | string | null | undefined) => {
+  if (value === null || value === undefined || String(value).trim() === "") return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+const nullableFmt = (value: number | string | null | undefined, digits = 2) => {
+  const parsed = nullableNumber(value);
+  return parsed === null ? "待核对" : fmt(parsed, digits);
+};
+const nullableSignedPnl = (value: number | string | null | undefined) => {
+  const parsed = nullableNumber(value);
+  return parsed === null ? "待核对" : `${signedPnl(parsed)} U`;
+};
 
 export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onChanged }: {
   rows: PositionRow[];
@@ -174,6 +187,19 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
         setHistory(data.items);
         setHistoryPage(data.pagination.page);
         setHistoryHasMore(data.pagination.has_next);
+        setListState("ready");
+        if (data.exchange_refresh_required) {
+          try {
+            const refreshed = await tradeApi.history("all", 1, signal, 10, false);
+            if (signal?.aborted) return;
+            setHistory(refreshed.items);
+            setHistoryPage(refreshed.pagination.page);
+            setHistoryHasMore(refreshed.pagination.has_next);
+          } catch (error) {
+            if (!signal?.aborted) setNotice(error instanceof Error ? error.message : "历史财务信息同步失败，已保留本地记录");
+          }
+        }
+        return;
       }
       setListState("ready");
     } catch (error) {
@@ -297,9 +323,9 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
       </div>
       {tab === "positions" && <div className="positions-dock-overview" aria-label="持仓盈亏汇总">
         <div className="positions-dock-pnl-summary">
-          <span className="positions-dock-pnl-item is-profit"><span>盈利单</span><strong><em>[{profitRows.length}]</em>{signedPnl(profitPnl)}</strong></span>
-          <span className="positions-dock-pnl-item is-loss"><span>亏损单</span><strong><em>[{lossRows.length}]</em>{signedPnl(lossPnl)}</strong></span>
-          <span className="positions-dock-pnl-item is-total"><span>总盈亏</span><strong><em>[{rows.length}]</em>{signedPnl(totalPnl)}</strong></span>
+          <span className="positions-dock-pnl-item is-profit"><span className="positions-dock-pnl-label"><em>{profitRows.length}</em><span>盈利单</span></span><strong>{signedPnl(profitPnl)}</strong></span>
+          <span className="positions-dock-pnl-item is-loss"><span className="positions-dock-pnl-label"><em>{lossRows.length}</em><span>亏损单</span></span><strong>{signedPnl(lossPnl)}</strong></span>
+          <span className={`positions-dock-pnl-item is-total ${totalPnl > 0 ? "has-profit" : totalPnl < 0 ? "has-loss" : "is-zero"}`}><span className="positions-dock-pnl-label"><span>总盈亏</span></span><strong>{signedPnl(totalPnl)}</strong></span>
         </div>
         <div className="positions-dock-batch-actions">
           <button type="button" className="positions-dock-batch-action is-profit" disabled={closing || !profitRows.length} onClick={() => requestBatchClose("盈利单", profitRows)}>一键平盈利单</button>
@@ -356,9 +382,9 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
         {listState === "loading" && <p className="positions-dock-empty"><LoaderCircle size={14} className="spin" /> 正在加载历史…</p>}
         {listState === "error" && <p className="positions-dock-empty">历史加载失败，请切换页签重试</p>}
         {listState === "ready" && history.length === 0 && <p className="positions-dock-empty">暂无历史记录</p>}
-        {listState === "ready" && history.map((row) => { const pnl = num(row.pnl); return <article key={row.id} className="positions-dock-card">
-          <header><span className="pd-card-symbol"><span className={`pd-side ${isLongSide(row.side) ? "long" : "short"}`}>{isLongSide(row.side) ? "多" : "空"}</span><button type="button" className="pd-card-symbol-name" onClick={() => onOpenSymbol(row.symbol)}><strong>{row.symbol.replace(/USDT$/, "")}</strong><small>/usdt</small></button></span><span className={pnl >= 0 ? "pd-up" : "pd-down"}>{pnl >= 0 ? "+" : "-"}{fmt(Math.abs(pnl))} U</span></header>
-          <div className="positions-dock-card-grid"><span><strong>{fmt(num(row.pnl_ratio) * 100)}%</strong></span><span><strong>{fmt(row.open_price, 4)}</strong></span><span><strong>{fmt(row.close_price, 4)}</strong></span><span><strong>{fmt(row.position_amount)} U</strong></span><span><strong>{fmt(num(row.fee) + num(row.funding_fee))} U</strong></span><span><strong>{row.closed_at}</strong></span></div>
+        {listState === "ready" && history.map((row) => { const pnl = nullableNumber(row.pnl); const ratio = nullableNumber(row.pnl_ratio); const fee = nullableNumber(row.fee); const funding = nullableNumber(row.funding_fee); return <article key={row.id} className="positions-dock-card">
+          <header><span className="pd-card-symbol"><span className={`pd-side ${isLongSide(row.side) ? "long" : "short"}`}>{isLongSide(row.side) ? "多" : "空"}</span><button type="button" className="pd-card-symbol-name" onClick={() => onOpenSymbol(row.symbol)}><strong>{row.symbol.replace(/USDT$/, "")}</strong><small>/usdt</small></button>{row.position_origin === "exchange_external" && <span className="pg-tag">手动</span>}</span><span className={pnl === null ? "pd-muted" : pnl >= 0 ? "pd-up" : "pd-down"}>{nullableSignedPnl(row.pnl)}</span></header>
+          <div className="positions-dock-card-grid"><span><strong>{ratio === null ? "待核对" : `${fmt(ratio * 100)}%`}</strong></span><span><strong>{nullableFmt(row.open_price, 4)}</strong></span><span><strong>{nullableFmt(row.close_price, 4)}</strong></span><span><strong>{nullableFmt(row.position_amount)} U</strong></span><span><strong>{fee === null && funding === null ? "待核对" : `${fmt((fee ?? 0) + (funding ?? 0))} U`}</strong></span><span><strong>{row.closed_at || "待核对"}</strong></span></div>
         </article>; })}
         {historyLoadingMore && <p className="positions-dock-loading-more"><LoaderCircle size={13} className="spin" /> 加载更多…</p>}
         </div>

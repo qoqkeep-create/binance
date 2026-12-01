@@ -26,7 +26,10 @@ assert(source.includes('row.order_kind === "maker" ? "取消" : "撤单"'), "Mak
 assert(source.includes("row.limit_price") && source.includes("row.position_amount") && source.includes("row.average_price"), "Order cards must display the backend field names");
 assert(source.includes("skipCloseConfirmation") && source.includes("useState(false)"), "Close confirmation bypass must default to off for each drawer session");
 assert(source.includes("盈利单") && source.includes("亏损单") && source.includes("总盈亏") && source.includes("一键平盈利单") && source.includes("一键平亏损单") && source.includes("一键平全部单"), "Position drawer must expose pnl summary and batch close actions");
+assert(source.includes("<em>{profitRows.length}</em>") && source.includes("<em>{lossRows.length}</em>") && source.includes("signedPnl(totalPnl)"), "Pnl summary must show counts before labels and total pnl without a count");
 assert(source.includes("positionPnl(row, prices)") && source.includes("closePositions(targetRows)"), "Batch close actions must use the live mark pnl grouping and durable close command path");
+assert(source.includes("exchange_refresh_required") && source.includes('tradeApi.history("all", 1, signal, 10, false)'), "History must refresh the local snapshot to recover manual-order financials");
+assert(source.includes("position_origin === \"exchange_external\"") && source.includes("nullableSignedPnl(row.pnl)"), "History cards must label manual rows and preserve nullable pnl fields");
 assert(source.includes('type="checkbox"') && source.includes("checked={skipCloseConfirmation}") && source.includes("无需确认"), "Position actions heading must expose the no-confirm checkbox");
 assert(source.includes("positions-dock-no-confirm-toggle") && source.includes('aria-label="无需确认"'), "No-confirm checkbox must sit in the shared transaction toolbar");
 assert(source.includes("skipCloseConfirmation ? void closePosition(row) : setConfirmRow(row)"), "Checked no-confirm option must submit close without opening the confirmation dialog");

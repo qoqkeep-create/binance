@@ -44,6 +44,12 @@ export interface HistoryRow {
   id: number; symbol: string; side: number | string; pnl: number | string; pnl_ratio: number | string;
   open_price: number | string; close_price: number | string; position_amount: number | string;
   fee: number | string; funding_fee: number | string; opened_at: string; closed_at: string; settlement_status?: string;
+  position_origin?: string; realized_pnl?: number | string | null; settlement_note?: string;
+}
+export interface HistoryPage {
+  items: HistoryRow[];
+  exchange_refresh_required?: boolean;
+  pagination: { page: number; page_size: number; total: number; has_next: boolean; has_previous: boolean };
 }
 export interface OrderRow {
   id: string; record_key: string; source_id: number; order_kind: "limit" | "maker" | string;
@@ -70,7 +76,7 @@ export const tradeApi = {
   positions: (signal?: AbortSignal) => get<PositionRow[]>("/position/list", signal),
   margin: (signal?: AbortSignal) => get<MarginInfo>("/position/margin?fresh=1", signal),
   history: (filter: string, page: number, signal?: AbortSignal, pageSize = 20, localSnapshot = false) =>
-    get<{ items: HistoryRow[]; pagination: { page: number; page_size: number; total: number; has_next: boolean; has_previous: boolean } }>(`/position/history?filter=${filter}&page=${page}&page_size=${pageSize}${localSnapshot ? "&snapshot=local" : ""}`, signal),
+    get<HistoryPage>(`/position/history?filter=${filter}&page=${page}&page_size=${pageSize}${localSnapshot ? "&snapshot=local" : ""}`, signal),
   orders: (page: number, signal?: AbortSignal) =>
     get<{ items: OrderRow[]; pagination: { page: number; page_size: number; total: number; has_next: boolean; has_previous: boolean } }>(`/trade/order/list?page=${page}&page_size=20`, signal),
   accountInfo: (fresh: boolean, signal?: AbortSignal) => get<AccountInfo>(`/account/info${fresh ? "?fresh=1" : ""}`, signal),
