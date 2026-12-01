@@ -1,3 +1,11 @@
+## Web 信号观察列表（2026-12-01，北京时间）
+
+源码提交 **`6a39ef9`** 已推送 GitHub `codex/integrated-ios`，配套后端 **`integrated-quick-6a39ef9`** 与 Web 静态 release **`trade-web-20261201-watchlist-6a39ef9`** 已同源部署到 **47.80.22.243（首尔服务器）**。行情页左栏“信号”页签在三个信号类型上方新增橙红色“观察列表”选项（星形图标＋计数）；每条信号行最前面新增星形观察按钮，点击后该信号同时保留在原类型列表并进入观察列表，再次点击移出；观察列表跨类型汇总已观察信号，支持现有周期筛选，观察状态按账号保存。
+
+后端仅在 `/api/web/settings` 白名单中加入 `signalWatchlist` 键（信号标识字符串数组，去重、单条不超过 160 字符、最多 300 条），不改动信号计算、交易与资金链路；无新增数据库迁移。Web `npm test`、`tsc --noEmit`、`npm run build`、后端 `web` 22 项测试与 `git diff --check` 均通过。
+
+发布包 SHA-256 `1d56fbd529634547b9b0d1307f1f0a0ebbe87e9ee23f604dbd390a592d819dcc` 传输前后一致；IP 与 `ba.wow211.com` 双入口 index／JS／CSS／favicon／vendor 共 5 项资源均 200 且与构建哈希一致（index `32aaf80c617a7f7e…`、JS `1c302b269005b7be…`、CSS `bc0185ddccc63160…`）。生产设置接口实测：保存观察标识返回 200、重置为空返回 200、非数组值返回 400“观察列表须为信号标识字符串数组。”。四应用共用同一镜像，MySQL／Redis 未替换，3 个持仓保留，health 的 database／migrations／scheduler 全 true。旧后端 `integrated-quick-7e76ca4`、旧 Web `trade-web-20261201-maker-fill-7e76ca4` 保留可回退；证据在忽略目录 `.integration-runtime/SignalWatchlistDec1/`。**8.216.45.0（日本服务器）** 信号模块未变更。本地验收使用隔离 sqlite 与行情／信号 fetch 桩，未执行真实开平仓、划转或撤保护单。
+
 ## Web Maker 成交一体化追踪与交易 UI 收尾（2026-12-01，北京时间）
 
 源码提交 **`7e76ca4`** 已推送 GitHub `codex/integrated-ios`，配套后端 **`integrated-quick-7e76ca4`** 与 Web 静态 release **`trade-web-20261201-maker-fill-7e76ca4`** 已同源部署到 **47.80.22.243（首尔服务器）**。Maker 开仓等待弹窗改为一体化追踪：右上角关闭仅关界面（不撤单），持续显示成交数量 `filled/total` 进度，部分成交不再另弹成功界面，完全成交后同一弹窗转为成功态并仅保留单个「查看持仓」按钮；市价开仓成功弹窗同样改为右上角关闭＋单个长按钮。K 线区域左上角显示当前币种名称（13px，与行情币种同号）；「无需确认」开关仅在持仓页签显示；信号列表币种与时间之间新增按周期着色的圆角徽章（15m／1h／4h／1D 四色）。一并纳入并发会话的信号验证 UI 重构。

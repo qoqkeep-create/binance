@@ -1,5 +1,11 @@
 # 开发与验证
 
+## Web 信号观察列表（2026-12-01）
+
+行情页左栏信号栏新增“观察列表”页签与每行星形观察按钮，观察状态经 `/api/web/settings` 的 `signalWatchlist` 键按账号持久化（`server/web/validation.py` 白名单＋数组校验，`lib/account.ts` 偏好键，`SignalMarketRail.tsx` 切换与过滤，`signal-market-rail.css` 橙红配色）。观察列表汇总不限类型，周期按钮覆盖 `15m／1h／4h／1D`；计数与筛选基于最近 4 小时窗口。
+
+**验证范围**：`tsc --noEmit`、`npm test`（22 项）、`npm run build`、后端 `web` 22 项测试（含新增观察列表保存／重置／非法值拒绝用例）与 `git diff --check` 通过。本地隔离 sqlite＋行情／信号 fetch 桩下内置浏览器实测：观察页签置顶且橙红渲染（`#FF5C33`），星标点击后 EMA 列表内 BTC／SOL 星标填充且观察页签计数为 2，切到观察列表仅显示这两条，云端 PATCH 409 冲突后自动重试 200，数据库 `signalWatchlist` 落库，重载并重新打桩后观察状态从云端恢复。生产双入口 5 项资源哈希一致，`test@qq.com` 账号设置接口保存／重置／非法值拒绝验证后已恢复为空。未改动信号计算、交易与资金链路；未执行真实开平仓。
+
 ## Web 信号验证界面重构与历史待核对字号（2026-12-01）
 
 信号验证左栏顺序改为“信号→搜索币种→周期→开始验证”。“信号”改为自定义下拉 `VerifyTypeSelect`（按钮＋listbox 浮层，Esc／点击外部关闭），不再使用系统原生 `select`；搜索币种复用行情公共搜索框：`search-box search-trigger` 触发按钮打开与“添加自选”同规格的 `market-watchlist-dialog` 弹窗（`watchlist-search` 输入＋结果计数），选中后触发按钮与绿色 chip 同步显示并可取消。开始验证的结果以信号列表同款 `signal-market-item` 行（币种＋周期徽章＋相对时间）显示在左栏下方，K 线改为右侧大块区域 `signal-verify-chart` 内嵌同款 `KlineChart`，取消小图弹窗；单条点击按该条周期定位，再次“开始验证”重看当前周期全部点位，窄屏（≤700px）K 线区域最小 430px 高。持仓抽屉历史页签手动开单行的盈亏列“待核对”统一为与盈亏比列一致的 `500 11px` 字号。
