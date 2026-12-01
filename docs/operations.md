@@ -1,3 +1,9 @@
+## 信号列表保留窗口 4 小时改 3 天发布（2026-12-02，北京时间）
+
+功能提交 **`5e8015f`** 已推送 GitHub `codex/integrated-ios`，日本独立信号 release **`integrated-signal-5e8015f`** 已部署到 **8.216.45.0（日本服务器）**。根因：`signal_engine/ema.py` 的 `RECENT_SIGNAL_WINDOW_MS` 写死 4 小时，列表三源（EMA 多头回踩缓存、翻多回踩EMA144 与 MACD 反转的 DB 记录）共用此窗口做截止过滤，条目触发 4 小时即淡出。形态/MACD 信号记录按 flip 身份持久累积、每日保留清理只删 K 线／图表报告／账户流水而不删信号，数据一直在，仅被窗口挡住。本次把窗口改为 3 天（`3*24*60*60*1000`），一处常量三源共用，并同步硬编码 4h 的边界回归测试为 3 天；无新增迁移。
+
+**验证**：`SIGNAL_MODULE_ONLY=true` 隔离 sqlite 下 `signal_engine` 全套 73 项通过。为避开并发会话瞬时弄脏触发 porcelain 门禁，在 `5e8015f` 上建干净分离 worktree（复制忽略的 0600 日本凭证）执行 `quick_deploy_signal.py`，完成后清理 worktree 与凭证副本。经首尔公网反代实证：`https://47.80.22.243/integrated/v1/signal/list?interval=1h` 返回 code 200、75 条，最老条目 **2.871 天**（修复前最多约 0.167 天＝4 小时），`/integrated/v1/health` 的 database／migrations／scheduler 全 true。MySQL／Redis 容器保留，首尔交易后端与 Web 静态未切换。**口径说明**：翻多回踩EMA144／MACD 反转改后所有周期完整保留 3 天；EMA 多头回踩是“每币种最新一条”的状态扫描，只查最近约 222 根 K 线，1h／4h／1d 扫描窗口远超 3 天故满 3 天，15m 扫描窗口仅约 2.3 天故最多约 2.3 天，本轮未加宽该周期扫描窗口。旧信号 release 保留可回退；未执行真实开平仓。
+
 ## Web 右侧价格卡片恢复两行布局发布（2026-12-02，北京时间）
 
 源码提交 **`aec5d60`** 已推送 GitHub `codex/integrated-ios`，Web 静态 release **`trade-web-20261202-pricecard-restore-aec5d60`** 已原子切换（flock＋哈希校验＋`nginx -t`＋`os.replace`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。上一版单行价格卡片格式错乱，恢复为改版前两行：第一行币名左、星标右（space-between），第二行左侧大号价格（`clamp(18px,1.8vw,26px)`）、右侧涨跌竖向两行右对齐（`flex-direction: column`）；22px 卡片间距、单页堆叠、列宽 280px 与其余模块不变。后端容器、Nginx 与日本信号模块未切换，后端沿用 `integrated-quick-3ee1fad`。

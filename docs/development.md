@@ -38,7 +38,7 @@
 
 ## Web 信号观察列表（2026-12-01）
 
-行情页左栏信号栏新增“观察列表”页签与每行星形观察按钮，观察状态经 `/api/web/settings` 的 `signalWatchlist` 键按账号持久化（`server/web/validation.py` 白名单＋数组校验，`lib/account.ts` 偏好键，`SignalMarketRail.tsx` 切换与过滤，`signal-market-rail.css` 橙红配色）。观察列表汇总不限类型，周期按钮覆盖 `15m／1h／4h／1D`；计数与筛选基于最近 4 小时窗口。
+行情页左栏信号栏新增“观察列表”页签与每行星形观察按钮，观察状态经 `/api/web/settings` 的 `signalWatchlist` 键按账号持久化（`server/web/validation.py` 白名单＋数组校验，`lib/account.ts` 偏好键，`SignalMarketRail.tsx` 切换与过滤，`signal-market-rail.css` 橙红配色）。观察列表汇总不限类型，周期按钮覆盖 `15m／1h／4h／1D`；计数与筛选基于最近 3 天窗口。
 
 **验证范围**：`tsc --noEmit`、`npm test`（22 项）、`npm run build`、后端 `web` 22 项测试（含新增观察列表保存／重置／非法值拒绝用例）与 `git diff --check` 通过。本地隔离 sqlite＋行情／信号 fetch 桩下内置浏览器实测：观察页签置顶且橙红渲染（`#FF5C33`），星标点击后 EMA 列表内 BTC／SOL 星标填充且观察页签计数为 2，切到观察列表仅显示这两条，云端 PATCH 409 冲突后自动重试 200，数据库 `signalWatchlist` 落库，重载并重新打桩后观察状态从云端恢复。生产双入口 5 项资源哈希一致，`test@qq.com` 账号设置接口保存／重置／非法值拒绝验证后已恢复为空。未改动信号计算、交易与资金链路；未执行真实开平仓。
 
