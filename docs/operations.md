@@ -1,3 +1,9 @@
+## Web 右侧盘面单页堆叠布局发布（2026-12-02，北京时间）
+
+源码提交 **`fc2e451`** 已推送 GitHub `codex/integrated-ios`，Web 静态 release **`trade-web-20261202-insight-stack-fc2e451`** 已原子切换（`ln -sfn` 绝对路径＋`os.replace`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。右侧面板删除盘面／交易双切页，改为单页堆叠：价格卡片独立置顶（币名、收藏星标、价格、涨跌一行显示）、交易模块整卡、剩余盘面信息（短线情绪／动能状态／关键位置）整卡、合约分析助手按钮收尾；面板列宽 238→280px（≤1180px 窄屏 205→250px），K 线区相应略缩。同批纳入并发会话已完成的手动止盈线改暗橙 `#D97706` 与持仓抽屉止盈单元格盈亏展示。后端容器、Nginx 与日本信号模块未切换。
+
+**验证**：`npm test`（`tradePanel.test.mjs`／`klineChart.test.mjs` 契约同步为单页堆叠与一行价格卡片）、`npm run build`、`git diff --check` 通过。发布包 tar SHA-256 `ecf79d2ccad643c9e2fd477d1502ef936beeacf593b4c1d43da937acad7a9feb`；线上 index `068d775b24466885cd7cb76ab3b8105d5eda76b16c7e210e7ab1b5e9e60cd158`、JS `9dc0f7281195b2a56e7d2d53982619ca264967c81ab0eab8aecc8d67d2d5609b`、CSS `9c2b3b844a25c2e5ef476bd80adc78c4dc9a9ff5c05b3842e9fdb76459a527fc`，`ba.wow211.com` 与 `https://47.80.22.243/integrated/market` 双入口 `?cb=` 哈希与本地构建逐字节一致。内置浏览器以 test@qq.com 实测线上 DOM：面板顺序为价格卡片→交易卡片→盘面卡片→助手按钮，价格卡片内币名／星标／价格／涨跌同一行且无横向溢出，价格卡片与交易卡片间距 22px；`grid-template-columns` 量测在窄视口下走响应式列。旧 Web `trade-web-20261202-manual-tp-34690f5` 保留可回退；证据在忽略目录 `.integration-runtime/InsightStackDec2/`。未改动任何交易、资金与信号链路，未执行真实开平仓。
+
 ## Web 手动止盈设置与交易设置改名发布（2026-12-02，北京时间）
 
 源码提交 **`272001e`**（功能）＋**`34690f5`**（止盈回填价去尾零修复）已推送 GitHub `codex/integrated-ios`，Web 静态 release **`trade-web-20261202-manual-tp-34690f5`** 已原子切换（`ln -sfn` 绝对路径）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。持仓抽屉「市价止盈」列改名「止盈」并接入设置弹窗（只做 Maker／市价二选一＋止盈价输入，多单须高于现价、空单须低于，命令沿用 iOS 同源 `take-profit`，支持改价与取消）；K 线紫色虚线标识手动止盈，左端信息条芯片显示止盈盈亏、右侧价格轴显示止盈价签；交易面板「开仓设置」改名「交易设置」。后端容器、Nginx 与日本信号模块未切换。
