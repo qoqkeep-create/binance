@@ -1,8 +1,8 @@
 ## Web 手动仓历史信息与盈亏栏修复（2026-12-01，北京时间）
 
-本次 Web 发布包含盈亏统计文案和手动仓历史信息修复。历史页先读本地快照，再按 `exchange_refresh_required` 自动读取完整历史，手动仓的可用成交价、盈亏、手续费等字段会显示，未知字段显示“待核对”。
+Web 静态 release **`trade-web-20261201-manual-history-5ad1df8`** 已原子切换到 **47.80.22.243（首尔服务器）**。本次包含盈亏统计文案和手动仓历史信息修复。历史页先读本地快照，再按 `exchange_refresh_required` 自动读取完整历史，手动仓的可用成交价、盈亏、手续费等字段会显示，未知字段显示“待核对”。
 
-本地 `npm test`、`npm run build` 和 `git diff --check` 通过。未执行真实交易。
+本地 `npm test`、`npm run build` 和 `git diff --check` 通过。IP 与 `ba.wow211.com` 双入口资源哈希一致，JS SHA-256 `57d22f8ffbc1844320333ad07650c17118f7ca32bce9ee6d99533b053d250119`，CSS SHA-256 `ced971d6f0629d83fbb2ef17aacd5f7f11c764760ad14bd793e381441496ad22`，health 的 database／migrations／scheduler 全 true。未执行真实交易。
 
 ## Web 持仓盈亏汇总与批量平仓发布（2026-12-01，北京时间）
 
