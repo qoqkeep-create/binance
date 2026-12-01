@@ -215,9 +215,20 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
     try {
       const nextPage = historyPage + 1;
       const data = await tradeApi.history("all", nextPage, undefined, 10, true);
-      setHistory((current) => [...current, ...data.items]);
-      setHistoryPage(data.pagination.page);
-      setHistoryHasMore(data.pagination.has_next);
+      let pageItems = data.items;
+      let pagination = data.pagination;
+      if (data.exchange_refresh_required) {
+        try {
+          const refreshed = await tradeApi.history("all", nextPage, undefined, 10, false);
+          pageItems = refreshed.items;
+          pagination = refreshed.pagination;
+        } catch {
+          setNotice("历史财务信息同步失败，已保留本地记录");
+        }
+      }
+      setHistory((current) => [...current, ...pageItems]);
+      setHistoryPage(pagination.page);
+      setHistoryHasMore(pagination.has_next);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "更多历史加载失败");
     } finally {

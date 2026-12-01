@@ -88,7 +88,7 @@ SETTLEMENT_BILL_WINDOW_MS = 10 * 60 * 1000
 POSITION_EXCHANGE_CACHE_TTL_SECONDS = 10
 EXTERNAL_HISTORY_CACHE_TTL_SECONDS = 30
 EXTERNAL_HISTORY_FETCH_LIMIT = 40
-EXTERNAL_HISTORY_MATCH_WINDOW_SECONDS = 15 * 60
+EXTERNAL_HISTORY_MATCH_WINDOW_SECONDS = 6 * 60 * 60
 AUTO_CLOSE_MIN_ORDER_AGE_SECONDS = 20
 AUTO_CLOSE_CONFIRMATION_GAP_SECONDS = 3
 AUTO_CLOSE_CANDIDATE_TTL_SECONDS = 180
@@ -547,7 +547,18 @@ def _match_external_history_segment(
     segments: list[dict[str, Any]],
     used_indexes: set[int],
 ) -> Optional[dict[str, Any]]:
-    if not order.closed_at or not order.open_price or order.open_price <= 0 or order.size <= 0:
+    if not order.closed_at or not order.open_price or order.open_price <= 0:
+        return None
+    # Match against the live full quantity, not the partial size frozen at
+    # adoption: exchange_size while open, and the full notional preserved as
+    # position_amount/open_price after close zeroes exchange_size. This lets a
+    # gradually filled manual position reconcile once it is closed.
+    local_size = abs(_to_decimal(order.exchange_size))
+    if local_size <= 0:
+        local_size = abs(_to_decimal(order.position_amount)) / order.open_price
+    if local_size <= 0:
+        local_size = abs(_to_decimal(order.size))
+    if local_size <= 0:
         return None
     expected_inst_id = to_inst_id(order.symbol)
     expected_direction = "long" if order.side == 0 else "short"
@@ -571,7 +582,7 @@ def _match_external_history_segment(
         if open_price <= 0 or close_price <= 0 or close_size <= 0:
             continue
         price_delta = abs(open_price - order.open_price) / order.open_price
-        size_delta = abs(close_size - abs(order.size)) / abs(order.size)
+        size_delta = abs(close_size - local_size) / local_size
         # The local snapshot is the only reliable identity for a manual order.
         # Require both price and quantity to remain close enough before using a
         # nearby exchange segment; an ambiguous segment stays explicitly unknown.
@@ -613,6 +624,9 @@ def _apply_external_history_segment(order: Order, segment: dict[str, Any]) -> bo
     order.settlement_status = Order.SETTLEMENT_STATUS_ESTIMATED
     order.settlement_error = "已从币安成交历史核对；接管前的加仓、减仓可能未完全纳入"
     order.settled_at = timezone.now()
+    close_time = _external_history_segment_time(segment)
+    if close_time is not None:
+        order.closed_at = close_time
     order.settlement_retry_count = 0
     order.settlement_next_retry_at = None
     order.save(
@@ -627,6 +641,7 @@ def _apply_external_history_segment(order: Order, segment: dict[str, Any]) -> bo
             "settlement_status",
             "settlement_error",
             "settled_at",
+            "closed_at",
             "settlement_retry_count",
             "settlement_next_retry_at",
         ]

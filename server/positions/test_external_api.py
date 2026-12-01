@@ -315,6 +315,88 @@ class ExternalPositionApiTests(APITestCase):
         self.assertEqual(self.order.realized_fee, Decimal("-0.2"))
         self.exchange.get_positions_history.assert_called_once_with(limit=40)
 
+    def test_manual_history_reconciles_gradually_filled_position_using_full_quantity(self):
+        # Adopted while only partially filled (size frozen at 0.4), later fully
+        # filled to 1 and closed. Close zeroes exchange_size, but the full
+        # notional survives in position_amount, so reconciliation must use the
+        # full quantity rather than the partial adoption size.
+        self.order.status = 1
+        self.order.closed_at = timezone.now()
+        self.order.size = Decimal("0.4")
+        self.order.exchange_size = Decimal("0")
+        self.order.open_price = Decimal("100")
+        self.order.position_amount = Decimal("100")
+        self.order.pnl = None
+        self.order.pnl_ratio = None
+        self.order.close_price = None
+        self.order.realized_pnl = None
+        self.order.realized_fee = None
+        self.order.realized_funding_fee = None
+        self.order.save(update_fields=[
+            "status", "closed_at", "size", "exchange_size", "open_price",
+            "position_amount", "pnl", "pnl_ratio", "close_price",
+            "realized_pnl", "realized_fee", "realized_funding_fee",
+        ])
+        close_time = str(int(self.order.closed_at.timestamp() * 1000))
+        self.exchange.get_positions_history.return_value = {"data": [{
+            "instId": "BTC-USDT-SWAP",
+            "direction": "long",
+            "openAvgPx": "100",
+            "closeAvgPx": "110",
+            "closeTotalPos": "1",
+            "realizedPnl": "10",
+            "fee": "0.2",
+            "fundingFee": "-0.1",
+            "uTime": close_time,
+        }]}
+
+        response = self.client.get("/v1/position/history")
+
+        self.assertEqual(response.status_code, 200)
+        row = response.data["data"]["items"][0]
+        self.assertEqual(row["close_price"], "110")
+        self.assertEqual(row["pnl"], "9.70000000")
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.pnl, Decimal("9.7"))
+
+    def test_manual_history_aligns_closed_at_to_exchange_close_time(self):
+        # The local closed_at is the detection moment, which can lag the real
+        # exchange close. A match within the widened window must still succeed
+        # and rewrite closed_at to the exchange's real close time.
+        detection_time = timezone.now()
+        real_close = detection_time - timedelta(hours=1)
+        self.order.status = 1
+        self.order.closed_at = detection_time
+        self.order.pnl = None
+        self.order.pnl_ratio = None
+        self.order.close_price = None
+        self.order.realized_pnl = None
+        self.order.realized_fee = None
+        self.order.realized_funding_fee = None
+        self.order.save(update_fields=[
+            "status", "closed_at", "pnl", "pnl_ratio", "close_price",
+            "realized_pnl", "realized_fee", "realized_funding_fee",
+        ])
+        close_time = str(int(real_close.timestamp() * 1000))
+        self.exchange.get_positions_history.return_value = {"data": [{
+            "instId": "BTC-USDT-SWAP",
+            "direction": "long",
+            "openAvgPx": "100",
+            "closeAvgPx": "110",
+            "closeTotalPos": "1",
+            "realizedPnl": "10",
+            "fee": "0.2",
+            "fundingFee": "-0.1",
+            "uTime": close_time,
+        }]}
+
+        response = self.client.get("/v1/position/history")
+
+        self.assertEqual(response.status_code, 200)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.pnl, Decimal("9.7"))
+        self.assertEqual(int(self.order.closed_at.timestamp()), int(real_close.timestamp()))
+
     def test_manual_history_snapshot_requests_exchange_follow_up_for_missing_financials(self):
         self.order.status = 1
         self.order.closed_at = timezone.now()

@@ -1206,8 +1206,12 @@ def reconcile_external_order(order, client, pos_mode, position):
             positive(position["avgPx"]),
         )
         order.exchange_size, order.open_price = quantity, entry
+        # Track the live full quantity so a gradually filled position is not
+        # frozen at its partial adoption size; close zeroes exchange_size, so
+        # size must carry the final quantity into history reconciliation.
+        order.size = quantity
         order.position_amount = quantity * entry
-        order.save(update_fields=["exchange_size", "open_price", "position_amount"])
+        order.save(update_fields=["exchange_size", "open_price", "size", "position_amount"])
         if order.stop_loss_amount <= 0:
             risk = _risk_amount(order.user, order.trading_mode)
             if risk <= 0:
