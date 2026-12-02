@@ -282,6 +282,12 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
     if (!rect) return null;
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   }
+  // 表面层 pointer-events:none，命中判定只能按 K 线主图矩形的几何包含做。
+  function inSurface(event: { clientX: number; clientY: number }) {
+    const rect = surfaceRef.current?.getBoundingClientRect();
+    if (!rect) return false;
+    return event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom;
+  }
   function dataPoint(event: { clientX: number; clientY: number }) {
     const point = pixelPoint(event);
     if (!point) return null;
@@ -295,6 +301,16 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
       if (!event.isPrimary || event.button !== 0 || (event.target as HTMLElement).closest(".kline-click-menu")) return;
       if ((event.target as HTMLElement).closest(".position-tool-resize-handle, .position-tool-edge, .position-tool-line, .position-tool-detail, .chart-line-tool, .chart-line-editor")) return;
       const live = liveRef.current;
+      if (live.activeTool || live.activeLineTool) {
+        // 工具按钮的切换交给按钮自身 onClick，绘图/取消只看 K 线区域内外。
+        if ((event.target as HTMLElement).closest(".position-tool-trigger")) return;
+        if (!inSurface(event)) {
+          onActiveToolChange(null);
+          onActiveLineToolChange(null);
+          setDraft(null);
+          return;
+        }
+      }
       const point = dataPoint(event);
       if (!point) return;
       if (live.activeLineTool) {
@@ -395,6 +411,7 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
     if (live.lineDrag) { setLineDrag(null); document.body.style.cursor = ""; return; }
     if (live.moveDrag) { setMoveDrag(null); return; }
     if (!live.draft) return;
+    if (!inSurface(event)) { setDraft(null); onActiveToolChange(null); return; }
     const point = dataPoint(event);
     let finished: Draft | null = point ? { ...live.draft, endTime: point.t, targetPrice: point.p, stopPrice: point.p } : null;
     // 单击（未拖动）落一个初始尺寸框：宽＝可见根数 18%、高＝视窗高度 1/3，保持同层。
