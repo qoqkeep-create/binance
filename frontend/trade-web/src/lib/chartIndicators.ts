@@ -4,6 +4,7 @@ import { DEFAULT_INDICATORS, type IndicatorSettings } from "./indicatorSettings.
 export interface SupertrendPoint { value: number | null; direction: 1 | -1 | null }
 export interface MacdPoint { dif: number | null; dea: number | null; histogram: number | null }
 export interface StochPoint { k: number | null; d: number | null }
+export interface KdjPoint { k: number | null; d: number | null; j: number | null }
 export interface BollPoint { upper: number | null; mid: number | null; lower: number | null }
 
 export interface ChartIndicatorSeries {
@@ -15,6 +16,7 @@ export interface ChartIndicatorSeries {
   boll: BollPoint[];
   macd: MacdPoint[];
   stoch: StochPoint[];
+  kdj: KdjPoint[];
 }
 
 function ema(values: Array<number | null>, length: number): Array<number | null> {
@@ -139,6 +141,31 @@ function stochRsi(closes: number[], rsiLength = 14, stochLength = 14, kLength = 
   return closes.map((_, index) => ({ k: k[index], d: d[index] }));
 }
 
+/** KDJ：对齐 iOS advanceKDJ——窗口 period 内高低算 RSV（平盘取 0），K/D 以 50 起步平滑，J=3K−2D。 */
+function kdj(candles: Candle[], period = 9, kSmoothing = 3, dSmoothing = 3): KdjPoint[] {
+  const result: KdjPoint[] = candles.map(() => ({ k: null, d: null, j: null }));
+  let kValue = 50;
+  let dValue = 50;
+  for (let index = period - 1; index < candles.length; index += 1) {
+    let highest = -Infinity;
+    let lowest = Infinity;
+    for (let win = index - period + 1; win <= index; win += 1) {
+      highest = Math.max(highest, candles[win].high);
+      lowest = Math.min(lowest, candles[win].low);
+    }
+    const range = highest - lowest;
+    const rsv = range > 0 ? (100 * (candles[index].close - lowest)) / range : 0;
+    const nextK = (kValue * (kSmoothing - 1) + rsv) / kSmoothing;
+    const nextD = (dValue * (dSmoothing - 1) + nextK) / dSmoothing;
+    const nextJ = 3 * nextK - 2 * nextD;
+    if (!Number.isFinite(nextK) || !Number.isFinite(nextD) || !Number.isFinite(nextJ)) continue;
+    kValue = nextK;
+    dValue = nextD;
+    result[index] = { k: nextK, d: nextD, j: nextJ };
+  }
+  return result;
+}
+
 /** 布林带：SMA 中轨 ± 倍数×总体标准差（对齐 TradingView BOLL 口径，除 N 不除 N−1）。 */
 function boll(closes: number[], period = 20, multiplier = 2): BollPoint[] {
   const result: BollPoint[] = closes.map(() => ({ upper: null, mid: null, lower: null }));
@@ -159,6 +186,7 @@ export function buildChartIndicators(candles: Candle[], settings: IndicatorSetti
   const closes = ordered.map((candle) => candle.close);
   const macdPoints = macd(closes, settings.macd.fast, settings.macd.slow, settings.macd.signal);
   const stochPoints = stochRsi(closes, settings.stoch.rsi, settings.stoch.stoch, settings.stoch.k, settings.stoch.d);
+  const kdjPoints = kdj(ordered, settings.kdj.period, settings.kdj.k, settings.kdj.d);
   const supertrendPoints = supertrend(ordered, settings.supertrend.period, settings.supertrend.multiplier);
   return {
     times: ordered.map((candle) => candle.time),
@@ -169,5 +197,6 @@ export function buildChartIndicators(candles: Candle[], settings: IndicatorSetti
     boll: boll(closes, settings.boll.period, settings.boll.multiplier),
     macd: macdPoints,
     stoch: stochPoints,
+    kdj: kdjPoints,
   };
 }

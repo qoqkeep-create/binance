@@ -40,12 +40,22 @@ export interface StochSettings {
   kColor: string;
   dColor: string;
 }
+export interface KdjSettings {
+  enabled: boolean;
+  period: number;
+  k: number;
+  d: number;
+  kColor: string;
+  dColor: string;
+  jColor: string;
+}
 export interface IndicatorSettings {
   ema: EmaSettings;
   supertrend: SupertrendSettings;
   boll: BollSettings;
   macd: MacdSettings;
   stoch: StochSettings;
+  kdj: KdjSettings;
 }
 
 /** Shared green used by the verification CTA and all positive/active states. */
@@ -61,6 +71,7 @@ export const DEFAULT_INDICATORS: IndicatorSettings = {
   boll: { enabled: true, period: 20, multiplier: 2, upColor: "#F0B90B", midColor: BRAND_GREEN, lowColor: "#F63C55" },
   macd: { enabled: true, fast: 12, slow: 26, signal: 9, difColor: BRAND_GREEN, deaColor: "#71269C", upColor: BRAND_GREEN, downColor: "#F63C55" },
   stoch: { enabled: true, rsi: 14, stoch: 14, k: 3, d: 3, kColor: BRAND_GREEN, dColor: "#71269C" },
+  kdj: { enabled: true, period: 9, k: 3, d: 3, kColor: BRAND_GREEN, dColor: "#3860F6", jColor: "#71269C" },
 };
 
 const isHex = (value: unknown): value is string => typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value);
@@ -141,6 +152,20 @@ function mergeStoch(raw: unknown): StochSettings {
   };
 }
 
+function mergeKdj(raw: unknown): KdjSettings {
+  const base = DEFAULT_INDICATORS.kdj;
+  const value = (raw ?? {}) as Partial<KdjSettings>;
+  return {
+    enabled: isBool(value.enabled) ? value.enabled : base.enabled,
+    period: isPosInt(value.period) ? value.period : base.period,
+    k: isPosInt(value.k) ? value.k : base.k,
+    d: isPosInt(value.d) ? value.d : base.d,
+    kColor: normalizeColor(value.kColor, base.kColor),
+    dColor: normalizeColor(value.dColor, base.dColor),
+    jColor: normalizeColor(value.jColor, base.jColor),
+  };
+}
+
 /** Lenient merge so partial or legacy stored values fall back to iOS defaults per field. */
 export function mergeIndicatorSettings(raw: unknown): IndicatorSettings {
   const value = (raw ?? {}) as Partial<IndicatorSettings>;
@@ -150,5 +175,6 @@ export function mergeIndicatorSettings(raw: unknown): IndicatorSettings {
     boll: mergeBoll(value.boll),
     macd: mergeMacd(value.macd),
     stoch: mergeStoch(value.stoch),
+    kdj: mergeKdj(value.kdj),
   };
 }

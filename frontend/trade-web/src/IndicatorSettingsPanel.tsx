@@ -5,7 +5,7 @@ import type { IndicatorSettings } from "./lib/indicatorSettings";
 import { hexToHsv, hexToRgb, hsvToHex, normalizeHex, parseRgbDraft, rgbToHex, type HsvColor } from "./lib/colorFormat";
 import "./indicator-settings.css";
 
-type TabKey = "st" | "ema" | "boll" | "macd" | "rsi";
+type TabKey = "st" | "ema" | "boll" | "macd" | "rsi" | "kdj";
 
 const TABS: Array<{ key: TabKey; label: string }> = [
   { key: "st", label: "ST" },
@@ -13,6 +13,7 @@ const TABS: Array<{ key: TabKey; label: string }> = [
   { key: "boll", label: "BOLL" },
   { key: "macd", label: "MACD" },
   { key: "rsi", label: "RSI" },
+  { key: "kdj", label: "KDJ" },
 ];
 
 // 点击区域只落在输入框/颜色块本身，标签文字不参与交互。
@@ -276,6 +277,18 @@ export default function IndicatorSettingsPanel({ settings, onChange, onClose }: 
           <div className="ind-row">
             <ColorField label="K 线" value={settings.stoch.kColor} onChange={(value) => set({ stoch: { ...settings.stoch, kColor: value } })} />
             <ColorField label="D 线" value={settings.stoch.dColor} onChange={(value) => set({ stoch: { ...settings.stoch, dColor: value } })} />
+          </div>
+        </>}
+        {active === "kdj" && <>
+          <div className="ind-row">
+            <NumberField label="周期" value={settings.kdj.period} onChange={(value) => set({ kdj: { ...settings.kdj, period: value } })} />
+            <NumberField label="K 平滑" value={settings.kdj.k} onChange={(value) => set({ kdj: { ...settings.kdj, k: value } })} />
+            <NumberField label="D 平滑" value={settings.kdj.d} onChange={(value) => set({ kdj: { ...settings.kdj, d: value } })} />
+          </div>
+          <div className="ind-row">
+            <ColorField label="K 线" value={settings.kdj.kColor} onChange={(value) => set({ kdj: { ...settings.kdj, kColor: value } })} />
+            <ColorField label="D 线" value={settings.kdj.dColor} onChange={(value) => set({ kdj: { ...settings.kdj, dColor: value } })} />
+            <ColorField label="J 线" value={settings.kdj.jColor} onChange={(value) => set({ kdj: { ...settings.kdj, jColor: value } })} />
           </div>
         </>}
       </div>

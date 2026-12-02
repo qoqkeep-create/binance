@@ -31,7 +31,7 @@ import "./kline-chart.css";
 const INTERVALS: readonly ChartInterval[] = ["3m", "5m", "15m", "1h", "4h", "1d"];
 const HISTORY_LIMIT = 300;
 // 自适应高度比例：主图 70%，两个副图各 15%。
-const PANE_STRETCH = { main: 70, sub: 15 };
+const PANE_STRETCH = { main: 70, sub: 12 };
 const RIGHT_OFFSET = 5;
 const NO_SIGNAL_MARKERS: SignalMarker[] = [];
 
@@ -84,11 +84,12 @@ function lineData(times: number[], values: Array<number | null>): LinePoint[] {
 
 function applyPaneLayout(chart: IChartApi, settings: IndicatorSettings) {
   const panes = chart.panes();
-  if (panes.length < 3) return;
-  const enabledSubs = (settings.macd.enabled ? 1 : 0) + (settings.stoch.enabled ? 1 : 0);
+  if (panes.length < 4) return;
+  const enabledSubs = (settings.macd.enabled ? 1 : 0) + (settings.stoch.enabled ? 1 : 0) + (settings.kdj.enabled ? 1 : 0);
   panes[0].setStretchFactor(100 - PANE_STRETCH.sub * enabledSubs);
   panes[1].setStretchFactor(settings.macd.enabled ? PANE_STRETCH.sub : 0);
   panes[2].setStretchFactor(settings.stoch.enabled ? PANE_STRETCH.sub : 0);
+  panes[3].setStretchFactor(settings.kdj.enabled ? PANE_STRETCH.sub : 0);
 }
 
 const crosshairWeekdays = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
@@ -136,6 +137,9 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   const macdDeaRef = useRef<ISeriesApi<"Line"> | null>(null);
   const stochKRef = useRef<ISeriesApi<"Line"> | null>(null);
   const stochDRef = useRef<ISeriesApi<"Line"> | null>(null);
+  const kdjKRef = useRef<ISeriesApi<"Line"> | null>(null);
+  const kdjDRef = useRef<ISeriesApi<"Line"> | null>(null);
+  const kdjJRef = useRef<ISeriesApi<"Line"> | null>(null);
   const signalViewRef = useRef<ReturnType<typeof createSignalMarkerView> | null>(null);
   const signalSeriesRef = useRef<ISeriesApi<"Custom", Time, MarkerSeriesData> | null>(null);
   const alignedMarkers = useMemo(() => markers.filter((marker) => Number.isFinite(marker.time) && Number.isFinite(marker.price)).map((marker) => ({ ...marker, time: signalCandleTime(marker.time, intervalSeconds[selectedInterval]) })), [markers, selectedInterval]);
@@ -149,7 +153,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   const [signalFocusStatus, setSignalFocusStatus] = useState<"idle" | "loading" | "missing" | "error">("idle");
   const candlesLoadingRef = useRef(false);
   const candlesRef = useRef<Candle[]>([]);
-  const paneLegendRefs = useRef<Array<HTMLDivElement | null>>([null, null]);
+  const paneLegendRefs = useRef<Array<HTMLDivElement | null>>([null, null, null]);
   const indicatorsRef = useRef<ChartIndicatorSeries | null>(null);
   const crosshairActiveRef = useRef(false);
   const symbolRef = useRef<string | null>(null);
@@ -366,6 +370,14 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
         + `<span style="color:${config.stoch.kColor}">%K ${fmt2(point.k)}</span>`
         + `<span style="color:${config.stoch.dColor}">%D ${fmt2(point.d)}</span>`;
     }
+    const kdjLegend = paneLegendRefs.current[2];
+    if (kdjLegend) {
+      const point = indicators.kdj[index];
+      kdjLegend.innerHTML = `${kdjLegend.dataset.name ?? ""}`
+        + `<span style="color:${config.kdj.kColor}">K ${fmt2(point.k)}</span>`
+        + `<span style="color:${config.kdj.dColor}">D ${fmt2(point.d)}</span>`
+        + `<span style="color:${config.kdj.jColor}">J ${fmt2(point.j)}</span>`;
+    }
   };
   const clearCrosshair = () => {
     crosshairActiveRef.current = false;
@@ -424,6 +436,9 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       macdDeaRef.current?.update(linePoint(times[last], indicators.macd[last].dea));
       stochKRef.current?.update(linePoint(times[last], indicators.stoch[last].k));
       stochDRef.current?.update(linePoint(times[last], indicators.stoch[last].d));
+      kdjKRef.current?.update(linePoint(times[last], indicators.kdj[last].k));
+      kdjDRef.current?.update(linePoint(times[last], indicators.kdj[last].d));
+      kdjJRef.current?.update(linePoint(times[last], indicators.kdj[last].j));
       if (!crosshairActiveRef.current) refreshLegends(last);
       syncPositionLines(positionRef.current, candle.close);
       if (!chartTickPendingRef.current) {
@@ -475,6 +490,12 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     stochDRef.current?.setData(lineData(times, indicators.stoch.map((point) => point.d)));
     stochKRef.current?.applyOptions({ color: config.stoch.kColor, visible: config.stoch.enabled });
     stochDRef.current?.applyOptions({ color: config.stoch.dColor, visible: config.stoch.enabled });
+    kdjJRef.current?.setData(lineData(times, indicators.kdj.map((point) => point.j)));
+    kdjDRef.current?.setData(lineData(times, indicators.kdj.map((point) => point.d)));
+    kdjKRef.current?.setData(lineData(times, indicators.kdj.map((point) => point.k)));
+    kdjKRef.current?.applyOptions({ color: config.kdj.kColor, visible: config.kdj.enabled });
+    kdjDRef.current?.applyOptions({ color: config.kdj.dColor, visible: config.kdj.enabled });
+    kdjJRef.current?.applyOptions({ color: config.kdj.jColor, visible: config.kdj.enabled });
     syncPositionLines(positionRef.current, candles[last].close);
     applyPaneLayout(chart, config);
     setMainPaneHeight(chart.panes()[0]?.getHeight() ?? 0);
@@ -485,6 +506,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     const legendSpecs = [
       { pane: panes[1], enabled: config.macd.enabled, text: `MACD(${config.macd.fast},${config.macd.slow},${config.macd.signal})` },
       { pane: panes[2], enabled: config.stoch.enabled, text: `StochRSI(${config.stoch.rsi},${config.stoch.stoch},${config.stoch.k},${config.stoch.d})` },
+      { pane: panes[3], enabled: config.kdj.enabled, text: `KDJ(${config.kdj.period},${config.kdj.k},${config.kdj.d})` },
     ];
     legendSpecs.forEach((spec, index) => {
       // getHTMLElement 返回 tr，不能挂绝对定位子节点；取 pane 画布的 relative 容器。
@@ -642,6 +664,10 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     // D 先加、K 后加：绿 K 压在紫 D 之上。
     stochDRef.current = chart.addSeries(LineSeries, { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, ...fixedRange, ...NO_CROSSHAIR_MARKER }, 2);
     stochKRef.current = chart.addSeries(LineSeries, { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, ...fixedRange, ...NO_CROSSHAIR_MARKER }, 2);
+    // KDJ 固定 0–100 轴（对齐 iOS yAxisPolicy .fixed(0,100)）；J 先加、D 次之、K 最后压顶。
+    kdjJRef.current = chart.addSeries(LineSeries, { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, ...fixedRange, ...NO_CROSSHAIR_MARKER }, 3);
+    kdjDRef.current = chart.addSeries(LineSeries, { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, ...fixedRange, ...NO_CROSSHAIR_MARKER }, 3);
+    kdjKRef.current = chart.addSeries(LineSeries, { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, ...fixedRange, ...NO_CROSSHAIR_MARKER }, 3);
     // Pane separator drags do not resize the chart container. Keep every main
     // pane overlay clipped to the actual pane after those drags and study toggles.
     const mainPaneObserver = new ResizeObserver(() => {
@@ -808,7 +834,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       emaRefs.current = [null, null, null];
       bollUpRef.current = bollMidRef.current = bollLowRef.current = null;
       stLineRef.current = null;
-      paneLegendRefs.current = [null, null];
+      paneLegendRefs.current = [null, null, null];
       posLineRefs.current = new Map();
       posLabelRefs.current.forEach((el) => el.remove());
       posLabelRefs.current = new Map();
@@ -817,6 +843,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       labelLayerRef.current = null;
       macdHistRef.current = macdDifRef.current = macdDeaRef.current = null;
       stochKRef.current = stochDRef.current = null;
+      kdjKRef.current = kdjDRef.current = kdjJRef.current = null;
     };
   }, []);
 
@@ -1098,6 +1125,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
             <button type="button" className={`indicator-toggle ${settings.boll.enabled ? "active" : ""}`} aria-label="布林带" title="布林带开关" aria-pressed={settings.boll.enabled} onClick={() => toggleIndicator({ boll: { ...settings.boll, enabled: !settings.boll.enabled } })}>BOLL</button>
             <button type="button" className={`indicator-toggle ${settings.macd.enabled ? "active" : ""}`} aria-label="MACD" title="MACD 开关" aria-pressed={settings.macd.enabled} onClick={() => toggleIndicator({ macd: { ...settings.macd, enabled: !settings.macd.enabled } })}>MACD</button>
             <button type="button" className={`indicator-toggle ${settings.stoch.enabled ? "active" : ""}`} aria-label="StochRSI" title="StochRSI 开关" aria-pressed={settings.stoch.enabled} onClick={() => toggleIndicator({ stoch: { ...settings.stoch, enabled: !settings.stoch.enabled } })}>RSI</button>
+            <button type="button" className={`indicator-toggle ${settings.kdj.enabled ? "active" : ""}`} aria-label="KDJ" title="KDJ 开关" aria-pressed={settings.kdj.enabled} onClick={() => toggleIndicator({ kdj: { ...settings.kdj, enabled: !settings.kdj.enabled } })}>KDJ</button>
           </div>
           {insightToggle}
         </div>

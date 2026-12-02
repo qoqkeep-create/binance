@@ -19,8 +19,14 @@ for (const marker of ["createChart", "CandlestickSeries", "LineSeries", 'from "l
 if (!source.includes('buildChartIndicators, type ChartIndicatorSeries } from "./lib/chartIndicators"')) {
   throw new Error("K-line chart must reuse the shared indicator series");
 }
-for (const marker of ["ema21", "ema55", "ema144", "supertrend", "macd", "stoch"]) {
+for (const marker of ["ema21", "ema55", "ema144", "supertrend", "macd", "stoch", "kdj"]) {
   if (!indicators.includes(marker)) throw new Error(`Indicator series missing ${marker}`);
+}
+if (!indicators.includes("rsv = range > 0 ? (100 * (candles[index].close - lowest)) / range : 0") || !indicators.includes("3 * nextK - 2 * nextD")) {
+  throw new Error("KDJ must mirror the iOS advanceKDJ (flat-range RSV=0, J=3K−2D)");
+}
+if (!indicators.includes("let kValue = 50;") || !indicators.includes("let dValue = 50;")) {
+  throw new Error("KDJ K/D must seed at 50 like iOS");
 }
 if (!indicators.includes("2 * (dif[index]! - dea[index]!)")) {
   throw new Error("MACD histogram must follow the iOS 2×(DIF−DEA) convention");
@@ -28,8 +34,8 @@ if (!indicators.includes("2 * (dif[index]! - dea[index]!)")) {
 if (!indicators.includes("multiplier = 6") || !indicators.includes("length = 10")) {
   throw new Error("Supertrend must mirror the iOS 10/×6 parameters");
 }
-if (!source.includes("const PANE_STRETCH = { main: 70, sub: 15 }") || !source.includes("panes[1].setStretchFactor(settings.macd.enabled ? PANE_STRETCH.sub : 0)") || !source.includes("panes[2].setStretchFactor(settings.stoch.enabled ? PANE_STRETCH.sub : 0)")) {
-  throw new Error("Sub-panes must use the adaptive 70/15/15 stretch layout");
+if (!source.includes("const PANE_STRETCH = { main: 70, sub: 12 }") || !source.includes("panes[1].setStretchFactor(settings.macd.enabled ? PANE_STRETCH.sub : 0)") || !source.includes("panes[2].setStretchFactor(settings.stoch.enabled ? PANE_STRETCH.sub : 0)") || !source.includes("panes[3].setStretchFactor(settings.kdj.enabled ? PANE_STRETCH.sub : 0)")) {
+  throw new Error("Sub-panes must use the adaptive 70/12/12/12 stretch layout");
 }
 if (!source.includes("const AUTO_BAR_SPACING = 7.6") || !source.includes("autoVisibleBars()")) {
   throw new Error("Auto view must size visible bars by bar spacing (iOS-like), not a fixed count");
@@ -200,8 +206,11 @@ if (!source.includes("kline-attempt-timeout") || !source.includes("Promise.race(
 if ((source.match(/priceScale\("right", index\).applyOptions\(\{ autoScale: true \}\)/g) || []).length < 2) {
   throw new Error("Symbol switch must restore price-scale autoScale (manual drag freezes old symbol price window => blank chart)");
 }
-if (source.indexOf("macdDeaRef.current = chart.addSeries") > source.indexOf("macdDifRef.current = chart.addSeries") || source.indexOf("stochDRef.current = chart.addSeries") > source.indexOf("stochKRef.current = chart.addSeries")) {
+if (source.indexOf("macdDeaRef.current = chart.addSeries") > source.indexOf("macdDifRef.current = chart.addSeries") || source.indexOf("stochDRef.current = chart.addSeries") > source.indexOf("stochKRef.current = chart.addSeries") || source.indexOf("kdjDRef.current = chart.addSeries") > source.indexOf("kdjKRef.current = chart.addSeries")) {
   throw new Error("Fast MACD line and green Stoch K must render above slow DEA / purple D");
+}
+for (const marker of ["kdjKRef.current = chart.addSeries(LineSeries", "...fixedRange, ...NO_CROSSHAIR_MARKER }, 3)", "aria-label=\"KDJ\"", "KDJ(${config.kdj.period},${config.kdj.k},${config.kdj.d})"]) {
+  if (!source.includes(marker)) throw new Error(`KDJ sub-pane wiring missing ${marker}`);
 }
 if ((source.match(/resetView\(\);/g) || []).length < 2 || !source.includes("kline-click-menu") || !source.includes("复制当前价格") || !source.includes("copyCurrentPrice")) {
   throw new Error("Refresh must fully reset (mode+price axis+viewport); click menu offers 刷新 and 复制当前价格");

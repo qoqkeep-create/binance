@@ -72,4 +72,30 @@ assert(tickedDown[1].close === 8 && tickedDown[1].low === 8 && tickedDown[1].hig
 assert(mergeTicker(baseCandles, 0, 1800) === baseCandles && mergeTicker(baseCandles, NaN, 1800) === baseCandles, "invalid ticker price is ignored");
 assert(mergeTicker(baseCandles, 12, 1800) === baseCandles, "unchanged ticker price is a no-op");
 
-console.log("chartIndicators: EMA/Supertrend/BOLL/MACD/StochRSI checks passed");
+// KDJ：warmup 前为 null，其后与 iOS advanceKDJ 递推（RSV 平盘取 0，K/D 以 50 起步，J=3K−2D）一致。
+assert(waveSeries.kdj.length === wave.length, "KDJ arrays stay aligned");
+assert(waveSeries.kdj.slice(0, 8).every((point) => point.k === null && point.d === null && point.j === null), "KDJ stays null before the 9-bar warmup");
+const waveKdj = waveSeries.kdj[wave.length - 1];
+assert(waveKdj.k !== null && waveKdj.d !== null && waveKdj.j !== null, "KDJ produces values after warmup");
+{
+  let kValue = 50;
+  let dValue = 50;
+  for (let index = 8; index < wave.length; index += 1) {
+    let highest = -Infinity;
+    let lowest = Infinity;
+    for (let win = index - 8; win <= index; win += 1) {
+      highest = Math.max(highest, wave[win].high);
+      lowest = Math.min(lowest, wave[win].low);
+    }
+    const range = highest - lowest;
+    const rsv = range > 0 ? (100 * (wave[index].close - lowest)) / range : 0;
+    kValue = (kValue * 2 + rsv) / 3;
+    dValue = (dValue * 2 + kValue) / 3;
+  }
+  assert(near(waveKdj.k!, kValue) && near(waveKdj.d!, dValue) && near(waveKdj.j!, 3 * kValue - 2 * dValue), "KDJ follows the iOS seeded smoothing recurrence");
+}
+const kdjCustom = buildChartIndicators(wave, mergeIndicatorSettings({ kdj: { period: 5, k: 2, d: 2 } }));
+assert(kdjCustom.kdj.slice(0, 4).every((point) => point.k === null), "custom KDJ period shifts the warmup");
+assert(kdjCustom.kdj[wave.length - 1].k !== null, "custom KDJ parameters apply");
+
+console.log("chartIndicators: EMA/Supertrend/BOLL/MACD/StochRSI/KDJ checks passed");
