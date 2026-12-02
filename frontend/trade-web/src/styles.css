@@ -593,7 +593,7 @@ html[data-theme="light"] .pg-close-btn { color: var(--green); }
 .tp-price-row { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font: 11px var(--font-ui); }
 .tp-price-row input { padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font: 13px var(--font-ui); }
 .tp-error { margin: 0; color: var(--red); font: 12px var(--font-ui); }
-@media (max-width: 900px) { .positions-dock-topbar { align-items: flex-start; flex-wrap: wrap; row-gap: 4px; }.positions-dock-overview { width: 100%; margin-left: 0; justify-content: flex-start; gap: 8px; overflow-x: auto; }.positions-dock-batch-actions { gap: 6px; } }
+@media (max-width: 900px) { .positions-dock-tabs { flex: none; }.positions-dock-overview { min-width: 0; margin-left: auto; justify-content: flex-start; gap: 8px; overflow-x: auto; scrollbar-width: none; }.positions-dock-overview::-webkit-scrollbar { display: none; }.positions-dock-pnl-summary { flex: none; }.positions-dock-batch-actions { flex: none; gap: 6px; }.positions-dock-no-confirm-toggle { margin-left: 6px; } }
 .positions-dock-tab { min-width: 66px; padding: 0 12px; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font: 12px var(--font-ui); }
 .positions-dock-tab:hover { color: var(--text); }
 .positions-dock-tab.active { color: var(--green); border-bottom-color: var(--green); font-weight: 600; }
