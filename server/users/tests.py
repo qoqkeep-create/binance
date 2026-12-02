@@ -283,6 +283,33 @@ class AuthApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.cookies["riskon_refresh"]["max-age"], 0)
         self.assertEqual(replay.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertNotIn("riskon_refresh", replay.cookies)
+
+    @override_settings(AUTH_REFRESH_COOKIE_SECURE=True)
+    def test_rotation_race_keeps_fresh_cookie_and_recovers(self):
+        user = User.objects.create_user(email="race@example.com", password="123456")
+        login = self.client.post(
+            "/v1/auth/login",
+            {"email": "race@example.com", "password": "123456", "agreed": True},
+            format="json",
+        )
+        stale_refresh = login.cookies["riskon_refresh"].value
+        refreshed = self.client.post("/v1/auth/refresh", {}, format="json")
+        self.assertEqual(refreshed.status_code, status.HTTP_200_OK)
+        fresh_refresh = refreshed.cookies["riskon_refresh"].value
+
+        stale_client = APIClient()
+        stale_client.cookies["riskon_refresh"] = stale_refresh
+        raced = stale_client.post("/v1/auth/refresh", {}, format="json")
+
+        self.assertEqual(raced.status_code, status.HTTP_401_UNAUTHORIZED)
+        # The losing window must not delete the rotated cookie the whole browser shares.
+        self.assertNotIn("riskon_refresh", raced.cookies)
+
+        self.client.cookies["riskon_refresh"] = fresh_refresh
+        recovered = self.client.post("/v1/auth/refresh", {}, format="json")
+        self.assertEqual(recovered.status_code, status.HTTP_200_OK)
+        self.assertTrue(recovered.data["data"]["token"])
 
     @override_settings(
         EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",

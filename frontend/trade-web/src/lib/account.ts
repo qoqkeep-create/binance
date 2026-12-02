@@ -182,22 +182,43 @@ function sessionPayload(value: unknown, status: number): AccountSession {
   return { user: normalizeUser(data.user), csrfToken: token ?? accessToken };
 }
 
-async function refreshToken(signal?: AbortSignal): Promise<string> {
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  signal?.addEventListener("abort", abort, { once: true });
-  try {
-    const response = await fetch(apiUrl("/auth/refresh"), {
-      method: "POST", credentials: "include", cache: "no-store", signal: controller.signal,
-      headers: { Accept: "application/json", "Content-Type": "application/json", "X-Trading-Mode": "ordinary" }, body: "{}",
-    });
-    let data: unknown;
-    try { data = await response.json(); } catch { throw new AccountApiError(response.status, {}); }
-    const payload = envelope<{ accessToken?: unknown }>(data, response.status);
-    if (typeof payload?.accessToken !== "string" || !payload.accessToken) throw new AccountApiError(401, { message: "登录状态已过期，请重新登录。" });
-    setAccessToken(payload.accessToken);
-    return payload.accessToken;
-  } finally { signal?.removeEventListener("abort", abort); }
+// 单飞刷新：并发 401/主动定时器共用一次请求，避免多路刷新互相把对方刚轮换出的 Cookie 打成黑名单。
+let refreshInFlight: Promise<string> | null = null;
+async function attemptRefresh(): Promise<string> {
+  const response = await fetch(apiUrl("/auth/refresh"), {
+    method: "POST", credentials: "include", cache: "no-store",
+    headers: { Accept: "application/json", "Content-Type": "application/json", "X-Trading-Mode": "ordinary" }, body: "{}",
+  });
+  let data: unknown;
+  try { data = await response.json(); } catch { throw new AccountApiError(response.status, {}); }
+  const payload = envelope<{ accessToken?: unknown }>(data, response.status);
+  if (typeof payload?.accessToken !== "string" || !payload.accessToken) throw new AccountApiError(401, { message: "登录状态已过期，请重新登录。" });
+  setAccessToken(payload.accessToken);
+  return payload.accessToken;
+}
+
+function refreshToken(signal?: AbortSignal): Promise<string> {
+  if (!refreshInFlight) {
+    refreshInFlight = attemptRefresh()
+      .catch(async (error: unknown) => {
+        if (!(error instanceof AccountApiError) || error.status !== 401) throw error;
+        // 其他窗口可能刚好轮换共享刷新 Cookie，稍候重试一次即可拿到新令牌。
+        await new Promise((resolve) => window.setTimeout(resolve, 800));
+        return attemptRefresh();
+      })
+      .finally(() => { refreshInFlight = null; });
+  }
+  const flight = refreshInFlight;
+  if (!signal) return flight;
+  if (signal.aborted) return Promise.reject(new DOMException("Aborted", "AbortError"));
+  return new Promise<string>((resolve, reject) => {
+    const abort = () => reject(new DOMException("Aborted", "AbortError"));
+    signal.addEventListener("abort", abort, { once: true });
+    flight.then(
+      (token) => { signal.removeEventListener("abort", abort); resolve(token); },
+      (error: unknown) => { signal.removeEventListener("abort", abort); reject(error); },
+    );
+  });
 }
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -229,7 +250,8 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
         const token = await refreshToken(options.signal);
         return request<T>(path, { ...options, csrfToken: token, retryAuth: false });
       } catch (error) {
-        setAccessToken(null);
+        // 仅在刷新确认过期时退出登录；请求被取消等错误不应清掉本地令牌。
+        if (error instanceof AccountApiError && error.status === 401) setAccessToken(null);
         throw error;
       }
     }

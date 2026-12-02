@@ -319,6 +319,27 @@ class LoginView(APIView):
         return _set_refresh_cookie(response, str(refresh))
 
 
+def _refresh_token_blacklisted(refresh_token: str | None) -> bool:
+    """Rotation race detection: the token was valid once but another window already refreshed it."""
+    if not refresh_token:
+        return False
+    try:
+        from rest_framework_simplejwt.settings import api_settings as simplejwt_settings
+        from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken
+        import jwt as pyjwt
+
+        claims = pyjwt.decode(
+            refresh_token,
+            simplejwt_settings.SIGNING_KEY,
+            algorithms=[simplejwt_settings.ALGORITHM],
+            options={"verify_exp": False, "verify_nbf": False},
+        )
+        jti = claims.get("jti")
+        return bool(jti) and BlacklistedToken.objects.filter(token__jti=jti).exists()
+    except Exception:  # noqa: BLE001
+        return False
+
+
 class RefreshAccessTokenView(APIView):
     permission_classes = [AllowAny]
 
@@ -335,6 +356,10 @@ class RefreshAccessTokenView(APIView):
         except TokenError:
             is_valid = False
         if not is_valid:
+            # A concurrent tab rotated the shared cookie; deleting it would sign every
+            # window out even though a fresh valid refresh token already exists.
+            if _refresh_token_blacklisted(refresh_token):
+                return fail("登录状态已在其他窗口刷新", code=401, status=401)
             return _clear_refresh_cookie(fail("登录状态已过期，请重新登录", code=401, status=401))
         response = ok(data={"token": serializer.validated_data["access"]})
         next_refresh = serializer.validated_data.get("refresh") or refresh_token
