@@ -203,6 +203,23 @@ if (!source.includes('desired.set("manual-tp"') || !source.includes("#D97706") |
 if (!source.includes("kline-attempt-timeout") || !source.includes("Promise.race([getKlines(symbol, selectedInterval, HISTORY_LIMIT, controller.signal), guard])")) {
   throw new Error("Each history attempt must time out (backend sync-thread queue hang) and retry with backoff");
 }
+{
+  const fnStart = source.indexOf("const syncPositionLines = useCallback(");
+  const fnEnd = source.indexOf("\n  useEffect(() => {", fnStart);
+  const fn = source.slice(fnStart, fnEnd);
+  const rowBlockEnd = fn.indexOf('    for (const [key, line] of [...lines.entries()])');
+  const makerLoop = fn.slice(fn.indexOf("if (row) {"), rowBlockEnd);
+  if (fnStart < 0 || fnEnd < 0 || makerLoop.indexOf("makerOrdersRef.current.forEach") < 0) {
+    throw new Error("Maker pending-order lines must be composed outside the `if (row)` position block (order with no position still draws)");
+  }
+  if (!makerLoop.includes('order.long ? BRAND_GREEN : "#F63C55"') || !makerLoop.includes("axisLabel: true") || !makerLoop.includes("order.long ? \"做多\" : \"做空\"") || !makerLoop.includes("order.amount.toFixed(2)")) {
+    throw new Error("Maker line: green long / red short, dashed, price-axis label, text `maker 做多|做空 <委托金额>` with amount trimmed to 2dp");
+  }
+  const wiring = source.slice(source.indexOf('tpOrdersRef.current = (orders.items ?? [])'));
+  if (!wiring.includes('order.order_kind === "maker" && String(order.status) === "0"') || !wiring.includes("Number(order.limit_price) > 0") || !wiring.includes("makerOrdersRef.current =")) {
+    throw new Error("Poll must refresh makerOrdersRef from open maker orders of the current symbol (status 0, priced)");
+  }
+}
 if ((source.match(/priceScale\("right", index\).applyOptions\(\{ autoScale: true \}\)/g) || []).length < 2) {
   throw new Error("Symbol switch must restore price-scale autoScale (manual drag freezes old symbol price window => blank chart)");
 }

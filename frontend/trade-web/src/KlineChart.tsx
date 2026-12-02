@@ -168,6 +168,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   const labelPriceRefs = useRef<Map<string, number>>(new Map());
   const labelLayerRef = useRef<HTMLDivElement | null>(null);
   const tpOrdersRef = useRef<Array<{ key: string; price: number }>>([]);
+  const makerOrdersRef = useRef<Array<{ key: string; price: number; long: boolean; amount: number }>>([]);
   const tickDirRef = useRef<1 | -1>(1);
   const loadOlderRef = useRef<() => Promise<void>>(async () => {});
   // 当前 candlesRef 归属的币种；切币未加载完成前置 null，禁止新币 tick 合并进旧币尾根。
@@ -295,6 +296,18 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
         }
       }
     }
+    // Maker 挂单：未成交前按委托金额画在 K 线上，多绿空红，价格轴同步显示委托价。
+    makerOrdersRef.current.forEach((order) => {
+      if (!Number.isFinite(order.price) || order.price <= 0) return;
+      const amount = Number.isFinite(order.amount) && order.amount > 0 ? parseFloat(order.amount.toFixed(2)) : null;
+      desired.set(order.key, {
+        price: order.price,
+        text: `maker ${order.long ? "做多" : "做空"}${amount === null ? "" : ` ${amount}`}`,
+        color: order.long ? BRAND_GREEN : "#F63C55",
+        style: LineStyle.Dashed,
+        axisLabel: true,
+      });
+    });
     for (const [key, line] of [...lines.entries()]) {
       if (!desired.has(key)) { series.removePriceLine(line); lines.delete(key); }
     }
@@ -333,6 +346,9 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       tpOrdersRef.current = (orders.items ?? [])
         .filter((order) => order.symbol === symbol && order.order_kind.endsWith("take_profit") && order.can_cancel)
         .map((order) => ({ key: `tp-${order.id}`, price: Number(order.limit_price) }));
+      makerOrdersRef.current = (orders.items ?? [])
+        .filter((order) => order.symbol === symbol && order.order_kind === "maker" && String(order.status) === "0" && Number(order.limit_price) > 0)
+        .map((order) => ({ key: `maker-${order.id}`, price: Number(order.limit_price), long: isLongSide(order.side), amount: Number(order.position_amount) }));
       syncPositionLines(row, candlesRef.current[candlesRef.current.length - 1]?.close);
     }).catch(() => undefined);
     void loadPos();
