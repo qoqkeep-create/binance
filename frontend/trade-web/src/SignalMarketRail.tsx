@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Bell, BellOff, Radio, RefreshCw, Star } from "lucide-react";
-import { fetchRecentSignals, filterRecentSignals, signalAge, signalsWithinFourHours, signalIdentity, SIGNAL_INTERVAL_LABEL, SIGNAL_TYPES, type SignalRow } from "./lib/signals";
+import { fetchRecentSignals, filterRecentSignals, signalAge, signalsWithinRetentionWindow, signalIdentity, SIGNAL_INTERVAL_LABEL, SIGNAL_TYPES, type SignalRow } from "./lib/signals";
 import { NOTIFY_PREF_EVENT, readNotifyEnabled, writeNotifyEnabled } from "./lib/signalNotifications";
 import { useSignalClock } from "./useSignalClock";
 import { useSignalConfigurations } from "./useSignalDetection";
@@ -105,7 +105,7 @@ export default function SignalMarketRail({ active, selectedSymbol, selectedInter
     return () => { controller.abort(); window.clearTimeout(timer); };
   }, [active, visible, attempt, intervalKey, targetGroupsKey]);
 
-  const recent = useMemo(() => signalsWithinFourHours(items, now), [items, now]);
+  const recent = useMemo(() => signalsWithinRetentionWindow(items, now), [items, now]);
   const rows = useMemo(() => {
     if (isWatchMode) return recent.filter((row) => watched.has(signalIdentity(row)) && (interval === "all" || row.interval === interval));
     return filterRecentSignals(recent, type, config.intervals.includes(interval) ? interval : "all").filter((row) => targetSymbols.has(row.symbol) && config.intervals.includes(row.interval));
@@ -140,7 +140,7 @@ export default function SignalMarketRail({ active, selectedSymbol, selectedInter
     <div className="signal-market-list" aria-busy={refreshing && !loaded}>
       {!scanActive && <p className="signal-market-empty">请先在信号配置中添加扫描标的</p>}
       {scanActive && !loaded && !error && <p className="signal-market-empty" role="status"><RefreshCw size={14} className="spin" />正在同步信号…</p>}
-      {scanActive && loaded && rows.length === 0 && <p className="signal-market-empty">{isWatchMode ? "暂无观察信号，点击条目右侧星标加入观察" : "最近 4 小时暂无信号"}</p>}
+      {scanActive && loaded && rows.length === 0 && <p className="signal-market-empty">{isWatchMode ? "暂无观察信号，点击条目右侧星标加入观察" : "最近 3 天暂无信号"}</p>}
       {rows.map((row) => {
         const age = signalAge(row.trigger_time, now);
         const id = signalIdentity(row);

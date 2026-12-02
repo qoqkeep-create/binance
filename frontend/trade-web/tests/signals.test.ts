@@ -1,4 +1,4 @@
-import { fetchRecentSignals, fetchSignalList, filterRecentSignals, signalAge, signalRowToMarker, signalsWithinFourHours, SIGNAL_INTERVALS, SIGNAL_TYPES, ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, type SignalRow } from "../src/lib/signals.js";
+import { fetchRecentSignals, fetchSignalList, filterRecentSignals, signalAge, signalRowToMarker, signalsWithinRetentionWindow, SIGNAL_INTERVALS, SIGNAL_TYPES, ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, type SignalRow } from "../src/lib/signals.js";
 
 function assert(condition: unknown, message: string): asserts condition { if (!condition) throw new Error(message); }
 function equal(actual: unknown, expected: unknown, message: string) {
@@ -12,10 +12,10 @@ const intervalOf = (input: RequestInfo | URL) => new URL(String(input), "https:/
 
 {
   const now = 1_800_000_000_000;
-  const boundary = now - 4 * 60 * 60 * 1000;
+  const boundary = now - 3 * 24 * 60 * 60 * 1000;
   const signals = [row("BTCUSDT", "1h", now), row("哈基米USDT", "15m", boundary), row("ETHUSDT", "1h", boundary - 1)];
-  equal(signalsWithinFourHours(signals, now), signals.slice(0, 2), "both list and count retain only the last four hours");
-  equal(signalsWithinFourHours(signals, now + 1), signals.slice(0, 1), "cached rows expire even with no successful refresh");
+  equal(signalsWithinRetentionWindow(signals, now), signals.slice(0, 2), "both list and count retain only the last three days");
+  equal(signalsWithinRetentionWindow(signals, now + 1), signals.slice(0, 1), "cached rows expire even with no successful refresh");
   equal(signalAge(now - 59_999, now), "刚刚", "sub-minute signals show as just now");
   equal(signalAge(now - 3_599_999, now), "59 分钟前", "relative time does not round up to an hour");
   equal(signalAge(now - 3_600_000, now), "1 小时前", "one hour uses the hour label");

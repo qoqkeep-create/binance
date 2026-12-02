@@ -154,6 +154,10 @@ Web 全套测试、生产构建和 `git diff --check` 通过；纯规则回归�
 
 Web 测试覆盖 4 小时边界、无新请求时的行过期和分钟／小时显示。信号模式的 Django 测试覆盖扫描时剔除过期记录、缓存读取边界和历史回算。清理旧信号行使用日本信号模式专属数据迁移。
 
+## Web 信号列表 3 天保留（2026-12-02）
+
+后端 Redis 列表窗口改为 3 天后，Web 仍空白：前端 `signals.ts` 独立持有 4 小时 `RECENT_SIGNAL_WINDOW_MS`，`SignalMarketRail.tsx` 用 `signalsWithinFourHours` 把后端 3 天数据二次截回 4 小时，配置标的的信号全部超窗时列表为空。修复将前端窗口同步为 3 天，函数改名 `signalsWithinRetentionWindow(rows, now, windowMs = RECENT_SIGNAL_WINDOW_MS)` 并参数化；列表与观察列表计数用默认 3 天，浏览器通知 `fetchScopedSignals` 显式传 `NOTIFY_FRESH_WINDOW_MS`（4 小时）保持原预过滤不刷屏。Web 测试边界改为 3 天，`npm test` 与 `npm run build`（tsc）通过。
+
 ## Web 价格卡片与信号验证栏（2026-11-30）
 
 右侧价格卡片收紧为币种／星标标题行和价格／两行涨跌数据内容行；价格左侧与币种对齐，涨跌额与涨跌幅在右侧，移除冗余价格文字及为星标预留的整行空白。信号验证左栏沿用行情信号栏的图标类型行、分隔线和“全部／15m／1h／4h／1D”周期按钮，搜索、币种选择及历史查询语义保留，移除重复标签和左栏长说明。

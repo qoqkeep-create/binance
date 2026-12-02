@@ -1,4 +1,4 @@
-import { fetchRecentSignals, signalIdentity, signalsWithinFourHours, type SignalRow } from "./signals.js";
+import { fetchRecentSignals, signalIdentity, signalsWithinRetentionWindow, type SignalRow } from "./signals.js";
 import { getSignalDetectionConfig, selectConfiguredSignalTargets } from "./signalConfig.js";
 import type { MarketRow } from "./binance.js";
 
@@ -11,6 +11,8 @@ export const NOTIFY_PREF_EVENT = "trade-web-signal-notify-pref";
 export const NOTIFY_POLL_MS = 30_000;
 /** Rows first seen on a fresh page load only notify when they fired within this window. */
 export const BOOTSTRAP_FRESH_MS = 30 * 60 * 1000;
+/** 通知候选预过滤窗口保持 4 小时，独立于列表 3 天保留，避免放宽后对旧信号刷屏。 */
+const NOTIFY_FRESH_WINDOW_MS = 4 * 60 * 60 * 1000;
 const PREF_KEY = "trade-web.signalNotify.enabled";
 const SEEN_KEY = "trade-web.signalNotify.seen";
 const SEEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -117,7 +119,7 @@ export async function fetchScopedSignals(scopes: ReadonlyMap<string, SignalNotif
   if (!intervals) return [];
   const rows = await fetchRecentSignals(undefined, intervals.split(","));
   const now = Date.now();
-  return signalsWithinFourHours(rows, now).filter((row) => inNotifyScope(row, scopes));
+  return signalsWithinRetentionWindow(rows, now, NOTIFY_FRESH_WINDOW_MS).filter((row) => inNotifyScope(row, scopes));
 }
 
 export function showSignalNotification(row: SignalRow, onOpen: (row: SignalRow) => void): void {

@@ -36,7 +36,8 @@ export const MACD_REVERSAL_TYPE = "st-macd-reversal";
 export const SIGNAL_TYPES = [{ id: "ema-pullback", name: "EMA 多头回踩" }, { id: ST_EMA_WICK_TYPE, name: "翻多回踩EMA144" }, { id: MACD_REVERSAL_TYPE, name: "翻多 MACD 反转" }];
 export const SIGNAL_INTERVALS = ["15m", "1h", "4h", "1d"] as const;
 export const SIGNAL_INTERVAL_LABEL: Record<string, string> = { "15m": "15 分钟", "1h": "1 小时", "4h": "4 小时", "1d": "1 日" };
-export const RECENT_SIGNAL_WINDOW_MS = 4 * 60 * 60 * 1000;
+// 信号列表保留窗口：与后端一致，条目自触发起保留 3 天。
+export const RECENT_SIGNAL_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 15_000;
 const validInterval = (value: string) => (SIGNAL_INTERVALS as readonly string[]).includes(value);
 const visibleText = (value: unknown, max: number): value is string => typeof value === "string" && value.trim().length > 0 && value.length <= max && !/\p{C}/u.test(value);
@@ -168,8 +169,8 @@ export function filterRecentSignals(rows: readonly SignalRow[], type = "all", in
   return rows.filter((row) => (type === "all" || row.signal_type === type) && (interval === "all" || row.interval === interval));
 }
 
-export function signalsWithinFourHours(rows: readonly SignalRow[], now: number): SignalRow[] {
-  return rows.filter(({ trigger_time }) => trigger_time >= now - RECENT_SIGNAL_WINDOW_MS && trigger_time <= now);
+export function signalsWithinRetentionWindow(rows: readonly SignalRow[], now: number, windowMs = RECENT_SIGNAL_WINDOW_MS): SignalRow[] {
+  return rows.filter(({ trigger_time }) => trigger_time >= now - windowMs && trigger_time <= now);
 }
 
 export function signalAge(triggerTime: number, now: number): string {
