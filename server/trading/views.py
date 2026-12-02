@@ -2845,6 +2845,10 @@ class MakerOpenStatusView(APIView):
             )
             client = BinanceFuturesClient(account.credentials)
             inst_id = to_inst_id(open_request.symbol)
+            try:
+                live_market_price = binance_get_cached_last_prices().get(inst_id) or ""
+            except Exception:  # noqa: BLE001
+                live_market_price = ""
             requested_size = _to_decimal(intent["size"], "开仓数量")
             row = client.get_order(inst_id=inst_id, order_id=open_request.binance_order_id).get("data", [])
             exchange_row = row[0] if row else {}
@@ -2876,7 +2880,7 @@ class MakerOpenStatusView(APIView):
                             "position_id": existing_order.id,
                             "maker_order_id": open_request.binance_order_id,
                             "maker_price": intent.get("maker_price", ""),
-                            "market_price": intent.get("maker_market_price", ""),
+                            "market_price": live_market_price or intent.get("maker_market_price", ""),
                             "filled_size": format(execution.filled_size, "f"),
                             "size": format(requested_size, "f"),
                             "symbol": open_request.symbol,
@@ -2966,7 +2970,7 @@ class MakerOpenStatusView(APIView):
                     data={
                         "maker_order_id": open_request.binance_order_id,
                         "maker_price": intent.get("maker_price", ""),
-                        "market_price": intent.get("maker_market_price", ""),
+                        "market_price": live_market_price or intent.get("maker_market_price", ""),
                         "filled_size": format(execution.filled_size, "f"),
                         "size": format(requested_size, "f"),
                         "symbol": open_request.symbol,
