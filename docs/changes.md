@@ -1,3 +1,11 @@
+## 2026-12-02：新增 KDJ 指标附图
+
+行情页 K 线新增 KDJ 副图，算法与配色对齐 iOS `advanceKDJ`：`chartIndicators.ts` 以周期 9、K 平滑 3、D 平滑 3 递推，窗口内高低算 RSV（区间为 0 时取 0），K/D 以 50 起步做 `next=(prev×(n−1)+值)/n` 平滑，J=3K−2D，warmup 前 8 根为空。附图固定 0–100 轴（同 iOS `yAxisPolicy .fixed(0,100)`），三线 K 绿 `#00A88F`、D 蓝 `#3860F6`、J 紫 `#71269C`（对应 iOS ema21/55/144 令牌），绘制顺序 J→D→K 让绿 K 压顶。工具条指标组加 KDJ 开关（沿用加粗绿选中态），指标设置面板新增 KDJ 页签（周期／K 平滑／D 平滑＋三线颜色）；实时 tick 走尾根 `update`，图例数值随十字线显示 K/D/J。为容纳第三个附图，自适应高度由 70/15/15 改为 70/12/12/12。`indicatorSettings.ts` 增 `KdjSettings` 与 `mergeKdj`（旧存档缺字段回落默认值）；`chartIndicators.test.ts` 断言 warmup、递推与自定义周期，`klineChart.test.mjs`／`indicatorSettings.test.mjs` 锁定 KDJ 系列、附图布线、开关与设置页签契约。`npm test`、`npm run build`、`git diff --check` 通过；本地 sqlite＋行情桩与线上真实 BTC/USDT 均实测三线绘制、开关折叠与设置页签。纯显示功能，交易与资金链路零改动。
+
+## 2026-12-02：Maker 等待弹窗市价改为实时价
+
+`MakerOpenStatusView` 两处 PENDING_MAKER 分支此前返回下单意图快照里冻结的 `maker_market_price`，弹窗“市价”整段等待不刷新。改为优先取 `binance_get_cached_last_prices()` 的实时 Last Price（缓存 TTL 3 秒、取不到时回退快照价），部分成交与完全成交两条分支同口径。属显示口径，不改委托、成交与资金链路。隔离 sqlite＋交易所替身 `trading.tests` 159 项通过。
+
 ## 2026-12-02：划线工具切换不再误生成划线
 
 工具条的划线／测量监听挂在 window 上且不区分点击位置，点击另一个工具按钮时，pointerdown 会先被上一个已选中工具当作“K 线区真实点击”消费：切换瞬间即在工具栏坐标外推处生成测量框或横／竖线。修复后监听按 K 线主图矩形做几何包含判定（表面层 `pointer-events:none`，只能用矩形坐标）：选中工具期间，K 线区域内的按下才执行绘制；工具按钮自身的按下直接放行给按钮切换逻辑；其余任何区域（导航、面板、空白处）的按下取消当前工具选中且不生成划线；测量拖拽在区域外松手同样按取消处理。`klineChart.test.mjs` 契约新增 `inSurface`、工具按钮豁免与区域外取消断言，`npm test`、`npm run build`、`git diff --check` 通过；本地隔离 sqlite＋行情 fetch 桩下内置浏览器实测五场景：选中多头后切横线无残留框、K 线区单击生成横线并自动退出工具、选中工具点导航取消选中、K 线区拖按生成测量框（落库 1 条）后自动退出、多头切空头按钮互斥不冒线。未提交任何真实订单，交易与资金链路零改动。
