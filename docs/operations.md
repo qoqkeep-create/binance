@@ -1,3 +1,9 @@
+## Web 信号列表前端 3 天保留补齐发布（2026-12-02，北京时间）
+
+源码提交 **`d5f4666`** 已推送 GitHub `codex/integrated-ios`，Web 静态 release **`trade-web-20261202-signal-3day-d5f4666`** 已原子切换（flock＋哈希校验＋`nginx -t`＋`os.replace`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`。根因：后端窗口改 3 天后 Web 仍空白，前端 `signals.ts` 独立持有 4 小时 `RECENT_SIGNAL_WINDOW_MS`，`SignalMarketRail.tsx` 用 `signalsWithinFourHours` 把后端 3 天数据二次截回 4 小时，配置标的信号全部超窗时列表为空。本次把前端列表窗口同步为 3 天，函数改名并参数化为 `signalsWithinRetentionWindow(rows, now, windowMs = RECENT_SIGNAL_WINDOW_MS)`；列表与观察列表计数用默认 3 天，浏览器新信号通知 `fetchScopedSignals` 显式传 `NOTIFY_FRESH_WINDOW_MS`（4 小时）保持原预过滤不刷屏。后端容器、Nginx 与日本信号模块未切换，后端沿用 `integrated-quick-3ee1fad`。
+
+**验证**：`npm test`（`signals.test.ts` 边界改 3 天）、`npm run build`（tsc）、`git diff --check` 通过。为避开并发会话瞬时弄脏与 dist 污染，在 `d5f4666` 上建干净分离 worktree（软链 node_modules）构建，产物 JS `index-CvmNRhMh.js` 与主树构建一致。发布包 tar SHA-256 `57798991fca4b011c5a755645aab05e08de72df50ac593ff9c0ad791d31d840e` 传输前后一致；线上 `https://47.80.22.243/integrated/market/` 的 index 引用 `index-CvmNRhMh.js`，JS 哈希 `b36e52e51a443bb7b81a63a294b31ad9eca8662bf0093d5dcab1471b4894f692`、CSS `16f369138bd5572e33af58558da74b167f9ef3317e1eaabf74015b80c0c5a4dd` 与本地构建逐字节一致。经首尔公网反代实证 `/integrated/v1/signal/list?interval=1h` 返回 111 条、最老 **2.828 天**，落在新 3 天窗口内。旧 Web `trade-web-20261202-pricecard-restore-aec5d60` 保留可回退；证据在忽略目录 `.integration-runtime/Signal3DayDec2/`。信号栏实际渲染条数仍取决于登录账号配置的扫描标的，本轮未执行真实开平仓。
+
 ## 信号列表保留窗口 4 小时改 3 天发布（2026-12-02，北京时间）
 
 功能提交 **`5e8015f`** 已推送 GitHub `codex/integrated-ios`，日本独立信号 release **`integrated-signal-5e8015f`** 已部署到 **8.216.45.0（日本服务器）**。根因：`signal_engine/ema.py` 的 `RECENT_SIGNAL_WINDOW_MS` 写死 4 小时，列表三源（EMA 多头回踩缓存、翻多回踩EMA144 与 MACD 反转的 DB 记录）共用此窗口做截止过滤，条目触发 4 小时即淡出。形态/MACD 信号记录按 flip 身份持久累积、每日保留清理只删 K 线／图表报告／账户流水而不删信号，数据一直在，仅被窗口挡住。本次把窗口改为 3 天（`3*24*60*60*1000`），一处常量三源共用，并同步硬编码 4h 的边界回归测试为 3 天；无新增迁移。
