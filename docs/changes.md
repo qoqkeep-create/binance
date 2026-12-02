@@ -1,3 +1,9 @@
+## 2026-12-02：修复登录频繁退出，免登录保障 3 天以上
+
+用户反馈登录状态总是退出。根因是刷新链路的多窗口竞态：访问令牌 15 分钟到期时，页面并发请求各自触发一次 `/auth/refresh`（外加到期前 90 秒的主动定时器），后端开启轮换＋黑名单后第一个刷新把共享 HttpOnly 刷新 Cookie 换成新值，其余请求仍拿旧值命中黑名单 401，旧逻辑此时会直接下发删 Cookie 指令——浏览器 Cookie 是全窗口共享的，刚续上的新 Cookie 被连带抹掉，整个浏览器彻底退出登录。生产日志实证：72 小时内 84 次刷新里 5 次 401，且多为连续爆发后紧跟手动重新登录。免登录时限本身无需加长（刷新令牌 14 天、每次使用自动续期，远超 3 天要求），关键是修掉误清。
+
+后端 `RefreshAccessTokenView`：刷新校验失败时先解出该令牌的 `jti` 查黑名单表，确认是“已被其他窗口轮换”则只返回 401（提示已在其他窗口刷新）且**不再删除 Cookie**，让持新 Cookie 的窗口继续可用；真正过期／无效的仍照旧清掉。前端 `account.ts`：`refreshToken` 改单飞（并发调用共用同一次请求），401 失败后等 800ms 重试一次（此时其他窗口的 Set-Cookie 已落到浏览器），且仅在确认 401 时才清本地访问令牌——请求被取消、网络错误不再误登出。`users.tests` 新增轮换竞态用例（输家 401 无 Set-Cookie、赢家新 Cookie 仍可续期）并给登出重放用例补“不删 Cookie”断言，26 项全过；`authRefresh.test.mjs` 锁定单飞／重试／限 401 清令牌契约。发布与线上验证见[运维](operations.md)。不改令牌时长、登出与密码重置语义，交易与资金链路零改动。
+
 ## 2026-12-02：新增 KDJ 指标附图
 
 行情页 K 线新增 KDJ 副图，算法与配色对齐 iOS `advanceKDJ`：`chartIndicators.ts` 以周期 9、K 平滑 3、D 平滑 3 递推，窗口内高低算 RSV（区间为 0 时取 0），K/D 以 50 起步做 `next=(prev×(n−1)+值)/n` 平滑，J=3K−2D，warmup 前 8 根为空。附图固定 0–100 轴（同 iOS `yAxisPolicy .fixed(0,100)`），三线 K 绿 `#00A88F`、D 蓝 `#3860F6`、J 紫 `#71269C`（对应 iOS ema21/55/144 令牌），绘制顺序 J→D→K 让绿 K 压顶。工具条指标组加 KDJ 开关（沿用加粗绿选中态），指标设置面板新增 KDJ 页签（周期／K 平滑／D 平滑＋三线颜色）；实时 tick 走尾根 `update`，图例数值随十字线显示 K/D/J。为容纳第三个附图，自适应高度由 70/15/15 改为 70/12/12/12。`indicatorSettings.ts` 增 `KdjSettings` 与 `mergeKdj`（旧存档缺字段回落默认值）；`chartIndicators.test.ts` 断言 warmup、递推与自定义周期，`klineChart.test.mjs`／`indicatorSettings.test.mjs` 锁定 KDJ 系列、附图布线、开关与设置页签契约。`npm test`、`npm run build`、`git diff --check` 通过；本地 sqlite＋行情桩与线上真实 BTC/USDT 均实测三线绘制、开关折叠与设置页签。纯显示功能，交易与资金链路零改动。
