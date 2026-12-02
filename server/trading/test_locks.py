@@ -1,4 +1,6 @@
 from contextlib import contextmanager
+import threading
+import time
 from unittest.mock import MagicMock, patch
 
 from django.core.cache import cache
@@ -39,6 +41,38 @@ class TradingLockTests(SimpleTestCase):
                 self.assertFalse(capital_locked)
             with user_trading_activity_lock("api-key:fingerprint-b") as other_account:
                 self.assertTrue(other_account)
+
+    def test_bounded_wait_acquires_once_transient_holder_releases(self):
+        started = threading.Event()
+
+        def holder():
+            with user_trading_activity_lock("account-wait"):
+                started.set()
+                time.sleep(0.3)
+
+        thread = threading.Thread(target=holder)
+        thread.start()
+        self.assertTrue(started.wait(2))
+        with user_trading_activity_lock("account-wait", blocking_timeout=2) as acquired:
+            self.assertTrue(acquired)
+        thread.join(3)
+
+    def test_bounded_wait_still_rejects_persistent_holder(self):
+        started = threading.Event()
+
+        def holder():
+            with user_trading_activity_lock("account-busy"):
+                started.set()
+                time.sleep(1.0)
+
+        thread = threading.Thread(target=holder)
+        thread.start()
+        self.assertTrue(started.wait(2))
+        begin = time.monotonic()
+        with user_trading_activity_lock("account-busy", blocking_timeout=0.3) as acquired:
+            self.assertFalse(acquired)
+        self.assertGreaterEqual(time.monotonic() - begin, 0.25)
+        thread.join(3)
 
     @patch(
         "api_bindings.services.get_user_trading_account_identity",

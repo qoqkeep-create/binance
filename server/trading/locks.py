@@ -2,6 +2,7 @@ from common.trading_mode import request_trading_mode
 from contextlib import contextmanager
 from functools import wraps
 import logging
+import time
 from uuid import uuid4
 from contextvars import ContextVar
 import threading
@@ -16,13 +17,20 @@ logger = logging.getLogger(__name__)
 
 
 @contextmanager
-def distributed_cache_lock(lock_key: str, *, timeout: int):
-    """Acquire a non-blocking cache lock without releasing a newer owner's lease."""
+def distributed_cache_lock(lock_key: str, *, timeout: int, blocking_timeout: float = 0):
+    """Acquire a cache lock without releasing a newer owner's lease.
+
+    blocking_timeout=0 keeps the historical non-blocking behaviour; a positive
+    value waits up to that many seconds for a transient holder to release.
+    """
     lock_factory = getattr(cache, "lock", None)
     if callable(lock_factory):
         try:
             redis_lock = lock_factory(lock_key, timeout=timeout, blocking_timeout=0, thread_local=False)
-            locked = bool(redis_lock.acquire(blocking=False))
+            if blocking_timeout > 0:
+                locked = bool(redis_lock.acquire(blocking=True, blocking_timeout=blocking_timeout))
+            else:
+                locked = bool(redis_lock.acquire(blocking=False))
         except Exception as exc:  # noqa: BLE001
             logger.error(
                 "distributed lock acquisition failed key=%s err=%s",
@@ -58,8 +66,12 @@ def distributed_cache_lock(lock_key: str, *, timeout: int):
         return
 
     lock_value = uuid4().hex
+    deadline = time.monotonic() + blocking_timeout
     try:
         locked = cache.add(lock_key, lock_value, timeout=timeout)
+        while not locked and blocking_timeout > 0 and time.monotonic() < deadline:
+            time.sleep(0.05)
+            locked = cache.add(lock_key, lock_value, timeout=timeout)
     except Exception as exc:  # noqa: BLE001
         logger.error(
             "distributed lock acquisition failed key=%s err=%s",
@@ -84,20 +96,20 @@ def distributed_cache_lock(lock_key: str, *, timeout: int):
 
 
 @contextmanager
-def trading_activity_lock(account_identity: str | int, *, timeout: int = 120):
+def trading_activity_lock(account_identity: str | int, *, timeout: int = 120, blocking_timeout: float = 0):
     """Serialize exchange mutations for one resolved trading account."""
     normalized_identity = str(account_identity or "").strip()
     if not normalized_identity:
         raise ValueError("account_identity is required")
     lock_key = f"trade:user-activity-lock:{normalized_identity}"
-    with distributed_cache_lock(lock_key, timeout=timeout) as locked:
+    with distributed_cache_lock(lock_key, timeout=timeout, blocking_timeout=blocking_timeout) as locked:
         yield locked
 
 
 @contextmanager
-def user_trading_activity_lock(account_identity: str | int, *, timeout: int = 120):
+def user_trading_activity_lock(account_identity: str | int, *, timeout: int = 120, blocking_timeout: float = 0):
     """Backward-compatible name for the canonical account mutation lock."""
-    with trading_activity_lock(account_identity, timeout=timeout) as locked:
+    with trading_activity_lock(account_identity, timeout=timeout, blocking_timeout=blocking_timeout) as locked:
         yield locked
 
 

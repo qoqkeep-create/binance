@@ -1,11 +1,13 @@
 from contextlib import nullcontext
 from datetime import datetime, timezone
+import time
 from unittest.mock import MagicMock, patch
 
 from api_bindings.context import TradingAccountContext
 from django.test import SimpleTestCase
 
-from trading.entry_guard import entry_submission_guard
+from trading.entry_guard import ENTRY_ACTIVITY_LOCK_WAIT_SECONDS, entry_submission_guard
+from trading.locks import trade_submit_lock
 
 
 class EntrySubmissionGuardTests(SimpleTestCase):
@@ -44,7 +46,10 @@ class EntrySubmissionGuardTests(SimpleTestCase):
             self.assertTrue(guard.allowed)
             self.assertEqual(guard.error, "")
 
-        mock_activity_lock.assert_called_once_with(self.account.identity)
+        mock_activity_lock.assert_called_once_with(
+            self.account.identity,
+            blocking_timeout=ENTRY_ACTIVITY_LOCK_WAIT_SECONDS,
+        )
         mock_submit_lock.assert_called_once_with(
             "market-open",
             self.account.identity,
@@ -93,3 +98,19 @@ class EntrySubmissionGuardTests(SimpleTestCase):
         ) as guard:
             self.assertFalse(guard.allowed)
             self.assertEqual(guard.error, "API 绑定已发生变化，请刷新后重试")
+
+    @patch("trading.entry_guard.get_user_binding_generation")
+    def test_same_symbol_double_submit_rejects_immediately_without_activity_wait(self, mock_generation):
+        mock_generation.return_value = self.account.generation
+        with trade_submit_lock("open", self.account.identity, "BTCUSDT") as held:
+            self.assertTrue(held)
+            begin = time.monotonic()
+            with entry_submission_guard(
+                self.user,
+                self.account,
+                action="open",
+                symbol="BTCUSDT",
+            ) as guard:
+                self.assertFalse(guard.allowed)
+                self.assertEqual(guard.error, "请求处理中，请勿重复提交")
+            self.assertLess(time.monotonic() - begin, 1)

@@ -9,6 +9,9 @@ from api_bindings.services import get_user_binding_generation
 
 from trading.locks import trade_submit_lock, user_trading_activity_lock
 
+# 后台保护/对账等例行维护会短暂持有同一账户锁；有限等待避免瞬时持锁误杀单次正常开仓。
+ENTRY_ACTIVITY_LOCK_WAIT_SECONDS = 3
+
 
 @dataclass(frozen=True)
 class EntryGuardState:
@@ -25,7 +28,7 @@ def entry_submission_guard(
     symbol: str,
 ) -> Iterator[EntryGuardState]:
     """Serialize one entry mutation and reject a changed binding generation."""
-    with user_trading_activity_lock(account.identity) as account_locked:
+    with user_trading_activity_lock(account.identity, blocking_timeout=ENTRY_ACTIVITY_LOCK_WAIT_SECONDS) as account_locked:
         if not account_locked:
             yield EntryGuardState(False, "请求处理中，请勿重复提交")
             return
