@@ -52,5 +52,9 @@ assert(source.includes('tradeApi.submitCommand("break-even", { position_id: row.
 assert(source.includes("const withFeeDisabled = busy !== null || (pnl > 0 && pnl <= fee);") && source.includes("disabled={withFeeDisabled}"), "含手续费保本 must stay disabled while the floating pnl cannot cover the fees, matching iOS");
 assert(source.includes("selectedSymbol: string"), "PositionsDock must receive the selected symbol for the row highlight");
 assert(styles.includes(".be-metrics") && styles.includes(".be-option"), "Break-even dialog must ship its metric box and option-button styles");
+assert(styles.includes(".positions-dock-topbar { min-height: 43px"), "Transaction toolbar must pin one shared height across 持仓/委托/历史 so tab switches stop jumping");
+assert(styles.includes(".positions-dock-body { flex: 1 1 auto; min-height: 0; height: auto; max-height: none; overflow: hidden; background: var(--panel); }") && !styles.includes("calc(100% - 36px)"), "Drawer body must fill the remaining height instead of assuming the old 36px toolbar");
+assert(styles.includes(".order-action { padding: 3px 9px; border: 1px solid var(--line); border-radius: 4px; background: transparent; color: var(--green); font: 11px var(--font-ui); white-space: nowrap; min-width: 60px; }"), "Cancel and chase buttons must never wrap and must keep a stable width while showing 处理中…");
+assert(/minmax\(72px, \.75fr\) repeat\(6, minmax\(80px, 1fr\)\) minmax\(128px, \.8fr\)/.test(styles) && /minmax\(62px, \.72fr\) repeat\(2, minmax\(90px, 1fr\)\) minmax\(112px, \.8fr\)/.test(styles), "Order card action columns must reserve room for two nowrap buttons at every breakpoint");
 
 console.log("transaction drawer: pagination, local snapshot, headings and side badges passed");
