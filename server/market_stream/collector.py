@@ -199,7 +199,11 @@ class MarketCollector:
 
         while True:
             try:
-                await asyncio.to_thread(refresh_daily_ranges, business_universe(self.symbols))
+                def refresh():
+                    # 市值快照查询必须在线程里，直接放异步上下文会触发 SynchronousOnlyOperation
+                    return refresh_daily_ranges(business_universe(self.symbols))
+
+                await asyncio.to_thread(refresh)
             except Exception as exc:
                 log.warning("Daily market ranges refresh deferred (%s)", type(exc).__name__)
             await asyncio.sleep(REFRESH_SECONDS)
