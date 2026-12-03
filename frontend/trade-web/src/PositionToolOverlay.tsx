@@ -150,7 +150,7 @@ function estimateCandleRange(data: ReadonlyArray<{ high: number; low: number }>,
   return avgRange > 0 ? { avgRange, visibleHigh, visibleLow } : null;
 }
 // 初始止盈/止损距离：工具整体高度＝当前视窗高度的 1/3（止盈、止损各占一半，
-// 即单向距离＝可视价格跨度 / 6），并收进主图可视区间；缩放时价格锚定，随 K 线区域缩放。
+// 即单向距离＝整窗价格跨度 / 6），并收进主图窗口边界；缩放时价格锚定，随 K 线区域缩放。
 function initialToolDistance(entryPrice: number, window: CandleWindowEstimate | null): number {
   if (!window) return Math.max(0.00000001, entryPrice * 0.002);
   const paneHigh = window.paneHigh ?? window.visibleHigh;
@@ -181,6 +181,8 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
   const lineDefaultsRef = useRef(lineDefaults);
   lineDefaultsRef.current = lineDefaults;
   const surfaceRef = useRef<HTMLDivElement>(null);
+  // 按下时的视口像素：松开位移 ≤4px 仍视为单击，避免鼠标抖动落成一两根K线的小框。
+  const pressPxRef = useRef<{ x: number; y: number } | null>(null);
   const liveRef = useRef<{ draft: Draft | null; dragHandle: { id: string; handle: ResizeHandle } | null; moveDrag: MoveDrag | null; lineDrag: { id: string; orientation: ChartLineOrientation } | null; activeTool: PositionDirection | null; activeLineTool: ChartLineOrientation | null; readOnly: boolean; positions: PositionTool[] }>({ draft: null, dragHandle: null, moveDrag: null, lineDrag: null, activeTool: null, activeLineTool: null, readOnly: false, positions: [] });
   liveRef.current = { draft, dragHandle, moveDrag, lineDrag, activeTool, activeLineTool, readOnly, positions: toolState.positions };
   const defaults = toolState.defaults;
@@ -201,6 +203,15 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
     if (pr && Number.isFinite(pr.from) && Number.isFinite(pr.to) && pr.to > pr.from) {
       estimate.paneHigh = pr.to;
       estimate.paneLow = pr.from;
+      // 价格轴自带上下边距（默认上 20%、下 10%），可视价格区间只对应中间区域；
+      // 整窗价格跨度必须按主轴像素反算，初始尺寸才是窗口高度的 1/3。
+      const paneHeight = api?.panes()[0]?.getHeight() ?? 0;
+      const topPrice = paneHeight > 1 ? candleSeries?.coordinateToPrice(0) : null;
+      const bottomPrice = paneHeight > 1 ? candleSeries?.coordinateToPrice(paneHeight - 1) : null;
+      if (topPrice !== null && topPrice !== undefined && bottomPrice !== null && bottomPrice !== undefined && Number.isFinite(topPrice) && Number.isFinite(bottomPrice) && Math.abs(topPrice - bottomPrice) > 0) {
+        estimate.paneHigh = Math.max(topPrice, bottomPrice);
+        estimate.paneLow = Math.min(topPrice, bottomPrice);
+      }
     }
     return estimate;
   };
@@ -326,7 +337,14 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
       }
       if (live.activeTool) {
         event.preventDefault();
-        setDraft({ direction: live.activeTool, startTime: point.t, endTime: point.t, entryPrice: point.p, targetPrice: point.p, stopPrice: point.p });
+        // 按下即建完整初始框：宽＝可见根数 18%、高＝窗口高度 1/3；越过 4px 位移才转为跟手拖拽。
+        const direction = live.activeTool;
+        const interval = timeGrid()?.interval ?? 60;
+        const vr = timeScale?.getVisibleLogicalRange();
+        const bars = Math.max(2, Math.round((vr ? vr.to - vr.from : 80) * 0.18));
+        const distance = initialToolDistance(point.p, readCandleWindow());
+        pressPxRef.current = { x: event.clientX, y: event.clientY };
+        setDraft({ direction, startTime: point.t, endTime: point.t + bars * interval, entryPrice: point.p, targetPrice: direction === "long" ? point.p + distance : point.p - distance, stopPrice: direction === "long" ? point.p - distance : point.p + distance });
         return;
       }
       if (live.readOnly) return;
@@ -403,6 +421,10 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
       return;
     }
     if (!live.draft) return;
+    const press = pressPxRef.current;
+    // 4px 内的抖动不改草稿，保持按下时生成的 1/3 窗高初始框；越过容差才开始跟手。
+    if (press && Math.abs(event.clientX - press.x) <= 4 && Math.abs(event.clientY - press.y) <= 4) return;
+    if (press) pressPxRef.current = null;
     if (point) setDraft((previous) => previous ? { ...previous, endTime: point.t, targetPrice: point.p, stopPrice: point.p } : previous);
   }
   function handlePointerUp(event: { clientX: number; clientY: number }) {
@@ -411,19 +433,14 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
     if (live.lineDrag) { setLineDrag(null); document.body.style.cursor = ""; return; }
     if (live.moveDrag) { setMoveDrag(null); return; }
     if (!live.draft) return;
-    if (!inSurface(event)) { setDraft(null); onActiveToolChange(null); return; }
+    if (!inSurface(event)) { pressPxRef.current = null; setDraft(null); onActiveToolChange(null); return; }
+    const press = pressPxRef.current;
+    pressPxRef.current = null;
     const point = dataPoint(event);
-    let finished: Draft | null = point ? { ...live.draft, endTime: point.t, targetPrice: point.p, stopPrice: point.p } : null;
-    // 单击（未拖动）落一个初始尺寸框：宽＝可见根数 18%、高＝视窗高度 1/3，保持同层。
-    if (finished && point && point.t === live.draft.startTime && point.p === live.draft.entryPrice) {
-      const data = candleSeries?.data() ?? [];
-      const interval = data.length > 1 ? Number(data[1].time) - Number(data[0].time) : 60;
-      const vr = timeScale?.getVisibleLogicalRange();
-      const bars = Math.max(2, Math.round((vr ? vr.to - vr.from : 80) * 0.18));
-      const distance = initialToolDistance(finished.entryPrice, readCandleWindow());
-      finished = { ...finished, endTime: finished.startTime + bars * interval, targetPrice: finished.entryPrice + distance, stopPrice: finished.entryPrice - distance };
-    }
-    const completed = finished ? sanitizeDraft(finished, timeGrid()?.interval ?? 60, toolMinDistance(readCandleWindow())) : null;
+    // 按下到松开位移 ≤4px 视为单击：直接采用按下时按窗口高度 1/3 预建的初始框（价格锚定，随 K 线缩放）。
+    const isClick = !!press && Math.abs(event.clientX - press.x) <= 4 && Math.abs(event.clientY - press.y) <= 4;
+    const finished = isClick ? live.draft : point ? { ...live.draft, endTime: point.t, targetPrice: point.p, stopPrice: point.p } : null;
+    const completed = finished ? sanitizeDraft(finished, timeGrid()?.interval ?? 60, isClick ? 0 : toolMinDistance(readCandleWindow())) : null;
     if (completed) {
       setToolState((state) => ({ ...state, positions: [...state.positions.slice(-11), completed] }));
       setSelectedId(completed.id);
