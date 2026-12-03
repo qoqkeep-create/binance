@@ -159,6 +159,9 @@ if (!source.includes("subscribeVisibleLogicalRangeChange(onRange)") || !source.i
 if (!source.includes("const scheduleLayoutPosLabels = useCallback") || !source.includes("queueMicrotask(() =>") || !source.includes("tradeLayoutPendingRef.current = true")) {
   throw new Error("Range/zoom layout must defer to a deduped microtask so labels read the final price scale");
 }
+if (!source.includes("tradeSyncRenderer = { draw: () => layoutPosLabelsRef.current() }") || !source.includes("attachPrimitive({ paneViews: () => [tradeSyncView] }") || (source.match(/layoutPosLabels\(\);/g) || []).length !== 1) {
+  throw new Error("Every chart paint must sync DOM trade labels after the final price scale; only the deduped microtask may call layout directly");
+}
 {
   const onRangeBlock = source.slice(source.indexOf("const onRange ="), source.indexOf("subscribeVisibleLogicalRangeChange(onRange)"));
   if (onRangeBlock.includes("layoutPosLabels();") || !onRangeBlock.includes("scheduleLayoutPosLabels();")) {
@@ -206,7 +209,7 @@ if (!source.includes("last - bars * 0.8 + 0.5") || !source.includes("last + bars
 if (!source.includes("chart-trade-line") || !source.includes("止损 -") || !source.includes("开仓 ") || !source.includes("浮盈") || !source.includes("chart-trade-axis-tag")) {
   throw new Error("Chart must draw entry/stop(loss box)/live-PnL price lines for open positions");
 }
-if (!source.includes("const leftEdge = 8") || !source.includes("const base = leftEdge + strip;") || !source.includes("base + strip + 8") || !source.includes("container.clientWidth / 6") || !source.includes("tradeLayerRef.current") || !source.includes("chart-trade-axis-tag") || !source.includes("tickDirRef.current = close >= refClose ? 1 : -1") || !source.includes("paneEl.getBoundingClientRect()") || !source.includes("kline-crosshair-time") || !source.includes("formatCrosshairTime") || !source.includes("crosshair.pane === 0") || !source.includes("labelColor: pnlColor") || !source.includes("spec.labelColor ?? spec.color") || !source.includes('order.order_kind.endsWith("take_profit")')) {
+if (!source.includes("const leftEdge = 8") || !source.includes("const base = leftEdge + strip;") || !source.includes("base + strip + 8") || !source.includes("tradeContainerWidthRef.current / 6") || !source.includes("tradeLayerRef.current") || !source.includes("chart-trade-axis-tag") || !source.includes("tickDirRef.current = close >= refClose ? 1 : -1") || !source.includes("paneEl.getBoundingClientRect()") || !source.includes("kline-crosshair-time") || !source.includes("formatCrosshairTime") || !source.includes("crosshair.pane === 0") || !source.includes("labelColor: pnlColor") || !source.includes("spec.labelColor ?? spec.color") || !source.includes('order.order_kind.endsWith("take_profit")')) {
   throw new Error("Entry/stop at left edge+2 strips, PnL one strip right of them, TP at 1/6; tick-colored price line; TP orders drawn");
 }
 if (!source.includes('desired.set("manual-tp"') || !source.includes("#D97706") || !source.includes("manual_take_profit_price") || !source.includes("manual_take_profit_pnl")) {

@@ -4,7 +4,7 @@ import { ArrowLeftRight, Minus, MoveVertical, SlidersHorizontal, TrendingDown, T
 import {
   createChart, ColorType, CrosshairMode,
   CandlestickSeries, LineSeries,
-  type IChartApi, type ISeriesApi, type Logical, type Time as ChartTime,
+  type IChartApi, type ISeriesApi, type ISeriesPrimitive, type Logical, type Time as ChartTime,
   type CandlestickData, type LineData, type WhitespaceData,
 } from "lightweight-charts";
 import { useAccount, usePreference } from "./AccountProvider";
@@ -179,6 +179,9 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   const labelPriceRefs = useRef<Map<string, number>>(new Map());
   const tradeLayerRef = useRef<HTMLDivElement | null>(null);
   const tradeLayerNodeRef = useRef<HTMLDivElement | null>(null);
+  const layoutPosLabelsRef = useRef<() => void>(() => {});
+  const tradeContainerWidthRef = useRef(0);
+  const tradeStripWidthRef = useRef(0);
   const tpOrdersRef = useRef<Array<{ key: string; price: number }>>([]);
   const makerOrdersRef = useRef<Array<{ key: string; price: number; long: boolean; amount: number }>>([]);
   const tickDirRef = useRef<1 | -1>(1);
@@ -252,9 +255,10 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     const layer = tradeLayerRef.current;
     const container = containerRef.current;
     if (!chart || !series || !layer || !container) return;
+    if (!tradeContainerWidthRef.current) tradeContainerWidthRef.current = container.clientWidth;
     const leftEdge = 8;
-    const leftSixth = Math.round(container.clientWidth / 6);
-    const strip = posLabelRefs.current.get("entry")?.offsetWidth || posLabelRefs.current.get("stop")?.offsetWidth || 64;
+    const leftSixth = Math.round(tradeContainerWidthRef.current / 6);
+    const strip = tradeStripWidthRef.current || 64;
     // 开仓/止损整体左移一条宽（用户要求更靠左）；浮盈亏仍在其右一条宽错开。
     const base = leftEdge + strip;
     const height = chart.panes()[0]?.getHeight() ?? 0;
@@ -283,6 +287,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       if (axis) axis.style.top = `${y}px`;
     }
   }, []);
+  layoutPosLabelsRef.current = layoutPosLabels;
 
   const tradeLayoutPendingRef = useRef(false);
   const scheduleLayoutPosLabels = useCallback(() => {
@@ -398,8 +403,9 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       el.textContent = spec.text;
       el.style.background = spec.labelColor ?? spec.color;
     });
-    layoutPosLabels();
-  }, [layoutPosLabels]);
+    tradeStripWidthRef.current = posLabelRefs.current.get("entry")?.offsetWidth || posLabelRefs.current.get("stop")?.offsetWidth || 64;
+    scheduleLayoutPosLabels();
+  }, [scheduleLayoutPosLabels]);
 
   useEffect(() => {
     if (status !== "ready" || !tradeLayerRef.current) return;
@@ -731,6 +737,10 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       upColor: t.up, downColor: t.down, borderVisible: false, wickUpColor: t.up, wickDownColor: t.down, ...NO_CROSSHAIR_MARKER,
       priceFormat: MAIN_PRICE_FORMAT,
     });
+    // 每次画布绘制都是最终价格刻度；借此同步 DOM 交易线，覆盖范围事件之外的重算。
+    const tradeSyncRenderer = { draw: () => layoutPosLabelsRef.current() };
+    const tradeSyncView = { renderer: () => tradeSyncRenderer };
+    candleRef.current.attachPrimitive({ paneViews: () => [tradeSyncView] } as ISeriesPrimitive<ChartTime>);
     emaRefs.current = [0, 1, 2].map(() => chart.addSeries(LineSeries, { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, ...NO_CROSSHAIR_MARKER, priceFormat: MAIN_PRICE_FORMAT }));
     // 布林带：下轨先加、上轨后加，上轨绘制在最上层；中轨在中间。
     bollLowRef.current = chart.addSeries(LineSeries, { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, ...NO_CROSSHAIR_MARKER, priceFormat: MAIN_PRICE_FORMAT });
@@ -765,6 +775,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     if (mainPaneElement) mainPaneObserver.observe(mainPaneElement);
     const resizeObserver = new ResizeObserver(() => {
       if (!chartRef.current) return;
+      tradeContainerWidthRef.current = container.clientWidth;
       applyPaneLayout(chartRef.current, settingsRef.current);
       setMainPaneHeight(chartRef.current.panes()[0]?.getHeight() ?? 0);
       setAxisW(chartRef.current.priceScale("right", 0).width());
