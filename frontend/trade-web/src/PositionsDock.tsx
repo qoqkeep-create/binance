@@ -5,6 +5,8 @@ import { TpLevels } from "./Pages";
 
 type DockTab = "positions" | "orders" | "history";
 type BatchClose = { label: string; rows: PositionRow[] };
+const HISTORY_FILTERS = [["all", "全部"], ["day", "一天内"], ["three-days", "三天"], ["week", "一周"]] as const;
+type HistoryFilter = (typeof HISTORY_FILTERS)[number][0];
 const DEFAULT_DOCK_HEIGHT = 182;
 
 const num = (value: number | string | null | undefined) => {
@@ -90,6 +92,8 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
   const [historyPage, setHistoryPage] = useState(1);
   const [historyHasMore, setHistoryHasMore] = useState(false);
   const [historyLoadingMore, setHistoryLoadingMore] = useState(false);
+  const [historyFilter, setHistoryFilter] = useState<HistoryFilter>("all");
+  const historyFilterRef = useRef<HistoryFilter>("all");
   const [rendered, setRendered] = useState(open);
   const [entering, setEntering] = useState(false);
   const [dockHeight, setDockHeight] = useState<number | null>(null);
@@ -190,7 +194,7 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
     }
   }, [open]);
 
-  const loadList = useCallback(async (target: DockTab, signal?: AbortSignal) => {
+  const loadList = useCallback(async (target: DockTab, filter: HistoryFilter, signal?: AbortSignal) => {
     if (target === "positions") return;
     setListState("loading");
     try {
@@ -198,14 +202,14 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
         const data = await tradeApi.orders(1, signal);
         setOrders(data.items.slice(0, 4));
       } else {
-        const data = await tradeApi.history("all", 1, signal, 10, true);
+        const data = await tradeApi.history(filter, 1, signal, 10, true);
         setHistory(data.items);
         setHistoryPage(data.pagination.page);
         setHistoryHasMore(data.pagination.has_next);
         setListState("ready");
         if (data.exchange_refresh_required) {
           try {
-            const refreshed = await tradeApi.history("all", 1, signal, 10, false);
+            const refreshed = await tradeApi.history(filter, 1, signal, 10, false);
             if (signal?.aborted) return;
             setHistory(refreshed.items);
             setHistoryPage(refreshed.pagination.page);
@@ -226,21 +230,24 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
 
   const loadMoreHistory = useCallback(async () => {
     if (tab !== "history" || !historyHasMore || historyLoadingMore) return;
+    const filter = historyFilter;
     setHistoryLoadingMore(true);
     try {
       const nextPage = historyPage + 1;
-      const data = await tradeApi.history("all", nextPage, undefined, 10, true);
+      const data = await tradeApi.history(filter, nextPage, undefined, 10, true);
+      if (filter !== historyFilterRef.current) return;
       let pageItems = data.items;
       let pagination = data.pagination;
       if (data.exchange_refresh_required) {
         try {
-          const refreshed = await tradeApi.history("all", nextPage, undefined, 10, false);
+          const refreshed = await tradeApi.history(filter, nextPage, undefined, 10, false);
           pageItems = refreshed.items;
           pagination = refreshed.pagination;
         } catch {
           setNotice("历史财务信息同步失败，已保留本地记录");
         }
       }
+      if (filter !== historyFilterRef.current) return;
       setHistory((current) => [...current, ...pageItems]);
       setHistoryPage(pagination.page);
       setHistoryHasMore(pagination.has_next);
@@ -249,14 +256,19 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
     } finally {
       setHistoryLoadingMore(false);
     }
-  }, [historyHasMore, historyLoadingMore, historyPage, tab]);
+  }, [historyHasMore, historyLoadingMore, historyPage, historyFilter, tab]);
+
+  useEffect(() => {
+    historyFilterRef.current = historyFilter;
+  }, [historyFilter]);
 
   useEffect(() => {
     if (!open || tab === "positions") return;
     const controller = new AbortController();
-    void loadList(tab, controller.signal);
+    setHistoryLoadingMore(false);
+    void loadList(tab, historyFilter, controller.signal);
     return () => controller.abort();
-  }, [loadList, open, reloadVersion, tab]);
+  }, [historyFilter, loadList, open, reloadVersion, tab]);
 
   async function closePositions(targetRows: PositionRow[]) {
     if (!targetRows.length) return;
@@ -358,6 +370,9 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
           <button type="button" className="positions-dock-batch-action is-loss" disabled={closing || !lossRows.length} onClick={() => requestBatchClose("亏损单", lossRows)}>一键平亏损单</button>
           <button type="button" className="positions-dock-batch-action is-total" disabled={closing || !rows.length} onClick={() => requestBatchClose("全部持仓", rows)}>一键平全部单</button>
         </div>
+      </div>}
+      {tab === "history" && <div className="positions-dock-history-filters" role="group" aria-label="历史时间周期">
+        {HISTORY_FILTERS.map(([value, label]) => <button key={value} type="button" className={`positions-dock-filter${historyFilter === value ? " active" : ""}`} aria-pressed={historyFilter === value} onClick={() => { setHistoryFilter(value); setNotice(""); }}>{label}</button>)}
       </div>}
       {tab === "positions" && <label className="positions-dock-no-confirm-toggle" title="批量和逐笔平仓均跳过确认"><span>无需确认</span><input type="checkbox" aria-label="无需确认" checked={skipCloseConfirmation} onChange={(event) => setSkipCloseConfirmation(event.target.checked)} /></label>}
     </div>

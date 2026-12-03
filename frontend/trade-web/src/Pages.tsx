@@ -28,7 +28,7 @@ export function TpLevels({ levels }: { levels: PositionStrategyLevel[] }) {
   </div>)}</div>;
 }
 
-const HISTORY_FILTERS = [["all", "全部"], ["1d", "一天内"], ["3d", "三天"], ["1w", "一周"]] as const;
+const HISTORY_FILTERS = [["all", "全部"], ["day", "一天内"], ["three-days", "三天"], ["week", "一周"]] as const;
 
 function orderKindLabel(value: string) {
   return ({ limit: "限价", maker: "Maker", stop_loss: "止损", take_profit: "止盈" } as Record<string, string>)[value] ?? value;

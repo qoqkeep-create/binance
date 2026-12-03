@@ -597,6 +597,11 @@ html[data-theme="light"] .pg-close-btn { color: var(--green); }
 .positions-dock-tab { min-width: 66px; padding: 0 12px; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font: 12px var(--font-ui); }
 .positions-dock-tab:hover { color: var(--text); }
 .positions-dock-tab.active { color: var(--green); border-bottom-color: var(--green); font-weight: 600; }
+.positions-dock-history-filters { display: flex; align-items: center; gap: 4px; margin-left: auto; height: 28px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.positions-dock-history-filters::-webkit-scrollbar { display: none; }
+.positions-dock-filter { flex: none; height: 22px; padding: 0 9px; border: 1px solid var(--line); border-radius: 4px; background: transparent; color: var(--muted); font: 11px var(--font-ui); white-space: nowrap; }
+.positions-dock-filter:hover { color: var(--text); border-color: var(--line-bright); }
+.positions-dock-filter.active { color: var(--accent-strong); border-color: var(--line-bright); background: var(--panel-hover); font-weight: 600; }
 .positions-dock { height: min(182px, 58vh); max-height: none; }
 .positions-dock-body { flex: 1 1 auto; min-height: 0; height: auto; max-height: none; overflow: hidden; background: var(--panel); }
 .positions-dock-list { flex: 1; height: auto; }

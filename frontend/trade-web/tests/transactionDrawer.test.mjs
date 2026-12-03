@@ -9,9 +9,14 @@ const assert = (condition, message) => {
   if (!condition) throw new Error(message);
 };
 
-assert(source.includes('tradeApi.history("all", 1, signal, 10, true)'), "History drawer must use the local snapshot fast path");
-assert(source.includes('tradeApi.history("all", nextPage, undefined, 10, true)'), "History pagination must keep using the local snapshot fast path");
+assert(source.includes('tradeApi.history(filter, 1, signal, 10, true)'), "History drawer must use the local snapshot fast path");
+assert(source.includes('tradeApi.history(filter, nextPage, undefined, 10, true)'), "History pagination must keep using the local snapshot fast path");
 assert(source.includes("pagination.has_next"), "History drawer must follow the backend has_next pagination field");
+assert(source.includes('const HISTORY_FILTERS = [["all", "全部"], ["day", "一天内"], ["three-days", "三天"], ["week", "一周"]] as const;'), "History drawer must mirror the iOS time-period chips and backend filter keys");
+assert(source.includes('{tab === "history" && <div className="positions-dock-history-filters"'), "Time-period chips must sit on the right side of the history toolbar");
+assert(source.includes("setHistoryFilter(value)") && source.includes("historyFilterRef.current") && source.includes("[historyFilter, loadList, open, reloadVersion, tab]"), "Switching the period must refetch page one and discard stale pages from the previous period");
+assert(source.includes("filter !== historyFilterRef.current"), "Paginated history must drop pages that finish after the period changed");
+assert(styles.includes(".positions-dock-history-filters") && styles.includes(".positions-dock-filter.active"), "History period chips must use the compact right-aligned toolbar styles");
 assert(source.includes("onScroll"), "History drawer must load additional pages while scrolling");
 assert(source.includes("positions-dock-card-head is-order") && source.includes("positions-dock-card-head\""), "Orders and history need column headings");
 assert(source.includes("<small>/usdt</small>"), "Transaction drawer symbols must use the compact /usdt quote label");
@@ -30,7 +35,7 @@ assert(!source.includes("<em>{profitRows.length}</em>") && !source.includes("<em
 assert(styles.includes(".positions-dock-pnl-summary { display: flex") && styles.includes("border: 1px solid var(--line)") && styles.includes(".positions-dock-pnl-item + .positions-dock-pnl-item") && styles.includes("border-left: 1px solid var(--line)"), "Pnl summary must sit in one boxed group divided by vertical rules");
 assert(styles.includes(".positions-dock-pnl-summary { display: flex; align-items: center; height: 34px") && styles.includes("min-width: 92px") && styles.includes("justify-content: space-between") && styles.includes("min-width: 44px"), "Pnl fields must match the taller batch buttons with reserved digit room");
 assert(source.includes("positionPnl(row, prices)") && source.includes("closePositions(targetRows)"), "Batch close actions must use the live mark pnl grouping and durable close command path");
-assert(source.includes("exchange_refresh_required") && source.includes('tradeApi.history("all", 1, signal, 10, false)'), "History must refresh the local snapshot to recover manual-order financials");
+assert(source.includes("exchange_refresh_required") && source.includes('tradeApi.history(filter, 1, signal, 10, false)'), "History must refresh the local snapshot to recover manual-order financials");
 assert(source.includes("position_origin === \"exchange_external\"") && source.includes("nullableSignedPnl(row.pnl)"), "History cards must label manual rows and preserve nullable pnl fields");
 assert(source.includes('type="checkbox"') && source.includes("checked={skipCloseConfirmation}") && source.includes("无需确认"), "Position actions heading must expose the no-confirm checkbox");
 assert(source.includes("positions-dock-no-confirm-toggle") && source.includes('aria-label="无需确认"'), "No-confirm checkbox must sit in the shared transaction toolbar");
