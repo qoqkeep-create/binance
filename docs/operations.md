@@ -1,3 +1,11 @@
+## 交易线标签与价格刻度同步修复发布（2026-12-04，北京时间）
+
+源码提交 **`e29b3aa`** 已推送 GitHub `codex/integrated-ios`。现象为拖动或缩放 K 线时，止盈止损等交易线的文字标签强烈闪烁，快速拖动尤甚。根因在图表库 `lightweight-charts` 的更新顺序：`setVisibleLogicalRange` 先在 `_recalculatePriceScaleImpl` 内调用 `visibleStrictRange()`，此时触发 `subscribeVisibleLogicalRangeChange`，但新价格刻度要到返回后才由 `_recalculatePriceRange` 应用；原代码在该事件里同步调用 `layoutPosLabels`，读到的 `priceToCoordinate` 始终是上一帧刻度，连续拖动时标签逐帧来回跳。之前“线先动、文字后动”也是同一时序问题（当时线由画布绘制、文字由 DOM 绘制）。
+
+**修复**：新增去重的 `scheduleLayoutPosLabels`，在范围变化、缩放、价格轴拖动、主图/窗口尺寸变化时用 `queueMicrotask` 延后一次布局；微任务在本轮价格刻度重算和画布绘制结束后、浏览器正式绘制前执行，因此线与全部标签用最终刻度在同帧提交，不再使用旧坐标，也没有额外一帧延迟。数据刷新仍即时布局，交易和资金逻辑未改。
+
+**验证与发布**：本地开发环境用真实 `priceToCoordinate` 做逐帧比对，连续 40 次平移加变宽缩放，开仓标签与真实坐标最大差 **0.00035px**，无显隐抖动。Web 静态 release **`trade-web-20261204-label-sync-e29b3aa`** 已原子切换（双 flock＋逐文件哈希＋`nginx -t`＋`os.replace`）到 `/opt/trade-tools-integrated/web/integrated/market`，目标 **47.80.22.243（首尔服务器）**；`expectedPrevious` 为 `trade-web-20261204-auto-chip-14067ce`、`expectedBackend` 为 `integrated-quick-b1ab7cd`，守卫实测匹配，后端未切换。发布包 tar SHA-256 `a94062ea8c68fb0c885a4a42a10567b09b1c54d06e213197406c6dab85f48ad7`；双入口 `https://ba.wow211.com/integrated/market/` 与 `https://47.80.22.243/integrated/market/` 的 index `272947cca7f25e4e842a7ea8f3d3deaa3bc7df51d4a43ee0112234350991d9e3`、JS `index-CkNoKFSt.js` `3a49e79560410c214077e602841a70c31eb3f64afcafe9ccbd1bd13e64c3b0b2`、CSS `index-j6YNckaT.css` `7a2150f9997ce127900300856e34b09cbb85d09b0c13f3de46d40a2974ccba9c` 与本地构建逐字节一致，`/integrated/v1/health` 的 database／migrations／scheduler 均为 true。线上注入持仓替身并连续滚轮缩放后，交易线 4 条与左侧标签 `top` 完全一致。本地 `npm test`、`tsc -b`、`npm run build`、`git diff --check` 通过；因浏览器面板未展开，未做截图像素级验收；未执行真实开平仓、划转或撤保护单。旧 Web `trade-web-20261204-auto-chip-14067ce` 保留可回退；证据在忽略目录 `.integration-runtime/LabelSyncDec4/`。
+
 ## 自动缩放按钮灰色底与价格轴对齐发布（2026-12-04，北京时间）
 
 源码提交 **`14067ce`** 已推送 GitHub `codex/integrated-ios`。用户要求 K 线右下角“自动”按钮未启动（手动缩放）时增加灰色底色，高度略降、长度略增，并让左边缘与上方价格轴的左侧分界线对齐。本次将 `.view-mode` 从 `right:6px` 改为 `left: calc(100% - var(--view-mode-axis-width, 70px))`，按钮 `style` 注入由 `chart.priceScale("right",0).width()` 维护的 `axisW`（未取到轴宽时回退 70px），缩放或窗口变化时随价格轴左线同步；高度 `28px→26px`、左右内边距 `10px→12px`（宽度 44px→48px）、圆角 `5px→4px`；未激活背景改为灰色 `color-mix(in srgb, var(--line) 42%, transparent)`，激活态仍为绿色 12% 底与绿色文字。无后端改动，资金行为未变。
