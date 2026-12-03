@@ -1972,6 +1972,12 @@ python manage.py chart_load_reports --trace-id <追踪UUID> --limit 1
 
 ## 翻多回踩EMA144 放宽发布（2026-12-01，北京时间）
 
+## 翻转后 EMA144 接触发布（2026-12-04，北京时间）
+
+源码提交 **`751a9aa`** 已推送 GitHub `codex/integrated-ios`。日本信号端 **8.216.45.0（日本服务器）** 发布为 `integrated-signal-751a9aa`，复用已有 `PatternSignal` 表，没有新增迁移；首尔后端 **47.80.22.243（首尔服务器）** 发布为 `integrated-quick-751a9aa`，数据库、迁移和调度器健康检查通过。
+
+Web 静态版本 **`trade-web-20261204-ema144-touch-751a9aa`** 已原子切换到 **47.80.22.243（首尔服务器）**，前端资源哈希与本地构建一致。首尔反代 15m 列表返回 `st-ema144-touch` 的多空记录，1h 列表返回该类型 0 条；`/integrated/v1/health` 的 database、migrations、scheduler 均为 true。发布前通过日本信号模块 80 项、首尔 Web 后端 23 项、Web `npm test`、生产构建、`makemigrations --check --dry-run` 和 `git diff --check`。未执行真实交易。
+
 源码 **`5c28919`** 已推送 GitHub `codex/integrated-ios`。按用户拍板去掉长下影门槛（实体或影线触及 EMA144 即可）、显示名改为「翻多回踩EMA144」、规则版本提升到 `2`，信号类型 ID `st-ema-wick-pullback` 与上报的 `lower_wick_range_ratio` 不变。
 
 信号引擎部署到 **8.216.45.0（日本服务器）**：`quick_deploy_signal.py` 从干净提交归档，发布 **`integrated-signal-5c28919`**（上一版 `integrated-signal-63db17d`）。无新增迁移（`migrations: []`），MySQL/Redis 容器保留未替换，market/scheduler/api 切换后健康检查通过；规则版本提升后检查点按身份新建并从日本保留行情重放。
