@@ -2057,3 +2057,11 @@ Web 静态版本 **`trade-web-20261201-signal-ema144-5c28919`** 已原子部署�
 部署：日本信号端 **8.216.45.0（日本服务器）** 经 `quick_deploy_signal.py` 发布 **`integrated-signal-77ad148`**（上一版 `integrated-signal-41dd688`），`migrations: []`，MySQL／Redis 未替换，五容器 healthy。
 
 验收：日本本机及经首尔反代 `https://ba.wow211.com/integrated/v1/signal/history?symbol=BTCUSDT&interval=1h` 均 HTTP 200、只返回 `rule_version=3` 记录；去方向后 BTCUSDT 15m／1h／4h 分别命中 `st-ema144-touch` 18／21／11 条（版本 2 时为 11／16／9 条），多空兼具。后端 `signal_engine` 84 项、前端 `npm test`／`build` 通过。未执行真实交易。
+
+## 多周期同步修复与良/优自动观察发布（2026-12-04，北京时间）
+
+源码提交 **`b7b2f8e`**。① 修复账户设置同步误拦：`web/validation.py` 原本对 `st-ema144-touch` 强制只允许 15m，用户把该信号设为 1h/4h 后同步报「翻转后 EMA144 接触只支持 15m」；删除该限制，`web` 测试改为断言多周期通过。② 带「良」/「优」评级的信号（跨类型，当前由 MACD 反转产出）在信号页加载后自动星标加入「观察列表」，无需手动添加；新增 `premiumSignalIdentities` 纯函数与契约测试。
+
+同源部署（三处均为 `b7b2f8e`）：首尔 **47.80.22.243（首尔服务器）** 后端 `quick_deploy.py` 发布 **`integrated-quick-b7b2f8e`**（四应用 healthy，`/integrated/v1/health` database／migrations／scheduler 全 true，无迁移、不备份、基础设施未替换）；前端 Web 发布 **`trade-web-20261204-grade-watch-b7b2f8e`**（双锁＋逐文件哈希＋`nginx -t`＋`os.replace` 原子切换，`expectedPrevious` 为 tp-drag、`expectedBackend` 为 integrated-quick-b7b2f8e 且守卫匹配；双入口 `ba.wow211.com` 与 `47.80.22.243` 均返回 `index-DevLsbK0.js`）。日本 **8.216.45.0（日本服务器）** 同步发布 **`integrated-signal-b7b2f8e`**（上一版 `integrated-signal-77ad148`，信号逻辑不变，`migrations: []`，五容器 healthy）。
+
+验证：Web 测试 23 项、后端 `signal_engine` 84 项、前端 `npm test`／`tsc -b`／`build` 通过。未执行真实交易。
