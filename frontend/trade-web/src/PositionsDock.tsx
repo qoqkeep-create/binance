@@ -91,6 +91,7 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
   const [reloadVersion, setReloadVersion] = useState(0);
   const [historyPage, setHistoryPage] = useState(1);
   const [historyHasMore, setHistoryHasMore] = useState(false);
+  const [historyTotal, setHistoryTotal] = useState(0);
   const [historyLoadingMore, setHistoryLoadingMore] = useState(false);
   const [historyFilter, setHistoryFilter] = useState<HistoryFilter>("all");
   const historyFilterRef = useRef<HistoryFilter>("all");
@@ -206,6 +207,7 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
         setHistory(data.items);
         setHistoryPage(data.pagination.page);
         setHistoryHasMore(data.pagination.has_next);
+        setHistoryTotal(data.pagination.total);
         setListState("ready");
         if (data.exchange_refresh_required) {
           try {
@@ -214,6 +216,7 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
             setHistory(refreshed.items);
             setHistoryPage(refreshed.pagination.page);
             setHistoryHasMore(refreshed.pagination.has_next);
+            setHistoryTotal(refreshed.pagination.total);
           } catch (error) {
             if (!signal?.aborted) setNotice(error instanceof Error ? error.message : "历史财务信息同步失败，已保留本地记录");
           }
@@ -251,6 +254,7 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
       setHistory((current) => [...current, ...pageItems]);
       setHistoryPage(pagination.page);
       setHistoryHasMore(pagination.has_next);
+      setHistoryTotal(pagination.total);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "更多历史加载失败");
     } finally {
@@ -428,8 +432,11 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
           <header><span className="pd-card-symbol"><span className={`pd-side ${isLongSide(row.side) ? "long" : "short"}`}>{isLongSide(row.side) ? "多" : "空"}</span><button type="button" className="pd-card-symbol-name" onClick={() => onOpenSymbol(row.symbol)}><strong>{row.symbol.replace(/USDT$/, "")}</strong><small>/usdt</small></button>{row.position_origin === "exchange_external" && <span className="pg-tag">手动</span>}</span><span className={pnl === null ? "pd-muted" : pnl >= 0 ? "pd-up" : "pd-down"}>{nullableSignedPnl(row.pnl)}</span></header>
           <div className="positions-dock-card-grid"><span><strong>{ratio === null ? "待核对" : `${fmt(ratio * 100)}%`}</strong></span><span><strong>{nullableFmt(row.open_price, 4)}</strong></span><span><strong>{nullableFmt(row.close_price, 4)}</strong></span><span><strong>{nullableFmt(row.position_amount)} U</strong></span><span><strong>{fee === null && funding === null ? "待核对" : `${fmt((fee ?? 0) + (funding ?? 0))} U`}</strong></span><span><strong>{row.closed_at || "待核对"}</strong></span></div>
         </article>; })}
-        {historyLoadingMore && <p className="positions-dock-loading-more"><LoaderCircle size={13} className="spin" /> 加载更多…</p>}
         </div>
+        {listState === "ready" && history.length > 0 && <div className="positions-dock-history-footer">
+          <span>{historyHasMore ? `已加载 ${history.length}/${historyTotal} 条` : `已加载全部 ${history.length} 条`}</span>
+          {historyHasMore && <button type="button" disabled={historyLoadingMore} onClick={() => void loadMoreHistory()}>{historyLoadingMore ? "加载中…" : "加载更多"}</button>}
+        </div>}
       </>}
       {notice && <p className="positions-dock-notice">{notice}</p>}
     </div>

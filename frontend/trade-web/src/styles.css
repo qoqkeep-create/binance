@@ -625,7 +625,10 @@ html[data-theme="light"] .pd-side.long { color: #06281c; }
 .positions-dock-card-grid span { display: flex; flex-direction: row; align-items: baseline; gap: 4px; min-width: 0; white-space: nowrap; }
 .positions-dock-card-grid strong { overflow: hidden; color: var(--text); font: 500 11px var(--font-ui); text-overflow: ellipsis; white-space: nowrap; }
 .positions-dock-card footer { display: flex; justify-content: flex-start; gap: 6px; }
-.positions-dock-loading-more { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0; padding: 5px; color: var(--muted); font: 10px var(--font-ui); }
+.positions-dock-history-footer { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 12px; border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); color: var(--muted-dark); font: 10px var(--font-ui); }
+.positions-dock-history-footer button { padding: 3px 12px; border: 1px solid var(--line); border-radius: 4px; background: transparent; color: var(--green); font: 11px var(--font-ui); }
+.positions-dock-history-footer button:hover:not(:disabled) { border-color: var(--green); background: color-mix(in srgb, var(--green) 10%, transparent); }
+.positions-dock-history-footer button:disabled { opacity: .55; cursor: default; }
 .order-action { padding: 3px 9px; border: 1px solid var(--line); border-radius: 4px; background: transparent; color: var(--green); font: 11px var(--font-ui); white-space: nowrap; min-width: 60px; }
 .order-action:hover { border-color: var(--green); background: color-mix(in srgb, var(--green) 10%, transparent); }
 .order-action.is-danger { color: var(--red); }
