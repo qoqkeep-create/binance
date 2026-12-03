@@ -1,3 +1,11 @@
+## Web 持仓历史加载更多改为列表尾部纯文字（2026-12-04，北京时间）
+
+源码提交 **`27da591`** 已推送 GitHub `codex/integrated-ios`，Web 静态 release **`trade-web-20261204-history-more-text-27da591`** 已原子切换（双 flock＋逐文件哈希校验＋`nginx -t`＋`os.replace`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`，`expectedPrevious` 为 `trade-web-20261204-history-more-196ed97`、`expectedBackend` 为 `integrated-quick-751a9aa`，守卫切换前实测匹配。后端容器、Nginx 与 **8.216.45.0（日本服务器）** 信号模块未切换。
+
+**内容**：按用户要求，把“已加载 X/Y 条”与“加载更多”从抽屉固定底栏移入滚动列表末尾，随列表滚动；二者均为纯文字，无边框、无底色、无按钮框，仅“加载更多”为绿色可点击文字并在悬停时下划线，请求中显示“加载中…”。列表滚到底自动加载保留。
+
+**验证**：`npm test`、`npm run build`（干净分离 worktree `27da591` 构建与主树 dist 全哈希一致）、`git diff --check` 通过。发布包 tar SHA-256 `89cf9a2dbdd4eb64fa5c3dffe665b29b1a6d51549209008315d6db9f000179b6`；双入口 `https://ba.wow211.com` 与 `https://47.80.22.243` 的 index `3c131b487168ecb9ef709ab9d0c861d49bcae7fe7485273029a26abfe36dcd9b`、JS `index-D3rLF2Nt.js` `24b32a8419afb44cc1921b3ec9af5756813e05d6f9dc11d7fe274ccc6da1687a`、CSS `index-DJFfYqWO.css` `fc78c07f0e4a084dd30d0a42efbc24a4cafe4ba318dd7e2d32615a863819beba` 与本地构建逐字节一致。内置浏览器以 test@qq.com 实测（页面内注入模拟历史响应）：文字行为列表子节点、首屏在可视区外（footerTop 669.5 > listBottom 456.5），滚到底后出现并触发自动加载；按钮计算样式 `border 0px`、背景透明、绿色文字；从“已加载 10/70 条”无滚动点击“加载更多”后变“已加载 20/70 条”、卡片 10→20，滚到底自动加载把“已加载 10/20 条”更新为“已加载全部 20 条”。旧 Web `trade-web-20261204-history-more-196ed97` 保留可回退；证据在忽略目录 `.integration-runtime/HistoryMoreTextDec4/`。本轮未改动交易、资金与信号链路，未执行真实开平仓、划转或撤保护单。
+
 ## Web 持仓历史底栏加载更多（2026-12-04，北京时间）
 
 源码提交 **`196ed97`** 已推送 GitHub `codex/integrated-ios`，Web 静态 release **`trade-web-20261204-history-more-196ed97`** 已原子切换（双 flock＋逐文件哈希校验＋`nginx -t`＋`os.replace`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`，`expectedPrevious` 为 `trade-web-20261204-ema144-touch-751a9aa`、`expectedBackend` 为 `integrated-quick-751a9aa`，守卫切换前实测匹配。后端容器、Nginx 与 **8.216.45.0（日本服务器）** 信号模块未切换。
