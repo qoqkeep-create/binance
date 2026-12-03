@@ -2009,3 +2009,11 @@ Web 静态版本 **`trade-web-20261201-signal-ema144-5c28919`** 已原子部署�
 日本信号端 **8.216.45.0（日本服务器）** 经 `quick_deploy_signal.py` 从干净提交归档，发布 **`integrated-signal-4fd6294`**（上一版 `integrated-signal-751a9aa`）。无新增迁移（`migrations: []`），`manage.py check` 与 `makemigrations --check` 通过，MySQL/Redis 容器保留未替换，market/scheduler/api 切换后健康检查通过。
 
 验收：日本本机调用 `/v1/signal/history?symbol=BTCUSDT&interval=15m` 触发全年重算，返回 19 条历史信号，其中 `st-ema144-touch` 11 条、全部 `rule_version=2` 且多空兼具，确认放宽后规则能正常识别信号；重算结果已写入 `PatternSignal`，前端「信号验证」历史溯源直接可用。未执行真实交易。
+
+## 翻转后 EMA144 接触适配多周期（2026-12-04，北京时间）
+
+源码提交 **`41dd688`**（已随 `f6a780a` 推送到 GitHub `codex/integrated-ios`）。根因：`st-ema144-touch` 原实现把周期写死为 15m，`detect_hits`／`scan_symbol`／`scan_interval`／`recent_records`／`history_scan` 均在入口对非 15m 提前返回，信号验证切 1h／4h 无信号。已参照 `macd_reversal` 的全周期通用逻辑去掉 `INTERVAL` 硬限制，规则在 15m／1h／4h／1d 通用；前端 `signals.ts` 去掉 `interval !== "15m"` 校验、`SignalConfiguration` 放开周期选择与文案，测试改为多周期命中（1h）。无迁移，规则版本保持 `2`（逻辑未变，仅扩周期）。
+
+部署：日本信号端 **8.216.45.0（日本服务器）** 经干净 worktree 的 `quick_deploy_signal.py` 发布 **`integrated-signal-41dd688`**（上一版 `integrated-signal-4fd6294`），`migrations: []`，MySQL／Redis 未替换，五容器 healthy。这次因另一并发会话正在改前端 `KlineChart` 等文件、主工作树瞬时非空，改用 `git worktree` 独享干净 HEAD 打包，不触碰对方文件，部署后删除临时 worktree。前端 `signals.ts` 的周期校验放开已随首尔 **47.80.22.243（首尔服务器）** 的 `trade-web-20261204-trade-line-layer-f6a780a` 上线（该 release 的 JS `index-DzV98Rle.js`／CSS `index-BeBuXkbC.css` 与本地构建逐字节一致，源码即含 `41dd688`）。
+
+验收：日本本机及经首尔反代 `https://ba.wow211.com/integrated/v1/signal/history?symbol=BTCUSDT&interval=1h` 均 HTTP 200，1h 命中 `st-ema144-touch` 16 条（`rule_version=2`、多空兼具）；日本本机 4h 命中 9 条、15m 命中 11 条。本地后端 `signal_engine` 82 项、前端 `npm test`／`tsc -b`／`npm run build` 通过。未执行真实交易。
