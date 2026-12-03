@@ -2,9 +2,9 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { CSSProperties, ReactNode } from "react";
 import { ArrowLeftRight, Minus, MoveVertical, SlidersHorizontal, TrendingDown, TrendingUp } from "lucide-react";
 import {
-  createChart, ColorType, CrosshairMode, LineStyle,
+  createChart, ColorType, CrosshairMode,
   CandlestickSeries, LineSeries,
-  type IChartApi, type ISeriesApi, type IPriceLine, type Logical, type Time as ChartTime,
+  type IChartApi, type ISeriesApi, type Logical, type Time as ChartTime,
   type CandlestickData, type LineData, type WhitespaceData,
 } from "lightweight-charts";
 import { useAccount, usePreference } from "./AccountProvider";
@@ -44,6 +44,16 @@ function validChartPreference(value: unknown): value is ChartPreference {
 const THEMES = {
   dark: { bg: "#212731", text: "#F0F0F4", grid: "rgba(240, 244, 250, 0.045)", zero: "#333B47", sep: "#5C6675", up: BRAND_GREEN, down: "#F63C55" },
   light: { bg: "#FFFFFF", text: "#181A20", grid: "rgba(24, 26, 32, 0.045)", zero: "#EAECEF", sep: "#B8BFC9", up: BRAND_GREEN, down: "#F6465D" },
+};
+
+// 与 lightweight-charts generateContrastColors 同规则：NTSC 灰度 >160 用黑字，否则白字。
+const tradeAxisTextColor = (background: string): string => {
+  const m = /^#([0-9a-f]{6})$/i.exec(background);
+  if (!m) return "#ffffff";
+  const r = parseInt(m[1].slice(0, 2), 16);
+  const g = parseInt(m[1].slice(2, 4), 16);
+  const b = parseInt(m[1].slice(4, 6), 16);
+  return 0.199 * r + 0.687 * g + 0.114 * b > 160 ? "#000000" : "#ffffff";
 };
 
 // 十字线只在各序列上保留竖横参考线，不显示小圆点标记。
@@ -163,10 +173,12 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   const loadGenRef = useRef(0);
   const closedThroughRef = useRef(0);
   const positionRef = useRef<PositionRow | null>(null);
-  const posLineRefs = useRef<Map<string, IPriceLine>>(new Map());
+  const posLineRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const posAxisRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const posLabelRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const labelPriceRefs = useRef<Map<string, number>>(new Map());
-  const labelLayerRef = useRef<HTMLDivElement | null>(null);
+  const tradeLayerRef = useRef<HTMLDivElement | null>(null);
+  const tradeLayerNodeRef = useRef<HTMLDivElement | null>(null);
   const tpOrdersRef = useRef<Array<{ key: string; price: number }>>([]);
   const makerOrdersRef = useRef<Array<{ key: string; price: number; long: boolean; amount: number }>>([]);
   const tickDirRef = useRef<1 | -1>(1);
@@ -235,36 +247,57 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
 
   // 持仓线：开仓／止损／现价浮盈亏／已挂止盈单；横线＋方框，方框定位左 1/6 处。
   const layoutPosLabels = useCallback(() => {
+    const chart = chartRef.current;
     const series = candleRef.current;
-    const layer = labelLayerRef.current;
+    const layer = tradeLayerRef.current;
     const container = containerRef.current;
-    if (!series || !layer || !container) return;
+    if (!chart || !series || !layer || !container) return;
     const leftEdge = 8;
     const leftSixth = Math.round(container.clientWidth / 6);
     const strip = posLabelRefs.current.get("entry")?.offsetWidth || posLabelRefs.current.get("stop")?.offsetWidth || 64;
     // 开仓/止损整体左移一条宽（用户要求更靠左）；浮盈亏仍在其右一条宽错开。
     const base = leftEdge + strip;
-    const height = chartRef.current?.panes()[0]?.getHeight() ?? 0;
+    const height = chart.panes()[0]?.getHeight() ?? 0;
+    const axisWidth = chart.priceScale("right", 0).width();
     // Price coordinates belong to the main pane, including when panned outside
     // its viewport. Clip the whole card, not just its centre, before subcharts.
     layer.style.height = `${height}px`;
-    posLabelRefs.current.forEach((el, key) => {
-      const price = labelPriceRefs.current.get(key);
-      const y = price !== undefined ? series.priceToCoordinate(price) : null;
-      if (y === null || y < 0 || y > height) { el.style.display = "none"; return; }
-      el.style.display = "";
-      el.style.left = key === "entry" || key === "stop" ? `${base}px` : key === "pnl" ? `${base + strip + 8}px` : `${leftSixth}px`;
-      el.style.top = `${y}px`;
-    });
+    for (const [key, price] of labelPriceRefs.current) {
+      const y = series.priceToCoordinate(price);
+      const hidden = y === null || y < 0 || y > height;
+      const label = posLabelRefs.current.get(key);
+      const line = posLineRefs.current.get(key);
+      const axis = posAxisRefs.current.get(key);
+      if (label) label.style.display = hidden ? "none" : "";
+      if (line) line.style.display = hidden ? "none" : "";
+      if (axis) axis.style.display = hidden ? "none" : "";
+      if (hidden) continue;
+      if (label) {
+        label.style.left = key === "entry" || key === "stop" ? `${base}px` : key === "pnl" ? `${base + strip + 8}px` : `${leftSixth}px`;
+        label.style.top = `${y}px`;
+      }
+      if (line) {
+        line.style.top = `${y}px`;
+        line.style.right = `${axisWidth}px`;
+      }
+      if (axis) axis.style.top = `${y}px`;
+    }
   }, []);
 
   const syncPositionLines = useCallback((row: PositionRow | null, liveClose?: number) => {
-    const series = candleRef.current;
-    if (!series) return;
+    const layer = tradeLayerRef.current;
+    if (!layer) return;
+    if (layer !== tradeLayerNodeRef.current) {
+      tradeLayerNodeRef.current = layer;
+      posLineRefs.current.clear();
+      posAxisRefs.current.clear();
+      posLabelRefs.current.clear();
+      labelPriceRefs.current.clear();
+    }
     const lines = posLineRefs.current;
+    const axes = posAxisRefs.current;
     const labels = posLabelRefs.current;
-    const layer = labelLayerRef.current;
-    const desired = new Map<string, { price: number; text: string; color: string; labelColor?: string; style: LineStyle; axisLabel?: boolean }>();
+    const desired = new Map<string, { price: number; text: string; color: string; labelColor?: string; style: "solid" | "dashed" | "dotted"; axisLabel?: boolean }>();
     if (row) {
       const entry = Number(row.open_price);
       const stop = Number(row.market_stop_price);
@@ -280,11 +313,11 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
         tickDirRef.current = close >= refClose ? 1 : -1;
         const dirColor = tickDirRef.current === 1 ? BRAND_GREEN : "#F63C55";
         const pnlColor = pnl >= 0 ? BRAND_GREEN : "#F63C55";
-        desired.set("entry", { price: entry, text: `开仓 ${priceScaleFormatter(entry)}`, color: "#3179F5", style: LineStyle.Dashed });
-        if (Number.isFinite(stop) && stop > 0) desired.set("stop", { price: stop, text: `止损 -${loss.toFixed(2)}U`, color: "#F63C55", style: LineStyle.Dashed });
-        desired.set("pnl", { price: close, text: `${pnl >= 0 ? "浮盈" : "浮亏"} ${pnl >= 0 ? "+" : "-"}${Math.abs(pnl).toFixed(2)}U`, color: dirColor, labelColor: pnlColor, style: LineStyle.Dotted });
+        desired.set("entry", { price: entry, text: `开仓 ${priceScaleFormatter(entry)}`, color: "#3179F5", style: "dashed" });
+        if (Number.isFinite(stop) && stop > 0) desired.set("stop", { price: stop, text: `止损 -${loss.toFixed(2)}U`, color: "#F63C55", style: "dashed" });
+        desired.set("pnl", { price: close, text: `${pnl >= 0 ? "浮盈" : "浮亏"} ${pnl >= 0 ? "+" : "-"}${Math.abs(pnl).toFixed(2)}U`, color: dirColor, labelColor: pnlColor, style: "dotted" });
         tpOrdersRef.current.forEach((tp, index) => {
-          if (Number.isFinite(tp.price) && tp.price > 0) desired.set(tp.key, { price: tp.price, text: `止盈${tpOrdersRef.current.length > 1 ? ` L${index + 1}` : ""} ${priceScaleFormatter(tp.price)}`, color: BRAND_GREEN, style: LineStyle.Dashed });
+          if (Number.isFinite(tp.price) && tp.price > 0) desired.set(tp.key, { price: tp.price, text: `止盈${tpOrdersRef.current.length > 1 ? ` L${index + 1}` : ""} ${priceScaleFormatter(tp.price)}`, color: BRAND_GREEN, style: "dashed" });
         });
         // 手动止盈：暗橙线，左端信息条显示止盈盈亏，右侧价格轴显示止盈价。
         const manualTp = Number(row.manual_take_profit_price);
@@ -292,7 +325,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
           const rawPnl = row.manual_take_profit_pnl;
           const pnlParsed = rawPnl === null || rawPnl === undefined || String(rawPnl).trim() === "" ? null : Number(rawPnl);
           const tpPnl = pnlParsed !== null && Number.isFinite(pnlParsed) ? pnlParsed : (manualTp - entry) / entry * notional * (long ? 1 : -1);
-          desired.set("manual-tp", { price: manualTp, text: `止盈 ${priceScaleFormatter(manualTp)}（${tpPnl >= 0 ? "+" : "-"}${Math.abs(tpPnl).toFixed(2)}U）`, color: "#D97706", style: LineStyle.Dashed, axisLabel: true });
+          desired.set("manual-tp", { price: manualTp, text: `止盈 ${priceScaleFormatter(manualTp)}（${tpPnl >= 0 ? "+" : "-"}${Math.abs(tpPnl).toFixed(2)}U）`, color: "#D97706", style: "dashed", axisLabel: true });
         }
       }
     }
@@ -304,35 +337,62 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
         price: order.price,
         text: `maker ${order.long ? "做多" : "做空"}${amount === null ? "" : ` ${amount}`}`,
         color: order.long ? BRAND_GREEN : "#F63C55",
-        style: LineStyle.Dashed,
+        style: "dashed",
         axisLabel: true,
       });
     });
-    for (const [key, line] of [...lines.entries()]) {
-      if (!desired.has(key)) { series.removePriceLine(line); lines.delete(key); }
+    for (const [key, el] of [...lines.entries()]) {
+      if (!desired.has(key)) { el.remove(); lines.delete(key); }
+    }
+    for (const [key, el] of [...axes.entries()]) {
+      if (!desired.has(key)) { el.remove(); axes.delete(key); }
     }
     for (const [key, el] of [...labels.entries()]) {
       if (!desired.has(key)) { el.remove(); labels.delete(key); labelPriceRefs.current.delete(key); }
     }
     desired.forEach((spec, key) => {
       labelPriceRefs.current.set(key, spec.price);
-      const existing = lines.get(key);
-      if (existing) existing.applyOptions({ price: spec.price, color: spec.color, lineStyle: spec.style, axisLabelVisible: spec.axisLabel === true });
-      else lines.set(key, series.createPriceLine({ price: spec.price, color: spec.color, lineWidth: 1, lineStyle: spec.style, axisLabelVisible: spec.axisLabel === true, lineVisible: true }));
+      let lineEl = lines.get(key);
+      if (!lineEl) {
+        lineEl = document.createElement("div");
+        lineEl.className = "chart-trade-line";
+        layer.appendChild(lineEl);
+        lines.set(key, lineEl);
+      }
+      lineEl.style.borderTopColor = spec.color;
+      lineEl.style.borderTopStyle = spec.style;
+      let axisEl = axes.get(key);
+      if (spec.axisLabel) {
+        if (!axisEl) {
+          axisEl = document.createElement("div");
+          axisEl.className = "chart-trade-axis-tag";
+          layer.appendChild(axisEl);
+          axes.set(key, axisEl);
+        }
+        axisEl.textContent = priceScaleFormatter(spec.price);
+        axisEl.style.background = spec.color;
+        axisEl.style.color = tradeAxisTextColor(spec.color);
+      } else if (axisEl) {
+        axisEl.remove();
+        axes.delete(key);
+      }
       let el = labels.get(key);
-      if (!el && layer) {
+      if (!el) {
         el = document.createElement("div");
         el.className = "pos-label";
         layer.appendChild(el);
         labels.set(key, el);
       }
-      if (el) {
-        el.textContent = spec.text;
-        el.style.background = spec.labelColor ?? spec.color;
-      }
+      el.textContent = spec.text;
+      el.style.background = spec.labelColor ?? spec.color;
     });
     layoutPosLabels();
   }, [layoutPosLabels]);
+
+  useEffect(() => {
+    if (status !== "ready" || !tradeLayerRef.current) return;
+    syncPositionLines(positionRef.current, candlesRef.current[candlesRef.current.length - 1]?.close);
+  }, [status, syncPositionLines]);
 
   useEffect(() => {
     let active = true;
@@ -647,10 +707,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     });
     chartRef.current = chart;
     if (import.meta.env.DEV) (window as unknown as { __chart?: IChartApi }).__chart = chart;
-    const labelLayer = document.createElement("div");
-    labelLayer.className = "pos-label-layer";
-    container.appendChild(labelLayer);
-    labelLayerRef.current = labelLayer;
+
     // 自定义系列绘制时读实时可见范围，避免陈旧 visibleRange 造成左拖堆积／右侧缺柱。
     const liveRange = () => chartRef.current?.timeScale().getVisibleLogicalRange() ?? null;
     bandConfigRef.current.visibleRange = liveRange;
@@ -851,12 +908,11 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       bollUpRef.current = bollMidRef.current = bollLowRef.current = null;
       stLineRef.current = null;
       paneLegendRefs.current = [null, null, null];
-      posLineRefs.current = new Map();
-      posLabelRefs.current.forEach((el) => el.remove());
-      posLabelRefs.current = new Map();
-      labelPriceRefs.current = new Map();
-      labelLayerRef.current?.remove();
-      labelLayerRef.current = null;
+      posLineRefs.current.clear();
+      posAxisRefs.current.clear();
+      posLabelRefs.current.clear();
+      labelPriceRefs.current.clear();
+      tradeLayerNodeRef.current = null;
       macdHistRef.current = macdDifRef.current = macdDeaRef.current = null;
       stochKRef.current = stochDRef.current = null;
       kdjKRef.current = kdjDRef.current = kdjJRef.current = null;
@@ -1167,7 +1223,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
             <button type="button" onClick={() => { void copyCurrentPrice(); setClickMenu(null); }}>复制当前价格</button>
         </div>}
         <button type="button" className={`view-mode ${viewMode === "auto" ? "active" : ""}`} aria-pressed={viewMode === "auto"} title={viewMode === "auto" ? "自动缩放已开启，点击切为手动" : "当前手动缩放，点击切为自动"} onClick={() => { if (viewMode === "auto") { viewModeRef.current = "manual"; setViewMode("manual"); viewModeApplyRef.current("manual"); } else { viewModeApplyRef.current("auto"); resetView(); } }}>自动</button>
-        {status === "ready" && <PositionToolOverlay currentPrice={candlesRef.current[candlesRef.current.length - 1]?.close ?? 0} readOnly={false} activeTool={activePositionTool} onActiveToolChange={setActivePositionTool} activeLineTool={activeLineTool} onActiveLineToolChange={setActiveLineTool} api={chartRef.current} clearSignal={clearToolsTick} />}
+        {status === "ready" && <PositionToolOverlay currentPrice={candlesRef.current[candlesRef.current.length - 1]?.close ?? 0} readOnly={false} activeTool={activePositionTool} onActiveToolChange={setActivePositionTool} activeLineTool={activeLineTool} onActiveLineToolChange={setActiveLineTool} api={chartRef.current} clearSignal={clearToolsTick} tradeLayerRef={tradeLayerRef} />}
         {crosshair && (() => {
           const base = candlesRef.current[candlesRef.current.length - 1]?.close ?? crosshair.price;
           const pct = base > 0 ? (crosshair.price - base) / base * 100 : 0;

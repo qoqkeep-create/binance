@@ -12,6 +12,8 @@
 @media(max-width:700px){.position-tool-stats{right:0;left:auto;min-width:0}.position-tool-detail{max-width:94%;flex-wrap:wrap;justify-content:center;white-space:normal}.position-tool-detail div{gap:5px}}
 .position-tool-trigger.guide-line.is-active { color:var(--green); background:transparent; }
 .chart-line-tool { position:absolute; z-index:3; pointer-events:auto; }
+.chart-trade-layer { position:absolute; inset:0; z-index:5; pointer-events:none; overflow:hidden; }
+.chart-trade-line { position:absolute; left:0; right:0; height:0; border-top:1px solid transparent; pointer-events:none; }
 .chart-line-tool.horizontal { left:0; right:0; height:0; cursor:pointer; }
 .chart-line-tool.vertical { top:0; bottom:0; width:0; cursor:pointer; }
 .chart-line-tool.horizontal::before { content:""; position:absolute; left:0; right:0; top:-7px; height:14px; }
@@ -28,5 +30,5 @@
 .chart-line-options button:hover,.chart-line-options button.is-active { color:var(--text); border-color:var(--accent); }
 .chart-line-color-menu { min-width:130px; }
 .chart-line-color-menu { min-width:160px; }
-.chart-line-axis-tag { position:absolute; right:0; transform:translateY(-50%); z-index:3; /* 对齐库现价标签(PriceAxisRendererOptionsProvider, fontSize 12)：高17=字12+上下padding各2.5，文本右距10=tick占位5+paddingInner5，左距5，左2px圆角右直角 */ height:17px; padding:0 10px 0 5px; border-radius:2px 0 0 2px; font:400 12px/17px -apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif; text-align:right; white-space:nowrap; pointer-events:none; }
+.chart-line-axis-tag, .chart-trade-axis-tag { position:absolute; right:0; transform:translateY(-50%); z-index:3; /* 对齐库现价标签(PriceAxisRendererOptionsProvider, fontSize 12)：高17=字12+上下padding各2.5，文本右距10=tick占位5+paddingInner5，左距5，左2px圆角右直角 */ height:17px; padding:0 10px 0 5px; border-radius:2px 0 0 2px; font:400 12px/17px -apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif; text-align:right; white-space:nowrap; pointer-events:none; }
 .chart-line-tool:active { cursor:grabbing; }.pd-line-sample { display:inline-block; width:18px; border-top:2px solid currentColor; vertical-align:middle; }.pd-line-sample.is-dashed { border-top-style:dashed; }.pd-line-sample-lg { width:76px; flex:none; }.pd-color-swatch { display:inline-block; width:12px; height:12px; border-radius:3px; }

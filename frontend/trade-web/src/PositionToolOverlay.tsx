@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { ChevronDown, Trash2 } from "lucide-react";
 import type { IChartApi, ISeriesApi, Logical } from "lightweight-charts";
 import {
@@ -23,6 +23,7 @@ interface PositionToolOverlayProps {
   onActiveLineToolChange: (tool: ChartLineOrientation | null) => void;
   api: IChartApi | null;
   clearSignal?: number;
+  tradeLayerRef: MutableRefObject<HTMLDivElement | null>;
 }
 
 export type ChartLineOrientation = "horizontal" | "vertical";
@@ -167,7 +168,7 @@ function toolMinDistance(window: CandleWindowEstimate | null): number | undefine
   return Math.max(0.00000001, Math.min(window.avgRange, (window.visibleHigh - window.visibleLow) * 0.08));
 }
 
-export default function PositionToolOverlay({ currentPrice, readOnly = false, activeTool, onActiveToolChange, activeLineTool, onActiveLineToolChange, api, clearSignal = 0 }: PositionToolOverlayProps) {
+export default function PositionToolOverlay({ currentPrice, readOnly = false, activeTool, onActiveToolChange, activeLineTool, onActiveLineToolChange, api, clearSignal = 0, tradeLayerRef }: PositionToolOverlayProps) {
   const [toolState, setToolState] = useState<PositionToolState>(() => readLocalToolState());
   const [chartLines, setChartLines] = useState<ChartLine[]>(() => readLocalChartLines());
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -476,6 +477,7 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
 
   return <div className="position-tool-layer">
     <div className={`position-tool-surface ${activeTool ? "is-drawing" : ""}`} ref={surfaceRef}>
+      <div className="chart-trade-layer" ref={tradeLayerRef} />
       {chartLines.map((line) => {
         const coordinate = line.orientation === "horizontal" && line.price !== undefined ? priceToY(line.price) : line.time !== undefined ? timeToX(line.time) : null;
         if (coordinate === null) return null;
