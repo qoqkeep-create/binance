@@ -1995,3 +1995,11 @@ Web 静态版本 **`trade-web-20261204-ema144-touch-751a9aa`** 已原子切换�
 Web 静态版本 **`trade-web-20261201-signal-ema144-5c28919`** 已原子部署到 **47.80.22.243（首尔服务器）**，发布前后端版本保持 `integrated-quick-04cceb6`，未切换数据库、Redis 或交易服务。因并发会话同时在改信号通知相关文件，本次从 `5c28919` 的干净 detached worktree 构建 dist 并打包，避免半成品混入；旧 Web 版本 `trade-web-20261201-star-to-end-db21da2` 保留回退。
 
 验收：`ba.wow211.com` 入口返回新 bundle `index-UegWopdx.js`／`index-CfRBTx38.css`；经首尔反代 `/integrated/v1/signal/list` 读取日本结果，15m 命中 BTCDOMUSDT 记录 `rule_version=2`、名称「翻多回踩EMA144」、参数仅 `supertrendLookback／emaCrossLookback／emaSlopeLookback／maxEmaSpreadRangeRatio` 四项（无 `minLowerWick*`），与新前端契约一致。本地后端 `signal_engine` 73 项、前端契约与 `tsc`／构建均通过。规则与样本见[信号](signals-and-notifications.md#第二信号翻多回踩ema1442026-11-302026-12-01-放宽)。
+
+## 翻转后 EMA144 接触修复发布（2026-12-04，北京时间）
+
+源码提交 **`4fd6294`**（本地产出，未推送）。根因：`st-ema144-touch` 原要求完整三线排列（多头 `EMA21 > EMA55 > EMA144`、空头反向），隐含 `EMA55` 越过 `EMA144`，但 Supertrend 翻转初期慢线 144 落后、EMA55 常在 144 另一侧，与「翻转后第一根接触 EMA144」的时间窗自相矛盾，信号几乎全部漏识别。改为只要求 `EMA21` 带动 `EMA55` 且 `EMA21` 越过 `EMA144`（回踩未破位）与阴阳方向一致，`RULE_VERSION` 升 `2`，版本 1 记录不再读取；补两条回归测试（EMA55 在 144 下方/上方仍命中），本地 `signal_engine` 82 项测试通过。
+
+日本信号端 **8.216.45.0（日本服务器）** 经 `quick_deploy_signal.py` 从干净提交归档，发布 **`integrated-signal-4fd6294`**（上一版 `integrated-signal-751a9aa`）。无新增迁移（`migrations: []`），`manage.py check` 与 `makemigrations --check` 通过，MySQL/Redis 容器保留未替换，market/scheduler/api 切换后健康检查通过。
+
+验收：日本本机调用 `/v1/signal/history?symbol=BTCUSDT&interval=15m` 触发全年重算，返回 19 条历史信号，其中 `st-ema144-touch` 11 条、全部 `rule_version=2` 且多空兼具，确认放宽后规则能正常识别信号；重算结果已写入 `PatternSignal`，前端「信号验证」历史溯源直接可用。未执行真实交易。
