@@ -1,3 +1,11 @@
+## 交易线标签绘制期同步修复发布（2026-12-04，北京时间）
+
+源码提交 **`662c267`** 已推送 GitHub `codex/integrated-ios`。上一版把范围变化后的标签布局延后到微任务，但快速大幅拖动停手后仍会闪动：范围事件只覆盖逻辑视野变化，停手后的价格轴自动缩放、实时行情更新或画布重绘可能在**没有范围事件**的情况下继续改变纵向刻度，标签仍会停在旧坐标，下一次事件再跳回。仅靠事件驱动的微任务无法覆盖这些绘制。
+
+**彻底修复**：给主蜡烛系列挂一个不绘制内容的 `ISeriesPrimitive`，在其 `paneViews` 渲染器的 `draw` 中调用交易层布局。该回调在图表完成价格刻度重算、正式画布绘制时执行，因此每一帧标签都使用本帧最终刻度；同时把容器宽度与标签条宽度缓存在 ref 中，`syncPositionLines` 与窗口缩放时更新，避免绘制期读 `offsetWidth` 触发回流。所有直接布局调用已收口到去重微任务，绘制回调作为最终兜底；交易和资金逻辑未改。
+
+**验证与发布**：本地用强制逐帧绘制验证，连续 20 帧平移加变宽缩放，开仓标签与真实 `priceToCoordinate` 最大差 **0.00042px**，绘制回调每帧均被调用，无可视显隐抖动。Web 静态 release **`trade-web-20261204-paint-sync-662c267`** 已原子切换（双 flock＋逐文件哈希＋`nginx -t`＋`os.replace`）到 `/opt/trade-tools-integrated/web/integrated/market`，目标 **47.80.22.243（首尔服务器）**；`expectedPrevious` 为 `trade-web-20261204-label-sync-e29b3aa`、`expectedBackend` 为 `integrated-quick-b1ab7cd`，守卫实测匹配，后端未切换。发布包 tar SHA-256 `fb85752bbdf7786e43c968d0ec86d89e658a62d8488520c15a79989ca21112e1`；双入口 `https://ba.wow211.com/integrated/market/` 与 `https://47.80.22.243/integrated/market/` 的 index `2f13d8c5a9379f7352eb416c7f6d83ad643015e5a78e0a9d5b22a3e61c46a50b`、JS `index-Bq2HngHN.js` `4a8f8dd163f6cd1b971d6b685e89a6763ae7331fd6bc98f5072632605e581a0b`、CSS `index-j6YNckaT.css` `7a2150f9997ce127900300856e34b09cbb85d09b0c13f3de46d40a2974ccba9c` 与本地构建逐字节一致，`/integrated/v1/health` 的 database／migrations／scheduler 均为 true。本地 `npm test`、`tsc -b`、`npm run build`、`git diff --check` 通过；真实鼠标快速拖动无法在无面板环境合成复现，未做截图像素级验收；未执行真实开平仓、划转或撤保护单。旧 Web `trade-web-20261204-label-sync-e29b3aa` 保留可回退；证据在忽略目录 `.integration-runtime/PaintSyncDec4/`。
+
 ## 交易线标签与价格刻度同步修复发布（2026-12-04，北京时间）
 
 源码提交 **`e29b3aa`** 已推送 GitHub `codex/integrated-ios`。现象为拖动或缩放 K 线时，止盈止损等交易线的文字标签强烈闪烁，快速拖动尤甚。根因在图表库 `lightweight-charts` 的更新顺序：`setVisibleLogicalRange` 先在 `_recalculatePriceScaleImpl` 内调用 `visibleStrictRange()`，此时触发 `subscribeVisibleLogicalRangeChange`，但新价格刻度要到返回后才由 `_recalculatePriceRange` 应用；原代码在该事件里同步调用 `layoutPosLabels`，读到的 `priceToCoordinate` 始终是上一帧刻度，连续拖动时标签逐帧来回跳。之前“线先动、文字后动”也是同一时序问题（当时线由画布绘制、文字由 DOM 绘制）。
