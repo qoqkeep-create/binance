@@ -1,3 +1,11 @@
+## Web 测量工具初始尺寸＝整窗高度 1/3（2026-12-04，北京时间）
+
+源码提交 **`2bc3cd4`** 已推送 GitHub `codex/integrated-ios`，Web 静态 release **`trade-web-20261204-tool-init-2bc3cd4`** 已原子切换（双 flock＋逐文件哈希校验＋`nginx -t`＋`os.replace`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`，`expectedPrevious` 为 `trade-web-20261202-dock-40bc3bc`、`expectedBackend` 为 `integrated-quick-2d8b3d0`，守卫指针切换前实测匹配。后端容器、Nginx 与 **8.216.45.0（日本服务器）** 信号模块未切换。
+
+**内容**：做多／做空测量工具单击落点原先生成尺寸随周期漂移。根因有二：其一，单击判定要求按下与松开的时间、价格严格相等，鼠标 1px 抖动或按住期间行情跳动改变自动缩放价格窗都会落入拖拽分支，生成约 1 根 K 线的框（线上实测 5M 22.9px、1H 14.7px、1D 24.8px）；其二，价格轴默认上边距 20%＋下边距 10%，`getVisibleRange()` 价格跨度只对应窗高 70%，即使完美单击初始框高也仅整窗 23.2%。修复：按下即用主轴像素反算整窗价格跨度（`coordinateToPrice(0)` 与 `coordinateToPrice(窗高-1)` 之差），单向距离＝跨度/6，框高＝整窗 1/3；按下到松开位移 ≤4px 视为单击并直接采用按下时预建的初始框（超过 4px 才跟手拖拽）；边缘夹取改按整窗边界，靠近上下缘时框自动收缩保证完整可见；按下预览即显示最终尺寸。创建后的框仍按价格／时间锚定、随 K 线缩放与切周期联动，存储与渲染锚定未改。
+
+**验证**：`npm test`（`klineChart.test.mjs` 契约更新为整窗像素映射、4px 容差与单击取值）、`npm run build`（干净分离 worktree `2bc3cd4` 构建，与主树 dist 全部文件哈希一致）、`git diff --check` 通过。双入口 `https://ba.wow211.com` 与 `https://47.80.22.243` 的 index `f2ce4227348142cb3d3900344f271217b086007536e76730ebb51d55444597c1`、JS `index-CjwQDXHA.js` `c6250f1ad4a3c5b91d585ab820cb2485dc422e101958781603e0e1bca5062d7b`、CSS `index-C_e1eZsi.css` `a70488a9c665ff2fdc1b5f3c3b3c1d7ba5cc4b55a88e913378aa6d4f5a6aec54` 与本地构建逐字节一致，发布包 tar SHA-256 `bc2c2c51e4c56c4d8845aa680f9476dedfa6eece6b94e1ee11799fcf53e89e71`。内置浏览器以 test@qq.com 在 15M BTC（窗高 281px）实测：纯单击框高 93.3px（0.332）、抖动 2px 仍为 93.3px、拖拽 40px 得 80px 跟手、靠近上缘单击 40px 且 boxTop=0 完整可见、价格轴可视区间缩半后同一工具 93.3→186.7px 而止盈价标签不变（价格锚定缩放联动），恢复自动缩放后回 93.3px；测试后已删除临时框并恢复自动缩放与 15M 周期。旧 Web `trade-web-20261202-dock-40bc3bc` 保留可回退；证据在忽略目录 `.integration-runtime/ToolInitDec4/`。本轮未改动交易、资金与信号链路，未执行真实开平仓、划转或撤保护单。
+
 ## 业务标的池 400＋衡量币排除＋日本磁盘满处置（2026-12-03，北京时间）
 
 ### 日本磁盘满根因与修复
