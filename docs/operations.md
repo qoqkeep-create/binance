@@ -2049,3 +2049,11 @@ Web 静态版本 **`trade-web-20261201-signal-ema144-5c28919`** 已原子部署�
 部署：日本信号端 **8.216.45.0（日本服务器）** 经干净 worktree 的 `quick_deploy_signal.py` 发布 **`integrated-signal-41dd688`**（上一版 `integrated-signal-4fd6294`），`migrations: []`，MySQL／Redis 未替换，五容器 healthy。这次因另一并发会话正在改前端 `KlineChart` 等文件、主工作树瞬时非空，改用 `git worktree` 独享干净 HEAD 打包，不触碰对方文件，部署后删除临时 worktree。前端 `signals.ts` 的周期校验放开已随首尔 **47.80.22.243（首尔服务器）** 的 `trade-web-20261204-trade-line-layer-f6a780a` 上线（该 release 的 JS `index-DzV98Rle.js`／CSS `index-BeBuXkbC.css` 与本地构建逐字节一致，源码即含 `41dd688`）。
 
 验收：日本本机及经首尔反代 `https://ba.wow211.com/integrated/v1/signal/history?symbol=BTCUSDT&interval=1h` 均 HTTP 200，1h 命中 `st-ema144-touch` 16 条（`rule_version=2`、多空兼具）；日本本机 4h 命中 9 条、15m 命中 11 条。本地后端 `signal_engine` 82 项、前端 `npm test`／`tsc -b`／`npm run build` 通过。未执行真实交易。
+
+## 翻转后 EMA144 接触去掉 K 线方向要求（2026-12-04，北京时间）
+
+源码提交 **`77ad148`**。按用户要求去掉触发 K 线的「阳线／阴线」方向一致性要求：多空方向仍由 Supertrend 翻转决定，翻转后第一根触及 EMA144 的已收盘 K 线无论阴阳均触发。`RULE_VERSION` 升 `3`（版本 2 记录不再读取）；前端配置页描述同步改为「阴线阳线均可」（改动已提交并 `npm test`／`build` 通过，尚未单独部署首尔 Web，随下次前端发布落地）。无迁移。
+
+部署：日本信号端 **8.216.45.0（日本服务器）** 经 `quick_deploy_signal.py` 发布 **`integrated-signal-77ad148`**（上一版 `integrated-signal-41dd688`），`migrations: []`，MySQL／Redis 未替换，五容器 healthy。
+
+验收：日本本机及经首尔反代 `https://ba.wow211.com/integrated/v1/signal/history?symbol=BTCUSDT&interval=1h` 均 HTTP 200、只返回 `rule_version=3` 记录；去方向后 BTCUSDT 15m／1h／4h 分别命中 `st-ema144-touch` 18／21／11 条（版本 2 时为 11／16／9 条），多空兼具。后端 `signal_engine` 84 项、前端 `npm test`／`build` 通过。未执行真实交易。
