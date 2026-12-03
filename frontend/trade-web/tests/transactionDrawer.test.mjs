@@ -18,7 +18,7 @@ assert(source.includes("setHistoryFilter(value)") && source.includes("historyFil
 assert(source.includes("filter !== historyFilterRef.current"), "Paginated history must drop pages that finish after the period changed");
 assert(styles.includes(".positions-dock-history-filters") && styles.includes(".positions-dock-filter.active"), "History period chips must use the compact right-aligned toolbar styles");
 assert(source.includes('className="positions-dock-history-footer"') && source.includes('已加载 ${history.length}/${historyTotal} 条') && source.includes('"加载更多"'), "History drawer must pin an already-loaded/total footer with a manual load-more button");
-assert(styles.includes(".positions-dock-history-footer { flex: none") && styles.includes(".positions-dock-history-footer button"), "The load-more footer must stay pinned below the scrolling history list");
+assert(styles.includes(".positions-dock-history-footer { display: flex; align-items: center; justify-content: center") && styles.includes(".positions-dock-history-footer button { padding: 0; border: 0; background: transparent") && !styles.includes(".positions-dock-history-footer { flex: none"), "The already-loaded/load-more line must sit at the end of the scrolling list as plain text without a pinned box");
 assert(source.includes("onScroll"), "History drawer must load additional pages while scrolling");
 assert(source.includes("positions-dock-card-head is-order") && source.includes("positions-dock-card-head\""), "Orders and history need column headings");
 assert(source.includes("<small>/usdt</small>"), "Transaction drawer symbols must use the compact /usdt quote label");

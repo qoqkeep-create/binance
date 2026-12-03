@@ -432,11 +432,11 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
           <header><span className="pd-card-symbol"><span className={`pd-side ${isLongSide(row.side) ? "long" : "short"}`}>{isLongSide(row.side) ? "多" : "空"}</span><button type="button" className="pd-card-symbol-name" onClick={() => onOpenSymbol(row.symbol)}><strong>{row.symbol.replace(/USDT$/, "")}</strong><small>/usdt</small></button>{row.position_origin === "exchange_external" && <span className="pg-tag">手动</span>}</span><span className={pnl === null ? "pd-muted" : pnl >= 0 ? "pd-up" : "pd-down"}>{nullableSignedPnl(row.pnl)}</span></header>
           <div className="positions-dock-card-grid"><span><strong>{ratio === null ? "待核对" : `${fmt(ratio * 100)}%`}</strong></span><span><strong>{nullableFmt(row.open_price, 4)}</strong></span><span><strong>{nullableFmt(row.close_price, 4)}</strong></span><span><strong>{nullableFmt(row.position_amount)} U</strong></span><span><strong>{fee === null && funding === null ? "待核对" : `${fmt((fee ?? 0) + (funding ?? 0))} U`}</strong></span><span><strong>{row.closed_at || "待核对"}</strong></span></div>
         </article>; })}
-        </div>
         {listState === "ready" && history.length > 0 && <div className="positions-dock-history-footer">
           <span>{historyHasMore ? `已加载 ${history.length}/${historyTotal} 条` : `已加载全部 ${history.length} 条`}</span>
           {historyHasMore && <button type="button" disabled={historyLoadingMore} onClick={() => void loadMoreHistory()}>{historyLoadingMore ? "加载中…" : "加载更多"}</button>}
         </div>}
+        </div>
       </>}
       {notice && <p className="positions-dock-notice">{notice}</p>}
     </div>
