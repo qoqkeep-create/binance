@@ -56,6 +56,12 @@ const tradeAxisTextColor = (background: string): string => {
   return 0.199 * r + 0.687 * g + 0.114 * b > 160 ? "#000000" : "#ffffff";
 };
 
+const manualTpPriceStep = (price: number): number => {
+  const text = priceScaleFormatter(price);
+  const decimals = text.includes(".") ? text.split(".")[1].length : 0;
+  return 10 ** -Math.max(decimals, 0);
+};
+
 // 十字线只在各序列上保留竖横参考线，不显示小圆点标记。
 const NO_CROSSHAIR_MARKER = { crosshairMarkerVisible: false } as const;
 
@@ -109,7 +115,7 @@ const formatCrosshairTime = (seconds: number) => {
   return `${crosshairWeekdays[d.getDay()]} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
-export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDrawer, theme = "dark", onStopPrice, markers = NO_SIGNAL_MARKERS, intervalOverride, focusTime, focusKey }: {
+export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDrawer, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, intervalOverride, focusTime, focusKey }: {
   symbol: string;
   insightToggle?: ReactNode;
   tradeToggle?: ReactNode;
@@ -117,6 +123,8 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   theme?: "dark" | "light";
   onSymbolChange?: (symbol: string) => void;
   onStopPrice?: (price: number) => void;
+  onEditManualTakeProfit?: (row: PositionRow, price: number) => void;
+  markPrice?: number;
   markers?: SignalMarker[];
   /** 信号触发秒时间戳（开盘／收盘均可），按当前周期精确定位。 */
   focusTime?: number;
@@ -182,6 +190,12 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   const layoutPosLabelsRef = useRef<() => void>(() => {});
   const tradeContainerWidthRef = useRef(0);
   const tradeStripWidthRef = useRef(0);
+  const manualTpPreviewRef = useRef<number | null>(null);
+  const manualTpDragCleanupRef = useRef<(() => void) | null>(null);
+  const markPriceRef = useRef(markPrice);
+  markPriceRef.current = markPrice;
+  const onEditManualTpRef = useRef(onEditManualTakeProfit);
+  onEditManualTpRef.current = onEditManualTakeProfit;
   const tpOrdersRef = useRef<Array<{ key: string; price: number }>>([]);
   const makerOrdersRef = useRef<Array<{ key: string; price: number; long: boolean; amount: number }>>([]);
   const tickDirRef = useRef<1 | -1>(1);
@@ -337,11 +351,14 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
           if (Number.isFinite(tp.price) && tp.price > 0) desired.set(tp.key, { price: tp.price, text: `止盈${tpOrdersRef.current.length > 1 ? ` L${index + 1}` : ""} ${priceScaleFormatter(tp.price)}`, color: BRAND_GREEN, style: "dashed" });
         });
         // 手动止盈：暗橙线，左端信息条显示止盈盈亏，右侧价格轴显示止盈价。
-        const manualTp = Number(row.manual_take_profit_price);
+        const manualTpPreview = manualTpPreviewRef.current;
+        const manualTp = manualTpPreview ?? Number(row.manual_take_profit_price);
         if (Number.isFinite(manualTp) && manualTp > 0) {
           const rawPnl = row.manual_take_profit_pnl;
           const pnlParsed = rawPnl === null || rawPnl === undefined || String(rawPnl).trim() === "" ? null : Number(rawPnl);
-          const tpPnl = pnlParsed !== null && Number.isFinite(pnlParsed) ? pnlParsed : (manualTp - entry) / entry * notional * (long ? 1 : -1);
+          const quantity = notional / (Number(row.current_price) || entry);
+          const localTpPnl = (manualTp - entry) * quantity * (long ? 1 : -1);
+          const tpPnl = manualTpPreview === null && pnlParsed !== null && Number.isFinite(pnlParsed) ? pnlParsed : localTpPnl;
           desired.set("manual-tp", { price: manualTp, text: `止盈 ${priceScaleFormatter(manualTp)}（${tpPnl >= 0 ? "+" : "-"}${Math.abs(tpPnl).toFixed(2)}U）`, color: "#D97706", style: "dashed", axisLabel: true });
         }
       }
@@ -396,16 +413,90 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       let el = labels.get(key);
       if (!el) {
         el = document.createElement("div");
-        el.className = "pos-label";
+        el.className = key === "manual-tp" ? "pos-label is-manual-tp" : "pos-label";
+        if (key === "manual-tp") el.title = "上下拖动调整止盈价";
         layer.appendChild(el);
         labels.set(key, el);
       }
       el.textContent = spec.text;
       el.style.background = spec.labelColor ?? spec.color;
     });
-    tradeStripWidthRef.current = posLabelRefs.current.get("entry")?.offsetWidth || posLabelRefs.current.get("stop")?.offsetWidth || 64;
+    if (manualTpPreviewRef.current === null) {
+      tradeStripWidthRef.current = posLabelRefs.current.get("entry")?.offsetWidth || posLabelRefs.current.get("stop")?.offsetWidth || 64;
+    }
     scheduleLayoutPosLabels();
   }, [scheduleLayoutPosLabels]);
+
+  function beginManualTpDrag(event: PointerEvent) {
+    if (!event.isPrimary || event.button !== 0) return;
+    if (!(event.target as HTMLElement).closest(".pos-label.is-manual-tp")) return;
+    const row = positionRef.current;
+    const chart = chartRef.current;
+    const series = candleRef.current;
+    const container = containerRef.current;
+    if (!row || !chart || !series || !container) return;
+    const positionRow = row;
+    const savedPrice = Number(row.manual_take_profit_price);
+    const markedPrice = Number(markPriceRef.current);
+    const current = markedPrice > 0 ? markedPrice : candlesRef.current[candlesRef.current.length - 1]?.close ?? Number(row.current_price);
+    const currentY = series.priceToCoordinate(current);
+    const height = chart.panes()[0]?.getHeight() ?? 0;
+    if (!(savedPrice > 0) || !Number.isFinite(current) || current <= 0 || currentY === null || currentY < 0 || currentY > height || height <= 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const pointerId = event.pointerId;
+    const long = isLongSide(row.side);
+    const step = manualTpPriceStep(current);
+    let proposed: number | null = null;
+    const clampY = (y: number) => long
+      ? Math.max(0, Math.min(currentY - 1, y))
+      : Math.max(currentY + 1, Math.min(height, y));
+    const move = (moveEvent: PointerEvent) => {
+      if (moveEvent.pointerId !== pointerId) return;
+      const rect = container.getBoundingClientRect();
+      const price = series.coordinateToPrice(clampY(moveEvent.clientY - rect.top));
+      if (price === null || !Number.isFinite(price)) return;
+      const rawNext = long ? Math.max(price, current + step) : Math.min(price, current - step);
+      const next = Number(priceScaleFormatter(rawNext));
+      proposed = next;
+      manualTpPreviewRef.current = next;
+      syncPositionLines(positionRow, current);
+    };
+    function detach() {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("pointercancel", finish);
+      manualTpDragCleanupRef.current = null;
+    }
+    function finish(finishEvent?: PointerEvent) {
+      if (finishEvent && finishEvent.pointerId !== pointerId) return;
+      detach();
+      const price = proposed;
+      manualTpPreviewRef.current = null;
+      syncPositionLines(positionRow, current);
+      if (price !== null && Number.isFinite(price)) onEditManualTpRef.current?.(positionRow, price);
+    }
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", finish);
+    window.addEventListener("pointercancel", finish);
+    manualTpDragCleanupRef.current = () => {
+      detach();
+      manualTpPreviewRef.current = null;
+    };
+  }
+
+  useEffect(() => {
+    const layer = tradeLayerRef.current;
+    if (!layer) return;
+    const down = (event: PointerEvent) => beginManualTpDrag(event);
+    layer.addEventListener("pointerdown", down);
+    return () => layer.removeEventListener("pointerdown", down);
+  }, [status]);
+
+  useEffect(() => () => {
+    manualTpDragCleanupRef.current?.();
+    manualTpDragCleanupRef.current = null;
+  }, []);
 
   useEffect(() => {
     if (status !== "ready" || !tradeLayerRef.current) return;
@@ -414,6 +505,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
 
   useEffect(() => {
     let active = true;
+    manualTpPreviewRef.current = null;
     const loadPos = () => Promise.all([
       tradeApi.positions(),
       tradeApi.orders(1).catch(() => ({ items: [] as OrderRow[] })),

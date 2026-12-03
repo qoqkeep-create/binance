@@ -562,6 +562,43 @@ class PositionApiTests(APITestCase):
         self.assertEqual(row["manual_take_profit_order_type"], "limit")
         self.assertEqual(row["manual_take_profit_pnl"], "20.00000000")
 
+    @patch("positions.views.get_user_binance_credentials")
+    @patch("positions.views.BinanceFuturesClient")
+    def test_position_list_manual_take_profit_pnl_uses_exchange_average_price(self, mock_client_cls, mock_creds):
+        mock_creds.return_value = object()
+        self.order.open_price = Decimal("90")
+        self.order.manual_take_profit_algo_id = "mtp-1"
+        self.order.manual_take_profit_price = Decimal("120")
+        self.order.manual_take_profit_order_type = "limit"
+        self.order.save(update_fields=[
+            "open_price",
+            "manual_take_profit_algo_id",
+            "manual_take_profit_price",
+            "manual_take_profit_order_type",
+        ])
+        mock_client = MagicMock()
+        mock_client.get_positions.return_value = {
+            "code": "0",
+            "data": [{
+                "instId": "BTC-USDT-SWAP",
+                "posSide": "long",
+                "markPx": "110",
+                "avgPx": "100",
+                "upl": "10",
+                "uplRatio": "0.1",
+                "pos": "1",
+                "ctVal": "1",
+                "lever": "25",
+            }],
+        }
+        mock_client_cls.return_value = mock_client
+
+        resp = self.client.get("/v1/position/list")
+
+        row = resp.data["data"][0]
+        self.assertEqual(row["open_price"], "100")
+        self.assertEqual(row["manual_take_profit_pnl"], "20.00000000")
+
     @patch("positions.views._move_stop_loss")
     @patch("positions.views.get_user_binance_credentials")
     @patch("positions.views.BinanceFuturesClient")

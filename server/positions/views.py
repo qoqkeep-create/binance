@@ -380,12 +380,20 @@ def _scoped_order_queryset(user, *, status: Optional[int] = None, trading_mode=T
     )
 
 
-def _manual_take_profit_pnl(order: Order, target_price: Optional[Decimal], position_scale: Decimal) -> Decimal:
+def _manual_take_profit_pnl(
+    order: Order,
+    target_price: Optional[Decimal],
+    position_scale: Decimal,
+    average_price: Optional[Decimal] = None,
+) -> Decimal:
     if not target_price or target_price <= 0 or position_scale <= 0:
         return Decimal("0")
+    # 交易所加仓后的平均开仓价与本地原始开仓价可能不同；止盈盈亏必须
+    # 与平台一致，按交易所均价计算，本地开仓价只作为兜底。
+    reference = average_price if average_price and average_price > 0 else order.open_price
     if order.side == 0:
-        return (target_price - order.open_price) * position_scale
-    return (order.open_price - target_price) * position_scale
+        return (target_price - reference) * position_scale
+    return (reference - target_price) * position_scale
 
 
 def _take_profit_client_id(
@@ -2511,7 +2519,12 @@ def _serialize_open_position(
         "manual_take_profit_price": format(manual_tp_price, "f") if manual_tp_price else "",
         "manual_take_profit_order_type": manual_tp_order_type,
         "manual_take_profit_pnl": format(
-            _manual_take_profit_pnl(order, manual_tp_price, position_scale_for_stop),
+            _manual_take_profit_pnl(
+                order,
+                manual_tp_price,
+                position_scale_for_stop,
+                financials.average_price,
+            ),
             "f",
         ),
         "close_type": "",

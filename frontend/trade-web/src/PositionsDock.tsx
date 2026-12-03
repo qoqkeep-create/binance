@@ -44,7 +44,9 @@ const takeProfitPnl = (row: PositionRow, price: number) => {
   const reported = nullableNumber(row.manual_take_profit_pnl);
   if (reported !== null) return reported;
   const entry = num(row.open_price);
-  return entry > 0 ? (price - entry) / entry * num(row.position_amount) * (isLongSide(row.side) ? 1 : -1) : null;
+  const current = num(row.current_price) || entry;
+  const quantity = current > 0 ? num(row.position_amount) / current : 0;
+  return entry > 0 && quantity > 0 ? (price - entry) * quantity * (isLongSide(row.side) ? 1 : -1) : null;
 };
 const takeProfitCellText = (row: PositionRow) => {
   const price = nullableNumber(row.manual_take_profit_price);
@@ -66,7 +68,7 @@ const nullableSignedPnl = (value: number | string | null | undefined, missing = 
   return parsed === null ? missing : `${signedPnl(parsed)} U`;
 };
 
-export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onChanged, selectedSymbol }: {
+export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onChanged, selectedSymbol, manualTpEdit, onManualTpEditClose }: {
   rows: PositionRow[];
   prices: Record<string, number>;
   open: boolean;
@@ -74,6 +76,8 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
   onOpenSymbol: (symbol: string) => void;
   onChanged: () => void;
   selectedSymbol: string;
+  manualTpEdit?: { row: PositionRow; price: number; at: number } | null;
+  onManualTpEditClose?: () => void;
 }) {
   const [tab, setTab] = useState<DockTab>("positions");
   const [orders, setOrders] = useState<OrderRow[]>([]);
@@ -85,6 +89,7 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
   const [skipCloseConfirmation, setSkipCloseConfirmation] = useState(false);
   const [tpRow, setTpRow] = useState<PositionRow | null>(null);
   const [tpPriceRow, setTpPriceRow] = useState<PositionRow | null>(null);
+  const [tpInitialPrice, setTpInitialPrice] = useState<number | null>(null);
   const [beRow, setBeRow] = useState<PositionRow | null>(null);
   const [closing, setClosing] = useState(false);
   const [notice, setNotice] = useState("");
@@ -178,6 +183,12 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
     window.addEventListener("resize", constrainHeight);
     return () => window.removeEventListener("resize", constrainHeight);
   }, [dockBounds, dockHeight, open]);
+
+  useEffect(() => {
+    if (!manualTpEdit) return;
+    setTpInitialPrice(manualTpEdit.price);
+    setTpPriceRow(manualTpEdit.row);
+  }, [manualTpEdit]);
 
   useEffect(() => {
     const wasOpen = prevOpenRef.current;
@@ -349,13 +360,21 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
     }
   }
 
-  if (!rendered) return null;
+  const closeTpPrice = () => {
+    setTpPriceRow(null);
+    setTpInitialPrice(null);
+    onManualTpEditClose?.();
+  };
+  if (!rendered) {
+    return tpPriceRow ? <TpPriceDialog row={tpPriceRow} initialPrice={tpInitialPrice} markPrice={prices[tpPriceRow.symbol] ?? num(tpPriceRow.current_price)} onClose={closeTpPrice} onDone={() => { closeTpPrice(); onChanged(); }} /> : null;
+  }
   const dockCollapsed = !open || entering;
   const profitRows = rows.filter((row) => positionPnl(row, prices) > 0);
   const lossRows = rows.filter((row) => positionPnl(row, prices) < 0);
   const profitPnl = profitRows.reduce((total, row) => total + positionPnl(row, prices), 0);
   const lossPnl = lossRows.reduce((total, row) => total + positionPnl(row, prices), 0);
   const totalPnl = rows.reduce((total, row) => total + positionPnl(row, prices), 0);
+
   return <div ref={dockRef} className={`positions-dock${dockCollapsed ? " dock-closing" : ""}${resizing ? " is-resizing" : ""}`} style={dockHeight === null ? undefined : { height: `${dockHeight}px` }} role="dialog" aria-label="交易抽屉">
     <div className="positions-dock-topbar">
       <div className="positions-dock-tabs" role="tablist" aria-label="交易信息分类">
@@ -403,7 +422,7 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
             <span>{fmt(notional)} / {fmt(row.margin)} U</span><span>{fmt(entry, 4)} / {fmt(mark, 4)}</span>
             <span className={pnl >= 0 ? "pd-up" : "pd-down"}>{pnl >= 0 ? "+" : "-"}{fmt(Math.abs(pnl))} U（{ratio >= 0 ? "+" : "-"}{fmt(Math.abs(ratio))}%）</span>
             <span title={positionFeeText(row)}>{positionFeeText(row)}</span>
-            <span>{row.market_stop_price ? fmt(row.market_stop_price, 4) : "未设置"}</span><span><button type="button" className={`pd-tp-set${row.manual_take_profit_price ? " is-set" : ""}`} onClick={(event) => { event.stopPropagation(); setTpPriceRow(row); }}>{takeProfitCellText(row)}</button></span>
+            <span>{row.market_stop_price ? fmt(row.market_stop_price, 4) : "未设置"}</span><span><button type="button" className={`pd-tp-set${row.manual_take_profit_price ? " is-set" : ""}`} onClick={(event) => { event.stopPropagation(); setTpInitialPrice(null); setTpPriceRow(row); }}>{takeProfitCellText(row)}</button></span>
             <span><button type="button" className="pd-be-set" disabled={closing} onClick={(event) => { event.stopPropagation(); setBeRow(row); }}>一键保本</button></span>
             <span className="pd-actions"><button type="button" className={`pg-tp-btn ${row.strategy_status === 1 ? "is-running" : ""}`} onClick={(event) => { event.stopPropagation(); setTpRow(row); }}>{row.strategy_status === 1 ? "自动止盈中" : "自动止盈"}</button><button type="button" className="pg-close-btn" disabled={closing} onClick={(event) => { event.stopPropagation(); skipCloseConfirmation ? void closePosition(row) : setConfirmRow(row); }}>立即平仓</button></span>
           </div>;
@@ -459,16 +478,16 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
     {confirmRow && <div className="pg-confirm-backdrop"><div className="pg-confirm" role="dialog" aria-modal="true"><header><strong>确认平仓</strong><button type="button" aria-label="关闭" onClick={() => setConfirmRow(null)}><X size={15} /></button></header><p>将以市价平掉 {confirmRow.symbol.replace(/USDT$/, "")}/USDT 持仓，实际成交以交易所为准。确认继续？</p><footer><button type="button" onClick={() => setConfirmRow(null)}>取消</button><button type="button" className="is-danger" disabled={closing} onClick={() => void closePosition(confirmRow)}>{closing ? "平仓中…" : "确认平仓"}</button></footer></div></div>}
     {batchConfirm && <div className="pg-confirm-backdrop"><div className="pg-confirm" role="dialog" aria-modal="true"><header><strong>确认批量平仓</strong><button type="button" aria-label="关闭" onClick={() => setBatchConfirm(null)}><X size={15} /></button></header><p>将以市价平掉 {batchConfirm.rows.length} 个{batchConfirm.label}，实际成交以交易所为准。确认继续？</p><footer><button type="button" onClick={() => setBatchConfirm(null)}>取消</button><button type="button" className="is-danger" disabled={closing} onClick={() => void closePositions(batchConfirm.rows)}>确认平仓</button></footer></div></div>}
     {tpRow && <div className="pg-confirm-backdrop"><div className="pg-confirm" role="dialog" aria-modal="true"><header><strong>自动止盈策略</strong><button type="button" aria-label="关闭" onClick={() => setTpRow(null)}><X size={15} /></button></header>{tpRow.strategy_config?.length ? <><p className="pg-tp-name">{tpRow.strategy_name || "自动止盈"}{tpRow.strategy_status === 1 ? "（运行中）" : tpRow.strategy_status === 2 ? "（已取消）" : ""}</p><TpLevels levels={tpRow.strategy_config} /></> : <p>该持仓未绑定自动止盈策略。</p>}<footer><button type="button" onClick={() => setTpRow(null)}>关闭</button></footer></div></div>}
-    {tpPriceRow && <TpPriceDialog row={tpPriceRow} markPrice={prices[tpPriceRow.symbol] ?? num(tpPriceRow.current_price)} onClose={() => setTpPriceRow(null)} onDone={() => { setTpPriceRow(null); onChanged(); }} />}
+    {tpPriceRow && <TpPriceDialog row={tpPriceRow} initialPrice={tpInitialPrice} markPrice={prices[tpPriceRow.symbol] ?? num(tpPriceRow.current_price)} onClose={closeTpPrice} onDone={() => { closeTpPrice(); onChanged(); }} />}
     {beRow && <BreakEvenDialog row={beRow} markPrice={prices[beRow.symbol] ?? num(beRow.current_price)} onClose={() => setBeRow(null)} onDone={(message) => { setBeRow(null); onChanged(); setNotice(message); }} />}
   </div>;
 }
 
-function TpPriceDialog({ row, markPrice, onClose, onDone }: { row: PositionRow; markPrice: number; onClose: () => void; onDone: () => void }) {
+function TpPriceDialog({ row, initialPrice = null, markPrice, onClose, onDone }: { row: PositionRow; initialPrice?: number | null; markPrice: number; onClose: () => void; onDone: () => void }) {
   const long = isLongSide(row.side);
   const [orderType, setOrderType] = useState<"market" | "limit">(row.manual_take_profit_order_type === "limit" ? "limit" : "market");
   const [priceText, setPriceText] = useState(() => {
-    const current = nullableNumber(row.manual_take_profit_price);
+    const current = initialPrice !== null && Number.isFinite(initialPrice) ? initialPrice : nullableNumber(row.manual_take_profit_price);
     return current === null ? "" : String(current);
   });
   const [busy, setBusy] = useState<"set" | "cancel" | null>(null);
