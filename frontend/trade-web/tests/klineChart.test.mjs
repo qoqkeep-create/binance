@@ -114,8 +114,11 @@ if (!styles.includes(".timeframe.active::after") || styles.includes(".timeframe.
 }
 {
   const vmBlock = klineCss.slice(klineCss.indexOf(".view-mode {"), klineCss.indexOf(".view-mode:hover"));
-  if (!vmBlock.includes("position: absolute") || !vmBlock.includes("bottom:") || !vmBlock.includes("right:") || !vmBlock.includes("z-index: 5")) {
-    throw new Error("自动/手动 must float at the chart bottom-right corner where price and time axes cross");
+  if (!vmBlock.includes("position: absolute") || !vmBlock.includes("bottom:") || !vmBlock.includes("left: calc(100% - var(--view-mode-axis-width") || !vmBlock.includes("z-index: 5")) {
+    throw new Error("自动/手动 must float at the chart bottom-right corner, left edge on the price-axis line");
+  }
+  if (!vmBlock.includes("height: 26px") || !vmBlock.includes("padding: 0 12px") || !vmBlock.includes("background: color-mix(in srgb, var(--line) 42%, transparent)")) {
+    throw new Error("自动/手动 inactive state must use a compact gray chip slightly shorter and wider than the old text button");
   }
   const toolbarBlock = source.slice(source.indexOf('<div className="toolbar-right">'), source.indexOf("</div>", source.indexOf('<div className="toolbar-right">')));
   if (toolbarBlock.includes("view-mode") || !source.includes("kline-stage")) {
@@ -128,8 +131,8 @@ if (!styles.includes(".timeframe.active::after") || styles.includes(".timeframe.
   if (!autoBtn || source.includes(">手动</button>") || !source.includes('aria-pressed={viewMode === "auto"}')) {
     throw new Error("缩放模式 must be one 自动 button: pressed = auto, unpressed = manual, no separate 手动 button");
   }
-  if (source.includes("Maximize2") || autoBtnLine.includes("style={axisW") || !vmBlockText().includes("font: 600 12px var(--font-ui)")) {
-    throw new Error("自动 corner button must be text-only (no icon, no axis-width style) with slightly larger bold text");
+  if (source.includes("Maximize2") || !autoBtnLine.includes("--view-mode-axis-width") || !vmBlockText().includes("font: 600 12px var(--font-ui)")) {
+    throw new Error("自动 corner button must be text-only and anchor its left edge to the live price-axis width with slightly larger bold text");
   }
   function vmBlockText() {
     return klineCss.slice(klineCss.indexOf(".view-mode {"), klineCss.indexOf(".view-mode:hover"));
@@ -277,8 +280,8 @@ const tradeApiSrc = readFileSync(fileURLToPath(new URL("../src/lib/tradeApi.ts",
 if (!tradeApiSrc.includes('export const isLongSide = (side: number | string) => ["0", "long", "buy"].includes(String(side).toLowerCase());') || !pagesSrc.includes("isLongSide(side)") || !source.includes("isLongSide(row.side)") || pagesSrc.includes('side === "0"')) {
   throw new Error("Side badges must treat backend integer 0 as long (0=long 1=short), not string-only compare");
 }
-if ((klineCss.match(/font: 11px var\(--font-ui\);/g) || []).length < 2 || !klineCss.includes("height: 28px;") || klineCss.includes("font: 14px")) {
-  throw new Error("自动/手动/指标 must shrink to the compact icon-button row (28px tall, 11px text)");
+if ((klineCss.match(/font: 11px var\(--font-ui\);/g) || []).length < 2 || !klineCss.includes("height: 26px;") || klineCss.includes("font: 14px")) {
+  throw new Error("自动/手动/指标 must shrink to the compact icon-button row (26px tall, 11px text)");
 }
 if (!styles.includes(".market-row.selected { background: color-mix(in srgb, var(--green) 26%, transparent)") || !styles.includes(".market-tabs button.active { color: var(--green); font-weight: 600; border-color: var(--green)")) {
   throw new Error("Selected market row must be a full green bar; group tabs must use chip-strength selection");
