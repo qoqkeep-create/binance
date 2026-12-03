@@ -1,3 +1,11 @@
+## Web 持仓历史时间周期筛选（2026-12-04，北京时间）
+
+源码提交 **`702ae1c`** 已推送 GitHub `codex/integrated-ios`，Web 静态 release **`trade-web-20261204-history-filter-702ae1c`** 已原子切换（双 flock＋逐文件哈希校验＋`nginx -t`＋`os.replace`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`，`expectedPrevious` 为 `trade-web-20261204-tool-init-2bc3cd4`。发布期间并发会话将后端 `current` 从 `integrated-quick-2d8b3d0` 切到 `integrated-quick-702ae1c`，发布脚本按实测指针更新 `expectedBackend` 后重试，守卫切换前匹配。后端容器、Nginx 与 **8.216.45.0（日本服务器）** 信号模块未切换。
+
+**内容**：交易抽屉历史页签工具栏右侧新增时间周期芯片“全部／一天内／三天／一周”，与 iOS 同源键 `all`／`day`／`three-days`／`week`；切换即重拉第一页（本地快照快路径＋按需交易所刷新），翻页沿用当前周期，旧周期仍在途的翻页回包按周期代际丢弃，避免串页。另修正独立“历史”页筛选芯片误用的 `1d`／`3d`／`1w` 键（后端只识别 day／three-days／week，旧键实际等同全部）为同一组正确键。工具栏高度保持 43px，窄屏芯片单行可横向滚动、不换行。
+
+**验证**：`npm test`（`transactionDrawer.test.mjs` 更新为按筛选参数快路径、新增周期芯片与代际丢弃契约）、`npm run build`（干净分离 worktree `702ae1c` 构建，与主树 dist 全部文件哈希一致）、`git diff --check` 通过。发布包 tar SHA-256 `850eab48c2c73bb703e7cfd64e4d81fc9bca3e29f424b71b500951222d5d0945`。双入口 `https://ba.wow211.com` 与 `https://47.80.22.243` 的 index `aeaedef0d3341666b4b62d7c4520ad1203d77102bb7e0e9e15c2954531f6284f`、JS `index-h2taH76L.js` `b5d47fcef82c5736f6a5e9f036bd070213a138916b8c6138142e1e36c7444e5d`、CSS `index-DzfdWSYF.css` `6655f4d8fe7bb373c3a36ebbe0b700b931ccb788d5cce60706133bbc519258f1` 与本地构建逐字节一致。内置浏览器以 test@qq.com 实测：抽屉历史工具栏芯片右缘距栏右 10px、芯片高 22px、选中态深底白字加粗，工具栏在 持仓／委托／历史 三页签均为 43px；抽屉内 全部→一天内→一周→全部 对应 `filter=all`／`day`／`week`／`all` 请求均 200，独立历史页 全部／一天内／三天／一周 四键请求均 200。test 账号无历史仓位，空态属数据现状。旧 Web `trade-web-20261204-tool-init-2bc3cd4` 保留可回退；证据在忽略目录 `.integration-runtime/HistoryFilterDec4/`。本轮未改动交易、资金与信号链路，未执行真实开平仓、划转或撤保护单。
+
 ## Web 测量工具初始尺寸＝整窗高度 1/3（2026-12-04，北京时间）
 
 源码提交 **`2bc3cd4`** 已推送 GitHub `codex/integrated-ios`，Web 静态 release **`trade-web-20261204-tool-init-2bc3cd4`** 已原子切换（双 flock＋逐文件哈希校验＋`nginx -t`＋`os.replace`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`，`expectedPrevious` 为 `trade-web-20261202-dock-40bc3bc`、`expectedBackend` 为 `integrated-quick-2d8b3d0`，守卫指针切换前实测匹配。后端容器、Nginx 与 **8.216.45.0（日本服务器）** 信号模块未切换。
