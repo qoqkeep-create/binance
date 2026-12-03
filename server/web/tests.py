@@ -40,7 +40,7 @@ class WebSettingsTests(TestCase):
             "st-macd-reversal": {"intervals": ["1h"], "targetGroups": ["watchlist"]},
         })
 
-    def test_ema144_touch_signal_config_is_supported(self):
+    def test_ema144_touch_signal_config_supports_all_intervals(self):
         response = self.client.patch("/api/web/settings", {
             "patch": {"signalConfigs": {"st-ema144-touch": {"intervals": ["15m"], "targetGroups": ["watchlist"]}}},
             "baseVersion": 0,
@@ -49,11 +49,13 @@ class WebSettingsTests(TestCase):
         self.assertEqual(response.data["data"]["settings"]["signalConfigs"], {
             "st-ema144-touch": {"intervals": ["15m"], "targetGroups": ["watchlist"]},
         })
-        invalid = self.client.patch("/api/web/settings", {
-            "patch": {"signalConfigs": {"st-ema144-touch": {"intervals": ["1h"], "targetGroups": ["watchlist"]}}},
+        # 多周期对 st-ema144-touch 同样有效（不再限定 15m）。
+        multi = self.client.patch("/api/web/settings", {
+            "patch": {"signalConfigs": {"st-ema144-touch": {"intervals": ["1h", "4h"], "targetGroups": ["watchlist"]}}},
             "baseVersion": 1,
         }, format="json")
-        self.assertEqual(invalid.status_code, 400)
+        self.assertEqual(multi.status_code, 200)
+        self.assertEqual(multi.data["data"]["settings"]["signalConfigs"]["st-ema144-touch"]["intervals"], ["1h", "4h"])
 
     def test_signal_watchlist_is_persisted_and_validated(self):
         saved = self.client.patch("/api/web/settings", {

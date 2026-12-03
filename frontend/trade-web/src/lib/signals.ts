@@ -158,6 +158,13 @@ export function signalIdentity(row: SignalRow) {
   return `${row.symbol}|${row.interval}|${row.signal_type}|${row.direction}|${row.level}|${row.trigger_time}`;
 }
 
+/** 观察列表自动收录：带「良」或「优」评级、无论信号类型，都返回其身份。 */
+export function premiumSignalIdentities(rows: readonly SignalRow[]): string[] {
+  return rows
+    .filter((row) => row.grade_labels?.some((label) => label === "良" || label === "优"))
+    .map(signalIdentity);
+}
+
 function identity(row: SignalRow) {
   return signalIdentity(row);
 }

@@ -1,4 +1,4 @@
-import { fetchRecentSignals, fetchSignalList, filterRecentSignals, signalAge, signalRowToMarker, signalsWithinRetentionWindow, SIGNAL_INTERVALS, SIGNAL_TYPES, ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, EMA144_TOUCH_TYPE, type SignalRow } from "../src/lib/signals.js";
+import { fetchRecentSignals, fetchSignalList, filterRecentSignals, premiumSignalIdentities, signalAge, signalIdentity, signalRowToMarker, signalsWithinRetentionWindow, SIGNAL_INTERVALS, SIGNAL_TYPES, ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, EMA144_TOUCH_TYPE, type SignalRow } from "../src/lib/signals.js";
 
 function assert(condition: unknown, message: string): asserts condition { if (!condition) throw new Error(message); }
 function equal(actual: unknown, expected: unknown, message: string) {
@@ -47,6 +47,7 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
     rule_version: "3", supertrend_flip_time: open - 3_600_000, trigger_open_time: open,
     ohlc: { open: 100, high: 101, low: 98, close: 100.5 }, ema21: 102, ema55: 101, ema144: 100,
     ema_spread: 2, parameters: { emaFast: 21, emaMid: 55, emaSlow: 144, supertrendPeriod: 10, supertrendMultiplier: 6 } };
+  equal(premiumSignalIdentities([macd, wick, touch]), [signalIdentity(macd)], "只有带良/优评级的信号才被自动收录进观察列表");
   await withFetch(async () => response("1h", [macd]), async () => {
     const signals = await fetchSignalList("1h");
     equal(signals[0].grade_labels, ["良", "优"], "MACD reversal grade badges must survive API validation");
