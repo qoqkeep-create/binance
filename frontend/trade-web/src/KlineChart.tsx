@@ -284,6 +284,18 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     }
   }, []);
 
+  const tradeLayoutPendingRef = useRef(false);
+  const scheduleLayoutPosLabels = useCallback(() => {
+    if (tradeLayoutPendingRef.current) return;
+    tradeLayoutPendingRef.current = true;
+    // 图表库在价格刻度重算完成前派发范围变化事件；微任务要等本轮重算结束、
+    // 画布绘制完成后再读坐标，否则标签会用上一帧刻度来回跳。
+    queueMicrotask(() => {
+      tradeLayoutPendingRef.current = false;
+      layoutPosLabels();
+    });
+  }, [layoutPosLabels]);
+
   const syncPositionLines = useCallback((row: PositionRow | null, liveClose?: number) => {
     const layer = tradeLayerRef.current;
     if (!layer) return;
@@ -746,7 +758,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     const mainPaneObserver = new ResizeObserver(() => {
       if (chartRef.current !== chart) return;
       setMainPaneHeight(chart.panes()[0]?.getHeight() ?? 0);
-      layoutPosLabels();
+      scheduleLayoutPosLabels();
       setChartTick((t) => t + 1);
     });
     const mainPaneElement = chart.panes()[0]?.getHTMLElement();
@@ -759,7 +771,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       if (viewModeRef.current === "auto" && candlesRef.current.length) {
         chartRef.current.timeScale().setVisibleLogicalRange(autoRange(candlesRef.current.length));
       }
-      layoutPosLabels();
+      scheduleLayoutPosLabels();
       setChartTick((t) => t + 1);
     });
     resizeObserver.observe(container);
@@ -793,7 +805,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       const perPixel = (vdrag.to - vdrag.from) / Math.max(1, height);
       const shift = (event.clientY - vdrag.startY) * perPixel;
       chart.priceScale("right", 0).setVisibleRange({ from: vdrag.from + shift, to: vdrag.to + shift });
-      layoutPosLabels();
+      scheduleLayoutPosLabels();
     };
     const onPointerUp = () => {
       // auto 模式拖拽价格条拉伸＝价格轴被用户手动接管（autoScale 关闭）。
@@ -830,7 +842,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     window.addEventListener("pointerup", onPointerUp);
     const onRange = (range: { from: number; to: number } | null) => {
       if (range && range.from < 24) void loadOlderRef.current();
-      layoutPosLabels();
+      scheduleLayoutPosLabels();
       setChartTick((t) => t + 1);
     };
     chart.timeScale().subscribeVisibleLogicalRangeChange(onRange);

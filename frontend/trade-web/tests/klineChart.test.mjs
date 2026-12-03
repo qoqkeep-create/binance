@@ -156,6 +156,15 @@ if (!source.includes("scale.setAutoScale(false)") || !source.includes("setVisibl
 if (!source.includes("subscribeVisibleLogicalRangeChange(onRange)") || !source.includes("current[0].time * 1000") || !source.includes("preserveView")) {
   throw new Error("Scrolling left must load older history via beforeOpenTime without jumping the viewport");
 }
+if (!source.includes("const scheduleLayoutPosLabels = useCallback") || !source.includes("queueMicrotask(() =>") || !source.includes("tradeLayoutPendingRef.current = true")) {
+  throw new Error("Range/zoom layout must defer to a deduped microtask so labels read the final price scale");
+}
+{
+  const onRangeBlock = source.slice(source.indexOf("const onRange ="), source.indexOf("subscribeVisibleLogicalRangeChange(onRange)"));
+  if (onRangeBlock.includes("layoutPosLabels();") || !onRangeBlock.includes("scheduleLayoutPosLabels();")) {
+    throw new Error("onRange must schedule the deferred layout, not read price coordinates before the scale recalculation finishes");
+  }
+}
 if (!source.includes("const gen = loadGenRef.current") || !source.includes("gen !== loadGenRef.current || symbolRef.current !== symbol")) {
   throw new Error("Older-history loads must be discarded across symbol/interval changes to avoid cross-symbol cache poisoning");
 }
