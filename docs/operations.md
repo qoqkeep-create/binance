@@ -1,3 +1,13 @@
+## 手动止盈线拖拽与盈亏口径修复发布（2026-12-04，北京时间）
+
+源码提交 **`47a8079`** 已推送 GitHub `codex/integrated-ios`。K 线手动止盈线（暗橙 `manual-tp`）的左侧文字卡片改为可上下拖动：只允许多单向上、空单向下，拖动中实时预览新价格和盈亏，并以行情现价（与设置弹窗同一 `priceMap` 值）为边界，价格按价格轴精度取整；松手后恢复真实止盈线并弹出原“设置止盈”弹窗，预填拖动价格，继续保留只做 Maker／市价选择、现价方向和后端二次校验。弹窗确认后走既有止盈命令与幂等链路；取消或关闭不改变真实止盈。抽屉关闭时也能从 K 线打开该弹窗。未新增资金接口，未改自动平仓或止损逻辑。
+
+**盈亏口径**：原后端手动止盈盈亏用本地 `order.open_price` 计算，而止损盈亏用交易所均价；持仓手动加仓后两者可能不同，导致 K 线数值小于平台。现改为交易所平均开仓价 `financials.average_price` × 交易所持仓数量 × 方向系数，本地开仓价仅兜底；前端兜底同步改为 `position_amount / current_price` 推导数量，避免按当前价折算名义价值造成的偏差。
+
+**发布**：后端经 `quick_deploy.py` 快路径发布 **`integrated-quick-47a8079`**（同源提交 `47a8079e7e8bf378dd653025d61e4257a9bc9da5`，归档 SHA-256 `3f5d3097a3103917f8af9b544710f9cbf92368ecca190f4b4cf434e768f4ef20`，无新 migration，未替换 MySQL／Redis，部署前活动命令 pending／running／unknown 均 0）。Web 静态 release **`trade-web-20261204-tp-drag-47a8079`** 已原子切换到 `/opt/trade-tools-integrated/web/integrated/market`，目标 **47.80.22.243（首尔服务器）**；`expectedPrevious` 为 `trade-web-20261204-paint-sync-662c267`、`expectedBackend` 为 `integrated-quick-47a8079`，守卫实测匹配。发布包 tar SHA-256 `572304504bfcd8266947523e0581d5a61e7262682794cdd943e83d841f904adc`；双入口 `https://ba.wow211.com/integrated/market/` 与 `https://47.80.22.243/integrated/market/` 的 index `5ab4f28aba9a5f37a9e30a43cd33e4b0951099d2cfae76683259f1e877e0ac44`、JS `index-BW0AIkV4.js` `5b62d2aa3a26c715d0cb5ee031180c1e16cd7f5db37b81362a4f2519162f5890`、CSS `index-CCAdg7xO.css` `c878cc86ecbfec802d1203068bd3941eb16a1f7ef7af349b91ad7bab9cd41211` 与本地构建逐字节一致，`/integrated/v1/health` 的 database／migrations／scheduler 均为 true。
+
+**验证**：后端 `positions` 全套 216 项测试、`manage.py check`、`makemigrations --check` 通过，新增“交易所均价与本地开仓价不同”用例；前端 `npm test`、`tsc -b`、`npm run build`、`git diff --check` 通过。本地浏览器注入多空持仓替身，实际拖卡验证：多单向下拖动被现价上边界卡住、空单向上拖动被现价下边界卡住，松手弹窗价格与拖动预览一致且方向校验通过；抽屉关闭时弹窗仍可打开；取消后止盈线恢复原值。未点击确认提交真实止盈，未执行真实开平仓、划转或撤保护单。因浏览器面板未展开，未做截图像素级验收。旧后端 `integrated-quick-b1ab7cd` 与旧 Web `trade-web-20261204-paint-sync-662c267` 保留可回退；证据在忽略目录 `.integration-runtime/TpDragDec4/`。
+
 ## 交易线标签绘制期同步修复发布（2026-12-04，北京时间）
 
 源码提交 **`662c267`** 已推送 GitHub `codex/integrated-ios`。上一版把范围变化后的标签布局延后到微任务，但快速大幅拖动停手后仍会闪动：范围事件只覆盖逻辑视野变化，停手后的价格轴自动缩放、实时行情更新或画布重绘可能在**没有范围事件**的情况下继续改变纵向刻度，标签仍会停在旧坐标，下一次事件再跳回。仅靠事件驱动的微任务无法覆盖这些绘制。
