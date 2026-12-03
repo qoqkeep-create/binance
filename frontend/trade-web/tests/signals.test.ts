@@ -44,7 +44,7 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
   const macd: SignalRow = { ...row("SOLUSDT", "1h", open + 3_600_000 - 1, MACD_REVERSAL_TYPE), name: "翻多 MACD 反转", level: 155,
     grade: "excellent", grade_label: "优", grade_labels: ["良", "优"], ema155: 100, macd_dif: 1, macd_dea: 1.1, macd_histogram: -0.1 };
   const touch: SignalRow = { ...row("BNBUSDT", "1h", open + 3_600_000 - 1, EMA144_TOUCH_TYPE), name: "翻转后 EMA144 接触", level: 144,
-    rule_version: "2", supertrend_flip_time: open - 3_600_000, trigger_open_time: open,
+    rule_version: "3", supertrend_flip_time: open - 3_600_000, trigger_open_time: open,
     ohlc: { open: 100, high: 101, low: 98, close: 100.5 }, ema21: 102, ema55: 101, ema144: 100,
     ema_spread: 2, parameters: { emaFast: 21, emaMid: 55, emaSlow: 144, supertrendPeriod: 10, supertrendMultiplier: 6 } };
   await withFetch(async () => response("1h", [macd]), async () => {

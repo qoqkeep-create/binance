@@ -57,13 +57,32 @@ class Ema144TouchTests(SimpleTestCase):
         self.assertEqual(len(hits), 1)
         self.assertEqual(hits[0]["trigger_open_time"], rows[-2][0])
 
-    def test_wrong_candle_direction_or_missing_touch_is_rejected(self):
+    def test_missing_touch_is_rejected(self):
+        # 阴阳不限后，仍要求触发 K 线触及 EMA144；两段的最低价都在 EMA144 上方。
         rows = make_rows()
         rows[-1] = (rows[-1][0], 155.0, 159.0, 151.0, 154.0, rows[-1][5])
         directions = [None] * 347 + ["down", "up", "up"]
         self.assertEqual(self._detect(rows, directions), [])
         rows[-1] = (rows[-1][0], 155.0, 161.0, 151.0, 160.0, rows[-1][5])
         self.assertEqual(self._detect(rows, directions), [])
+
+    def test_bullish_flip_with_bearish_candle_still_hits(self):
+        # 去掉「阳线」要求：翻多翻转后，阴线但触及 EMA144 仍触发。
+        rows = make_rows()
+        rows[-1] = (rows[-1][0], 160.0, 161.0, 149.0, 155.0, rows[-1][5])
+        directions = [None] * 347 + ["down", "up", "up"]
+        hits = self._detect(rows, directions)
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0]["direction"], "long")
+
+    def test_bearish_flip_with_bullish_candle_still_hits(self):
+        # 去掉「阴线」要求：翻空翻转后，阳线但触及 EMA144 仍触发。
+        rows = make_rows()
+        rows[-1] = (rows[-1][0], 140.0, 151.0, 139.0, 145.0, rows[-1][5])
+        directions = [None] * 347 + ["up", "down", "down"]
+        hits = self._detect(rows, directions, bullish=False)
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0]["direction"], "short")
 
     def test_multi_interval_bullish_flip_hits(self):
         rows = make_rows()

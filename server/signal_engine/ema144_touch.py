@@ -18,7 +18,7 @@ from signal_engine.st_ema_wick import Candle, SUPERTREND_MULTIPLIER, SUPERTREND_
 
 SIGNAL_TYPE = "st-ema144-touch"
 SIGNAL_NAME = "翻转后 EMA144 接触"
-RULE_VERSION = "2"
+RULE_VERSION = "3"
 FAST_EMA = 21
 MID_EMA = 55
 SLOW_EMA = 144
@@ -85,11 +85,12 @@ def detect_hits(symbol, interval, rows):
 
         bullish = flip_direction == "up"
         # 同向只要求 EMA21 带动 EMA55、且 EMA21 已越过 EMA144（回踩未破位）；
-        # 不要求 EMA55 > EMA144——翻多初期慢线 144 落后，55 常在 144 下方，
-        # 若强行要求完整三线排列会把“翻转后第一根接触 EMA144”的简单信号全部漏掉。
-        if bullish and not (ema21[index] > ema55[index] and ema21[index] > ema144[index] and candle.close > candle.open):
+        # 不要求 EMA55 > EMA144——翻多初期慢线 144 落后，55 常在 144 下方。
+        # 触发 K 线的阴阳不设限：方向由 Supertrend 翻转决定，阴线阳线均可，
+        # 只要求翻转后第一根触及 EMA144 的已收盘 K 线。
+        if bullish and not (ema21[index] > ema55[index] and ema21[index] > ema144[index]):
             continue
-        if not bullish and not (ema21[index] < ema55[index] and ema21[index] < ema144[index] and candle.close < candle.open):
+        if not bullish and not (ema21[index] < ema55[index] and ema21[index] < ema144[index]):
             continue
 
         spread = max(values) - min(values)
