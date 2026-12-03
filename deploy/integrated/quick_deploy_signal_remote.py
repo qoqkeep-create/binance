@@ -199,8 +199,15 @@ def main() -> int:
             with log_path.open("w") as log:
                 if subprocess.run(["docker", "image", "inspect", image], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 0:
                     print("8.216.45.0（日本服务器）：构建 signal 镜像", flush=True)
-                    command(["docker", "build", "--cache-from", before["api"]["Config"]["Image"],
-                             "-f", str(release / "deploy/integrated/Dockerfile"), "-t", image, str(release)], output=log)
+                    build = ["docker", "build", "-f", str(release / "deploy/integrated/Dockerfile"),
+                             "-t", image, str(release)]
+                    try:
+                        command(["docker", "build", "--cache-from", before["api"]["Config"]["Image"],
+                                 "-f", str(release / "deploy/integrated/Dockerfile"), "-t", image, str(release)], output=log)
+                    except subprocess.CalledProcessError:
+                        # A disk-full episode can corrupt the legacy builder cache; rebuild without it.
+                        print("8.216.45.0（日本服务器）：镜像缓存恢复失败，改用无缓存构建", flush=True)
+                        command(build, output=log)
                 command(compose(files) + ["config", "--quiet"], env=env, output=log)
                 command(app_run(files, "manage.py", "check"), env=env, output=log)
                 command(app_run(files, "manage.py", "makemigrations", "--check", "--dry-run"), env=env, output=log)
