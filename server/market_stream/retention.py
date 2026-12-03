@@ -103,11 +103,40 @@ def purge_old_auth_artifacts() -> int:
     return total
 
 
+def purge_measure_symbols() -> int:
+    """删除衡量币（稳定币）的目录与存量行情/信号数据；不触碰交易订单、持仓与资金表。"""
+    from django.apps import apps
+
+    from market_stream.catalog import MEASURE_BASES, coin_symbol
+    from market_stream.models import MarketHistoryTask, MarketSymbol, MarketWatchlist
+
+    targets = [symbol for symbol in MarketSymbol.objects.values_list("symbol", flat=True)
+               if coin_symbol(symbol) in MEASURE_BASES]
+    if not targets:
+        return 0
+    excluded = set(targets)
+    MarketCandle.objects.filter(symbol__in=targets).delete()
+    MarketHistoryTask.objects.filter(symbol__in=targets).delete()
+    if apps.is_installed("signal_engine"):
+        from signal_engine.models import PatternScanState, PatternSignal
+
+        PatternSignal.objects.filter(symbol__in=targets).delete()
+        PatternScanState.objects.filter(symbol__in=targets).delete()
+    for watchlist in MarketWatchlist.objects.all():
+        kept = [symbol for symbol in watchlist.symbols if symbol not in excluded]
+        if len(kept) != len(watchlist.symbols):
+            watchlist.symbols = kept
+            watchlist.save(update_fields=["symbols"])
+    MarketSymbol.objects.filter(symbol__in=targets).delete()
+    return len(targets)
+
+
 def purge_all() -> dict:
     counts = {
         "candles": purge_old_candles(),
         "diagnostics": purge_old_diagnostics(),
         "account_flows": purge_old_account_flows(),
         "auth_artifacts": purge_old_auth_artifacts(),
+        "measure_symbols": purge_measure_symbols(),
     }
     return counts

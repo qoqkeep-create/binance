@@ -30,7 +30,19 @@ def _amount(value):
         return Decimal(0)
 
 
-BUSINESS_UNIVERSE_LIMIT = 200
+BUSINESS_UNIVERSE_LIMIT = 400
+
+# 以 USD 锚定的稳定币（含脱锚/算法稳定币）本身是衡量尺度，不是投资标的：
+# 不入目录、不入池、不入库，存量由 retention.purge_measure_symbols 清理。
+MEASURE_BASES = frozenset({
+    "USDC", "FDUSD", "TUSD", "BUSD", "DAI", "USDP", "USDE", "USD1", "PYUSD",
+    "USDD", "GUSD", "LUSD", "FRAX", "USTC", "USDK", "HUSD", "OUSD", "USDN",
+    "SUSD", "MIM", "DOLA", "USDX", "USD0", "USR", "DEUSD",
+})
+
+
+def is_measure_symbol(symbol):
+    return coin_symbol(symbol) in MEASURE_BASES
 
 
 def _cap_snapshot(available):
@@ -46,6 +58,7 @@ def _ranked(available, caps):
 
 def _pool(ranked, caps):
     # Only coins with a real cap enter the business pool; missing cap never backfills.
+    ranked = [symbol for symbol in ranked if not is_measure_symbol(symbol)]
     capped = [symbol for symbol in ranked if _amount(caps[symbol]) > 0]
     return capped[:BUSINESS_UNIVERSE_LIMIT] if capped else ranked
 

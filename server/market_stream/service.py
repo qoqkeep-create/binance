@@ -9,6 +9,7 @@ from django.db import close_old_connections, connection, transaction
 from common.binance import BinanceCredentials, BinanceFuturesClient
 from market_stream import bus, history_cache
 from market_stream.core import INTERVAL_MS, PRICE_FIELDS, aggregate_bucket, aggregate_complete, bucket_open_time, rest_candle, wire_candle
+from market_stream.catalog import is_measure_symbol
 from market_stream.models import MarketCandle, MarketSymbol
 
 log = logging.getLogger(__name__)
@@ -43,13 +44,14 @@ def symbols(refresh=False, *, cached_only=False):
     if result is None and cached_only:
         previous = cache.get("market:universe:last")
         if previous is not None:
-            return previous
-        return list(MarketSymbol.objects.filter(active=True, quote_asset=settings.MARKET_QUOTE_ASSET)
-                    .order_by("symbol").values_list("symbol", flat=True))
+            return [symbol for symbol in previous if not is_measure_symbol(symbol)]
+        return [symbol for symbol in MarketSymbol.objects.filter(active=True, quote_asset=settings.MARKET_QUOTE_ASSET)
+                    .order_by("symbol").values_list("symbol", flat=True) if not is_measure_symbol(symbol)]
     if result is None or refresh:
         info = public_request("/fapi/v1/exchangeInfo")
         result = sorted(row["symbol"] for row in info["symbols"] if row.get("status") == "TRADING"
-                        and row.get("contractType") == "PERPETUAL" and row.get("quoteAsset") == settings.MARKET_QUOTE_ASSET)
+                        and row.get("contractType") == "PERPETUAL" and row.get("quoteAsset") == settings.MARKET_QUOTE_ASSET
+                        and not is_measure_symbol(row["symbol"]))
         # Publish only complete, nonempty snapshots. Failed upstream reads keep
         # both the previous database directory and cache available to clients.
         if not result:

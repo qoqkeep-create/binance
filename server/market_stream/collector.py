@@ -216,6 +216,11 @@ class MarketCollector:
             except Exception as exc:
                 log.warning("Market retention deferred (%s)", type(exc).__name__)
             try:
+                from market_stream.retention import purge_measure_symbols
+                await asyncio.to_thread(purge_measure_symbols)
+            except Exception as exc:
+                log.warning("Measure symbol purge deferred (%s)", type(exc).__name__)
+            try:
                 from market_stream.diagnostics import prune_reports
                 await asyncio.to_thread(prune_reports)
             except Exception as exc:

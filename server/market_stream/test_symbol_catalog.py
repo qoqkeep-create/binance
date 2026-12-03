@@ -115,19 +115,19 @@ class SavedCatalogTests(TestCase):
         self.assertNotIn("NEWUSDT", result["marketCaps"])
         self.assertIsNotNone(result["marketCapsUpdatedAt"])
 
-    def test_business_pool_truncates_to_cap_top_200(self):
+    def test_business_pool_truncates_to_cap_top_400(self):
         from django.utils import timezone
         from market_stream.catalog import business_universe
         from market_stream.models import MarketCapitalization
-        symbols = [f"COIN{i:03d}USDT" for i in range(250)]
+        symbols = [f"COIN{i:03d}USDT" for i in range(450)]
         MarketSymbol.objects.bulk_create([MarketSymbol(symbol=s, quote_asset="USDT") for s in symbols])
-        coins = {f"COIN{i:03d}": {"market_cap": str(1000000 - i)} for i in range(250)}
+        coins = {f"COIN{i:03d}": {"market_cap": str(1000000 - i)} for i in range(450)}
         MarketCapitalization.objects.update(coins=coins, refreshed_at=timezone.now())
         pool = business_universe([s for s in symbols])
-        self.assertEqual(len(pool), 200)
+        self.assertEqual(len(pool), 400)
         self.assertEqual(pool[0], "COIN000USDT")
-        self.assertEqual(pool[-1], "COIN199USDT")
-        self.assertNotIn("COIN200USDT", pool)
+        self.assertEqual(pool[-1], "COIN399USDT")
+        self.assertNotIn("COIN400USDT", pool)
 
     def test_business_pool_falls_back_to_full_directory_without_cap_snapshot(self):
         from market_stream.catalog import business_universe
@@ -236,3 +236,48 @@ class MarketCapitalizationProviderTests(TestCase):
             _fetch_coins(["BTC"])
         self.assertEqual(upstream.call_count, 3)
         self.assertEqual(sleep.call_count, 2)
+
+
+@override_settings(MARKET_QUOTE_ASSET="USDT")
+class MeasureExclusionTests(TestCase):
+    def setUp(self):
+        from users.models import User
+        cache.clear()
+        self.user = User.objects.create(email="measure-fixture@example.invalid")
+
+    @patch("market_stream.service.public_request")
+    def test_directory_excludes_measure_stablecoins(self, upstream):
+        def contract(symbol):
+            return {"symbol": symbol, "quoteAsset": "USDT", "status": "TRADING", "contractType": "PERPETUAL"}
+        upstream.return_value = {"symbols": [contract("BTCUSDT"), contract("USDCUSDT"),
+                                             contract("FRAXUSDT"), contract("USTCUSDT")]}
+        self.assertEqual(service.symbols(refresh=True), ["BTCUSDT"])
+        self.assertFalse(MarketSymbol.objects.filter(symbol="USDCUSDT").exists())
+
+    def test_business_pool_excludes_measure_even_with_larger_cap(self):
+        from django.utils import timezone
+        from market_stream.catalog import business_universe
+        from market_stream.models import MarketCapitalization
+        MarketSymbol.objects.create(symbol="BTCUSDT", quote_asset="USDT")
+        MarketSymbol.objects.create(symbol="USDCUSDT", quote_asset="USDT")
+        MarketCapitalization.objects.create(coins={"USDC": {"market_cap": "9000000"},
+                                                   "BTC": {"market_cap": "1000000"}},
+                                            refreshed_at=timezone.now())
+        self.assertEqual(business_universe(["BTCUSDT", "USDCUSDT"]), ["BTCUSDT"])
+
+    def test_purge_measure_symbols_removes_existing_market_rows(self):
+        from market_stream.models import MarketCandle, MarketWatchlist
+        from market_stream.retention import purge_measure_symbols
+        MarketSymbol.objects.create(symbol="BTCUSDT", quote_asset="USDT")
+        MarketSymbol.objects.create(symbol="USDCUSDT", quote_asset="USDT")
+        for symbol in ("BTCUSDT", "USDCUSDT"):
+            MarketCandle.objects.create(symbol=symbol, interval="1m", open_time=1, close_time=2,
+                                        open_price=1, high_price=1, low_price=1, close_price=1,
+                                        volume=0, quote_volume=0)
+        MarketWatchlist.objects.create(user=self.user, quote_asset="USDT", symbols=["USDCUSDT", "BTCUSDT"])
+        self.assertEqual(purge_measure_symbols(), 1)
+        self.assertFalse(MarketSymbol.objects.filter(symbol="USDCUSDT").exists())
+        self.assertFalse(MarketCandle.objects.filter(symbol="USDCUSDT").exists())
+        self.assertTrue(MarketCandle.objects.filter(symbol="BTCUSDT").exists())
+        self.assertEqual(MarketWatchlist.objects.get(user=self.user).symbols, ["BTCUSDT"])
+        self.assertEqual(purge_measure_symbols(), 0)

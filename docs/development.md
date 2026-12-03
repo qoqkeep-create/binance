@@ -1,10 +1,10 @@
 # 开发与验证
 
-## 业务标的池收敛为市值前 200（2026-12-03）
+## 业务标的池收敛为市值前 400 并排除衡量币（2026-12-03）
 
-后端单源 `market_stream/catalog.py` 新增 `BUSINESS_UNIVERSE_LIMIT=200` 与 `business_universe()`（真实市值降序前 200、无市值不入池、无快照退回全目录）；`catalog_response` 复用同一池。`market_stream/views.py TickersView` 搜索／分页按池过滤（目录未就绪时不过滤，保持降级）；`collector.daily_ranges` 改传池，顶部／底部后台极值只在池内计算。信号侧 `signal_engine/ema._scope_symbols("all")` 返回池（空目录返回 None 保持不过滤），`ema/patterns/macd_reversal` 的 `scan_interval` 与 `recent_records` 统一按 `allowed is not None` 过滤，`signal_engine/views.signal_list` 同步。前端零改动：各组本就派生自 `markets.all`／`top20`。数据库、采集订阅、K 线保留窗口与 K 线接口全目录校验不变；交易篮不变。
+后端单源 `market_stream/catalog.py`：`BUSINESS_UNIVERSE_LIMIT=400`（当日先以 200 上线，随后按用户要求改为 400），`business_universe()`＝真实市值降序前 400、无市值不入池、无快照退回全目录；新增 `MEASURE_BASES`／`is_measure_symbol()`，美元衡量币（USDC、FDUSD、FRAX、USTC 等稳定币，含 1000 前缀捆绑识别）在池内直接排除，即使市值更大。`catalog_response` 复用同一池。目录单源 `market_stream/service.symbols()` 三条返回路径（缓存、库回退、exchangeInfo 刷新）均过滤衡量币，衡量币不再入 `MarketSymbol`；`retention.purge_measure_symbols()` 清理存量目录／K 线／历史任务／信号记录并从自选剔除，绝不触碰订单、持仓与资金表，挂入 collector 保留循环与 `purge_all()`（键 `measure_symbols`）。`trading/constants.py` 交易篮移除 FRAXUSDT（线上核实无衡量币持仓／挂单）。`market_stream/views.py TickersView` 搜索／分页按池过滤（目录未就绪时不过滤，保持降级）；`collector.daily_ranges` 改传池，顶部／底部后台极值只在池内计算。信号侧 `signal_engine/ema._scope_symbols("all")` 返回池（空目录返回 None 保持不过滤），`ema/patterns/macd_reversal` 的 `scan_interval` 与 `recent_records` 统一按 `allowed is not None` 过滤，`signal_engine/views.signal_list` 同步。前端零改动：各组本就派生自 `markets.all`／`top20`。K 线保留窗口与 K 线接口全目录校验不变，非衡量币原始数据全部保留。
 
-**验证范围**：隔离 sqlite＋替身，`market_stream.test_symbol_catalog`＋`signal_engine.tests` 45 项通过（含新增前 200 截断、无快照降级、搜索收敛、信号池收敛／空目录不过滤回归）；`SIGNAL_MODULE_ONLY=true` 下 `signal_engine` 全量 75 项通过；`web` 22 项通过；`market_stream` 全量 135 项仅余两项既有基线问题（本地缺 `MARKET_TEST_REDIS_BINARY` 的 setUpClass 错误、`test_forming_bucket_survives_missing_source_minutes` 既有断言），与本轮无关；Django `check`、`makemigrations --check` 通过。未部署、未推送；首尔后端与日本信号待用户指令后同源发布。
+**验证范围**：隔离 sqlite＋替身，`market_stream.test_symbol_catalog`＋`signal_engine.tests` 48 项通过（含前 400 截断、无快照降级、搜索收敛、信号池收敛／空目录不过滤、目录排除衡量币、市值再大也排除、存量清理幂等回归）；`SIGNAL_MODULE_ONLY=true` 下 `signal_engine` 全量 75 项通过；`market_stream` 全量 138 项仅余两项既有基线问题（本地缺 `MARKET_TEST_REDIS_BINARY` 的 setUpClass 错误、`test_forming_bucket_survives_missing_source_minutes` 既有断言），与本轮无关；`trading` 全量 502 项通过；Django `check`、`makemigrations --check` 通过。发布与日本磁盘满处置见[运维](operations.md)。
 
 ## Web 信号行观察星标移至行尾（2026-12-01）
 

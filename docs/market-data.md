@@ -1,12 +1,14 @@
 # 行情与原生图表
 
-## 业务标的池收敛为市值前 200（2026-12-03）
+## 业务标的池收敛为市值前 400 并排除衡量币（2026-12-03）
 
-业务标的池单源为 `market_stream/catalog.py business_universe()`：在活跃 USDT 永续目录上按 CoinGecko 真实市值 Decimal 降序取前 200（`BUSINESS_UNIVERSE_LIMIT=200`），无有效市值的合约不入池、不补位；倍数合约（如 1000SHIB）沿用底层币市值。没有市值快照时退回全目录符号序，不猜测排名，保持旧降级行为。
+业务标的池单源为 `market_stream/catalog.py business_universe()`：在活跃 USDT 永续目录上按 CoinGecko 真实市值 Decimal 降序取前 400（`BUSINESS_UNIVERSE_LIMIT=400`，首版 200 于同日按用户指令上调），无有效市值的合约不入池、不补位；倍数合约（如 1000SHIB）沿用底层币市值。没有市值快照时退回全目录符号序，不猜测排名，保持旧降级行为。
 
-所有业务读取共用该池：`/api/market/symbols` 的 `availableSymbols`／`marketCaps`、`/api/market/tickers` 的搜索与分页、顶部／底部后台极值计算（`collector.daily_ranges` 传入池）均收敛到 200 以内。前端 `getMarketGroups()` 的 `all`＝tickers∩目录、`top20`＝池内市值前 20，涨幅榜／跌幅榜／顶部／底部／自选／搜索弹窗／信号标的组全部由 `markets.all`／`top20` 派生，因此前端无需改动即自动跟随。
+以 USD 锚定的稳定币（含脱锚／算法稳定币，`MEASURE_BASES`：USDC／FDUSD／TUSD／BUSD／DAI／USDP／USDE／USD1／PYUSD／USDD／GUSD／LUSD／FRAX／USTC 等）本身是衡量尺度而非投资标的：`service.symbols()` 在目录单源直接排除（含缓存回落路径），`business_universe` 池内再排除一次；采集不再订阅、不再入库。存量由 `retention.purge_measure_symbols()` 删除其 `MarketSymbol`／`MarketCandle`／`MarketHistoryTask`／信号 `PatternSignal`／`PatternScanState` 行并从账号自选中剔除，挂在采集器 retention 首轮与 scheduler 每日 `purge_all()`；不触碰交易订单、持仓与资金表。交易篮 `ALLOWED_TRADING_SYMBOLS` 同步移除 `FRAXUSDT`（现网订单／挂单经只读核对无任何衡量币）。
 
-数据库与采集不变：collector 仍订阅全目录 1m、K 线滚动保留窗口与 `MarketSymbol`／`MarketCapitalization` 全量快照照旧，历史数据不删除；K 线接口仍按全目录校验，确保持仓外币种仍可看图与平仓。信号扫描池（日本）`ema._scope_symbols("all")` 返回同一池，三条规则的扫描与最近记录展示都只在池内计算；`pinned` 仍为显式固定清单。交易可选篮 `ALLOWED_TRADING_SYMBOLS` 不在本次收敛范围，资金行为不变。
+所有业务读取共用该池：`/api/market/symbols` 的 `availableSymbols`／`marketCaps`、`/api/market/tickers` 的搜索与分页、顶部／底部后台极值计算（`collector.daily_ranges` 传入池）均收敛到池内。前端 `getMarketGroups()` 的 `all`＝tickers∩目录、`top20`＝池内市值前 20，涨幅榜／跌幅榜／顶部／底部／自选／搜索弹窗／信号标的组全部由 `markets.all`／`top20` 派生，因此前端无需改动即自动跟随。
+
+数据库与采集口径：collector 仍订阅排除衡量币后的全目录 1m、K 线滚动保留窗口与 `MarketCapitalization` 快照照旧，非衡量币历史数据不删除；K 线接口仍按全目录校验，确保持仓外币种仍可看图与平仓。信号扫描池（日本）`ema._scope_symbols("all")` 返回同一池，三条规则的扫描与最近记录展示都只在池内计算；`pinned` 仍为显式固定清单。
 
 ## Web 信号触发 K 线定位（2026-11-30）
 
@@ -24,7 +26,7 @@ K 线右键菜单在菜单节点截断原生 pointer／mouse／wheel 事件，�
 
 独立信号页右侧默认为“信号配置”：周期默认 `15m`，通过“＋”原生弹窗从 `15m／1h／4h／1d` 中勾选，至少保留一项、按时长排序，取消不保存。周期行右侧简述 EMA 多头回踩需在 Supertrend 翻空转多后 60 根内，且 EMA21 > EMA55 > EMA144 排列满 30 根、下影线回踩 EMA55／144 并收回上方；“信号周期”与“扫描标的”两标题同为 12px、600 字重。
 
-扫描标的使用 `targetGroups` 数组，初始为 `[]`；旧 `targetGroup` 配置仅保留合法周期，不自动沿用原分组。用户从标题后的“＋”弹窗手动多选“自选／市值前 20／涨幅榜／跌幅榜”，允许清空，取消不写。每个组选中后显示一张 246px 宽的大卡片，内部纵向排列行情币种行，多组从左到右横排，超宽横向滚动。自选保留账号保存顺序，市值榜沿用后端真实市值排序且缺少市值不补位，涨跌榜沿用业务标的池（市值前 200）内合约的 24 小时涨跌幅排序。配置通过当前账号 `/api/web/settings` 的 `signalConfigs` 保存，使用乐观版本检查及信号类型内的字段合并，周期与标的组分别更新；规则详见[信号与通知](signals-and-notifications.md#web-最近信号侧栏2026-11-30)。
+扫描标的使用 `targetGroups` 数组，初始为 `[]`；旧 `targetGroup` 配置仅保留合法周期，不自动沿用原分组。用户从标题后的“＋”弹窗手动多选“自选／市值前 20／涨幅榜／跌幅榜”，允许清空，取消不写。每个组选中后显示一张 246px 宽的大卡片，内部纵向排列行情币种行，多组从左到右横排，超宽横向滚动。自选保留账号保存顺序，市值榜沿用后端真实市值排序且缺少市值不补位，涨跌榜沿用业务标的池（市值前 400）内合约的 24 小时涨跌幅排序。配置通过当前账号 `/api/web/settings` 的 `signalConfigs` 保存，使用乐观版本检查及信号类型内的字段合并，周期与标的组分别更新；规则详见[信号与通知](signals-and-notifications.md#web-最近信号侧栏2026-11-30)。
 
 `lib/signals.ts` 复用共享公共扫描的列表接口。未选择任何标的组时，Web 不请求信号列表。`/v1/signal/list` 仅接受单周期，已配置账号的 Web 最近信号只并发请求已选周期，合并后按信号身份去重、全局排序，再应用多组币种并集（按合约去重）、类型和页面周期筛选。该配置用于账号监测，底层公共扫描任务与缓存继续共享。接口返回的是每币种每周期最近一次命中，数量不代表全部历史信号或交易机会承诺；顶部数量不随页面周期筛选变化，底部显示筛选后条数。
 
@@ -602,7 +604,7 @@ iOS 行情搜索、编辑添加、开仓与 K 线顶部下拉四个入口共用�
 
 Web 左栏标题为“行情”，分组依次为“自选／市值前 20／涨幅榜／跌幅榜”，移除山寨分组。自选列表顶部使用“☆ 添加自选”按钮打开居中的币种搜索弹窗，上方旧入口已移除；合约分析助手只保留右侧入口。搜索忽略大小写和 `/`；每个结果右侧“加自选”与“已自选”均可点击，分别添加和取消自选。支持 Escape、关闭按钮和点击遮罩关闭，焦点限制在原生 modal dialog 内。
 
-“市值前 20”使用 `/api/market/symbols` 的 `marketCaps` 快照，并保留后端 Decimal 市值降序；过滤无有效市值、无 ticker 和不在当前交易目录的合约后取前 20。原先按 `quoteVolume` 截取的错误已修正；没有市值快照时展示未就绪空态，不用成交量补位。完整行情列表的成交量排序仍用于独立场景，涨跌榜按涨跌幅排序；自 2026-12-03 起目录与涨跌榜均收敛于市值前 200 业务标的池。市值来源、倍数币种和快照刷新周期见下节。
+“市值前 20”使用 `/api/market/symbols` 的 `marketCaps` 快照，并保留后端 Decimal 市值降序；过滤无有效市值、无 ticker 和不在当前交易目录的合约后取前 20。原先按 `quoteVolume` 截取的错误已修正；没有市值快照时展示未就绪空态，不用成交量补位。完整行情列表的成交量排序仍用于独立场景，涨跌榜按涨跌幅排序；自 2026-12-03 起目录与涨跌榜均收敛于市值前 400 业务标的池。市值来源、倍数币种和快照刷新周期见下节。
 
 Web 复用 iOS 的 `GET /api/market/watchlist/defaults` 和 `POST /api/market/watchlist`，按账号共享自选和顺序，保留服务端默认列表及已保存空列表。首读、重读和保存期间禁止编辑；保存失败保留已确认数据，可重试原修改，也可“重新读取”放弃失败修改并刷新自选及目录；每次请求保留 15 秒超时，切换账号或卸载中止旧请求，并拒绝迟到响应。`marketGroup=watchlist` 通过现有 Web 偏好接口保存，旧 `alts` 值仍可被后端读取，Web 显示时回落到“市值前 20”。
 
