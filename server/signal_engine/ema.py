@@ -202,7 +202,10 @@ def _scope_symbols(scope):
         from signal_engine.constants import SIGNAL_PINNED_SYMBOLS
 
         return SIGNAL_PINNED_SYMBOLS
-    return None
+    from market_stream import service
+    from market_stream.catalog import business_universe
+
+    return business_universe(service.symbols(cached_only=True)) or None
 
 
 def scan_interval(interval, scope="all"):
@@ -215,8 +218,9 @@ def scan_interval(interval, scope="all"):
     since = int(time.time() * 1000) - (LOOKBACK_BARS + 2) * INTERVAL_MS[interval]
     now_ms = int(time.time() * 1000)
     query = MarketCandle.objects.filter(interval=interval, open_time__gte=since, close_time__lt=now_ms)
-    if scope == "pinned":
-        query = query.filter(symbol__in=_scope_symbols(scope))
+    allowed = _scope_symbols(scope)
+    if allowed is not None:
+        query = query.filter(symbol__in=allowed)
     symbols = list(query.order_by().values_list("symbol", flat=True).distinct())
     signals = []
     for start in range(0, len(symbols), SCAN_SYMBOL_BATCH_SIZE):

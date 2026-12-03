@@ -31,9 +31,9 @@ def signal_list(request):
     scope = ema.load_config()["scope"]
     signals = cache.get(f"{ema.LIST_CACHE_KEY}:{interval}")
     items = ema.recent_signals(signals or [])
-    pinned = ema._scope_symbols(scope)
-    if pinned is not None:
-        items = [hit for hit in items if hit["symbol"] in pinned]
+    allowed = ema._scope_symbols(scope)
+    if allowed is not None:
+        items = [hit for hit in items if hit["symbol"] in allowed]
     if settings.SIGNAL_MODULE_ONLY:
         from signal_engine import macd_reversal, patterns
 

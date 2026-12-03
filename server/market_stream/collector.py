@@ -194,11 +194,12 @@ class MarketCollector:
             await asyncio.sleep(5)
 
     async def daily_ranges(self):
+        from market_stream.catalog import business_universe
         from market_stream.daily_ranges import REFRESH_SECONDS, refresh_daily_ranges
 
         while True:
             try:
-                await asyncio.to_thread(refresh_daily_ranges, self.symbols)
+                await asyncio.to_thread(refresh_daily_ranges, business_universe(self.symbols))
             except Exception as exc:
                 log.warning("Daily market ranges refresh deferred (%s)", type(exc).__name__)
             await asyncio.sleep(REFRESH_SECONDS)

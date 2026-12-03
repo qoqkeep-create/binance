@@ -108,11 +108,48 @@ class SavedCatalogTests(TestCase):
             self.assertNotEqual(self.call("post", data).data["code"], 200)
             self.assertEqual(self.call().data["data"]["symbols"], ["ETHUSDT"])
 
-    def test_catalog_uses_market_cap_and_underlying_bundle_with_unknowns_last(self):
+    def test_catalog_pool_uses_market_cap_and_underlying_bundle_and_excludes_missing_cap(self):
         result = self.call().data["data"]
-        self.assertEqual(result["availableSymbols"], ["BTCUSDT", "ETHUSDT", "1000SHIBUSDT", "ADAUSDT", "NEWUSDT"])
+        self.assertEqual(result["availableSymbols"], ["BTCUSDT", "ETHUSDT", "1000SHIBUSDT", "ADAUSDT"])
         self.assertEqual(result["marketCaps"]["1000SHIBUSDT"], "20000")
+        self.assertNotIn("NEWUSDT", result["marketCaps"])
         self.assertIsNotNone(result["marketCapsUpdatedAt"])
+
+    def test_business_pool_truncates_to_cap_top_200(self):
+        from django.utils import timezone
+        from market_stream.catalog import business_universe
+        from market_stream.models import MarketCapitalization
+        symbols = [f"COIN{i:03d}USDT" for i in range(250)]
+        MarketSymbol.objects.bulk_create([MarketSymbol(symbol=s, quote_asset="USDT") for s in symbols])
+        coins = {f"COIN{i:03d}": {"market_cap": str(1000000 - i)} for i in range(250)}
+        MarketCapitalization.objects.update(coins=coins, refreshed_at=timezone.now())
+        pool = business_universe([s for s in symbols])
+        self.assertEqual(len(pool), 200)
+        self.assertEqual(pool[0], "COIN000USDT")
+        self.assertEqual(pool[-1], "COIN199USDT")
+        self.assertNotIn("COIN200USDT", pool)
+
+    def test_business_pool_falls_back_to_full_directory_without_cap_snapshot(self):
+        from market_stream.catalog import business_universe
+        from market_stream.models import MarketCapitalization
+        MarketCapitalization.objects.all().delete()
+        pool = business_universe(["BTCUSDT", "ETHUSDT", "ADAUSDT", "1000SHIBUSDT", "NEWUSDT"])
+        self.assertEqual(pool, ["1000SHIBUSDT", "ADAUSDT", "BTCUSDT", "ETHUSDT", "NEWUSDT"])
+
+    @patch("market_stream.service.tickers")
+    def test_tickers_search_is_confined_to_business_pool(self, tickers):
+        from django.utils import timezone
+        from market_stream.models import MarketCapitalization
+        MarketSymbol.objects.create(symbol="OUTUSDT", quote_asset="USDT")
+        MarketCapitalization.objects.update(coins={"BTC": {"market_cap": "1000000"},
+                                                   "ETH": {"market_cap": "500000"}},
+                                            refreshed_at=timezone.now())
+        tickers.return_value = [{"symbol": "BTCUSDT"}, {"symbol": "ETHUSDT"}, {"symbol": "OUTUSDT"}]
+        request = APIRequestFactory().get("/api/market/tickers?query=USDT")
+        force_authenticate(request, user=self.user)
+        data = TickersView.as_view()(request).data["data"]
+        self.assertEqual([row["symbol"] for row in data["items"]], ["BTCUSDT", "ETHUSDT"])
+        self.assertEqual(data["totalElements"], 2)
 
     @patch("market_stream.catalog._fetch_coins")
     def test_weekly_refresh_does_not_refetch_fresh_snapshot(self, upstream):

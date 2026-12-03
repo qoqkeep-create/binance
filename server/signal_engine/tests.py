@@ -311,6 +311,46 @@ class ScanIntervalTests(TestCase):
         self.assertTrue(any(s["symbol"] == "BTCUSDT" for s in signals))
 
 
+class ScanPoolUniverseTests(TestCase):
+    def setUp(self):
+        import time
+
+        from market_stream.models import MarketCapitalization, MarketSymbol
+        from django.utils import timezone
+
+        MarketSymbol.objects.create(symbol="BTCUSDT", quote_asset="USDT")
+        MarketSymbol.objects.create(symbol="OUTUSDT", quote_asset="USDT")
+        MarketCapitalization.objects.create(coins={"BTC": {"market_cap": "1000000"}},
+                                            refreshed_at=timezone.now())
+        rows = pullback_at(trend_rows(260, 0.01), ema.MID, 0.001)
+        base_open = int(time.time() * 1000) - 260 * 900_000
+        candles = []
+        for symbol in ("BTCUSDT", "OUTUSDT"):
+            for i, row in enumerate(rows):
+                candles.append(MarketCandle(
+                    symbol=symbol, interval="15m",
+                    open_time=base_open + i * 900_000,
+                    close_time=base_open + i * 900_000 + 899_999,
+                    open_price=Decimal(row[2]), high_price=Decimal(row[2]),
+                    low_price=Decimal(row[1]), close_price=Decimal(row[2]),
+                    volume=Decimal("0"), quote_volume=Decimal("0"),
+                ))
+        MarketCandle.objects.bulk_create(candles)
+
+    def test_all_scope_scan_confined_to_cap_pool(self):
+        self.assertEqual(ema._scope_symbols("all"), ["BTCUSDT"])
+        signals = scan_interval("15m")
+        self.assertTrue(signals)
+        self.assertEqual({s["symbol"] for s in signals}, {"BTCUSDT"})
+
+    def test_all_scope_without_directory_keeps_unfiltered_scan(self):
+        from market_stream.models import MarketSymbol
+        MarketSymbol.objects.all().delete()
+        self.assertIsNone(ema._scope_symbols("all"))
+        symbols = {s["symbol"] for s in scan_interval("15m")}
+        self.assertEqual(symbols, {"BTCUSDT", "OUTUSDT"})
+
+
 class SignalApiTests(TestCase):
     def setUp(self):
         cache.clear()

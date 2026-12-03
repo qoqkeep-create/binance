@@ -8,7 +8,7 @@ from common.response import fail, ok
 from market_stream.core import INTERVAL_MS, symbol_name
 from market_stream import service, trading_data
 from market_stream.daily_ranges import daily_ranges_snapshot
-from market_stream.catalog import catalog_response
+from market_stream.catalog import business_universe, catalog_response
 from market_stream.models import MarketWatchlist
 from market_stream.diagnostics import correlation
 
@@ -18,6 +18,9 @@ log = logging.getLogger(__name__)
 class TickersView(APIView):
     def get(self, request, kind="all"):
         rows = service.tickers()
+        universe = set(business_universe(service.symbols(cached_only=True)))
+        if universe:
+            rows = [row for row in rows if row["symbol"] in universe]
         query = request.query_params.get("query", "").strip().upper()
         if query:
             rows = [row for row in rows if query in row["symbol"]]

@@ -30,13 +30,38 @@ def _amount(value):
         return Decimal(0)
 
 
-def catalog_response(available):
+BUSINESS_UNIVERSE_LIMIT = 200
+
+
+def _cap_snapshot(available):
     snapshot = MarketCapitalization.objects.filter(pk="coingecko").first()
     coins = snapshot.coins if snapshot else {}
     caps = {symbol: str(coins.get(coin_symbol(symbol), {}).get("market_cap", "0")) for symbol in available}
+    return snapshot, caps
+
+
+def _ranked(available, caps):
+    return sorted(available, key=lambda symbol: (-_amount(caps[symbol]), symbol))
+
+
+def _pool(ranked, caps):
+    # Only coins with a real cap enter the business pool; missing cap never backfills.
+    capped = [symbol for symbol in ranked if _amount(caps[symbol]) > 0]
+    return capped[:BUSINESS_UNIVERSE_LIMIT] if capped else ranked
+
+
+def business_universe(available):
+    """业务标的池：真实市值降序前 200。无市值快照时退回全目录，不猜测排名。"""
+    _snapshot, caps = _cap_snapshot(available)
+    return _pool(_ranked(available, caps), caps)
+
+
+def catalog_response(available):
+    snapshot, caps = _cap_snapshot(available)
+    universe = _pool(_ranked(available, caps), caps)
     return {
-        "availableSymbols": sorted(available, key=lambda symbol: (-_amount(caps[symbol]), symbol)),
-        "marketCaps": caps,
+        "availableSymbols": universe,
+        "marketCaps": {symbol: caps[symbol] for symbol in universe},
         "marketCapsUpdatedAt": snapshot.refreshed_at.isoformat() if snapshot and snapshot.refreshed_at else None,
     }
 

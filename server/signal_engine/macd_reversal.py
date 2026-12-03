@@ -180,8 +180,9 @@ def scan_symbol(symbol, interval, *, now_ms=None):
 def scan_interval(interval, scope="all"):
     _japan_only()
     symbols = MarketCandle.objects.filter(interval=interval).order_by().values_list("symbol", flat=True).distinct()
-    if scope == "pinned":
-        symbols = symbols.filter(symbol__in=ema._scope_symbols(scope))
+    allowed = ema._scope_symbols(scope)
+    if allowed is not None:
+        symbols = symbols.filter(symbol__in=allowed)
     for symbol in symbols.iterator(chunk_size=200):
         scan_symbol(symbol, interval)
     return recent_records(interval, scope)
@@ -200,8 +201,9 @@ def _records(interval, symbol=None, since=None, now_ms=None):
 
 def recent_records(interval, scope="all", now_ms=None):
     query = _records(interval, since=(now_ms or int(time.time() * 1000)) - ema.RECENT_SIGNAL_WINDOW_MS, now_ms=now_ms)
-    if scope == "pinned":
-        query = query.filter(symbol__in=ema._scope_symbols(scope))
+    allowed = ema._scope_symbols(scope)
+    if allowed is not None:
+        query = query.filter(symbol__in=allowed)
     return list(query)
 
 

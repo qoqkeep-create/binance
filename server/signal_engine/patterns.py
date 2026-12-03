@@ -143,8 +143,9 @@ def scan_interval(interval, scope="all"):
     _japan_only()
     now_ms = int(time.time() * 1000)
     symbols = MarketCandle.objects.filter(interval=interval).order_by().values_list("symbol", flat=True).distinct()
-    if scope == "pinned":
-        symbols = symbols.filter(symbol__in=ema._scope_symbols(scope))
+    allowed = ema._scope_symbols(scope)
+    if allowed is not None:
+        symbols = symbols.filter(symbol__in=allowed)
     # Evaluate only the small symbol directory; candle history stays paged.
     symbols = list(symbols.order_by("symbol"))
     missing_anchors = []
@@ -163,8 +164,9 @@ def recent_records(interval, scope="all", *, now_ms=None):
     _japan_only()
     now_ms = int(time.time() * 1000) if now_ms is None else now_ms
     query = _records(interval, since=now_ms - ema.RECENT_SIGNAL_WINDOW_MS, now_ms=now_ms)
-    if scope == "pinned":
-        query = query.filter(symbol__in=ema._scope_symbols(scope))
+    allowed = ema._scope_symbols(scope)
+    if allowed is not None:
+        query = query.filter(symbol__in=allowed)
     return list(query)
 
 

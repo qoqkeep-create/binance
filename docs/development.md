@@ -1,5 +1,11 @@
 # 开发与验证
 
+## 业务标的池收敛为市值前 200（2026-12-03）
+
+后端单源 `market_stream/catalog.py` 新增 `BUSINESS_UNIVERSE_LIMIT=200` 与 `business_universe()`（真实市值降序前 200、无市值不入池、无快照退回全目录）；`catalog_response` 复用同一池。`market_stream/views.py TickersView` 搜索／分页按池过滤（目录未就绪时不过滤，保持降级）；`collector.daily_ranges` 改传池，顶部／底部后台极值只在池内计算。信号侧 `signal_engine/ema._scope_symbols("all")` 返回池（空目录返回 None 保持不过滤），`ema/patterns/macd_reversal` 的 `scan_interval` 与 `recent_records` 统一按 `allowed is not None` 过滤，`signal_engine/views.signal_list` 同步。前端零改动：各组本就派生自 `markets.all`／`top20`。数据库、采集订阅、K 线保留窗口与 K 线接口全目录校验不变；交易篮不变。
+
+**验证范围**：隔离 sqlite＋替身，`market_stream.test_symbol_catalog`＋`signal_engine.tests` 45 项通过（含新增前 200 截断、无快照降级、搜索收敛、信号池收敛／空目录不过滤回归）；`SIGNAL_MODULE_ONLY=true` 下 `signal_engine` 全量 75 项通过；`web` 22 项通过；`market_stream` 全量 135 项仅余两项既有基线问题（本地缺 `MARKET_TEST_REDIS_BINARY` 的 setUpClass 错误、`test_forming_bucket_survives_missing_source_minutes` 既有断言），与本轮无关；Django `check`、`makemigrations --check` 通过。未部署、未推送；首尔后端与日本信号待用户指令后同源发布。
+
 ## Web 信号行观察星标移至行尾（2026-12-01）
 
 `SignalMarketRail.tsx`：`.signal-market-row` 内星形观察按钮从信息条按钮之前移到其后（行最右），点击切换、`aria-pressed` 与橙红配色不变；观察列表空态提示改为“点击条目右侧星标加入观察”。CSS 与顺序无关（行 flex 布局、星标 `flex:none`），未改样式。
