@@ -1,3 +1,11 @@
+## Web 持仓历史底栏加载更多（2026-12-04，北京时间）
+
+源码提交 **`196ed97`** 已推送 GitHub `codex/integrated-ios`，Web 静态 release **`trade-web-20261204-history-more-196ed97`** 已原子切换（双 flock＋逐文件哈希校验＋`nginx -t`＋`os.replace`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`，`expectedPrevious` 为 `trade-web-20261204-ema144-touch-751a9aa`、`expectedBackend` 为 `integrated-quick-751a9aa`，守卫切换前实测匹配。后端容器、Nginx 与 **8.216.45.0（日本服务器）** 信号模块未切换。
+
+**内容**：交易抽屉历史页签在滚动列表下方新增固定底栏：左侧显示“已加载 X/Y 条”（全部加载后显示“已加载全部 Y 条”），右侧“加载更多”按钮（请求中显示“加载中…”并禁用）；列表仍保留滚到底自动加载，抽屉高度自由拖动后即使滚动不易触发也可用按钮翻页。后端核对：主账号近一周真实平仓 20 条，接口分页 10＋10 去重 20、`has_next` 正确，币安只读持仓历史同窗口同为 20 段且逐条对应（一天内 7、三天内 14、全部 70），非漏数或分页 bug。
+
+**验证**：`npm test`（新增底栏文案与按钮契约）、`npm run build`（干净分离 worktree `196ed97` 构建与主树 dist 全哈希一致）、`git diff --check` 通过。发布包 tar SHA-256 `fa104060facf8ab09b8b93b23517eccb67f9b0ed494b40d03af52d8535b652e7`；双入口 `https://ba.wow211.com` 与 `https://47.80.22.243` 的 index `00f9b5500164efc1f7a1fef3519bebe825e017cb611420c0b77a7cb89887ceba`、JS `index-BF7rJiB6.js` `20e717077c18f98d8ff5754d0bead12b557ec78c8a606a45b43eb1f956796637`、CSS `index-C-YgxuCS.css` `17b871d04cd4861e2b9f858b8f4611fd3427b77d9a10942c61dcbe6e4b2bcb7a` 与本地构建逐字节一致。内置浏览器以 test@qq.com 在历史页签实测（页面内注入模拟历史响应，仅前端展示、不改后端数据）：全部筛选底栏“已加载 10/70 条”，切一周变“已加载 10/20 条”，点“加载更多”后卡片 20 条、底栏变“已加载全部 20 条”且按钮消失；底栏底缘与抽屉内容区底缘重合（313px）、高 25px、工具栏仍 43px、列表可滚动。test 账号真实历史为空，空态不显示底栏属预期。旧 Web `trade-web-20261204-ema144-touch-751a9aa` 保留可回退；证据在忽略目录 `.integration-runtime/HistoryMoreDec4/`。本轮未改动交易、资金与信号链路，未执行真实开平仓、划转或撤保护单。
+
 ## Web 持仓历史时间周期筛选（2026-12-04，北京时间）
 
 源码提交 **`702ae1c`** 已推送 GitHub `codex/integrated-ios`，Web 静态 release **`trade-web-20261204-history-filter-702ae1c`** 已原子切换（双 flock＋逐文件哈希校验＋`nginx -t`＋`os.replace`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`，`expectedPrevious` 为 `trade-web-20261204-tool-init-2bc3cd4`。发布期间并发会话将后端 `current` 从 `integrated-quick-2d8b3d0` 切到 `integrated-quick-702ae1c`，发布脚本按实测指针更新 `expectedBackend` 后重试，守卫切换前匹配。后端容器、Nginx 与 **8.216.45.0（日本服务器）** 信号模块未切换。
