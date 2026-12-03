@@ -40,6 +40,21 @@ class WebSettingsTests(TestCase):
             "st-macd-reversal": {"intervals": ["1h"], "targetGroups": ["watchlist"]},
         })
 
+    def test_ema144_touch_signal_config_is_supported(self):
+        response = self.client.patch("/api/web/settings", {
+            "patch": {"signalConfigs": {"st-ema144-touch": {"intervals": ["15m"], "targetGroups": ["watchlist"]}}},
+            "baseVersion": 0,
+        }, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["data"]["settings"]["signalConfigs"], {
+            "st-ema144-touch": {"intervals": ["15m"], "targetGroups": ["watchlist"]},
+        })
+        invalid = self.client.patch("/api/web/settings", {
+            "patch": {"signalConfigs": {"st-ema144-touch": {"intervals": ["1h"], "targetGroups": ["watchlist"]}}},
+            "baseVersion": 1,
+        }, format="json")
+        self.assertEqual(invalid.status_code, 400)
+
     def test_signal_watchlist_is_persisted_and_validated(self):
         saved = self.client.patch("/api/web/settings", {
             "patch": {"signalWatchlist": ["BTCUSDT|1h|ema-pullback|long|A|1700000000000", "ETHUSDT|15m|st-macd-reversal|short|B|1700000001000"]},

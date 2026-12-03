@@ -33,7 +33,8 @@ export interface SignalRow {
 
 export const ST_EMA_WICK_TYPE = "st-ema-wick-pullback";
 export const MACD_REVERSAL_TYPE = "st-macd-reversal";
-export const SIGNAL_TYPES = [{ id: "ema-pullback", name: "EMA 多头回踩" }, { id: ST_EMA_WICK_TYPE, name: "翻多回踩EMA144" }, { id: MACD_REVERSAL_TYPE, name: "翻多 MACD 反转" }];
+export const EMA144_TOUCH_TYPE = "st-ema144-touch";
+export const SIGNAL_TYPES = [{ id: "ema-pullback", name: "EMA 多头回踩" }, { id: ST_EMA_WICK_TYPE, name: "翻多回踩EMA144" }, { id: MACD_REVERSAL_TYPE, name: "翻多 MACD 反转" }, { id: EMA144_TOUCH_TYPE, name: "翻转后 EMA144 接触" }];
 export const SIGNAL_INTERVALS = ["15m", "1h", "4h", "1d"] as const;
 export const SIGNAL_INTERVAL_LABEL: Record<string, string> = { "15m": "15 分钟", "1h": "1 小时", "4h": "4 小时", "1d": "1 日" };
 // 信号列表保留窗口：与后端一致，条目自触发起保留 3 天。
@@ -83,6 +84,24 @@ function validateRow(value: unknown, interval: string): SignalRow {
     Object.assign(result, {
       grade: row.grade, grade_label: row.grade_label, grade_labels: [...gradeLabels], ema155: row.ema155,
       macd_dif: row.macd_dif, macd_dea: row.macd_dea, macd_histogram: row.macd_histogram,
+    });
+  }
+  if (row.signal_type === EMA144_TOUCH_TYPE) {
+    const ohlc = row.ohlc as Record<string, unknown> | null;
+    const parameters = row.parameters as Record<string, unknown> | null;
+    const parameterKeys = ["emaFast", "emaMid", "emaSlow", "supertrendPeriod", "supertrendMultiplier"];
+    if (interval !== "15m"
+        || !visibleText(row.rule_version, 80)
+        || !finiteNumber(row.supertrend_flip_time) || !Number.isSafeInteger(row.supertrend_flip_time) || row.supertrend_flip_time <= 0
+        || !finiteNumber(row.trigger_open_time) || !Number.isSafeInteger(row.trigger_open_time) || row.trigger_open_time <= row.supertrend_flip_time || row.trigger_open_time > row.trigger_time
+        || !ohlc || typeof ohlc !== "object" || Array.isArray(ohlc) || !["open", "high", "low", "close"].every((key) => finiteNumber(ohlc[key]) && ohlc[key] > 0)
+        || !finiteNumber(row.ema21) || !finiteNumber(row.ema55) || !finiteNumber(row.ema144)
+        || !finiteNumber(row.ema_spread) || row.ema_spread < 0
+        || !parameters || typeof parameters !== "object" || Array.isArray(parameters) || !parameterKeys.every((key) => finiteNumber(parameters[key]))) throw invalidResponse();
+    Object.assign(result, {
+      rule_version: row.rule_version, supertrend_flip_time: row.supertrend_flip_time, trigger_open_time: row.trigger_open_time,
+      ohlc: { open: ohlc.open, high: ohlc.high, low: ohlc.low, close: ohlc.close },
+      ema21: row.ema21, ema55: row.ema55, ema144: row.ema144, ema_spread: row.ema_spread, parameters: { ...parameters },
     });
   }
   return result;

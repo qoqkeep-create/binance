@@ -7,6 +7,7 @@ logger = logging.getLogger(__name__)
 
 def run_pattern_scan():
     from signal_engine import ema
+    from signal_engine import ema144_touch
     from signal_engine import macd_reversal
     from signal_engine import patterns
 
@@ -15,6 +16,7 @@ def run_pattern_scan():
         interval: {
             "st_ema_wick": len(patterns.scan_interval(interval, scope)),
             "macd_reversal": len(macd_reversal.scan_interval(interval, scope)),
+            "ema144_touch": len(ema144_touch.scan_interval(interval, scope)),
         }
         for interval in ema.INTERVALS
     }

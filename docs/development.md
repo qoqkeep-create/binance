@@ -78,6 +78,12 @@ Web `npm test`、`npm run build` 和 `git diff --check` 通过，未执行真实
 
 验证结果为日本 `signal_engine` 73 项、Web 后端 21 项、Web `npm test` 和生产构建通过。真实运行中四周期均为 0 条自然新信号，属于当前行情条件结果，API 与首尔反代一致。规则使用 Supertrend 10×6、EMA21／55／144／155 和 MACD 12／26／9，个人图表参数不会改变日本公共扫描参数。
 
+## 翻转后 EMA144 接触（2026-12-03）
+
+新增 `st-ema144-touch`，仅支持 15m。每次 Supertrend `up/down` 方向翻转后，取翻转之后第一根仍保持该方向、EMA21／55／144 同向排列、K 线覆盖 EMA144 且阳阴方向一致的已收盘 K 线。多头使用 EMA21 > EMA55 > EMA144 与收阳，空头使用 EMA21 < EMA55 < EMA144 与收阴。EMA144 的等值触及和影线刺穿均计入，翻转根不计入，后续相反翻转会开启新的事件。历史与实时共用 `detect_hits`，记录保存到已有 `PatternSignal` 表，不接入交易。
+
+测试覆盖多空翻转、翻转根排除、每次翻转首次候选、错误方向、未触及 EMA144、非 15m 拒绝和 Web 信号契约。日本与首尔的职责仍分别是本地计算和反代展示。
+
 ## EMA 多头回踩增加 Supertrend 60 根窗口（2026-12-01）
 
 `ema-pullback` 现在要求触发 K 线位于最近一次 Supertrend 从空转多后的第 1～60 根（边界包含）内，然后继续执行原 EMA21／55／144 排列满 30 根、下影线回踩和收盘条件。Supertrend 复用现有 Web 10×6 算法，使用 `up/down` 方向语义；扫描和历史接口读取完整 OHLC，并过滤未收盘 K 线。历史／实时共用 `pullback_hits`，缓存键升级为 `signal:list:v3`。

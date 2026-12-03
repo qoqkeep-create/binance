@@ -128,7 +128,7 @@ _SIGNAL_TARGET_GROUPS = {"watchlist", "top20", "gainers", "losers"}
 
 
 def _validate_signal_configs(value: object) -> dict:
-    if not isinstance(value, dict) or set(value) - {"ema-pullback", "st-ema-wick-pullback", "st-macd-reversal"}:
+    if not isinstance(value, dict) or set(value) - {"ema-pullback", "st-ema-wick-pullback", "st-macd-reversal", "st-ema144-touch"}:
         raise SettingsValidationError("信号配置类型无效。")
     result = {}
     for signal_type, config in value.items():
@@ -140,6 +140,8 @@ def _validate_signal_configs(value: object) -> dict:
             if (not isinstance(intervals, list) or not 1 <= len(intervals) <= 4
                     or any(not isinstance(interval, str) or interval not in _SIGNAL_INTERVALS for interval in intervals)):
                 raise SettingsValidationError("信号周期须为 15m、1h、4h 或 1d，且至少选择一个。")
+            if signal_type == "st-ema144-touch" and any(interval != "15m" for interval in intervals):
+                raise SettingsValidationError("翻转后 EMA144 接触只支持 15m。")
             checked["intervals"] = [interval for interval in _SIGNAL_INTERVALS if interval in intervals]
         if "targetGroup" in config:
             target_group = config["targetGroup"]

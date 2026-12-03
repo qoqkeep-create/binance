@@ -89,7 +89,7 @@ def _run_pattern_scan_job():
 
         run_pattern_scan()
     except Exception as e:
-        logger.error("翻多回踩EMA144扫描失败: %s", safe_error_summary(e))
+        logger.error("形态信号扫描失败: %s", safe_error_summary(e))
 
 
 def start_scheduler():
@@ -150,7 +150,7 @@ def start_scheduler():
         _run_pattern_scan_job,
         trigger=IntervalTrigger(seconds=settings.SIGNAL_SCAN_INTERVAL_SECONDS),
         id="pattern_scan",
-        name="翻多回踩EMA144扫描",
+        name="形态信号扫描",
         replace_existing=True,
         next_run_time=now + timedelta(seconds=45),
         jitter=5,
