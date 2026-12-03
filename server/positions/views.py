@@ -35,6 +35,7 @@ from common.binance import (
     binance_get_cached_last_prices,
     binance_get_ticker,
     binance_get_instruments,
+    build_closed_position_history,
     is_binance_rate_limit_error,
     to_inst_id,
     to_symbol,
@@ -89,6 +90,12 @@ POSITION_EXCHANGE_CACHE_TTL_SECONDS = 10
 EXTERNAL_HISTORY_CACHE_TTL_SECONDS = 30
 EXTERNAL_HISTORY_FETCH_LIMIT = 40
 EXTERNAL_HISTORY_MATCH_WINDOW_SECONDS = 6 * 60 * 60
+EXTERNAL_HISTORY_STRICT_WINDOW_SECONDS = 5 * 60
+EXTERNAL_HISTORY_WINDOW_LOOKBACK_HOURS = (24, 72, 162)
+EXTERNAL_HISTORY_WINDOW_CACHE_TTL_SECONDS = 300
+EXTERNAL_HISTORY_SYNC_CANDIDATE_LIMIT = 5
+EXTERNAL_HISTORY_TERMINAL_AGE_DAYS = 90
+EXTERNAL_HISTORY_RETRY_DELAY_MINUTES = (10, 30, 120, 360, 1440)
 AUTO_CLOSE_MIN_ORDER_AGE_SECONDS = 20
 AUTO_CLOSE_CONFIRMATION_GAP_SECONDS = 3
 AUTO_CLOSE_CANDIDATE_TTL_SECONDS = 180
@@ -511,6 +518,8 @@ def _external_history_order_needs_refresh(order: Order) -> bool:
     """Whether a closed manual position still lacks exchange settlement facts."""
     if order.position_origin != Order.ORIGIN_EXTERNAL or order.status != 1:
         return False
+    if order.settlement_status == Order.SETTLEMENT_STATUS_FAILED:
+        return False
     return any(
         value is None
         for value in (
@@ -523,6 +532,27 @@ def _external_history_order_needs_refresh(order: Order) -> bool:
     )
 
 
+def _external_history_retry_due(order: Order) -> bool:
+    return not order.settlement_next_retry_at or order.settlement_next_retry_at <= timezone.now()
+
+
+def _schedule_external_history_retry(order: Order) -> None:
+    retry_count = int(order.settlement_retry_count or 0)
+    delay_minutes = EXTERNAL_HISTORY_RETRY_DELAY_MINUTES[
+        min(retry_count, len(EXTERNAL_HISTORY_RETRY_DELAY_MINUTES) - 1)
+    ]
+    order.settlement_retry_count = retry_count + 1
+    order.settlement_next_retry_at = timezone.now() + timedelta(minutes=delay_minutes)
+    order.save(update_fields=["settlement_retry_count", "settlement_next_retry_at"])
+
+
+def _mark_external_history_unavailable(order: Order, message: str) -> None:
+    order.settlement_status = Order.SETTLEMENT_STATUS_FAILED
+    order.settlement_error = message
+    order.settlement_next_retry_at = None
+    order.save(update_fields=["settlement_status", "settlement_error", "settlement_next_retry_at"])
+
+
 def _external_history_cache_key(user, trading_mode) -> str:
     try:
         fingerprint = get_user_api_key_fingerprint(user, trading_mode=trading_mode)
@@ -530,6 +560,10 @@ def _external_history_cache_key(user, trading_mode) -> str:
         fingerprint = ""
     digest = hashlib.sha256(str(fingerprint or "").encode()).hexdigest()[:16]
     return f"position:external-history:v1:{getattr(user, 'id', 0)}:{trading_mode}:{digest}"
+
+
+def _external_history_window_cache_key(user, trading_mode, inst_id, start_ms, end_ms) -> str:
+    return f"{_external_history_cache_key(user, trading_mode)}:window:{inst_id}:{start_ms}:{end_ms}"
 
 
 def _external_history_segment_time(segment: dict[str, Any]):
@@ -542,10 +576,69 @@ def _external_history_segment_time(segment: dict[str, Any]):
     return datetime.fromtimestamp(timestamp / 1000, tz=dt_timezone.utc)
 
 
+def _external_history_segment_key(segment: dict[str, Any]) -> tuple[str, str, str]:
+    return (
+        str(segment.get("instId") or ""),
+        str(segment.get("uTime") or ""),
+        str(segment.get("direction") or "").lower(),
+    )
+
+
+def _load_external_history_window(
+    user,
+    client: BinanceFuturesClient,
+    inst_id: str,
+    center: datetime,
+    lookback_hours: int,
+    *,
+    trading_mode=TradingMode.ORDINARY,
+) -> list[dict[str, Any]]:
+    end = min(center + timedelta(hours=1), timezone.now())
+    start = end - timedelta(hours=lookback_hours)
+    if end <= start:
+        return []
+    start_ms = str(int(start.timestamp() * 1000))
+    end_ms = str(int(end.timestamp() * 1000))
+    cache_key = _external_history_window_cache_key(user, trading_mode, inst_id, start_ms, end_ms)
+    segments = cache.get(cache_key)
+    if isinstance(segments, list):
+        return segments
+    try:
+        payload = build_closed_position_history(
+            client,
+            limit=EXTERNAL_HISTORY_FETCH_LIMIT,
+            after=start_ms,
+            before=end_ms,
+            inst_id=inst_id,
+        )
+        rows = payload.get("data") if isinstance(payload, dict) else None
+        segments = [row for row in rows or [] if isinstance(row, dict)]
+        cache.set(cache_key, segments, timeout=EXTERNAL_HISTORY_WINDOW_CACHE_TTL_SECONDS)
+        return segments
+    except BinanceApiError as exc:
+        logger.warning(
+            "external position history window failed user=%s symbol=%s err=%s",
+            getattr(user, "id", None),
+            inst_id,
+            safe_error_summary(exc),
+        )
+        cache.set(cache_key, [], timeout=10)
+        return []
+    except Exception as exc:  # noqa: BLE001
+        logger.warning(
+            "external position history window unexpected user=%s symbol=%s err=%s",
+            getattr(user, "id", None),
+            inst_id,
+            safe_error_summary(exc),
+        )
+        cache.set(cache_key, [], timeout=10)
+        return []
+
+
 def _match_external_history_segment(
     order: Order,
     segments: list[dict[str, Any]],
-    used_indexes: set[int],
+    used_keys: set[tuple[str, str, str]],
 ) -> Optional[dict[str, Any]]:
     if not order.closed_at or not order.open_price or order.open_price <= 0:
         return None
@@ -562,9 +655,11 @@ def _match_external_history_segment(
         return None
     expected_inst_id = to_inst_id(order.symbol)
     expected_direction = "long" if order.side == 0 else "short"
-    candidates: list[tuple[tuple[float, Decimal, Decimal], int, dict[str, Any]]] = []
-    for index, segment in enumerate(segments):
-        if index in used_indexes or not isinstance(segment, dict):
+    candidates: list[tuple[tuple[float, Decimal, Decimal], dict[str, Any]]] = []
+    for segment in segments:
+        if not isinstance(segment, dict):
+            continue
+        if _external_history_segment_key(segment) in used_keys:
             continue
         if str(segment.get("instId") or "") != expected_inst_id:
             continue
@@ -583,12 +678,22 @@ def _match_external_history_segment(
             continue
         price_delta = abs(open_price - order.open_price) / order.open_price
         size_delta = abs(close_size - local_size) / local_size
-        # The local snapshot is the only reliable identity for a manual order.
-        # Require both price and quantity to remain close enough before using a
-        # nearby exchange segment; an ambiguous segment stays explicitly unknown.
-        if price_delta > Decimal("0.02") or size_delta > Decimal("0.25"):
+        # A local snapshot can lag manual adds, so a large quantity difference
+        # must not veto a segment whose close time and open price still identify
+        # the same position; that case takes the exchange's full lifecycle
+        # quantity. The wider window stays reserved for quantity-matched rows
+        # to keep tolerating delayed close detection.
+        if price_delta > Decimal("0.02"):
             continue
-        candidates.append(((time_delta, price_delta, size_delta), index, segment))
+        if not (
+            time_delta <= EXTERNAL_HISTORY_STRICT_WINDOW_SECONDS
+            or (
+                time_delta <= EXTERNAL_HISTORY_MATCH_WINDOW_SECONDS
+                and size_delta <= Decimal("0.25")
+            )
+        ):
+            continue
+        candidates.append(((time_delta, price_delta, size_delta), segment))
     if not candidates:
         return None
     candidates.sort(key=lambda item: item[0])
@@ -597,8 +702,8 @@ def _match_external_history_segment(
     # close to a manual position.
     if len(candidates) > 1 and candidates[0][0] == candidates[1][0]:
         return None
-    _score, index, segment = candidates[0]
-    used_indexes.add(index)
+    _score, segment = candidates[0]
+    used_keys.add(_external_history_segment_key(segment))
     return segment
 
 
@@ -651,18 +756,32 @@ def _apply_external_history_segment(order: Order, segment: dict[str, Any]) -> bo
 
 def _sync_external_closed_history(user, orders: list[Order], *, trading_mode=TradingMode.ORDINARY) -> int:
     """Fill missing manual-close facts from Binance's read-only position history."""
-    candidates = [order for order in orders if _external_history_order_needs_refresh(order)]
+    now = timezone.now()
+    candidates: list[Order] = []
+    for order in orders:
+        if not _external_history_order_needs_refresh(order):
+            continue
+        reference = order.closed_at or order.created_at
+        if reference and reference < now - timedelta(days=EXTERNAL_HISTORY_TERMINAL_AGE_DAYS):
+            _mark_external_history_unavailable(
+                order, "交易所成交历史已超出可核对范围，无法核对"
+            )
+            continue
+        if not _external_history_retry_due(order):
+            continue
+        candidates.append(order)
     if not candidates:
         return 0
     credentials = get_user_binance_credentials(user, trading_mode=trading_mode)
     if not credentials:
         return 0
 
+    client = BinanceFuturesClient(credentials)
     cache_key = _external_history_cache_key(user, trading_mode)
     segments = cache.get(cache_key)
     if not isinstance(segments, list):
         try:
-            payload = BinanceFuturesClient(credentials).get_positions_history(
+            payload = client.get_positions_history(
                 limit=EXTERNAL_HISTORY_FETCH_LIMIT,
             )
             rows = payload.get("data") if isinstance(payload, dict) else None
@@ -675,7 +794,7 @@ def _sync_external_closed_history(user, orders: list[Order], *, trading_mode=Tra
                 safe_error_summary(exc),
             )
             cache.set(cache_key, [], timeout=10)
-            return 0
+            segments = []
         except Exception as exc:  # noqa: BLE001
             logger.warning(
                 "external position history refresh unexpected user=%s err=%s",
@@ -683,14 +802,67 @@ def _sync_external_closed_history(user, orders: list[Order], *, trading_mode=Tra
                 safe_error_summary(exc),
             )
             cache.set(cache_key, [], timeout=10)
-            return 0
+            segments = []
 
-    used_indexes: set[int] = set()
+    used_keys: set[tuple[str, str, str]] = set()
     synced = 0
-    for order in sorted(candidates, key=lambda item: item.closed_at or timezone.now(), reverse=True):
-        segment = _match_external_history_segment(order, segments, used_indexes)
-        if segment and _apply_external_history_segment(order, segment):
+    window_queries = 0
+    for order in sorted(candidates, key=lambda item: item.closed_at or now, reverse=True):
+        segment = _match_external_history_segment(order, segments, used_keys)
+        if segment is None and order.closed_at and window_queries < EXTERNAL_HISTORY_SYNC_CANDIDATE_LIMIT:
+            # The recent account-wide window ends after ~7 days; reopen the
+            # order's own close-time window so older manual closes stay
+            # reachable instead of pending forever.
+            window_queries += 1
+            inst_id = to_inst_id(order.symbol)
+            for lookback_hours in EXTERNAL_HISTORY_WINDOW_LOOKBACK_HOURS:
+                window_segments = _load_external_history_window(
+                    user,
+                    client,
+                    inst_id,
+                    order.closed_at,
+                    lookback_hours,
+                    trading_mode=trading_mode,
+                )
+                segment = _match_external_history_segment(order, window_segments, used_keys)
+                if segment is not None:
+                    break
+        if segment is not None and _apply_external_history_segment(order, segment):
             synced += 1
+        else:
+            _schedule_external_history_retry(order)
+    return synced
+
+
+def converge_pending_external_history(*, trading_mode=TradingMode.ORDINARY) -> int:
+    """Periodically reconcile manual closes without waiting for a page view."""
+    synced = 0
+    for binding in ApiBinding.objects.filter(status=1, trading_mode=trading_mode).select_related("user"):
+        pending = list(
+            _scoped_order_queryset(binding.user, status=1, trading_mode=trading_mode)
+            .filter(position_origin=Order.ORIGIN_EXTERNAL)
+            .filter(
+                Q(close_price__isnull=True)
+                | Q(pnl__isnull=True)
+                | Q(realized_pnl__isnull=True)
+                | Q(realized_fee__isnull=True)
+                | Q(realized_funding_fee__isnull=True)
+            )
+            .exclude(settlement_status=Order.SETTLEMENT_STATUS_FAILED)
+            .order_by("-closed_at", "-id")[:EXTERNAL_HISTORY_SYNC_CANDIDATE_LIMIT]
+        )
+        if not pending:
+            continue
+        try:
+            synced += _sync_external_closed_history(
+                binding.user, pending, trading_mode=trading_mode
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "external history converge user=%s failed: %s",
+                binding.user_id,
+                safe_error_summary(exc),
+            )
     return synced
 
 
@@ -1625,7 +1797,10 @@ def _serialize_history_order(
         "floating_pnl": _format_fixed_decimal(floating_pnl) if floating_pnl is not None else None,
         "is_partial_history": is_partial_history,
         "settlement_status": (
-            "estimated"
+            "failed"
+            if order.position_origin == Order.ORIGIN_EXTERNAL
+            and order.settlement_status == Order.SETTLEMENT_STATUS_FAILED
+            else "estimated"
             if order.position_origin == Order.ORIGIN_EXTERNAL or order.settlement_status == Order.SETTLEMENT_STATUS_ESTIMATED
             else "confirmed"
             if order.settlement_status == Order.SETTLEMENT_STATUS_SETTLED
@@ -1634,7 +1809,10 @@ def _serialize_history_order(
             else "pending"
         ),
         "settlement_note": (
-            "手动仓仅记录接管后的估算结果，历史成交、手续费与资金费可能不完整"
+            order.settlement_error
+            if order.position_origin == Order.ORIGIN_EXTERNAL
+            and order.settlement_status == Order.SETTLEMENT_STATUS_FAILED
+            else "手动仓仅记录接管后的估算结果，历史成交、手续费与资金费可能不完整"
             if order.position_origin == Order.ORIGIN_EXTERNAL
             else order.settlement_error if order.settlement_status == Order.SETTLEMENT_STATUS_ESTIMATED else ""
         ),

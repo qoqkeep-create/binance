@@ -3640,8 +3640,14 @@ def build_closed_position_history(
     limit: int = 100,
     after: Optional[str] = None,
     before: Optional[str] = None,
+    inst_id: Optional[str] = None,
 ) -> dict[str, Any]:
-    trades_payload = client.get_user_trades(limit=max(limit * 20, 200), start_time=after, end_time=before)
+    trades_payload = client.get_user_trades(
+        inst_id=inst_id or "",
+        limit=max(limit * 20, 200),
+        start_time=after,
+        end_time=before,
+    )
     income_payload = client.get_bills(begin=after, end=before, limit=max(limit * 20, 200))
     trades = trades_payload.get("data") or []
     incomes = income_payload.get("data") or []

@@ -164,6 +164,19 @@ def _dispatch_mobile_notifications_job():
 
 
 @_with_database_connections
+def _converge_external_history_job():
+    """每小时收敛手动仓历史核对，不依赖用户打开历史页面。"""
+    try:
+        from positions.views import converge_pending_external_history
+
+        synced = converge_pending_external_history()
+        if synced:
+            logger.info("手动仓历史核对收敛完成: %s", synced)
+    except Exception as e:
+        logger.error("定时收敛手动仓历史失败: %s", safe_error_summary(e))
+
+
+@_with_database_connections
 def _dispatch_margin_alerts_job():
     from positions.margin_alerts import dispatch_margin_alerts
     try:
@@ -392,6 +405,18 @@ def start_scheduler():
         name="手动仓强制止损保护",
         replace_existing=True,
         next_run_time=now + timedelta(seconds=7),
+        max_instances=1,
+        coalesce=True,
+    )
+
+    # 每小时收敛仍缺交易所事实的手动仓历史；页面打开也会即时触发。
+    _scheduler.add_job(
+        _converge_external_history_job,
+        trigger=IntervalTrigger(seconds=3600),
+        id="converge_external_history",
+        name="手动仓历史核对收敛",
+        replace_existing=True,
+        next_run_time=now + timedelta(seconds=90),
         max_instances=1,
         coalesce=True,
     )

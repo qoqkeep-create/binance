@@ -57,13 +57,13 @@ const nullableNumber = (value: number | string | null | undefined) => {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
 };
-const nullableFmt = (value: number | string | null | undefined, digits = 2) => {
+const nullableFmt = (value: number | string | null | undefined, digits = 2, missing = "待核对") => {
   const parsed = nullableNumber(value);
-  return parsed === null ? "待核对" : fmt(parsed, digits);
+  return parsed === null ? missing : fmt(parsed, digits);
 };
-const nullableSignedPnl = (value: number | string | null | undefined) => {
+const nullableSignedPnl = (value: number | string | null | undefined, missing = "待核对") => {
   const parsed = nullableNumber(value);
-  return parsed === null ? "待核对" : `${signedPnl(parsed)} U`;
+  return parsed === null ? missing : `${signedPnl(parsed)} U`;
 };
 
 export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onChanged, selectedSymbol }: {
@@ -428,10 +428,10 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
         {listState === "loading" && <p className="positions-dock-empty"><LoaderCircle size={14} className="spin" /> 正在加载历史…</p>}
         {listState === "error" && <p className="positions-dock-empty">历史加载失败，请切换页签重试</p>}
         {listState === "ready" && history.length === 0 && <p className="positions-dock-empty">暂无历史记录</p>}
-        {listState === "ready" && history.map((row) => { const pnl = nullableNumber(row.pnl); const ratio = nullableNumber(row.pnl_ratio); const fee = nullableNumber(row.fee); const funding = nullableNumber(row.funding_fee); return <article key={row.id} className="positions-dock-card">
-          <header><span className="pd-card-symbol"><span className={`pd-side ${isLongSide(row.side) ? "long" : "short"}`}>{isLongSide(row.side) ? "多" : "空"}</span><button type="button" className="pd-card-symbol-name" onClick={() => onOpenSymbol(row.symbol)}><strong>{row.symbol.replace(/USDT$/, "")}</strong><small>/usdt</small></button>{row.position_origin === "exchange_external" && <span className="pg-tag">手动</span>}</span><span className={pnl === null ? "pd-muted" : pnl >= 0 ? "pd-up" : "pd-down"}>{nullableSignedPnl(row.pnl)}</span></header>
-          <div className="positions-dock-card-grid"><span><strong>{ratio === null ? "待核对" : `${fmt(ratio * 100)}%`}</strong></span><span><strong>{nullableFmt(row.open_price, 4)}</strong></span><span><strong>{nullableFmt(row.close_price, 4)}</strong></span><span><strong>{nullableFmt(row.position_amount)} U</strong></span><span><strong>{fee === null && funding === null ? "待核对" : `${fmt((fee ?? 0) + (funding ?? 0))} U`}</strong></span><span><strong>{row.closed_at || "待核对"}</strong></span></div>
-        </article>; })}
+        {listState === "ready" && history.map((row) => { const pnl = nullableNumber(row.pnl); const ratio = nullableNumber(row.pnl_ratio); const fee = nullableNumber(row.fee); const funding = nullableNumber(row.funding_fee); const missing = row.settlement_status === "failed" ? "无法核对" : "待核对"; return <article key={row.id} className="positions-dock-card">
+          <header><span className="pd-card-symbol"><span className={`pd-side ${isLongSide(row.side) ? "long" : "short"}`}>{isLongSide(row.side) ? "多" : "空"}</span><button type="button" className="pd-card-symbol-name" onClick={() => onOpenSymbol(row.symbol)}><strong>{row.symbol.replace(/USDT$/, "")}</strong><small>/usdt</small></button>{row.position_origin === "exchange_external" && <span className="pg-tag">手动</span>}</span><span className={pnl === null ? "pd-muted" : pnl >= 0 ? "pd-up" : "pd-down"}>{nullableSignedPnl(row.pnl, missing)}</span></header>
+          <div className="positions-dock-card-grid"><span><strong>{ratio === null ? missing : `${fmt(ratio * 100)}%`}</strong></span><span><strong>{nullableFmt(row.open_price, 4, missing)}</strong></span><span><strong>{nullableFmt(row.close_price, 4, missing)}</strong></span><span><strong>{nullableFmt(row.position_amount, 2, missing)} U</strong></span><span><strong>{fee === null && funding === null ? missing : `${fmt((fee ?? 0) + (funding ?? 0))} U`}</strong></span><span><strong>{row.closed_at || missing}</strong></span></div>
+</article>; })}
         {listState === "ready" && history.length > 0 && <div className="positions-dock-history-footer">
           <span>{historyHasMore ? `已加载 ${history.length}/${historyTotal} 条` : `已加载全部 ${history.length} 条`}</span>
           {historyHasMore && <button type="button" disabled={historyLoadingMore} onClick={() => void loadMoreHistory()}>{historyLoadingMore ? "加载中…" : "加载更多"}</button>}

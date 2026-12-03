@@ -38,7 +38,8 @@ assert(styles.includes(".positions-dock-pnl-summary { display: flex") && styles.
 assert(styles.includes(".positions-dock-pnl-summary { display: flex; align-items: center; height: 34px") && styles.includes("min-width: 92px") && styles.includes("justify-content: space-between") && styles.includes("min-width: 44px"), "Pnl fields must match the taller batch buttons with reserved digit room");
 assert(source.includes("positionPnl(row, prices)") && source.includes("closePositions(targetRows)"), "Batch close actions must use the live mark pnl grouping and durable close command path");
 assert(source.includes("exchange_refresh_required") && source.includes('tradeApi.history(filter, 1, signal, 10, false)'), "History must refresh the local snapshot to recover manual-order financials");
-assert(source.includes("position_origin === \"exchange_external\"") && source.includes("nullableSignedPnl(row.pnl)"), "History cards must label manual rows and preserve nullable pnl fields");
+assert(source.includes("position_origin === \"exchange_external\"") && source.includes("nullableSignedPnl(row.pnl, missing)"), "History cards must label manual rows and preserve nullable pnl fields");
+assert(source.includes('row.settlement_status === "failed" ? "无法核对" : "待核对"'), "Terminal manual history rows must read 无法核对 instead of 待核对");
 assert(source.includes('type="checkbox"') && source.includes("checked={skipCloseConfirmation}") && source.includes("无需确认"), "Position actions heading must expose the no-confirm checkbox");
 assert(source.includes("positions-dock-no-confirm-toggle") && source.includes('aria-label="无需确认"'), "No-confirm checkbox must sit in the shared transaction toolbar");
 assert(source.includes('{tab === "positions" && <label className="positions-dock-no-confirm-toggle"'), "No-confirm checkbox must only render on the positions tab");

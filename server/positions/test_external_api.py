@@ -42,6 +42,7 @@ class ExternalPositionApiTests(APITestCase):
         self.exchange.get_account_config.return_value = {"data": [{"posMode": "long_short_mode"}]}
         self.exchange.get_positions.return_value = {"data": [self.position_row("long", "1", "100", "5")]}
         self.exchange.get_open_algo_orders.return_value = {"data": []}
+        self.build_history = MagicMock(return_value={"data": []})
         for target, value in (
             ("positions.views.get_user_binance_credentials", object()),
             ("positions.views.BinanceFuturesClient", self.exchange),
@@ -51,6 +52,9 @@ class ExternalPositionApiTests(APITestCase):
             patcher = patch(target, return_value=value)
             patcher.start()
             self.addCleanup(patcher.stop)
+        patcher = patch("positions.views.build_closed_position_history", self.build_history)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     @staticmethod
     def position_row(side, size, price, pnl, update_time=None):
@@ -447,3 +451,156 @@ class ExternalPositionApiTests(APITestCase):
                 self.assertIsNone(row[field])
         self.order.refresh_from_db()
         self.assertIsNone(self.order.pnl)
+
+    def test_manual_history_accepts_quantity_drift_when_close_time_and_open_price_match(self):
+        # A manual add after adoption can leave the local snapshot smaller than
+        # the exchange lifecycle. When close time and open price still identify
+        # the segment, the exchange's full quantity and PnL become authoritative.
+        self.order.open_price = Decimal("0.2536")
+        self.order.size = Decimal("3290")
+        self.order.exchange_size = Decimal("0")
+        self.order.position_amount = Decimal("834.34")
+        self.order.status = 1
+        self.order.closed_at = timezone.now()
+        self.order.pnl = None
+        self.order.pnl_ratio = None
+        self.order.close_price = None
+        self.order.realized_pnl = None
+        self.order.realized_fee = None
+        self.order.realized_funding_fee = None
+        self.order.save(update_fields=[
+            "open_price", "size", "exchange_size", "position_amount", "status",
+            "closed_at", "pnl", "pnl_ratio", "close_price", "realized_pnl",
+            "realized_fee", "realized_funding_fee",
+        ])
+        close_time = str(int(self.order.closed_at.timestamp() * 1000))
+        self.exchange.get_positions_history.return_value = {"data": [{
+            "instId": "BTC-USDT-SWAP",
+            "direction": "long",
+            "openAvgPx": "0.2536",
+            "closeAvgPx": "0.2391530774433547514372675008",
+            "closeTotalPos": "5914",
+            "realizedPnl": "-85.4391",
+            "fee": "0.81852060",
+            "fundingFee": "-0.99640827",
+            "uTime": close_time,
+        }]}
+
+        response = self.client.get("/v1/position/history")
+
+        self.assertEqual(response.status_code, 200)
+        row = response.data["data"]["items"][0]
+        self.assertEqual(row["realized_pnl"], "-85.43910000")
+        self.assertEqual(row["fee"], "-0.81852060")
+        self.assertEqual(row["funding_fee"], "-0.99640827")
+        self.assertIn("不完整", row["settlement_note"])
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.realized_pnl, Decimal("-85.4391"))
+        self.assertEqual(self.order.pnl, Decimal("-87.25402887"))
+        self.assertEqual(self.order.position_amount, Decimal("1414.35"))
+
+    def test_manual_history_queries_the_close_time_window_for_old_rows(self):
+        close = timezone.now() - timedelta(days=30)
+        self.order.status = 1
+        self.order.closed_at = close
+        self.order.pnl = None
+        self.order.pnl_ratio = None
+        self.order.close_price = None
+        self.order.realized_pnl = None
+        self.order.realized_fee = None
+        self.order.realized_funding_fee = None
+        self.order.save(update_fields=[
+            "status", "closed_at", "pnl", "pnl_ratio", "close_price",
+            "realized_pnl", "realized_fee", "realized_funding_fee",
+        ])
+        close_time = str(int(close.timestamp() * 1000))
+        segment = {
+            "instId": "BTC-USDT-SWAP",
+            "direction": "long",
+            "openAvgPx": "100",
+            "closeAvgPx": "110",
+            "closeTotalPos": "1",
+            "realizedPnl": "10",
+            "fee": "0.2",
+            "fundingFee": "-0.1",
+            "uTime": close_time,
+        }
+        self.exchange.get_positions_history.return_value = {"data": []}
+
+        def build(client, limit=100, after=None, before=None, inst_id=None):
+            if after is not None and int(before) - int(after) >= 72 * 3600 * 1000:
+                return {"data": [segment]}
+            return {"data": []}
+
+        self.build_history.side_effect = build
+
+        response = self.client.get("/v1/position/history")
+
+        self.assertEqual(response.status_code, 200)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.pnl, Decimal("9.7"))
+        self.assertTrue(any(
+            call.kwargs.get("inst_id") == "BTC-USDT-SWAP"
+            for call in self.build_history.call_args_list
+        ))
+        self.assertTrue(any(
+            call.kwargs.get("after") is not None
+            and int(call.kwargs["after"]) <= int(close_time) - 24 * 3600 * 1000
+            for call in self.build_history.call_args_list
+        ))
+
+    def test_manual_history_marks_unrecoverable_rows_terminal(self):
+        self.order.status = 1
+        self.order.closed_at = timezone.now() - timedelta(days=100)
+        self.order.pnl = None
+        self.order.pnl_ratio = None
+        self.order.close_price = None
+        self.order.realized_pnl = None
+        self.order.realized_fee = None
+        self.order.realized_funding_fee = None
+        self.order.save(update_fields=[
+            "status", "closed_at", "pnl", "pnl_ratio", "close_price",
+            "realized_pnl", "realized_fee", "realized_funding_fee",
+        ])
+        self.exchange.get_positions_history.return_value = {"data": []}
+
+        response = self.client.get("/v1/position/history")
+
+        self.assertEqual(response.status_code, 200)
+        row = response.data["data"]["items"][0]
+        self.assertEqual(row["settlement_status"], "failed")
+        self.assertIn("无法核对", row["settlement_note"])
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.settlement_status, Order.SETTLEMENT_STATUS_FAILED)
+
+        cache.clear()
+        self.exchange.get_positions_history.reset_mock()
+        response = self.client.get("/v1/position/history")
+        self.assertEqual(response.status_code, 200)
+        self.exchange.get_positions_history.assert_not_called()
+
+    def test_manual_history_retry_backoff_limits_exchange_probes(self):
+        self.order.status = 1
+        self.order.closed_at = timezone.now() - timedelta(hours=1)
+        self.order.pnl = None
+        self.order.pnl_ratio = None
+        self.order.close_price = None
+        self.order.realized_pnl = None
+        self.order.realized_fee = None
+        self.order.realized_funding_fee = None
+        self.order.save(update_fields=[
+            "status", "closed_at", "pnl", "pnl_ratio", "close_price",
+            "realized_pnl", "realized_fee", "realized_funding_fee",
+        ])
+        self.exchange.get_positions_history.return_value = {"data": []}
+
+        self.client.get("/v1/position/history")
+
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.settlement_retry_count, 1)
+        self.assertIsNotNone(self.order.settlement_next_retry_at)
+        self.assertGreater(self.order.settlement_next_retry_at, timezone.now())
+        cache.clear()
+        self.exchange.get_positions_history.reset_mock()
+        self.client.get("/v1/position/history")
+        self.exchange.get_positions_history.assert_not_called()
