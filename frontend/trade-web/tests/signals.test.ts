@@ -43,17 +43,17 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
   assert(SIGNAL_TYPES.some(({ id, name }) => id === EMA144_TOUCH_TYPE && name === "翻转后 EMA144 接触"), "the EMA144 touch rule must appear in the shared navigation and verification catalog");
   const macd: SignalRow = { ...row("SOLUSDT", "1h", open + 3_600_000 - 1, MACD_REVERSAL_TYPE), name: "翻多 MACD 反转", level: 155,
     grade: "excellent", grade_label: "优", grade_labels: ["良", "优"], ema155: 100, macd_dif: 1, macd_dea: 1.1, macd_histogram: -0.1 };
-  const touch: SignalRow = { ...row("BNBUSDT", "15m", open + 900_000 - 1, EMA144_TOUCH_TYPE), name: "翻转后 EMA144 接触", level: 144,
-    rule_version: "1", supertrend_flip_time: open - 900_000, trigger_open_time: open,
+  const touch: SignalRow = { ...row("BNBUSDT", "1h", open + 3_600_000 - 1, EMA144_TOUCH_TYPE), name: "翻转后 EMA144 接触", level: 144,
+    rule_version: "2", supertrend_flip_time: open - 3_600_000, trigger_open_time: open,
     ohlc: { open: 100, high: 101, low: 98, close: 100.5 }, ema21: 102, ema55: 101, ema144: 100,
     ema_spread: 2, parameters: { emaFast: 21, emaMid: 55, emaSlow: 144, supertrendPeriod: 10, supertrendMultiplier: 6 } };
   await withFetch(async () => response("1h", [macd]), async () => {
     const signals = await fetchSignalList("1h");
     equal(signals[0].grade_labels, ["良", "优"], "MACD reversal grade badges must survive API validation");
   });
-  await withFetch(async () => response("15m", [touch]), async () => {
-    const signals = await fetchSignalList("15m");
-    equal(signals[0].signal_type, EMA144_TOUCH_TYPE, "EMA144 touch records must pass API validation on 15m");
+  await withFetch(async () => response("1h", [touch]), async () => {
+    const signals = await fetchSignalList("1h");
+    equal(signals[0].signal_type, EMA144_TOUCH_TYPE, "EMA144 touch records must pass API validation on 1h");
   });
   await withFetch(async () => response("1h", [wick, row("ETHUSDT", "1h", 1000)]), async () => {
     const signals = await fetchSignalList("1h");

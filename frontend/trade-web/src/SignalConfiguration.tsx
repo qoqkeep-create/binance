@@ -35,7 +35,7 @@ export default function SignalConfiguration({ signalType, onOpenSymbol }: {
 }) {
   const { config, updateConfig, groups, loading, error, retry } = useSignalDetection(signalType);
   const [dialog, setDialog] = useState<"periods" | "targets" | null>(null);
-  const availablePeriods = signalType === "st-ema144-touch" ? PERIODS.filter((period) => period.value === "15m") : PERIODS;
+  const availablePeriods = PERIODS;
   const selectedPeriods = availablePeriods.filter((period) => config.intervals.includes(period.value));
 
   return <section className="signal-configuration" aria-label="信号配置">
@@ -50,7 +50,7 @@ export default function SignalConfiguration({ signalType, onOpenSymbol }: {
       {signalType === "ema-pullback" && <p className="signal-config-description"><span>Supertrend 翻空转多后 60 根内，EMA21 &gt; EMA55 &gt; EMA144 多头排列满 30 根。</span><span>下影线回踩 EMA55／144，收盘回到对应均线上方。</span></p>}
       {signalType === "st-ema-wick-pullback" && <p className="signal-config-description"><span>超级趋势翻多后 1～20 根内，EMA21／55 上行且三线汇聚。</span><span>近期 EMA21 上穿 EMA55，实体或影线触及 EMA144；每次翻多仅记录首次命中。</span></p>}
       {signalType === "st-macd-reversal" && <p className="signal-config-description"><span>Supertrend 翻空转多后，EMA21／55／144 多头排列。</span><span>MACD 零轴上方死叉且不破零轴，连续两根反向大实体 K 线。</span></p>}
-      {signalType === "st-ema144-touch" && <p className="signal-config-description"><span>仅扫描 15 分钟周期。Supertrend 翻转后，EMA21／55／144 同向排列。</span><span>翻转后的第一根接触 EMA144 且方向一致的阳线或阴线触发。</span></p>}
+      {signalType === "st-ema144-touch" && <p className="signal-config-description"><span>Supertrend 翻转后，EMA21 带动 EMA55 且越过 EMA144。</span><span>翻转后的第一根接触 EMA144 且方向一致的 K 线触发。</span></p>}
     </div>
     <section className="signal-config-scan" aria-label="扫描标的">
       <div className="signal-config-scan-heading">

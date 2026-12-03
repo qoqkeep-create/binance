@@ -1,9 +1,9 @@
 """Supertrend flip + EMA alignment + first EMA144 touch signal.
 
-This rule is intentionally restricted to completed 15-minute candles.  The
-batch history path and the live Japan scheduler both call :func:`detect_hits`
-so the first qualifying candle after each Supertrend flip is selected in the
-same way.
+The rule works on every interval in ``ema.INTERVALS`` using completed candles.
+The batch history path and the live Japan scheduler both call
+:func:`detect_hits` so the first qualifying candle after each Supertrend flip
+is selected in the same way.
 """
 
 import time
@@ -19,7 +19,6 @@ from signal_engine.st_ema_wick import Candle, SUPERTREND_MULTIPLIER, SUPERTREND_
 SIGNAL_TYPE = "st-ema144-touch"
 SIGNAL_NAME = "翻转后 EMA144 接触"
 RULE_VERSION = "2"
-INTERVAL = "15m"
 FAST_EMA = 21
 MID_EMA = 55
 SLOW_EMA = 144
@@ -53,7 +52,7 @@ def detect_hits(symbol, interval, rows):
     flip starts a new event and therefore abandons the previous event's
     pending first candidate.
     """
-    if interval != INTERVAL or len(rows) < SLOW_EMA:
+    if len(rows) < SLOW_EMA:
         return []
 
     candles = _rows_to_candles(rows)
@@ -134,8 +133,6 @@ def _japan_only():
 
 def scan_symbol(symbol, interval, *, now_ms=None):
     _japan_only()
-    if interval != INTERVAL:
-        return 0
     now_ms = int(time.time() * 1000) if now_ms is None else now_ms
     rows = list(
         MarketCandle.objects.filter(symbol=symbol, interval=interval, close_time__lt=now_ms)
@@ -159,8 +156,6 @@ def scan_symbol(symbol, interval, *, now_ms=None):
 
 def scan_interval(interval, scope="all"):
     _japan_only()
-    if interval != INTERVAL:
-        return []
     symbols = MarketCandle.objects.filter(interval=interval).order_by().values_list("symbol", flat=True).distinct()
     allowed = ema._scope_symbols(scope)
     if allowed is not None:
@@ -182,8 +177,6 @@ def _records(interval, symbol=None, since=None, now_ms=None):
 
 
 def recent_records(interval, scope="all", now_ms=None):
-    if interval != INTERVAL:
-        return []
     query = _records(interval, since=(now_ms or int(time.time() * 1000)) - ema.RECENT_SIGNAL_WINDOW_MS, now_ms=now_ms)
     allowed = ema._scope_symbols(scope)
     if allowed is not None:
@@ -193,8 +186,6 @@ def recent_records(interval, scope="all", now_ms=None):
 
 def history_scan(symbol, interval, days=ema.HISTORY_DAYS):
     _japan_only()
-    if interval != INTERVAL:
-        return []
     now_ms = int(time.time() * 1000)
     since = now_ms - (days * 86_400_000 + DETECTION_BARS * ema.INTERVAL_MS[interval])
     rows = list(MarketCandle.objects.filter(symbol=symbol, interval=interval, open_time__gte=since,

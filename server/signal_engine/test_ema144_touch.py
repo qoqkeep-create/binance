@@ -17,7 +17,7 @@ def make_rows(count=350):
 
 
 class Ema144TouchTests(SimpleTestCase):
-    def _detect(self, rows, directions, bullish=True):
+    def _detect(self, rows, directions, bullish=True, interval="15m"):
         values = {
             21: [None] * 144 + [180.0 if bullish else 120.0] * (len(rows) - 144),
             55: [None] * 144 + [160.0 if bullish else 140.0] * (len(rows) - 144),
@@ -26,7 +26,7 @@ class Ema144TouchTests(SimpleTestCase):
         with patch("signal_engine.ema144_touch.supertrend", return_value=([1.0] * len(rows), directions)), patch(
             "signal_engine.ema144_touch._aligned_ema", side_effect=lambda _values, period: values[period]
         ):
-            return detect_hits("BTCUSDT", "15m", rows)
+            return detect_hits("BTCUSDT", interval, rows)
 
     def test_bullish_flip_selects_first_bullish_touch(self):
         rows = make_rows()
@@ -65,9 +65,15 @@ class Ema144TouchTests(SimpleTestCase):
         rows[-1] = (rows[-1][0], 155.0, 161.0, 151.0, 160.0, rows[-1][5])
         self.assertEqual(self._detect(rows, directions), [])
 
-    def test_other_intervals_are_never_scanned(self):
+    def test_multi_interval_bullish_flip_hits(self):
         rows = make_rows()
-        self.assertEqual(detect_hits("BTCUSDT", "1h", rows), [])
+        rows[-1] = (rows[-1][0], 155.0, 161.0, 149.0, 160.0, rows[-1][5])
+        directions = [None] * 347 + ["down", "up", "up"]
+        hits = self._detect(rows, directions, interval="1h")
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0]["interval"], "1h")
+        self.assertEqual(hits[0]["signal_type"], SIGNAL_TYPE)
+        self.assertEqual(hits[0]["direction"], "long")
 
     def test_bullish_flip_with_ema55_below_ema144_still_hits(self):
         # 真实翻多初期：EMA55 尚未上穿 EMA144（慢线滞后），但 EMA21 已在 EMA144 上方。

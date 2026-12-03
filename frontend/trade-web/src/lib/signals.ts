@@ -90,8 +90,7 @@ function validateRow(value: unknown, interval: string): SignalRow {
     const ohlc = row.ohlc as Record<string, unknown> | null;
     const parameters = row.parameters as Record<string, unknown> | null;
     const parameterKeys = ["emaFast", "emaMid", "emaSlow", "supertrendPeriod", "supertrendMultiplier"];
-    if (interval !== "15m"
-        || !visibleText(row.rule_version, 80)
+    if (!visibleText(row.rule_version, 80)
         || !finiteNumber(row.supertrend_flip_time) || !Number.isSafeInteger(row.supertrend_flip_time) || row.supertrend_flip_time <= 0
         || !finiteNumber(row.trigger_open_time) || !Number.isSafeInteger(row.trigger_open_time) || row.trigger_open_time <= row.supertrend_flip_time || row.trigger_open_time > row.trigger_time
         || !ohlc || typeof ohlc !== "object" || Array.isArray(ohlc) || !["open", "high", "low", "close"].every((key) => finiteNumber(ohlc[key]) && ohlc[key] > 0)
