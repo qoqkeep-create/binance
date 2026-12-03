@@ -1,4 +1,18 @@
-## Web 交易抽屉按钮换行与标题栏高度发布（2026-12-02，北京时间）
+## 业务标的池 400＋衡量币排除＋日本磁盘满处置（2026-12-03，北京时间）
+
+### 日本磁盘满根因与修复
+
+日本 **8.216.45.0（日本服务器）** 磁盘 100% 满导致 Redis `MISCONF stop-writes`、market 心跳中断、发布门禁拦截。**根因**：K 线保留窗口只覆盖 MySQL 业务表，不覆盖 MySQL binlog；日本沿默认 30 天 binlog 保留（64 个文件约 63G，占 79G 盘），而首尔早已设 1 天。非 root 的 mysql 用户可用字节为 0（ext4 保留块死锁），先 `tune2fs -m 1 /dev/vda3` 释放保留块（可用 2580M），再 `SET PERSIST binlog_expire_logs_seconds=86400`＋PURGE 至 1 天前（binlog 降至约 1G，磁盘 19%），`redis-cli BGSAVE` 恢复，`docker restart tradetools-signal-market-1` 后采集恢复订阅 522。Docker 旧构建器缓存被磁盘满损坏，`--cache-from` 恢复失败，新增无缓存构建回退（`quick_deploy_signal_remote.py`）。
+
+### 业务池 400＋衡量币排除发布
+
+用户要求：池上限 200→400；排除 USDT 之类标准衡量币，目录不入库，存量数据清理。源码提交 **`3b8b28f`**（feat）＋**`dfc29be`**（fix，见下）已推送 GitHub `codex/integrated-ios`。首尔 **47.80.22.243（首尔服务器）** 后端经 `quick_deploy.py` 快路径发布 **`integrated-quick-3b8b28f`**→**`integrated-quick-dfc29be`**；日本信号模块经 `quick_deploy_signal.py` 发布 **`integrated-signal-dfc29be`**（同源提交，`server/` 与首尔零差异）。切换前活动命令 0、openPositions 2→3、pendingLimits 0；四应用容器健康，`/integrated/v1/health` database/migrations/scheduler 全 true。
+
+**内容**：`market_stream/catalog.py` `BUSINESS_UNIVERSE_LIMIT=400`；新增 `MEASURE_BASES`／`is_measure_symbol()`，美元衡量币（USDC、FDUSD、TUSD、BUSD、DAI、USDP、USDE、USD1、PYUSD、USDD、GUSD、LUSD、FRAX、USTC、USDK、HUSD、OUSD、USDN、SUSD、MIM、DOLA、USDX、USD0、USR、DEUSD，含 1000 前缀捆绑识别）在目录三条返回路径直接过滤不入库；`business_universe` 池内排除衡量币（市值再大也排除）、取市值前 400；`TickersView` 搜索／分页按池过滤；`collector.daily_ranges` 只算池内；信号侧 `ema._scope_symbols("all")` 返回池、三条规则扫描与最近记录只在池内。存量清理 `retention.purge_measure_symbols()` 删 MarketSymbol／MarketCandle／MarketHistoryTask／PatternSignal／PatternScanState 并从自选剔除，绝不碰订单、持仓与资金表，挂入 collector 保留循环（每小时重试）与 `purge_all()`（每日，键 `measure_symbols`）。交易篮 `trading/constants.py` 移除 FRAXUSDT。
+
+**极值修复（dfc29be）**：首轮验收发现每日顶部/底部极值一直为空——`collector.daily_ranges` 在异步事件循环里直接查市值快照，触发 `SynchronousOnlyOperation`，刷新持续被 defer；整个计算移入 `asyncio.to_thread` 后恢复。
+
+**验证**：隔离 sqlite＋替身，目录/信号池 48 项、`signal_engine`（SIGNAL_MODULE_ONLY）75 项、`market_stream` 138 项（仅 2 项既有基线问题）、`trading` 全量 502 项全部通过；Django `check`、`makemigrations --check` 通过。只读验收：首尔目录 519（原 522 减 3 个衡量币）、池 400、ticker 视图池内 400、每日极值 400 且全部在池内（修复后 `asOf` 正常）、MarketSymbol/K线/任务/自选衡量币 0、交易篮 198 无衡量币；日本目录 519、池 400、`_scope_symbols("all")` 400、信号扫描池内 400、存量清理后衡量币目录 0／K 线 0／信号 0（首次撞锁超时，幂等重试成功）。旧 release 保留可回退；本轮未执行真实开平仓、划转或撤保护单。
 
 源码提交 **`40bc3bc`** 已推送 GitHub `codex/integrated-ios`（首版 `00c5d0e` 上线后追加窄屏单行修复），Web 静态 release **`trade-web-20261202-dock-40bc3bc`** 原子切换（双 flock＋逐文件哈希校验＋`nginx -t`＋`os.replace`）到 **47.80.22.243（首尔服务器）** 的 `/opt/trade-tools-integrated/web/integrated/market`，`expectedPrevious` 为 `trade-web-20261202-dock-00c5d0e`、`expectedBackend` 为 `integrated-quick-d84e162`，守卫指针切换前实测匹配（`current` → `integrated-quick-d84e162`）。后端容器、Nginx 与日本信号模块（8.216.45.0）未切换，未部署任何信号代码到首尔。
 
