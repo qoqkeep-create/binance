@@ -8,6 +8,8 @@
 
 域名 `ba.wow211.com` 与 IP 两入口各 6 个静态文件，12 项 SHA-256 全部与发布包一致；tar SHA-256 为 `bff86814af3ba6e2af529c75d18c70b949957018614f1a24181f4b6d172c02c9`。运行中的 API 容器额外执行纯设置校验，接受账户导航、BOLL 关闭和 KDJ 字段，未写用户偏好。部署／浏览器／资源证据位于忽略目录 `.integration-runtime/WebCapitalDec4/`，预检在 `.integration-runtime/CapitalSweepDec4/`。未执行真实开平仓、划转或撤保护单，真实资金到账不在本次验证范围内。
 
+收尾时并行会话“实现 EMA 回踩信号检测”已开始下一轮信号规则改写，`scan.py`、`scheduler.py`、`views.py` 等出现新的未提交改动，仍处于实现中，尚未具备完整验证结果。这些新增改动保留原位，未混入上述已验收发布快照；后续信号交付应在该会话完成验证后统一提交发布。本轮已完成的 Web／账户功能不受此待完成范围阻塞。
+
 ## Web 行情浅色主题发布（2026-12-04，北京时间）
 
 源码 `f04cbf6` 已推送到 GitHub 的 `codex/integrated-ios`，47.80.22.243（首尔服务器）已将 Web 从 `trade-web-20261204-chart-pointer-8cb31cd` 切换至 `trade-web-20261204-light-controls-f04cbf6`。域名和 IP 入口各 6 个静态文件与构建包的 SHA-256 一致，数据库、迁移和调度健康检查通过。
