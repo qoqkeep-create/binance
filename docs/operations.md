@@ -68,6 +68,8 @@
 
 ## Web 行情信号分类样式（2026-12-05，北京时间）
 
+47.80.22.243（首尔服务器）上线 `trade-web-20261205-watchlist-red-d0ae2ab`，两个入口的 6 个静态文件均与构建包一致，健康检查通过。观察列表选中底色为 `#BF072C`，白字对比度为 6.40:1。Chrome 深浅主题截图位于 `.integration-runtime/RailDarkerDec5/`。
+
 47.80.22.243（首尔服务器）上线 `trade-web-20261205-watchlist-star-tone-4233219`。Chrome 截图确认未选中和悬停时星标与名称同色，深色主题为 `#E55A76`，浅色主题为 `#CB082F`。选中底色为 `#D80832`，白字对比度为 5.25:1。两个入口资源校验及健康检查通过。截图位于 `.integration-runtime/RailWatchToneDec5/`。
 
 47.80.22.243（首尔服务器）上线 `trade-web-20261205-watchlist-icon-colors-4744a7f`。正式入口的 Chrome 截图中，观察列表选中背景与 favicon 的 (920, 920) 像素均为 `#E60935`，白字对比度为 4.71:1。深浅主题、390px 窄屏及键盘切换均通过。域名和 IP 入口的 6 个文件与发布包一致。截图位于 `.integration-runtime/RailBrandColorDec5/`。
