@@ -129,7 +129,7 @@ export default function SignalMarketRail({ notificationActions, active, selected
         return <div className="signal-market-row" key={id}>
           <button type="button"
             className={`signal-market-item${selectedSymbol === row.symbol && selectedInterval === row.interval ? " selected" : ""}`}
-            aria-label={`${row.symbol} ${age}，查看 ${SIGNAL_INTERVAL_LABEL[row.interval] ?? row.interval} K 线`}
+            title={row.name} aria-label={`${row.symbol} ${row.name} ${age}，查看 ${SIGNAL_INTERVAL_LABEL[row.interval] ?? row.interval} K 线`}
             onClick={() => onOpenSignal(row)}>
             <strong>{row.symbol.replace(/USDT$/, "")}<small>/USDT</small></strong>
             <span className="signal-market-meta">

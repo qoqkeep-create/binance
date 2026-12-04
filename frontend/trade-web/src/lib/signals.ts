@@ -35,9 +35,10 @@ export interface SignalRow {
 export const ST_EMA_WICK_TYPE = "st-ema-wick-pullback";
 export const MACD_REVERSAL_TYPE = "st-macd-reversal";
 export const EMA144_TOUCH_TYPE = "st-ema144-touch";
-export const EMA144_TOUCH_VERSION = "4";
-export const SIGNAL_TYPES = [{ id: EMA144_TOUCH_TYPE, name: "翻多首触 EMA144" }];
-export const FIRST_TOUCH_DESCRIPTION = "Supertrend 从空头翻多后，在第 1～30 根已收盘 K 线中，首次同时满足 EMA21 > EMA144 且最低价 ≤ EMA144 ≤ 最高价时触发。影线触及或穿过均有效。";
+export const EMA144_TOUCH_VERSION = "5";
+export const FIRST_TOUCH_NAME = "趋势翻转首次回踩";
+export const SIGNAL_TYPES = [{ id: EMA144_TOUCH_TYPE, name: FIRST_TOUCH_NAME }];
+export const FIRST_TOUCH_DESCRIPTION = "Supertrend 翻转后的第 1～30 根已收盘 K 线中，翻多要求 EMA21 > EMA144 且触及 EMA144，翻空要求 EMA21 < EMA144 且触及 EMA55。影线或实体触及均有效。每次翻转只取首根同时满足条件的 K 线。";
 export const SIGNAL_INTERVALS = ["15m", "1h", "4h", "1d"] as const;
 export const SIGNAL_INTERVAL_LABEL: Record<string, string> = { "15m": "15 分钟", "1h": "1 小时", "4h": "4 小时", "1d": "1 日" };
 // 信号列表保留窗口：与后端一致，条目自触发起保留 3 天。
@@ -65,7 +66,7 @@ function validateRow(value: unknown, interval: string): SignalRow {
     const ohlc = row.ohlc as Record<string, unknown> | null;
     const parameters = row.parameters as Record<string, unknown> | null;
     const parameterKeys = ["emaFast", "emaSlow", "supertrendPeriod", "supertrendMultiplier", "supertrendLookback"];
-    if (row.rule_version !== EMA144_TOUCH_VERSION || row.direction !== "long"
+    if (row.rule_version !== EMA144_TOUCH_VERSION || row.level !== (row.direction === "long" ? 144 : 55)
         || !finiteNumber(row.bars_since_flip) || !Number.isInteger(row.bars_since_flip) || row.bars_since_flip < 1 || row.bars_since_flip > 30
         || !finiteNumber(row.supertrend_flip_time) || !Number.isSafeInteger(row.supertrend_flip_time) || row.supertrend_flip_time <= 0
         || !finiteNumber(row.trigger_open_time) || !Number.isSafeInteger(row.trigger_open_time) || row.trigger_open_time <= row.supertrend_flip_time || row.trigger_open_time > row.trigger_time
@@ -91,9 +92,12 @@ export function validateSignalRows(items: unknown, interval: string): SignalRow[
   return active.map((row) => validateRow(row, interval));
 }
 
-/** New-rule markers use the recorded candle low and exact open time; legacy markers retain their price placement. */
+/** New-rule markers use the recorded candle extreme and exact open time; legacy markers retain their price placement. */
 export function signalRowToMarker(row: SignalRow): SignalMarker {
   if (row.signal_type === EMA144_TOUCH_TYPE && row.trigger_open_time !== undefined && row.ohlc) {
+    if (row.direction === "short") {
+      return { time: row.trigger_open_time / 1000, price: row.ohlc.high, position: "above-candle", shape: "triangle-down" };
+    }
     return { time: row.trigger_open_time / 1000, price: row.ohlc.low, position: "below-candle", shape: "triangle-up" };
   }
   return { time: Math.floor(row.trigger_time / 1000), price: row.price };

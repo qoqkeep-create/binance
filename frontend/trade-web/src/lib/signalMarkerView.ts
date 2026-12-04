@@ -8,8 +8,8 @@ import {
 export interface SignalMarker {
   time: number;
   price: number;
-  position?: "below-candle";
-  shape?: "triangle-up";
+  position?: "below-candle" | "above-candle";
+  shape?: "triangle-up" | "triangle-down";
 }
 
 export interface SignalMarkerPoint extends CustomData<Time> {
@@ -57,7 +57,7 @@ export function createSignalMarkerView(config: SignalMarkerViewConfig) {
           if (y === null) continue;
           context.fillStyle = "#F0B90B";
           context.beginPath();
-          const tipY = marker.position === "below-candle" ? y + 6 : y;
+          const tipY = marker.position === "below-candle" ? y + 6 : marker.position === "above-candle" ? y - 6 : y;
           const baseY = marker.shape === "triangle-up" ? tipY + TRIANGLE_HEIGHT : tipY - TRIANGLE_HEIGHT;
           context.moveTo(bar.x, tipY);
           context.lineTo(bar.x - TRIANGLE_HALF_WIDTH, baseY);

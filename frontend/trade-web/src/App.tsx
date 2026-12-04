@@ -50,7 +50,7 @@ import MarketWatchlistDialog from "./MarketWatchlistDialog";
 import { useMarketWatchlist } from "./useMarketWatchlist";
 import { isUsdtMarketSymbol } from "./lib/marketSymbol";
 import { MARKET_GROUPS, isMarketGroup, rankNearDailyExtreme, type DailyRanges, type MarketGroup, type RankedMarketRow } from "./lib/marketGroups";
-import { FIRST_TOUCH_DESCRIPTION, signalRowToMarker, type SignalRow } from "./lib/signals";
+import { FIRST_TOUCH_NAME, FIRST_TOUCH_DESCRIPTION, signalRowToMarker, type SignalRow } from "./lib/signals";
 
 type NavItem = "行情" | "历史" | "账户" | "信号" | "引擎" | "记事";
 
@@ -420,7 +420,7 @@ function TerminalApp() {
         if (event.target === signalRuleDialog.current) signalRuleDialog.current?.close();
       }}>
         <section>
-          <header><h2 id="signal-rule-title">翻多首触 EMA144</h2><form method="dialog"><button type="submit" className="icon-btn" aria-label="关闭规则说明"><X size={16} /></button></form></header>
+          <header><h2 id="signal-rule-title">{FIRST_TOUCH_NAME}</h2><form method="dialog"><button type="submit" className="icon-btn" aria-label="关闭规则说明"><X size={16} /></button></form></header>
           <p>{FIRST_TOUCH_DESCRIPTION}</p>
           <p>翻多当根不计。EMA21 尚未高于 EMA144 时的触及不会用掉这次机会，每轮翻多最多记录一次。</p>
         </section>

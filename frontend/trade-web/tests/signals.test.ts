@@ -6,7 +6,7 @@ function equal(actual: unknown, expected: unknown, message: string) {
 }
 function row(symbol: string, interval: string, time: number, type = EMA144_TOUCH_TYPE): SignalRow {
   return { symbol, interval, trigger_time: time, signal_type: type, direction: "long", name: "翻多首触 EMA144",
-    rule_version: "4", level: 144, price: 100, score: 100, bars_since_flip: 1,
+    rule_version: "5", level: 144, price: 100, score: 100, bars_since_flip: 1,
     supertrend_flip_time: time - 2, trigger_open_time: time - 1,
     ohlc: { open: 100, high: 101, low: 98, close: 100 }, ema21: 101, ema55: 102, ema144: 99, ema_spread: 3,
     parameters: { emaFast: 21, emaMid: 55, emaSlow: 144, supertrendPeriod: 10, supertrendMultiplier: 6, supertrendLookback: 30 } };
@@ -41,7 +41,7 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
   const current = row("BTCUSDT", "1h", open + 3_600_000 - 1);
   current.trigger_open_time = open;
   current.supertrend_flip_time = open - 3_600_000;
-  equal(SIGNAL_TYPES, [{ id: EMA144_TOUCH_TYPE, name: "翻多首触 EMA144" }], "only the new rule is offered");
+  equal(SIGNAL_TYPES, [{ id: EMA144_TOUCH_TYPE, name: "趋势翻转首次回踩" }], "only the new rule is offered");
   const retired = ["ema-pullback", ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, EMA144_TOUCH_TYPE]
     .map((type) => ({ ...current, signal_type: type, rule_version: "3" }));
   await withFetch(async () => response("1h", [...retired, current]), async () => {
@@ -50,6 +50,12 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
     for (const key of Object.keys(current) as Array<keyof SignalRow>) equal(signals[0][key], current[key], `API preserves ${key}`);
     equal(signalRowToMarker(signals[0]), { time: open / 1000, price: 98, position: "below-candle", shape: "triangle-up" }, "mark the exact triggering candle");
     assert(signalIdentity(current) !== signalIdentity(retired[3]), "old watch entries cannot select new-rule signals");
+  });
+  const short = { ...current, direction: "short", name: "翻空首触 EMA55", ema21: 98, ema55: 100, level: 55 };
+  await withFetch(async () => response("1h", [{ ...current, rule_version: "4" }, short]), async () => {
+    const rows = await fetchSignalList("1h");
+    equal(rows.length, 1, "only current-version signals enter the feed");
+    equal(signalRowToMarker(rows[0]), { time: open / 1000, price: 101, position: "above-candle", shape: "triangle-down" }, "mark the high of the exact short candle");
   });
   for (const patch of [{ trigger_open_time: undefined }, { ohlc: undefined }, { bars_since_flip: 31 }, { direction: "short" }, { parameters: {} }, { ema144: null }]) {
     await withFetch(async () => response("1h", [{ ...current, ...patch }]), async () => {

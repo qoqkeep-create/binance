@@ -1,11 +1,10 @@
-"""First qualifying EMA144 touch on completed bars 1 through 30 after a bullish flip."""
+"""First qualifying EMA touch on closed bars 1 through 30 after a Supertrend flip."""
 
 from signal_engine.ema import FAST, INTERVAL_MS, MID, SLOW
 from signal_engine.indicators import Candle, EMAState, SupertrendState, SUPERTREND_MULTIPLIER, SUPERTREND_PERIOD, finite
 
 SIGNAL_TYPE = "st-ema144-touch"
-SIGNAL_NAME = "翻多首触 EMA144"
-RULE_VERSION = "4"
+RULE_VERSION = "5"
 LOOKBACK = 30
 
 
@@ -41,9 +40,9 @@ class FirstTouchDetector:
         ):
             self.reset()
             return None
-        if direction == "up" and self.previous_direction == "down":
+        if (self.previous_direction, direction) in (("up", "down"), ("down", "up")):
             self.flip_time = candle.open_time
-        elif direction != "up":
+        elif direction not in ("up", "down"):
             self.flip_time = None
         self.previous_direction = direction
         if self.flip_time is None:
@@ -52,15 +51,20 @@ class FirstTouchDetector:
         if bars > LOOKBACK:
             self.flip_time = None
             return None
-        if bars == 0 or slow is None or not (fast > slow and candle.low <= slow <= candle.high):
+        if bars == 0 or fast is None or mid is None or slow is None:
+            return None
+        bullish = direction == "up"
+        aligned = fast > slow if bullish else fast < slow
+        target = slow if bullish else mid
+        if not aligned or not candle.low <= target <= candle.high:
             return None
 
         flip = self.flip_time
         self.flip_time = None
         return {
-            "symbol": self.symbol, "interval": self.interval, "direction": "long",
-            "signal_type": SIGNAL_TYPE, "name": SIGNAL_NAME, "rule_version": RULE_VERSION,
-            "level": SLOW, "score": 100, "price": candle.close,
+            "symbol": self.symbol, "interval": self.interval, "direction": "long" if bullish else "short",
+            "signal_type": SIGNAL_TYPE, "name": "翻多首触 EMA144" if bullish else "翻空首触 EMA55", "rule_version": RULE_VERSION,
+            "level": SLOW if bullish else MID, "score": 100, "price": candle.close,
             "trigger_time": candle.close_time, "trigger_open_time": candle.open_time,
             "supertrend_flip_time": flip, "supertrend_flip_close_time": flip + self.duration - 1,
             "bars_since_flip": bars,
