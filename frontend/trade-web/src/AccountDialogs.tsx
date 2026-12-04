@@ -159,6 +159,13 @@ const decimalInput = (value: string) => {
   return parts.length > 2 ? `${parts[0]}.${parts.slice(1).join("")}` : next;
 };
 const wholeInput = (value: string) => value.replace(/[^\d]/g, "");
+const strategyLevelText = (level: StrategyLevel, index: number) => {
+  const parts = [`L${index + 1}：当 RR≥${strategyNumber(level.profitRR, "0")}`];
+  if (Number(level.reducePosition) > 0) parts.push(`卖出 ${strategyNumber(level.reducePosition)}%`);
+  if (level.stopLossType === "absoluteRR") parts.push(`止损位移动到 ${strategyNumber(level.stopLossAbsoluteRR, "0")}R 处`);
+  if (level.stopLossType === "fixedRR") parts.push(`止损位移动到浮盈- ${strategyNumber(level.stopLossRR, "0")}R 处`);
+  return parts.join("，");
+};
 
 function StrategyRadio({ selected, onSelect, children, label }: { selected: boolean; onSelect: () => void; children: React.ReactNode; label?: string }) {
   return <button type="button" role="radio" aria-checked={selected} aria-label={label} className={`strategy-radio${selected ? " is-selected" : ""}`} onClick={onSelect}>{children}</button>;
@@ -371,18 +378,21 @@ export function StrategyDialog({ open, onClose, onChanged }: { open: boolean; on
 
   return <>
     <div className="pg-confirm-backdrop" onClick={onClose}>
-      <div className="pg-confirm acct-dialog" role="dialog" aria-modal="true" aria-label="止盈策略" onClick={(event) => event.stopPropagation()}>
+      <div className="pg-confirm acct-dialog acct-strategy-dialog" role="dialog" aria-modal="true" aria-label="止盈策略" onClick={(event) => event.stopPropagation()}>
         <header><strong>止盈策略</strong><button type="button" aria-label="关闭" onClick={onClose}><X size={15} /></button></header>
         <div className="acct-strategy-list">
           {rows.length === 0 && <p className="acct-muted">暂无策略，点击下方新建。</p>}
-          {rows.map((row) => <div key={row.id} className="acct-strategy-row">
-            <span className="acct-strategy-name">{row.name}{row.is_active && <em className="acct-current-chip">启用中</em>}</span>
-            <span className="acct-strategy-actions">
-              {!row.is_active && <button type="button" disabled={busy} onClick={() => void activate(row)}>启用</button>}
-              <button type="button" disabled={busy} onClick={() => { setEditing(row); setEditorOpen(true); }}>编辑</button>
-              <button type="button" className="is-danger" disabled={busy} onClick={() => void remove(row)}>删除</button>
-            </span>
-          </div>)}
+          {rows.map((row) => <article key={row.id} className={`acct-strategy-card${row.is_active ? " is-active" : ""}`} role="button" tabIndex={0} aria-label={`编辑策略 ${row.name}`} onClick={() => { setEditing(row); setEditorOpen(true); }} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setEditing(row); setEditorOpen(true); } }}>
+            <header className="acct-strategy-card-head">
+              <strong>{row.name}</strong>
+              {row.is_active && <em className="acct-current-chip">启用中</em>}
+              <button type="button" className="acct-strategy-delete" aria-label={`删除策略 ${row.name}`} disabled={busy} onClick={(event) => { event.stopPropagation(); void remove(row); }}><Trash2 size={15} /></button>
+            </header>
+            <div className="acct-strategy-card-levels">
+              {row.levels?.length ? row.levels.map((level, index) => <span key={index}>{strategyLevelText(level, index)}</span>) : <span>暂无层级</span>}
+            </div>
+            {!row.is_active && <div className="acct-strategy-card-actions"><button type="button" disabled={busy} onClick={(event) => { event.stopPropagation(); void activate(row); }}>启用</button></div>}
+          </article>)}
         </div>
         {notice && <p className="acct-notice">{notice}</p>}
         <footer><button type="button" className="trade-submit is-long" onClick={() => { setEditing(null); setEditorOpen(true); }}>新建策略</button></footer>

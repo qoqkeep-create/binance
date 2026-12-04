@@ -800,3 +800,16 @@ html[data-theme="light"] .signal-page .signal-verify-go { color: #06281c; }
 .strategy-move-badge { display: inline-flex; align-items: center; padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg-elevated); color: var(--muted); font: 11px var(--font-ui); line-height: 1.4; }
 .strategy-add-level { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--muted); font: 12px var(--font-ui); }
 .strategy-add-level:hover { color: var(--text); border-color: var(--line-bright); }
+
+/* 止盈策略列表：iOS 卡片结构，标题在上、层级详情在下。 */
+.acct-strategy-dialog { width: min(640px, 94vw); }
+.acct-strategy-list { gap: 10px; }
+.acct-strategy-card { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-elevated); cursor: pointer; }
+.acct-strategy-card.is-active { border-color: color-mix(in srgb, var(--green) 60%, var(--line)); }
+.acct-strategy-card-head { display: flex; align-items: center; gap: 8px; }
+.acct-strategy-card-head strong { color: var(--text); font: 600 15px var(--font-ui); }
+.acct-strategy-delete { display: grid; place-items: center; margin-left: auto; padding: 2px; border: 0; background: transparent; color: var(--red); }
+.acct-strategy-card-levels { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font: 13px var(--font-ui); line-height: 1.45; }
+.acct-strategy-card-actions { display: flex; justify-content: flex-end; }
+.acct-strategy-card-actions button { padding: 4px 10px; border: 1px solid var(--line); border-radius: 5px; background: transparent; color: var(--muted); font: 12px var(--font-ui); }
+.acct-strategy-card-actions button:hover { color: var(--text); border-color: var(--line-bright); }

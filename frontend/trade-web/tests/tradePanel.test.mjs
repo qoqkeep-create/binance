@@ -47,6 +47,9 @@ if (!dialogsSrc.includes("export function StrategyEditorDialog") || !dialogsSrc.
 if (!dialogsSrc.includes('className="strategy-move-badge">一次') || !dialogsSrc.includes('className="strategy-move-badge">持续') || !cssSrc.includes(".strategy-move-badge { display: inline-flex; align-items: center; padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg-elevated);")) {
   throw new Error("止盈移动方式的 一次/持续 文字必须带文字底和边框");
 }
+if (!dialogsSrc.includes("strategyLevelText") || !dialogsSrc.includes("acct-strategy-card") || !dialogsSrc.includes("acct-strategy-card-levels") || !dialogsSrc.includes("删除策略") || dialogsSrc.includes(">编辑</button>") || !cssSrc.includes(".acct-strategy-dialog { width: min(640px, 94vw); }") || !cssSrc.includes(".acct-strategy-card-levels")) {
+  throw new Error("Strategy list must show iOS-style cards with title and level details, a top-right delete icon, enable-only actions, and a wider dialog; card click opens the editor");
+}
 if (panel.includes("trade-side-row") || panel.includes("止损价低于现价为多") || !panel.includes('className={`trade-submit ${isLong ? "is-long" : "is-short"}`}') || !cssSrc.includes(".trade-submit.is-short { background: var(--red); color: #ffffff; }")) {
   throw new Error("No long/short hint row; submit button itself shows 市价开多/开空 and colors green/red");
 }
