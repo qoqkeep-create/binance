@@ -1,3 +1,9 @@
+## 设置条大圆角底板与内部扁平修正（2026-12-04，北京时间）
+
+源码提交 **`3cbafe0`** 已推送 GitHub `codex/integrated-ios`。修正上一版误把整条设置条底色和描边去掉的问题：横线／竖线设置条与做多／做空测量设置条都恢复外部大圆角矩形底板（`var(--bg-elevated)` 背景、1px 描边、5px 圆角、阴影，实测 computed `rgb(24,26,29)`、`1px`、`5px`），只移除内部每个按钮／文字块自己的圆角小底框；内部控件保持透明、无边框、无圆角，按钮和文字块之间用 1px 竖线分隔。两类设置条的文字与控件继续保持放大 30%（字号 12px、最小高度 31px、内边距 5/9px、按钮间距 0）。横竖线设置条图标 16px、线样 23px、色块 16px；测量设置条删除按钮图标 17px。
+
+**验证与发布**：浏览器 DOM 实测横竖线设置条与外层测量设置条容器均有底色、描边、圆角和阴影，内部按钮背景透明、无内框，仅相邻控件间有 1px 左边框；测量文字块与按钮同高 31px、字号 12px。前端 `npm test`、`tsc -b`、`npm run build`、`git diff --check` 通过。Web 静态 release **`trade-web-20261204-settings-panel-3cbafe0`** 已原子切换到 `/opt/trade-tools-integrated/web/integrated/market`，目标 **47.80.22.243（首尔服务器）**；`expectedPrevious` 为 `trade-web-20261204-measure-136-b0f8e51`、`expectedBackend` 为 `integrated-quick-b7b2f8e`，守卫实测匹配，后端未切换。发布包 tar SHA-256 `4a0aa6e83f2551542faa6c12e50750821250a1f782124d36f0c08a38462c0d80`；双入口 `https://ba.wow211.com/integrated/market/` 与 `https://47.80.22.243/integrated/market/` 的 index `a4e6d3fac11cb15d8b72829b920bc327ba68d158b4a8bdc5a075c1a83711d069`、JS `index-BN3ERdbr.js` `6684c412d92639c544f31fcc63bf03557681b81f919e64e95b8f8095584ef887`、CSS `index-RaLiIxDD.css` `dc678cc0250e1ed9111446e0746241f9525bdfd8e23ecc75e3688caf49bbdbff` 与本地构建逐字节一致，`/integrated/v1/health` 的 database／migrations／scheduler 均为 true。未执行真实开平仓、划转或撤保护单；因浏览器面板未展开，未做截图像素级验收。旧 Web `trade-web-20261204-measure-136-b0f8e51` 保留可回退；证据在忽略目录 `.integration-runtime/SettingsPanelDec4/`。
+
 ## 测量工具上中下文字统一字号发布（2026-12-04，北京时间）
 
 源码提交 **`b0f8e51`** 已推送 GitHub `codex/integrated-ios`。中间“入场 · RR · 盈亏”从 16px 缩小 15% 到 **13.6px**；上方止盈、下方止损两处价格标签由 8px 同步放大到 **13.6px**，并统一 `padding:3px 7px`、`line-height:1.4`，三处文字高度一致（实测均为 25px）。上方止盈标签改用 `bottom:calc(100% + 2px)` 定位，避免字号变大后压住止盈线。未改测量和划线计算逻辑。
