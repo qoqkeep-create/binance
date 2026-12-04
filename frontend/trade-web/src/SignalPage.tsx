@@ -16,7 +16,8 @@ import "./signal-market-rail.css";
 export type { SignalRow } from "./lib/signals";
 interface HistoryPayload { symbol: string; interval: string; window_days: number; items: SignalRow[] }
 interface Envelope<T> { code: number; message?: string; data: T }
-interface VerifyPreview { symbol: string; interval: string; markers: SignalMarker[]; focusTime?: number }
+type VerifyInterval = (typeof INTERVALS)[number];
+interface VerifyPreview { symbol: string; interval: VerifyInterval; markers: SignalMarker[]; focusKey: number }
 
 async function fetchSignalHistory(symbol: string, interval: string, signal?: AbortSignal): Promise<SignalRow[]> {
   const response = await fetch(`${v1Path("/signal/history")}?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}`, { signal, headers: { accept: "application/json" } });
@@ -42,7 +43,7 @@ export default function SignalPage({ onOpenSymbol, theme }: {
   const [symbolDialogOpen, setSymbolDialogOpen] = useState(false);
   const [verifySymbol, setVerifySymbol] = useState<string | null>(null);
   const [verifyType, setVerifyType] = useState(SIGNAL_TYPES[0].id);
-  const [verifyInterval, setVerifyInterval] = useState<(typeof INTERVALS)[number]>("1h");
+  const [verifyInterval, setVerifyInterval] = useState<VerifyInterval>("1h");
   const [verifyRows, setVerifyRows] = useState<SignalRow[] | null>(null);
   const [verifyLoading, setVerifyLoading] = useState(false);
   const [verifyError, setVerifyError] = useState<string | null>(null);
@@ -73,20 +74,15 @@ export default function SignalPage({ onOpenSymbol, theme }: {
     resetVerifyResult();
   };
 
-  const pickVerifyInterval = (candidate: (typeof INTERVALS)[number]) => {
+  const pickVerifyInterval = (candidate: VerifyInterval) => {
     setVerifyInterval(candidate);
     resetVerifyResult();
   };
 
-  const buildPreview = (symbol: string, rows: SignalRow[]): VerifyPreview | null => {
-    if (!rows.length) return null;
-    const markers = rows.map(rowToMarker);
-    return {
-      symbol,
-      interval: verifyInterval,
-      markers,
-      focusTime: markers[0]?.time,
-    };
+  const showPreview = (symbol: string, markers: SignalMarker[]) => {
+    setPreview((previous) => markers.length ? {
+      symbol, interval: verifyInterval, markers, focusKey: (previous?.focusKey ?? 0) + 1,
+    } : null);
   };
 
   // 筛查历史信号：结果列表出现在左栏，K 线直接展示在右侧大区域；再次点击重置为当前周期全部点位。
@@ -107,13 +103,13 @@ export default function SignalPage({ onOpenSymbol, theme }: {
           if (verifyRequest.current !== request || request.signal.aborted) return;
           const matched = rows.filter((row) => row.signal_type === verifyType).sort((a, b) => b.trigger_time - a.trigger_time);
           setVerifyRows(matched);
-          setPreview(buildPreview(verifySymbol, matched));
+          showPreview(verifySymbol, matched.map(rowToMarker));
         })
         .catch((cause: unknown) => { if (verifyRequest.current === request && !request.signal.aborted) setVerifyError(cause instanceof Error ? cause.message : "历史溯源失败"); })
         .finally(() => { if (verifyRequest.current === request) setVerifyLoading(false); });
       return;
     }
-    setPreview(buildPreview(verifySymbol, verifyRows));
+    showPreview(verifySymbol, verifyRows.map(rowToMarker));
   };
 
   return (
@@ -173,16 +169,16 @@ export default function SignalPage({ onOpenSymbol, theme }: {
               {verifyRows !== null && !verifyLoading && !verifyError && (
                 <div className="signal-verify-results">
                   <div className="signal-market-list-label"><span>验证结果</span><span>{verifyRows.length} 个信号</span></div>
-                  {verifyRows.length > 0 && <p className="signal-verify-count">点击信号可在右侧 K 线定位触发点，点击「开始验证」可重看当前周期的全部点位</p>}
+                  {verifyRows.length > 0 && <p className="signal-verify-count">点击信号定位，切换图表周期查看前后走势。再点「开始验证」可显示全部标记。</p>}
                   <div className="signal-market-list">
                     {verifyRows.length === 0 && <p className="signal-market-empty">过去一年 {verifySymbol} 无匹配信号</p>}
                     {verifyRows.map((row) => {
                       const marker = rowToMarker(row);
                       const rowKey = `${row.symbol}-${row.interval}-${row.trigger_time}`;
                       return <button key={rowKey} type="button"
-                        className={`signal-market-item${preview?.symbol === row.symbol && preview.interval === row.interval && preview.focusTime === marker.time ? " selected" : ""}`}
+                        className={`signal-market-item${preview?.symbol === row.symbol && preview.interval === row.interval && preview.markers[0]?.time === marker.time ? " selected" : ""}`}
                         title={`${INTERVAL_LABEL[row.interval] ?? row.interval} · ${new Date(row.trigger_time).toLocaleString("zh-CN")}`}
-                        onClick={() => setPreview({ symbol: row.symbol, interval: row.interval, markers: [marker], focusTime: marker.time })}>
+                        onClick={() => showPreview(row.symbol, [marker])}>
                         <SignalContractLabel row={row} />
                         <span className="signal-market-meta">
                           <span className={`signal-interval-badge interval-${row.interval}`}>{row.interval === "1d" ? "1D" : row.interval}</span>
@@ -200,8 +196,8 @@ export default function SignalPage({ onOpenSymbol, theme }: {
           {view === "types" ? (
             <SignalConfiguration signalType={activeType} onOpenSymbol={onOpenSymbol} />
           ) : preview ? (
-            <KlineChart key={`${preview.symbol}-${preview.interval}`} symbol={preview.symbol} intervalOverride={preview.interval}
-              theme={theme} showTradeLevels={false} markers={preview.markers} focusTime={preview.focusTime} />
+            <KlineChart key={`${preview.symbol}-${preview.interval}`} symbol={preview.symbol} signalInterval={preview.interval}
+              theme={theme} showTradeLevels={false} markers={preview.markers} focusTime={preview.markers[0]?.time} focusKey={preview.focusKey} />
           ) : !verifyLoading && !verifyError && verifyRows === null && (
             <p className="signal-verify-placeholder">
               {verifySymbol ? `已选 ${verifySymbol} · ${INTERVAL_LABEL[verifyInterval]}，点击「开始验证」查看图表` : "选择币种和周期，开始验证后查看图表"}

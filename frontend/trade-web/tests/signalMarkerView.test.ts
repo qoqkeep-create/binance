@@ -1,15 +1,15 @@
-import { createSignalMarkerView, type SignalMarkerPoint } from "../src/lib/signalMarkerView.js";
-import type { Time, Coordinate } from "lightweight-charts";
+import { createSignalMarkerView, signalMarkerPoint } from "../src/lib/signalMarkerView.js";
+import type { Coordinate } from "lightweight-charts";
 
 function assert(condition: unknown, message: string): asserts condition { if (!condition) throw new Error(message); }
 const start = 1_800_000_000;
 const marker = createSignalMarkerView({ visibleRange: () => ({ from: 71, to: 72 }) });
 marker.setMarkers([{ time: start + 900, price: 120 }]);
-const dummyPoint = { time: start as Time, candleTime: start, value: 0 };
+const dummyPoint = signalMarkerPoint({ time: start, open: 115, close: 119, high: 130, low: 110, volume: 3 });
 const priceValues = marker.view.priceValueBuilder(dummyPoint);
 assert(priceValues.length > 0 && priceValues.every(Number.isFinite), "valid marker-series data must provide a finite value for the library price formatter even when lastValueVisible is false");
 marker.view.update({
-  bars: [0, 1, 2].map((index) => ({ x: 10 + index * 11, time: 70 + index, originalData: { candleTime: start + index * 900, value: 0 } as SignalMarkerPoint, barColor: "" })),
+  bars: [0, 1, 2].map((index) => ({ x: 10 + index * 11, time: 70 + index, originalData: { ...dummyPoint, candleTime: start + index * 900 }, barColor: "" })),
   visibleRange: { from: 1, to: 3 }, barSpacing: 11, conflationFactor: 1,
 }, marker.view.defaultOptions());
 const paths: Array<{ color: string; points: number[][] }> = [];
@@ -44,4 +44,21 @@ draw();
 const downward = paths[paths.length - 1];
 assert(downward.points[0][0] === 21 && downward.points[0][1] < 80, "the short triangle is centered above the high");
 assert(downward.points.slice(1).every((point) => point[1] < downward.points[0][1]), "the short triangle points down");
+for (const [position, price, gap] of [["above-candle", 130, -6], ["below-candle", 110, 6]] as const) {
+  marker.setMarkers([{ time: start + 900, price: 500, position, useDisplayWick: true }]);
+  draw();
+  const tip = paths[paths.length - 1].points[0];
+  assert(tip[0] === 21 && tip[1] === 200 - price + gap, "a cross-interval marker must follow the displayed candle wick");
+  assert(marker.visiblePriceRange()?.min === price && marker.visiblePriceRange()?.max === price, "the original signal price must not distort the new timeframe's scale");
+}
+marker.view.update({
+  bars: [{ x: 21, time: 71, originalData: { ...dummyPoint, candleTime: start + 900, low: 105 }, barColor: "" }],
+  visibleRange: { from: 0, to: 1 }, barSpacing: 11, conflationFactor: 1,
+}, marker.view.defaultOptions());
+draw();
+assert(paths[paths.length - 1].points[0][1] === 200 - 105 + 6 && marker.visiblePriceRange()?.min === 105, "a forming display candle's wick and autoscale must update together");
+marker.setMarkers([{ time: start, price: 500, position: "above-candle", useDisplayWick: true }]);
+const beforeMissing = paths.length;
+draw();
+assert(paths.length === beforeMissing && marker.visiblePriceRange() === null, "a missing display candle must never fall back to a neighboring wick");
 console.log("Signal triangle renderer regression tests passed");

@@ -23,7 +23,7 @@ import { BRAND_GREEN, DEFAULT_INDICATORS, mergeIndicatorSettings, type Indicator
 import { createSupertrendBandView, type BandPoint, type BandFillConfig } from "./lib/supertrendBand";
 import { createSupertrendLineView, type SupertrendLinePoint, type SupertrendLineConfig } from "./lib/supertrendLine";
 import { createMacdHistogramView, type MacdBarPoint, type MacdHistogramConfig } from "./lib/macdHistogram";
-import { createSignalMarkerView, type SignalMarker, type SignalMarkerPoint } from "./lib/signalMarkerView";
+import { createSignalMarkerView, signalMarkerPoint, type SignalMarker, type SignalMarkerPoint } from "./lib/signalMarkerView";
 import { fetchSignalWindow, signalCandleIndex, signalCandleTime, signalFocusRange } from "./lib/signalFocus";
 import IndicatorSettingsPanel from "./IndicatorSettingsPanel";
 import PositionToolOverlay, { type ChartLineOrientation } from "./PositionToolOverlay";
@@ -117,7 +117,7 @@ const formatCrosshairTime = (seconds: number) => {
   return `${crosshairWeekdays[d.getDay()]} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
-export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDrawer, showTradeLevels = true, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, intervalOverride, focusTime, focusKey }: {
+export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDrawer, showTradeLevels = true, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalInterval, focusTime, focusKey }: {
   symbol: string;
   insightToggle?: ReactNode;
   tradeToggle?: ReactNode;
@@ -133,12 +133,17 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   focusTime?: number;
   /** 同一条信号再次点击时更新此值，重新定位。 */
   focusKey?: string | number;
-  /** 信号验证弹层等外部宿主固定周期：覆盖偏好设置，且隐藏周期切换按钮。 */
-  intervalOverride?: string;
+  /** 验证图以信号来源周期打开，切换周期只影响本次查看。 */
+  signalInterval?: ChartInterval;
 }) {
   const { hydrating, user } = useAccount();
   const [preference, setPreference] = usePreference("chart", defaultChartPreference, validChartPreference);
-  const selectedInterval = (intervalOverride ?? preference.interval) as ChartInterval;
+  const [inspectionInterval, setInspectionInterval] = useState<ChartInterval | null>(null);
+  const selectedInterval = signalInterval ? inspectionInterval ?? signalInterval : preference.interval;
+  function selectInterval(interval: ChartInterval) {
+    if (signalInterval) setInspectionInterval(interval);
+    else setPreference({ ...preference, interval });
+  }
   const settings = useMemo(() => mergeIndicatorSettings(preference.indicators), [preference.indicators]);
   const [showSettings, setShowSettings] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -163,7 +168,13 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   const kdjJRef = useRef<ISeriesApi<"Line"> | null>(null);
   const signalViewRef = useRef<ReturnType<typeof createSignalMarkerView> | null>(null);
   const signalSeriesRef = useRef<ISeriesApi<"Custom", Time, MarkerSeriesData> | null>(null);
-  const alignedMarkers = useMemo(() => markers.filter((marker) => Number.isFinite(marker.time) && Number.isFinite(marker.price)).map((marker) => ({ ...marker, time: signalCandleTime(marker.time, intervalSeconds[selectedInterval]) })), [markers, selectedInterval]);
+  const alignedMarkers = useMemo(() => markers
+    .filter((marker) => Number.isFinite(marker.time) && Number.isFinite(marker.price))
+    .map((marker) => ({
+      ...marker,
+      time: signalCandleTime(marker.time, intervalSeconds[selectedInterval]),
+      useDisplayWick: signalInterval !== undefined && signalInterval !== selectedInterval,
+    })), [markers, selectedInterval, signalInterval]);
   const markersRef = useRef(alignedMarkers);
   const targetTime = Number.isFinite(focusTime) ? focusTime! : alignedMarkers.length ? Math.max(...alignedMarkers.map((marker) => marker.time)) : null;
   const focusIdentity = targetTime === null ? null : `${symbol}:${selectedInterval}:${targetTime}:${focusKey ?? ""}`;
@@ -179,7 +190,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   const crosshairActiveRef = useRef(false);
   const symbolRef = useRef<string | null>(null);
   const intervalRef = useRef<ChartInterval>("15m");
-  const loadingOlderRef = useRef(false);
+  const pagingGenerationRef = useRef<number | null>(null);
   const hasMoreRef = useRef(true);
   const loadGenRef = useRef(0);
   const closedThroughRef = useRef(0);
@@ -645,6 +656,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       // 实时 tick 只更新尾根，避免每 tick 全量 setData 重建全部系列。
       const candle = candles[last];
       candleRef.current.update({ time: candle.time as Time, open: candle.open, high: candle.high, low: candle.low, close: candle.close });
+      if (markersRef.current.length) signalSeriesRef.current?.update(signalMarkerPoint(candle));
       emaRefs.current.forEach((series, index) => series?.update(linePoint(times[last], emaValues[index][last])));
       bollUpRef.current?.update(linePoint(times[last], indicators.boll[last].upper));
       bollMidRef.current?.update(linePoint(times[last], indicators.boll[last].mid));
@@ -694,7 +706,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     bandRef.current?.applyOptions({ visible: config.supertrend.enabled });
     if (signalViewRef.current) {
       signalViewRef.current.setMarkers(markersRef.current);
-      signalSeriesRef.current?.setData(times.map((time) => ({ time: time as Time, candleTime: time, value: 0 })));
+      signalSeriesRef.current?.setData(candles.map(signalMarkerPoint));
       signalSeriesRef.current?.applyOptions({ visible: markersRef.current.length > 0 });
     }
     macdConfigRef.current.upColor = config.macd.upColor;
@@ -828,7 +840,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     const series = signalSeriesRef.current;
     series?.applyOptions({ visible: alignedMarkers.length > 0 });
     const candles = candlesRef.current;
-    if (series && candles.length) { const time = candles[candles.length - 1].time; series.update({ time: time as Time, candleTime: time, value: 0 }); }
+    if (series && alignedMarkers.length) series.setData(candles.map(signalMarkerPoint));
     revealMarkersRef.current?.();
   }, [alignedMarkers, focusIdentity]);
 
@@ -977,8 +989,19 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     container.addEventListener("pointermove", onPointerMove);
     container.addEventListener("contextmenu", onContextMenu);
     window.addEventListener("pointerup", onPointerUp);
+    let pageCheckFrame = 0;
+    const checkPageEdge = () => {
+      pageCheckFrame = 0;
+      const visible = chart.timeScale().getVisibleLogicalRange();
+      if (visible && visible.from < 24) void loadOlderRef.current();
+    };
     const onRange = (range: { from: number; to: number } | null) => {
-      if (range && range.from < 24) void loadOlderRef.current();
+      // setData 会先报告旧视口，定位和缩放在下一帧才生效。绘制后再按实际左边界决定是否翻页。
+      if (range && range.from < 24 && !pageCheckFrame) {
+        pageCheckFrame = requestAnimationFrame(() => {
+          pageCheckFrame = requestAnimationFrame(checkPageEdge);
+        });
+      }
       scheduleLayoutPosLabels();
       setChartTick((t) => t + 1);
     };
@@ -1045,6 +1068,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       container.removeEventListener("pointermove", onPointerMove);
       container.removeEventListener("contextmenu", onContextMenu);
       window.removeEventListener("pointerup", onPointerUp);
+      cancelAnimationFrame(pageCheckFrame);
       chart.timeScale().unsubscribeVisibleLogicalRangeChange(onRange);
       resizeObserver.disconnect();
       mainPaneObserver.disconnect();
@@ -1091,7 +1115,6 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     symbolRef.current = symbol;
     intervalRef.current = selectedInterval;
     hasMoreRef.current = true;
-    loadingOlderRef.current = false;
     candlesLoadingRef.current = true;
     focusControllerRef.current?.abort();
     focusControllerRef.current = null;
@@ -1208,15 +1231,19 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   const loadOlder = useCallback(async () => {
     const chart = chartRef.current;
     const symbol = symbolRef.current;
-    if (!chart || !symbol || loadingOlderRef.current || !hasMoreRef.current) return;
+    const gen = loadGenRef.current;
+    const focusIdentity = focusRequestRef.current.identity;
+    if (!chart || !symbol || candlesLoadingRef.current || candlesSymbolRef.current !== symbol
+      || pagingGenerationRef.current === gen || !hasMoreRef.current) return;
+    if (focusIdentity && markerRevealDoneRef.current !== focusIdentity && markerRevealFailedRef.current !== focusIdentity) return;
     const current = candlesRef.current;
     if (!current.length || current.length >= 3000) { hasMoreRef.current = false; return; }
-    const gen = loadGenRef.current;
-    loadingOlderRef.current = true;
+    pagingGenerationRef.current = gen;
     try {
       const older = await getKlines(symbol, intervalRef.current, 300, undefined, current[0].time * 1000);
       // 切币/切周期/刷新会推进世代：跨世代补载必须丢弃，否则旧币历史混入新币并污染缓存。
-      if (gen !== loadGenRef.current || symbolRef.current !== symbol) return;
+      if (gen !== loadGenRef.current || symbolRef.current !== symbol || chartRef.current !== chart
+        || focusRequestRef.current.identity !== focusIdentity || candlesRef.current[0]?.time !== current[0].time) return;
       const fresh = older.filter((candle) => candle.time < current[0].time);
       if (older.length < 300) hasMoreRef.current = false;
       if (!fresh.length) return;
@@ -1227,7 +1254,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       renderData(merged, false, false, true);
       if (prev) chart.timeScale().setVisibleLogicalRange({ from: prev.from + fresh.length, to: prev.to + fresh.length });
     } catch { /* 保留现有历史，下次滚动再试 */ }
-    finally { loadingOlderRef.current = false; }
+    finally { if (pagingGenerationRef.current === gen) pagingGenerationRef.current = null; }
   }, [renderData]);
   loadOlderRef.current = loadOlder;
 
@@ -1311,15 +1338,11 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       <div className="chart-toolbar">
         <div className="toolbar-left">
           <div className="timeframe-group" role="group" aria-label="时间周期">
-            {intervalOverride ? (
-              <span className="timeframe timeframe-static">{intervalOverride === "1d" ? "1D" : intervalOverride.toUpperCase()}</span>
-            ) : (
-              INTERVALS.map((interval) => (
-                <button key={interval} type="button" className={`timeframe ${selectedInterval === interval ? "active" : ""}`} onClick={() => setPreference({ ...preference, interval })}>
-                  {interval === "1d" ? "1D" : interval.toUpperCase()}
-                </button>
-              ))
-            )}
+            {INTERVALS.map((interval) => (
+              <button key={interval} type="button" className={`timeframe ${selectedInterval === interval ? "active" : ""}`} aria-pressed={selectedInterval === interval} onClick={() => selectInterval(interval)}>
+                {interval.toUpperCase()}
+              </button>
+            ))}
           </div>
           <span className="divider" aria-hidden="true" />
           <div className="chart-tool-group" role="group" aria-label="划线工具">

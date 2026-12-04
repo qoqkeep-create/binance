@@ -3,6 +3,7 @@ import {
   type CustomData, type CustomSeriesOptions, type CustomSeriesWhitespaceData,
   type ICustomSeriesPaneRenderer, type ICustomSeriesPaneView, type PaneRendererCustomData, type Time,
 } from "lightweight-charts";
+import type { Candle } from "./binance";
 
 /** K 线信号标记。time 是实际触发 K 线的开盘秒时间戳。 */
 export interface SignalMarker {
@@ -10,23 +11,37 @@ export interface SignalMarker {
   price: number;
   position?: "below-candle" | "above-candle";
   shape?: "triangle-up" | "triangle-down";
+  /** 跨周期查看时，将三角贴在显示周期的对应影线处。 */
+  useDisplayWick?: boolean;
 }
 
 export interface SignalMarkerPoint extends CustomData<Time> {
   value: number;
   /** time 会被图表库从 originalData 剥离，另带非保留字段保存 candle 时间。 */
   candleTime: number;
+  high: number;
+  low: number;
+}
+
+export function signalMarkerPoint({ time, high, low }: Candle): SignalMarkerPoint {
+  return { time: time as Time, candleTime: time, high, low, value: 0 };
 }
 
 export interface SignalMarkerViewConfig {
   visibleRange?: () => { from: number; to: number } | null;
 }
 
-interface MarkerBar { time: number; index: number; x: number }
+interface MarkerBar { index: number; x: number; high: number; low: number }
 const TRIANGLE_HALF_WIDTH = 5;
 const TRIANGLE_HEIGHT = 9;
 
-/** 黄色三角的尖端精确落在触发 K 线的横坐标和信号价格上。 */
+function markerPrice(marker: SignalMarker, bar: MarkerBar) {
+  if (marker.useDisplayWick && marker.position === "above-candle") return bar.high;
+  if (marker.useDisplayWick && marker.position === "below-candle") return bar.low;
+  return marker.price;
+}
+
+/** 黄色三角与显示周期的实际 K 线横向对齐。 */
 export function createSignalMarkerView(config: SignalMarkerViewConfig) {
   let markers: SignalMarker[] = [];
   let bars = new Map<number, MarkerBar>();
@@ -41,9 +56,11 @@ export function createSignalMarkerView(config: SignalMarkerViewConfig) {
     let min = Infinity;
     let max = -Infinity;
     for (const marker of markers) {
-      if (!visibleBar(marker.time)) continue;
-      min = Math.min(min, marker.price);
-      max = Math.max(max, marker.price);
+      const bar = visibleBar(marker.time);
+      if (!bar) continue;
+      const price = markerPrice(marker, bar);
+      min = Math.min(min, price);
+      max = Math.max(max, price);
     }
     return Number.isFinite(min) && Number.isFinite(max) ? { min, max } : null;
   };
@@ -53,7 +70,7 @@ export function createSignalMarkerView(config: SignalMarkerViewConfig) {
         for (const marker of markers) {
           const bar = visibleBar(marker.time);
           if (!bar || bar.x < -TRIANGLE_HALF_WIDTH || bar.x > mediaSize.width + TRIANGLE_HALF_WIDTH) continue;
-          const y = priceConverter(marker.price);
+          const y = priceConverter(markerPrice(marker, bar));
           if (y === null) continue;
           context.fillStyle = "#F0B90B";
           context.beginPath();
@@ -80,8 +97,8 @@ export function createSignalMarkerView(config: SignalMarkerViewConfig) {
       for (const bar of data.bars) {
         // bar.time 是库的逻辑序号；保留字段 time 不会出现在 originalData。
         // 使用实际 bar.x，缺 K 线时绝不按墙上时间插值到别的蜡烛。
-        const time = bar.originalData.candleTime;
-        if (typeof time === "number") bars.set(time, { time, index: bar.time, x: bar.x });
+        const { candleTime, high, low } = bar.originalData;
+        if (typeof candleTime === "number") bars.set(candleTime, { index: bar.time, x: bar.x, high, low });
       }
     },
     // 库即使隐藏 lastValue 也会读取此值；空数组会把 undefined 传给价格格式化。
