@@ -82,7 +82,7 @@ function validateRow(value: unknown, interval: string): SignalRow {
         || !finiteNumber(row.ema155) || !finiteNumber(row.macd_dif) || !finiteNumber(row.macd_dea)
         || !finiteNumber(row.macd_histogram)) throw invalidResponse();
     Object.assign(result, {
-      grade: row.grade, grade_label: row.grade_label, grade_labels: [...gradeLabels], ema155: row.ema155,
+      grade: row.grade, grade_label: row.grade_label, grade_labels: [row.grade_label], ema155: row.ema155,
       macd_dif: row.macd_dif, macd_dea: row.macd_dea, macd_histogram: row.macd_histogram,
     });
   }

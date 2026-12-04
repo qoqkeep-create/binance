@@ -14,4 +14,9 @@ assert(styles.includes(".signal-page .signal-row { display: grid") && styles.inc
 assert(styles.includes(".signal-page .signal-chip") && styles.includes("font: 500 11px/1 var(--font-ui)") && styles.includes(".signal-page .signal-chip.active"), "Signal controls must use the shared compact type scale and green active state");
 assert(!source.includes("row.direction") && !source.includes("row.name") && !source.includes("signal-price"), "Signal rows and chart markers must omit direction, description and displayed price");
 
+const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+const rail = readFileSync(new URL("../src/SignalMarketRail.tsx", import.meta.url), "utf8");
+assert(app.includes("<SignalNotificationButtons {...notificationActions}") && rail.includes("<SignalNotificationButtons {...notificationActions}"),
+  "the page header and signal rail must both use the working notification controls");
+
 console.log("signal page: scoped structure and unified visual contract passed");

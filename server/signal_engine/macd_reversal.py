@@ -60,15 +60,10 @@ def _touches(candle, level):
 
 
 def _grade(candles, index, ema55, ema155):
-    pair = candles[index - 1:index + 1]
-    touches55 = any(_touches(candle, ema55[position]) for position, candle in zip((index - 1, index), pair))
-    touches155 = any(_touches(candle, ema155[position]) for position, candle in zip((index - 1, index), pair))
-    grades = []
-    if touches55:
-        grades.append(("good", "良", MID_EMA))
-    if touches155:
-        grades.append(("excellent", "优", GRADE_EMA))
-    return grades
+    for levels, grade in ((ema155, ("excellent", "优", GRADE_EMA)), (ema55, ("good", "良", MID_EMA))):
+        if any(_touches(candles[i], levels[i]) for i in (index - 1, index)):
+            return grade
+    return None
 
 
 def detect_hits(symbol, interval, rows):
@@ -125,17 +120,17 @@ def detect_hits(symbol, interval, rows):
         average_range = sum(candle.high - candle.low for candle in history) / len(history)
         if previous_range <= average_range * RANGE_RATIO or current_range <= average_range * RANGE_RATIO:
             continue
-        grades = _grade(candles, index, ema55, ema155)
-        if not grades:
+        grade = _grade(candles, index, ema55, ema155)
+        if grade is None:
             continue
-        grade_id, grade_label, grade_level = grades[-1]
+        grade_id, grade_label, grade_level = grade
         hits.append({
             "symbol": symbol, "interval": interval, "direction": "long",
             "signal_type": SIGNAL_TYPE, "name": SIGNAL_NAME, "rule_version": RULE_VERSION,
             "level": grade_level, "price": current.close, "trigger_time": current.close_time,
             "trigger_open_time": current.open_time, "supertrend_flip_time": candles[latest_flip].open_time,
             "grade": grade_id, "grade_label": grade_label,
-            "grade_labels": [label for _, label, _ in grades],
+            "grade_labels": [grade_label],
             "ema21": ema21[index], "ema55": ema55[index], "ema144": ema144[index],
             "ema155": ema155[index], "macd_dif": dif[index], "macd_dea": dea[index],
             "macd_histogram": dif[index] - dea[index],
@@ -199,12 +194,17 @@ def _records(interval, symbol=None, since=None, now_ms=None):
     return query.order_by("-trigger_time", "symbol").values_list("payload", flat=True)
 
 
+def _graded_payloads(query):
+    # Older records already store the highest grade in grade_label.
+    return [{**hit, "grade_labels": [hit["grade_label"]]} for hit in query]
+
+
 def recent_records(interval, scope="all", now_ms=None):
     query = _records(interval, since=(now_ms or int(time.time() * 1000)) - ema.RECENT_SIGNAL_WINDOW_MS, now_ms=now_ms)
     allowed = ema._scope_symbols(scope)
     if allowed is not None:
         query = query.filter(symbol__in=allowed)
-    return list(query)
+    return _graded_payloads(query)
 
 
 def history_scan(symbol, interval, days=ema.HISTORY_DAYS):
@@ -221,4 +221,4 @@ def history_scan(symbol, interval, days=ema.HISTORY_DAYS):
                 "trigger_open_time": hit["trigger_open_time"], "trigger_time": hit["trigger_time"], "payload": hit,
             },
         )
-    return list(_records(interval, symbol=symbol, since=now_ms - days * 86_400_000, now_ms=now_ms))
+    return _graded_payloads(_records(interval, symbol=symbol, since=now_ms - days * 86_400_000, now_ms=now_ms))

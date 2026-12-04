@@ -1,10 +1,12 @@
 """Focused tests for the Japan-only MACD reversal signal."""
 
+import time
 from unittest.mock import patch
 
 from django.test import TestCase, override_settings
 
-from signal_engine.macd_reversal import BODY_RATIO, FOLLOW_BODY_RATIO, SIGNAL_TYPE, detect_hits
+from signal_engine.macd_reversal import BODY_RATIO, FOLLOW_BODY_RATIO, SIGNAL_TYPE, RULE_VERSION, detect_hits, history_scan, recent_records
+from signal_engine.models import PatternSignal
 
 
 def make_rows(count=350):
@@ -45,7 +47,8 @@ class MacdReversalTests(TestCase):
         self.assertEqual(len(hits), 1)
         hit = hits[0]
         self.assertEqual(hit["signal_type"], SIGNAL_TYPE)
-        self.assertEqual(hit["grade_labels"], ["良", "优"])
+        self.assertEqual(hit["grade_labels"], ["优"])
+        self.assertEqual((hit["grade"], hit["grade_label"], hit["level"]), ("excellent", "优", 155))
         self.assertGreater(hit["ohlc"]["close"], 0)
         self.assertGreater(hit["macd_dif"], 0)
         self.assertGreater(hit["macd_dea"], 0)
@@ -84,6 +87,19 @@ class MacdReversalTests(TestCase):
         rows[-2] = (rows[-2][0], 155.0, 170.0, 150.0, 170.0, rows[-2][5])
         rows[-1] = (rows[-1][0], 170.0, 171.0, 159.0, 154.0, rows[-1][5])
         self.assertEqual(self._hit(rows=rows, ema155_value=180.0)[0]["grade_labels"], ["良"])
+
+    @override_settings(SIGNAL_MODULE_ONLY=True)
+    def test_existing_double_grade_is_exclusive_in_recent_and_history(self):
+        now = int(time.time() * 1000)
+        hit = self._hit()[0]
+        hit.update(trigger_time=now - 1, grade_labels=["良", "优"])
+        PatternSignal.objects.create(symbol="BTCUSDT", interval="15m", signal_type=SIGNAL_TYPE,
+                                     rule_version=RULE_VERSION, flip_open_time=hit["supertrend_flip_time"],
+                                     trigger_open_time=hit["trigger_open_time"], trigger_time=hit["trigger_time"], payload=hit)
+        with patch("signal_engine.ema._scope_symbols", return_value=None):
+            for rows in (recent_records("15m", now_ms=now), history_scan("BTCUSDT", "15m")):
+                self.assertEqual(rows, [{**hit, "grade_labels": ["优"]}])
+        self.assertEqual(PatternSignal.objects.count(), 1)
 
     def test_parameters_are_strictly_above_thresholds(self):
         self.assertEqual(BODY_RATIO, 0.70)

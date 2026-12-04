@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   Activity,
   ArrowLeftRight,
   ArrowUpRight,
-  Bell,
   ChevronDown,
   ChevronUp,
   CircleHelp,
@@ -45,7 +44,8 @@ import SignalPage from "./SignalPage";
 import SignalMarketRail from "./SignalMarketRail";
 import { useSignalConfigurations } from "./useSignalDetection";
 import { useSignalNotifier } from "./useSignalNotifier";
-import { NOTIFY_PREF_EVENT, readNotifyEnabled } from "./lib/signalNotifications";
+import SignalNotificationButtons from "./SignalNotificationButtons";
+import { readNotifyEnabled, subscribeNotifyEnabled, writeNotifyEnabled } from "./lib/signalNotifications";
 import MarketWatchlistDialog from "./MarketWatchlistDialog";
 import { useMarketWatchlist } from "./useMarketWatchlist";
 import { isUsdtMarketSymbol } from "./lib/marketSymbol";
@@ -87,12 +87,15 @@ function TerminalApp() {
   const watchlist = useMarketWatchlist(user?.id ?? null);
   const [watchlistDialogOpen, setWatchlistDialogOpen] = useState(false);
   const [railMode, setRailMode] = useState<"markets" | "signals">("markets");
-  const [notifyEnabled, setNotifyEnabled] = useState(readNotifyEnabled);
+  const notifyEnabled = useSyncExternalStore(subscribeNotifyEnabled, readNotifyEnabled);
+  const [notifyPending, setNotifyPending] = useState(false);
+  const [notifyMessage, setNotifyMessage] = useState("");
+  const gradeDialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    const sync = () => setNotifyEnabled(readNotifyEnabled());
-    window.addEventListener(NOTIFY_PREF_EVENT, sync);
-    return () => window.removeEventListener(NOTIFY_PREF_EVENT, sync);
-  }, []);
+    if (!notifyMessage) return;
+    const timer = window.setTimeout(() => setNotifyMessage(""), 8000);
+    return () => window.clearTimeout(timer);
+  }, [notifyMessage]);
   const [markets, setMarkets] = useState<{ top20: MarketRow[]; all: MarketRow[] }>({ top20: [], all: [] });
   const [dailyRanges, setDailyRanges] = useState<DailyRanges>({});
   const [dailyRangesStatus, setDailyRangesStatus] = useState<"loading" | "ready" | "error">("loading");
@@ -148,11 +151,41 @@ function TerminalApp() {
   }
 
   const [notifyConfigs] = useSignalConfigurations();
-  useSignalNotifier({ enabled: notifyEnabled, markets, watchlistSymbols: watchlist.symbols, configs: notifyConfigs, onOpen: (row) => {
+  const notifyError = useSignalNotifier({ enabled: notifyEnabled, markets, watchlistSymbols: watchlist.symbols, configs: notifyConfigs, onOpen: (row) => {
     setActiveNav("行情");
     setRailMode("signals");
     openSignal(row);
   } });
+
+  async function toggleSignalNotifications() {
+    if (notifyEnabled) {
+      writeNotifyEnabled(false);
+      setNotifyMessage("新信号通知已关闭。");
+      return;
+    }
+    if (typeof Notification === "undefined") {
+      setNotifyMessage("此页面无法使用系统通知。请用支持通知的浏览器打开 HTTPS 站点。");
+      return;
+    }
+    setNotifyPending(true);
+    try {
+      const permission = Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission;
+      if (permission === "granted") {
+        writeNotifyEnabled(true);
+        setNotifyMessage("新信号通知已开启。保持页面打开即可接收已配置范围和周期的新信号。");
+      } else {
+        setNotifyMessage(permission === "denied" ? "通知权限被阻止。请在浏览器的网站设置中允许通知，再点击铃铛。" : "尚未授权通知。点击铃铛并选择允许即可开启。");
+      }
+    } catch {
+      setNotifyMessage("无法申请通知权限。请检查浏览器的网站通知设置。");
+    } finally {
+      setNotifyPending(false);
+    }
+  }
+  const notificationActions = {
+    enabled: notifyEnabled, pending: notifyPending,
+    toggle: toggleSignalNotifications, showGrades: () => gradeDialog.current?.showModal(),
+  };
 
   function toggleTheme() {
     setTheme((current) => current === "dark" ? "light" : "dark");
@@ -377,11 +410,23 @@ function TerminalApp() {
           >
             {theme === "dark" ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
           </button>
-          <button className="icon-btn" aria-label="通知"><Bell size={16} /></button>
+          <SignalNotificationButtons {...notificationActions} />
           <button className="icon-btn" aria-label="帮助"><CircleHelp size={16} /></button>
           <AccountControl />
         </div>
       </header>
+
+      <dialog ref={gradeDialog} className="signal-grade-dialog" aria-labelledby="signal-grade-title" onClick={(event) => {
+        if (event.target === gradeDialog.current) gradeDialog.current?.close();
+      }}>
+        <section>
+          <header><h2 id="signal-grade-title">翻多 MACD 反转评级</h2><form method="dialog"><button type="submit" className="icon-btn" aria-label="关闭评级说明"><X size={16} /></button></form></header>
+          <p>检查触发 K 线及前一根 K 线。任一根的最高价到最低价覆盖该根对应的均线即算触及，包含影线和刚好相等。</p>
+          <dl><dt><span className="signal-grade signal-grade-excellent">优</span></dt><dd>触及 EMA155。同时触及 EMA55 时只显示「优」。</dd>
+            <dt><span className="signal-grade signal-grade-good">良</span></dt><dd>仅触及 EMA55。</dd></dl>
+        </section>
+      </dialog>
+      {(notifyMessage || notifyError) && <div className="signal-notify-feedback" role="status">{notifyMessage || notifyError}</div>}
 
       <div className={`workspace${panelVisible ? "" : " without-insight"}`} hidden={activeNav !== "行情"}>
         <aside className="market-rail">
@@ -391,7 +436,7 @@ function TerminalApp() {
               <button type="button" aria-pressed={railMode === "signals"} onClick={() => setRailMode("signals")}><Radio size={14} aria-hidden="true" />信号</button>
             </div>
           </div>
-          {railMode === "signals" ? <SignalMarketRail markets={markets} watchlistSymbols={watchlist.symbols} active={activeNav === "行情"} selectedSymbol={selectedSymbol} selectedInterval={chartPreference.interval} onOpenSignal={openSignal} /> : <>
+          {railMode === "signals" ? <SignalMarketRail notificationActions={notificationActions} markets={markets} watchlistSymbols={watchlist.symbols} active={activeNav === "行情"} selectedSymbol={selectedSymbol} selectedInterval={chartPreference.interval} onOpenSignal={openSignal} /> : <>
           <div className="market-tabs" role="group" aria-label="行情分类">
             {MARKET_GROUPS.map(([key, label]) => (
               <button key={key} type="button" className={group === key ? "active" : ""} aria-pressed={group === key} onClick={() => setGroup(key)}>{label}</button>

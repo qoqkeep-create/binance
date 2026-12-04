@@ -4,6 +4,7 @@ import {
   BOOTSTRAP_FRESH_MS,
   buildSignalScopes,
   computeNotifyRows,
+  deliverNotifyRows,
   formatNotifyBody,
   formatNotifyTitle,
   inNotifyScope,
@@ -71,7 +72,28 @@ equal(notifyScopeKey(reordered), notifyScopeKey(scopes), "price refresh reorderi
   assert(!body.includes("评级"), "signals without grades show no grade segment");
   const graded: SignalRow = { ...row("SOLUSDT", "1h", now, MACD_REVERSAL_TYPE), name: "翻多 MACD 反转", direction: "short", grade: "good", grade_label: "良", grade_labels: ["良"], ema155: 1, macd_dif: 1, macd_dea: 2, macd_histogram: -1 };
   const gradedBody = formatNotifyBody(graded, now);
-  assert(gradedBody.includes("做空") && gradedBody.includes("评级 良"), "graded rows list every earned grade");
+  assert(gradedBody.includes("做空") && gradedBody.includes("评级 良"), "a graded row shows its selected grade");
+}
+
+{
+  const stale = row("OLDUSDT", "15m", now - BOOTSTRAP_FRESH_MS - 1);
+  const first = row("BTCUSDT", "15m", now - 1000);
+  const second = row("ETHUSDT", "15m", now);
+  const attempts: string[] = [];
+  const batch = [stale, first, second, second];
+  let rejectFirst = true;
+  const send = async (candidate: SignalRow) => {
+    attempts.push(candidate.symbol);
+    if (candidate === first && rejectFirst) throw new Error("Notification rejected");
+  };
+  let failed = false;
+  try { await deliverNotifyRows(batch, true, now, send, () => true); } catch { failed = true; }
+  assert(failed, "a rejected notification is reported");
+  rejectFirst = false;
+  await deliverNotifyRows(batch, false, now + 30_000, send, () => false);
+  await deliverNotifyRows(batch, false, now + 60_000, send, () => true);
+  await deliverNotifyRows(batch, false, now + 90_000, send, () => true);
+  equal(attempts, ["BTCUSDT", "ETHUSDT", "BTCUSDT"], "retry only failed deliveries, suppress backlog and stop while disabled");
 }
 
 console.log("signal notifications: scope filtering, bootstrap silence, dedupe rounds, seen retention and copy passed");

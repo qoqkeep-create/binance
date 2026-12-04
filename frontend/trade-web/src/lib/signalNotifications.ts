@@ -62,71 +62,129 @@ export function formatNotifyTitle(row: SignalRow): string {
 export function formatNotifyBody(row: SignalRow, now: number): string {
   const time = new Date(row.trigger_time).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
   const parts = [row.direction === "short" ? "做空" : "做多", `触发价 ${row.price}`, time];
-  const grades = row.grade_labels?.length ? row.grade_labels.join("/") : row.grade_label;
-  if (grades) parts.splice(1, 0, `评级 ${grades}`);
+  if (row.grade_label) parts.splice(1, 0, `评级 ${row.grade_label}`);
   return parts.join(" · ");
 }
 
-const hasStorage = () => typeof localStorage !== "undefined";
+let sessionPreference: boolean | undefined;
+let memorySeen: Record<string, number> = {};
 
 export function readNotifyEnabled(): boolean {
+  if (typeof Notification === "undefined" || Notification.permission !== "granted") return false;
   try {
-    return hasStorage() && localStorage.getItem(PREF_KEY) === "on";
+    return sessionPreference ?? (localStorage.getItem(PREF_KEY) === "on");
   } catch {
-    return false;
+    return sessionPreference ?? false;
   }
 }
 
 export function writeNotifyEnabled(on: boolean): void {
   try {
-    if (hasStorage()) localStorage.setItem(PREF_KEY, on ? "on" : "off");
+    localStorage.setItem(PREF_KEY, on ? "on" : "off");
+    sessionPreference = undefined;
   } catch {
-    // The in-memory state still flips even if the browser blocks storage.
+    sessionPreference = on;
   }
   window.dispatchEvent(new Event(NOTIFY_PREF_EVENT));
 }
 
-export function loadSeen(now: number): Set<string> {
+export function subscribeNotifyEnabled(sync: () => void): () => void {
+  const controller = new AbortController();
+  const options = { signal: controller.signal };
+  window.addEventListener(NOTIFY_PREF_EVENT, sync, options);
+  window.addEventListener("storage", (event) => { if (!event.key || event.key === PREF_KEY) sync(); }, options);
+  window.addEventListener("focus", sync, options);
+  document.addEventListener("visibilitychange", sync, options);
+  navigator.permissions?.query({ name: "notifications" }).then((permission) => {
+    permission.addEventListener("change", sync, options);
+    if (!controller.signal.aborted) sync();
+  }).catch(() => {});
+  return () => controller.abort();
+}
+
+function loadSeen(now: number): Record<string, number> {
   try {
-    const raw = hasStorage() ? localStorage.getItem(SEEN_KEY) : null;
-    const parsed: unknown = raw ? JSON.parse(raw) : {};
-    const record: Record<string, number> = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, number> : {};
-    return new Set(Object.keys(pruneSeen(record, now)));
+    const value = JSON.parse(localStorage.getItem(SEEN_KEY) ?? "{}");
+    return pruneSeen({ ...value, ...memorySeen }, now);
   } catch {
-    return new Set();
+    return pruneSeen(memorySeen, now);
   }
 }
 
-export function saveSeen(seen: ReadonlySet<string>, now: number): void {
-  try {
-    if (!hasStorage()) return;
-    const record: Record<string, number> = {};
-    seen.forEach((id) => { record[id] = now; });
-    localStorage.setItem(SEEN_KEY, JSON.stringify(pruneSeen(record, now)));
-  } catch {
-    // Losing the seen list only risks one re-notification round.
+function saveSeen(entries: Record<string, number>, now: number): void {
+  memorySeen = pruneSeen(entries, now);
+  try { localStorage.setItem(SEEN_KEY, JSON.stringify(memorySeen)); } catch { /* Session-only deduplication. */ }
+}
+
+export async function deliverNotifyRows(rows: SignalRow[], bootstrap: boolean, now: number,
+  deliver: (row: SignalRow) => Promise<void>, active: () => boolean): Promise<void> {
+  const entries = loadSeen(now);
+  const seen = new Set(Object.keys(entries));
+  const pending = computeNotifyRows(rows, seen, now, bootstrap);
+  if (bootstrap) {
+    for (const row of rows) {
+      if (now - row.trigger_time > BOOTSTRAP_FRESH_MS) entries[signalIdentity(row)] ??= now;
+    }
+    saveSeen(entries, now);
   }
+  let failed = false;
+  for (const row of pending) {
+    const id = signalIdentity(row);
+    if (!active()) break;
+    if (entries[id] !== undefined) continue;
+    try {
+      await deliver(row);
+      entries[id] = now;
+      saveSeen(entries, now);
+    } catch {
+      failed = true;
+    }
+  }
+  if (failed) throw new Error("系统通知发送失败，将自动重试。请检查浏览器和系统的通知设置。");
 }
 
 /** Tabs race at identical poll instants; only the one holding the lock diffs and notifies. */
-export async function withNotifyTabLock<T>(run: () => T): Promise<T | undefined> {
+export async function withNotifyTabLock<T>(run: () => Promise<T>): Promise<T | undefined> {
   if (typeof navigator === "undefined" || !("locks" in navigator)) return run();
   return navigator.locks.request(TAB_LOCK, { ifAvailable: true }, (lock) => (lock ? run() : undefined));
 }
 
-export async function fetchScopedSignals(scopes: ReadonlyMap<string, SignalNotifyScope>): Promise<SignalRow[]> {
+export async function fetchScopedSignals(scopes: ReadonlyMap<string, SignalNotifyScope>, signal: AbortSignal): Promise<SignalRow[]> {
   const intervals = notifyIntervalKey(scopes);
   if (!intervals) return [];
-  const rows = await fetchRecentSignals(undefined, intervals.split(","));
+  const rows = await fetchRecentSignals(signal, intervals.split(","));
   const now = Date.now();
   return signalsWithinRetentionWindow(rows, now, NOTIFY_FRESH_WINDOW_MS).filter((row) => inNotifyScope(row, scopes));
 }
 
-export function showSignalNotification(row: SignalRow, onOpen: (row: SignalRow) => void): void {
-  if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
-  const notification = new Notification(formatNotifyTitle(row), { body: formatNotifyBody(row, Date.now()), tag: signalIdentity(row) });
-  notification.onclick = () => {
-    window.focus();
-    onOpen(row);
-  };
+let workerReady: Promise<ServiceWorkerRegistration> | undefined;
+function notificationWorker(): Promise<ServiceWorkerRegistration> {
+  if (!workerReady) {
+    const ready = navigator.serviceWorker.register(new URL("./signal-notifications.js", document.baseURI))
+      .then((registration) => registration.active ? registration : navigator.serviceWorker.ready);
+    // A failed installation can leave serviceWorker.ready pending indefinitely.
+    workerReady = new Promise<ServiceWorkerRegistration>((resolve, reject) => {
+      const timer = window.setTimeout(() => reject(new Error("通知服务启动超时")), 10_000);
+      ready.then(resolve, reject).finally(() => window.clearTimeout(timer));
+    }).catch((error) => { workerReady = undefined; throw error; });
+  }
+  return workerReady;
+}
+
+export async function showSignalNotification(row: SignalRow, onOpen: (row: SignalRow) => void, active: () => boolean): Promise<void> {
+  const title = formatNotifyTitle(row);
+  const options = { body: formatNotifyBody(row, Date.now()), tag: signalIdentity(row), data: row };
+  const worker = navigator.serviceWorker ? await notificationWorker().catch(() => null) : null;
+  if (!active()) throw new Error("通知已关闭");
+  if (worker) {
+    await worker.showNotification(title, options);
+    return;
+  }
+  const notification = new Notification(title, options);
+  notification.onclick = () => { window.focus(); onOpen(row); notification.close(); };
+  await new Promise<void>((resolve, reject) => {
+    const timer = window.setTimeout(() => { notification.close(); reject(new Error("系统通知超时")); }, 10_000);
+    notification.onshow = () => { window.clearTimeout(timer); resolve(); };
+    notification.onerror = () => { window.clearTimeout(timer); reject(new Error("系统通知发送失败")); };
+  });
 }

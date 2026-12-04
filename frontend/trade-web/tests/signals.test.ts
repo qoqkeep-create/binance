@@ -50,7 +50,7 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
   equal(premiumSignalIdentities([macd, wick, touch]), [signalIdentity(macd)], "只有带良/优评级的信号才被自动收录进观察列表");
   await withFetch(async () => response("1h", [macd]), async () => {
     const signals = await fetchSignalList("1h");
-    equal(signals[0].grade_labels, ["良", "优"], "MACD reversal grade badges must survive API validation");
+    equal(signals[0].grade_labels, ["优"], "legacy dual grades display only the highest grade");
   });
   await withFetch(async () => response("1h", [touch]), async () => {
     const signals = await fetchSignalList("1h");

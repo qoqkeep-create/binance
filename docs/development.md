@@ -1,5 +1,9 @@
 # 开发与验证
 
+## Web 信号评级与浏览器提醒（2026-12-04）
+
+隔离信号模块测试覆盖双线相交只取「优」、仅触及 EMA55 取「良」，以及旧记录在最近列表和历史验证中返回相同评级。Web 回归覆盖旧双评级响应、投递失败后重试、同批其他信号正常投递、首次启动的历史积压静默、关闭后的重复扫描。Chrome 使用独立浏览器上下文与测试行情实际点击顶部和侧栏铃铛，检查 Service Worker 系统通知记录、单一评级、说明弹窗与窄屏入口。设备的系统横幅和声音需在对应设备上确认。
+
 ## 业务标的池收敛为市值前 400 并排除衡量币（2026-12-03）
 
 后端单源 `market_stream/catalog.py`：`BUSINESS_UNIVERSE_LIMIT=400`（当日先以 200 上线，随后按用户要求改为 400），`business_universe()`＝真实市值降序前 400、无市值不入池、无快照退回全目录；新增 `MEASURE_BASES`／`is_measure_symbol()`，美元衡量币（USDC、FDUSD、FRAX、USTC 等稳定币，含 1000 前缀捆绑识别）在池内直接排除，即使市值更大。`catalog_response` 复用同一池。目录单源 `market_stream/service.symbols()` 三条返回路径（缓存、库回退、exchangeInfo 刷新）均过滤衡量币，衡量币不再入 `MarketSymbol`；`retention.purge_measure_symbols()` 清理存量目录／K 线／历史任务／信号记录并从自选剔除，绝不触碰订单、持仓与资金表，挂入 collector 保留循环与 `purge_all()`（键 `measure_symbols`）。`trading/constants.py` 交易篮移除 FRAXUSDT（线上核实无衡量币持仓／挂单）。`market_stream/views.py TickersView` 搜索／分页按池过滤（目录未就绪时不过滤，保持降级）；`collector.daily_ranges` 改传池，顶部／底部后台极值只在池内计算。信号侧 `signal_engine/ema._scope_symbols("all")` 返回池（空目录返回 None 保持不过滤），`ema/patterns/macd_reversal` 的 `scan_interval` 与 `recent_records` 统一按 `allowed is not None` 过滤，`signal_engine/views.signal_list` 同步。前端零改动：各组本就派生自 `markets.all`／`top20`。K 线保留窗口与 K 线接口全目录校验不变，非衡量币原始数据全部保留。

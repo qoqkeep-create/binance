@@ -1,21 +1,12 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { MarketRow } from "./lib/binance";
 import type { SignalConfigurations } from "./lib/signalConfig";
-import { SIGNAL_TYPES, signalIdentity, type SignalRow } from "./lib/signals";
+import { SIGNAL_TYPES, validateSignalRows, type SignalRow } from "./lib/signals";
 import {
-  NOTIFY_POLL_MS,
-  buildSignalScopes,
-  computeNotifyRows,
-  fetchScopedSignals,
-  loadSeen,
-  notifyIntervalKey,
-  notifyScopeKey,
-  saveSeen,
-  showSignalNotification,
-  withNotifyTabLock,
+  NOTIFY_POLL_MS, buildSignalScopes, deliverNotifyRows, fetchScopedSignals, notifyIntervalKey, notifyScopeKey,
+  readNotifyEnabled, showSignalNotification, withNotifyTabLock,
 } from "./lib/signalNotifications";
 
-/** Keep notifying while the tab stays open, even in the background; independent from SignalMarketRail mounting. */
 export function useSignalNotifier({ enabled, markets, watchlistSymbols, configs, onOpen }: {
   enabled: boolean;
   markets: { all: MarketRow[]; top20: MarketRow[] };
@@ -30,38 +21,55 @@ export function useSignalNotifier({ enabled, markets, watchlistSymbols, configs,
   scopesRef.current = scopes;
   const onOpenRef = useRef(onOpen);
   onOpenRef.current = onOpen;
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!enabled || !intervalKey || typeof Notification === "undefined") return;
-    let cancelled = false;
+    const open = (value: unknown) => {
+      try {
+        const row = validateSignalRows([value], (value as SignalRow).interval)[0];
+        onOpenRef.current(row);
+      } catch { /* Ignore malformed notification data. */ }
+    };
+    if (location.hash.startsWith("#signal=")) {
+      const hash = location.hash.slice(8);
+      history.replaceState(history.state, "", location.pathname + location.search);
+      try { open(JSON.parse(decodeURIComponent(hash))); } catch { /* Invalid link. */ }
+    }
+    const clicked = (event: MessageEvent) => {
+      if (event.origin === location.origin && event.data?.type === "open-signal") open(event.data.row);
+    };
+    navigator.serviceWorker?.addEventListener("message", clicked);
+    return () => navigator.serviceWorker?.removeEventListener("message", clicked);
+  }, []);
+
+  useEffect(() => {
+    setError("");
+    if (!enabled || !intervalKey) return;
+    const controller = new AbortController();
+    const active = () => !controller.signal.aborted && readNotifyEnabled();
     let timer = 0;
     let bootstrap = true;
     const tick = async () => {
       try {
-        if (Notification.permission === "granted") {
-          const rows = await fetchScopedSignals(scopesRef.current);
-          if (!cancelled) {
-            const now = Date.now();
-            const fresh = await withNotifyTabLock(() => {
-              const seen = loadSeen(now);
-              const pending = computeNotifyRows(rows, seen, now, bootstrap);
-              bootstrap = false;
-              if (pending.length) {
-                pending.forEach((row) => seen.add(signalIdentity(row)));
-                saveSeen(seen, now);
-              }
-              return pending;
-            });
-            fresh?.forEach((row) => showSignalNotification(row, onOpenRef.current));
+        if (!active()) return;
+        const rows = await fetchScopedSignals(scopesRef.current, controller.signal);
+        await withNotifyTabLock(async () => {
+          if (!active()) return;
+          try {
+            await deliverNotifyRows(rows, bootstrap, Date.now(), (row) => showSignalNotification(row, onOpenRef.current, active), active);
+          } finally {
+            bootstrap = false;
           }
-        }
-      } catch {
-        // Silent retry on the next round; a missed round never re-notifies seeded signals.
+        });
+        if (active()) setError("");
+      } catch (cause) {
+        if (active()) setError(cause instanceof Error ? cause.message : "新信号通知同步失败，将自动重试。");
       } finally {
-        if (!cancelled) timer = window.setTimeout(tick, NOTIFY_POLL_MS);
+        if (!controller.signal.aborted) timer = window.setTimeout(tick, NOTIFY_POLL_MS);
       }
     };
     void tick();
-    return () => { cancelled = true; window.clearTimeout(timer); };
+    return () => { controller.abort(); window.clearTimeout(timer); };
   }, [enabled, intervalKey, scopeKey]);
+  return error;
 }

@@ -12,10 +12,22 @@
 .signal-market-rail { display: flex; flex-direction: column; min-height: 0; flex: 1; }
 .signal-market-heading { display: flex; align-items: center; justify-content: space-between; padding: 0 13px 5px; color: var(--muted-dark); font-size: 10px; }
 .signal-market-heading-tools { display: inline-flex; align-items: center; gap: 2px; }
-.signal-market-notify { display: grid; place-items: center; width: 24px; height: 24px; color: var(--muted-dark); background: transparent; border-radius: 4px; }
-.signal-market-notify:hover { color: var(--text); background: var(--panel-hover); }
-.signal-market-notify.on { color: var(--green); }
-.signal-market-notify:disabled { color: var(--muted-dark); opacity: .55; cursor: default; }
+.signal-notification-button { display: inline-grid; place-items: center; flex: none; width: 30px; height: 30px; color: var(--muted); background: transparent; border-radius: 5px; }
+.signal-notification-button:hover { color: var(--text); background: var(--panel-hover); }
+.signal-notification-button[aria-pressed="true"] { color: var(--green); background: color-mix(in srgb, var(--green) 10%, transparent); }
+.signal-notification-button svg { width: 16px; height: 16px; }
+.signal-market-heading-tools .signal-notification-button { width: 24px; height: 24px; }
+.signal-market-heading-tools .signal-notification-button svg { width: 13px; height: 13px; }
+.signal-grade-dialog { width: min(350px, calc(100vw - 28px)); margin: auto; padding: 0; border: 1px solid var(--line); border-radius: 10px; color: var(--text); background: var(--bg-elevated); }
+.signal-grade-dialog::backdrop { background: #0008; }
+.signal-grade-dialog section { padding: 18px; }
+.signal-grade-dialog header { display: flex; justify-content: space-between; align-items: center; }
+.signal-grade-dialog h2 { margin: 0; font-size: 16px; }
+.signal-grade-dialog p, .signal-grade-dialog dd { font-size: 13px; line-height: 1.65; }
+.signal-grade-dialog p { color: var(--muted); }
+.signal-grade-dialog dl { display: grid; grid-template-columns: auto 1fr; gap: 8px; margin-bottom: 0; }
+.signal-grade-dialog dd { margin: 0; }
+.signal-notify-feedback { position: fixed; top: 66px; right: 14px; max-width: min(360px, calc(100vw - 28px)); padding: 10px 14px; z-index: 20; border: 1px solid var(--line); border-radius: 7px; color: var(--text); background: var(--bg-elevated); font-size: 12px; line-height: 1.6; pointer-events: none; }
 .signal-market-refresh { display: grid; place-items: center; width: 24px; height: 24px; color: var(--muted-dark); background: transparent; border-radius: 4px; }
 .signal-market-refresh:hover { color: var(--text); background: var(--panel-hover); }
 .signal-market-refresh:disabled { cursor: default; }
@@ -74,5 +86,5 @@
 .signal-market-error button { flex: none; padding: 3px 5px; border: 1px solid var(--line); border-radius: 4px; color: var(--text); background: transparent; }
 .signal-market-footer { display: flex; align-items: center; justify-content: space-between; flex: none; padding: 10px 12px; border-top: 1px solid var(--line); color: var(--muted-dark); font-size: 10px; }
 .signal-market-footer .status-light { width: 5px; height: 5px; margin-right: 6px; }
-@media (max-width: 700px) { .market-rail-top { padding-block: 8px; }.market-rail-switch button { min-height: 30px; }.signal-market-heading { display: none; }.signal-market-types { padding-bottom: 8px; }.signal-market-types button { padding-block: 5px; }.signal-market-periods { padding-block: 6px; }.signal-market-list-label { display: none; }.signal-market-footer { padding-block: 6px; } }
+@media (max-width: 700px) { .market-rail-top { padding-block: 8px; }.market-rail-switch button { min-height: 30px; }.signal-market-heading { padding-bottom: 2px; }.signal-market-types { padding-bottom: 8px; }.signal-market-types button { padding-block: 5px; }.signal-market-periods { padding-block: 6px; }.signal-market-list-label { display: none; }.signal-market-footer { padding-block: 6px; } }
 @media (prefers-reduced-motion: reduce) { .market-rail-switch::before, .market-rail-switch button { transition: none; } }
