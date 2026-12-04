@@ -1,3 +1,9 @@
+## 止盈策略卡片使用确认发布（2026-12-04，北京时间）
+
+源码提交 **`f725c4b`** 已推送 GitHub `codex/integrated-ios`。策略列表卡片进一步对齐交互：点击卡片内容弹出“确认使用”二次确认，确认后调用 set-active；右上角改为编辑图标，左侧为删除图标；去掉单独的“启用”按钮。启用中的卡片继续使用绿色边框和标题右侧“启用中”标签作为使用中状态，点击其内容不再弹确认。卡片仍显示标题与层级详情，列表宽度保持加宽。
+
+**验证与发布**：本地拦截策略列表返回一条启用、一条未启用策略，实测两张卡片均有左侧删除、右上编辑、无启用按钮；点击未启用卡片内容弹出“确认使用‘保守策略’策略吗？”并可取消关闭；点击编辑图标打开编辑弹窗并回填名称。前端 `npm test`、`tsc -b`、`npm run build`、`git diff --check` 通过。Web 静态 release **`trade-web-20261204-strategy-use-confirm-f725c4b`** 已原子切换到 `/opt/trade-tools-integrated/web/integrated/market`，目标 **47.80.22.243（首尔服务器）**；`expectedPrevious` 为 `trade-web-20261204-strategy-tp-lines-2778c54`、`expectedBackend` 为 `integrated-quick-b7b2f8e`，守卫实测匹配，后端未切换。发布包 tar SHA-256 `f09f329fc4673e61925e886dc6821dea15386832ec8fe954b7b7b377d2638b29`；双入口 index `2d485fbf253a9f88e61cb132e286c1f37790d8c5857d3233d00ca6ff60fc9ada`、JS `index-BZY9z3A2.js` `5097946d445994e5e5a9fb595402d7f9258a9d21ed09b6836085e124c0460c20`、CSS `index-DCW42Plb.css` `bc97181e8277d98a588f95422d5eecab4418726ac1a81e423b8ba40133b42c31` 与本地构建逐字节一致，`/integrated/v1/health` 的 database／migrations／scheduler 均为 true。未执行真实开平仓、划转或撤保护单；因浏览器面板未展开，未做截图像素级验收。旧 Web `trade-web-20261204-strategy-tp-lines-2778c54` 保留可回退；证据在忽略目录 `.integration-runtime/StrategyUseConfirmDec4/`。
+
 ## K 线策略减仓委托线发布（2026-12-04，北京时间）
 
 源码提交 **`2778c54`** 已推送 GitHub `codex/integrated-ios`。K 线新增策略减仓层级线：仅对运行中的策略、且 `reducePosition > 0` 的层级绘制绿色虚线，触发价按“开仓价 ± profitRR × 初始R（初始止损到开仓价）”计算，盈亏按“原始仓位 × 减仓百分比 × 价格差”计算，文案为用户指定格式 `减仓 50%浮盈 30U`。已执行层级按原始仓位与交易所剩余仓位比例自动隐藏，避免执行后的止盈单仍显示；策略取消或未运行时全部不显示。开仓绑定策略时后端已预挂 reduce-only 止盈算法单，本轮只补 Web K 线展示，不改下单/资金逻辑。
