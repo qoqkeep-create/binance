@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ChartLine, RefreshCw, Star } from "lucide-react";
+import { Activity, Check, RefreshCw, Star } from "lucide-react";
 import { fetchRecentSignals, filterRecentSignals, signalAge, signalsWithinRetentionWindow, signalIdentity, SIGNAL_INTERVAL_LABEL, SIGNAL_TYPES, type SignalRow } from "./lib/signals";
 import SignalNotificationButtons, { type SignalNotificationActions } from "./SignalNotificationButtons";
 import SignalContractLabel from "./SignalContractLabel";
@@ -96,6 +96,10 @@ export default function SignalMarketRail({ notificationActions, active, selected
   }, [recent, type, interval, config.intervals, targetSymbols, isWatchMode, watched]);
   const counts = useMemo(() => new Map(scopes.map((scope) => [scope.type, recent.filter((row) => row.signal_type === scope.type && scope.config.intervals.includes(row.interval) && scope.symbols.has(row.symbol)).length])), [recent, scopes]);
   const watchCount = useMemo(() => recent.filter((row) => watched.has(signalIdentity(row))).length, [recent, watched]);
+  const categories = [
+    { id: WATCH_TYPE, name: "观察列表", count: watchCount, Icon: Star },
+    ...SIGNAL_TYPES.map(({ id, name }) => ({ id, name, count: counts.get(id) ?? 0, Icon: Activity })),
+  ];
   const scanActive = isWatchMode ? scopes.some((scope) => scope.config.targetGroups.length > 0) : configured;
   const toggleWatch = (row: SignalRow) => {
     const id = signalIdentity(row);
@@ -108,12 +112,17 @@ export default function SignalMarketRail({ notificationActions, active, selected
       <button type="button" className="signal-market-refresh" aria-label="刷新最近信号" title="刷新最近信号" disabled={refreshing || !scanActive} onClick={() => setAttempt((value) => value + 1)}><RefreshCw size={13} className={refreshing ? "spin" : ""} /></button>
     </span></div>
     <div className="signal-market-types" role="group" aria-label="信号类型">
-      <button type="button" className={`signal-market-type-watch${isWatchMode ? " active" : ""}`} aria-pressed={isWatchMode} onClick={() => setType(WATCH_TYPE)}>
-        <span className="signal-market-type-icon signal-market-watch-icon"><Star size={14} aria-hidden="true" /></span><strong>观察列表</strong><span className="signal-market-count" aria-label="观察列表信号数量">{loaded ? watchCount : "—"}</span>
-      </button>
-      {SIGNAL_TYPES.map((candidate) => <button type="button" key={candidate.id} className={`signal-market-type-rule${type === candidate.id ? " active" : ""}`} aria-pressed={type === candidate.id} onClick={() => setType(candidate.id)}>
-        <span className="signal-market-type-icon"><ChartLine size={16} aria-hidden="true" /></span><strong>{candidate.name}</strong><span className="signal-market-count" aria-label={`${candidate.name}最新信号数量`}>{loaded ? counts.get(candidate.id) : "—"}</span>
-      </button>)}
+      {categories.map(({ id, name, count, Icon }) => (
+        <button key={id} type="button" className={id === WATCH_TYPE ? "signal-market-type-watch" : "signal-market-type-rule"}
+          aria-pressed={type === id} onClick={() => setType(id)}>
+          <Icon className="signal-market-type-icon" size={16} strokeWidth={1.8} aria-hidden="true" />
+          <span className="signal-market-type-name">
+            {name}
+            {type === id && <Check className="signal-market-type-check" size={12} strokeWidth={2.2} aria-hidden="true" />}
+          </span>
+          <span className="signal-market-count">{loaded ? count : "—"}</span>
+        </button>
+      ))}
     </div>
     <div className="signal-market-periods" role="group" aria-label="信号周期" style={{ gridTemplateColumns: `repeat(${activeIntervals.length + 1}, 1fr)` }}>
       {["all", ...activeIntervals].map((candidate) => <button type="button" key={candidate} className={(activeIntervals.includes(interval) ? interval : "all") === candidate ? "active" : ""} aria-pressed={(activeIntervals.includes(interval) ? interval : "all") === candidate} onClick={() => setInterval(candidate)} title={SIGNAL_INTERVAL_LABEL[candidate]}>{candidate === "all" ? "全部" : candidate === "1d" ? "1D" : candidate}</button>)}
