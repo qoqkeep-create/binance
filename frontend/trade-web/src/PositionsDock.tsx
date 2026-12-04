@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { LoaderCircle, X } from "lucide-react";
 import { tradeApi, isLongSide, type HistoryRow, type OrderRow, type PositionRow } from "./lib/tradeApi";
 import { projectedPositionPnl } from "./lib/positionPnl";
@@ -96,22 +96,16 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
   const [historyFilter, setHistoryFilter] = useState<HistoryFilter>("all");
   const historyFilterRef = useRef<HistoryFilter>("all");
   const [rendered, setRendered] = useState(open);
-  const [entering, setEntering] = useState(false);
+  const [expanded, setExpanded] = useState(open);
   const [dockHeight, setDockHeight] = useState<number | null>(null);
   const [resizing, setResizing] = useState(false);
   const dockRef = useRef<HTMLDivElement | null>(null);
   const resizeRef = useRef<{ pointerId: number; startY: number; startHeight: number } | null>(null);
-  const prevOpenRef = useRef(open);
 
   const dockBounds = useCallback(() => {
     const dock = dockRef.current;
     const workspace = dock?.parentElement;
-    const computed = dock ? window.getComputedStyle(dock) : null;
-    const responsiveMin = Math.min(DEFAULT_DOCK_HEIGHT, window.innerHeight * 0.58);
-    const configuredMin = Number.parseFloat(computed?.minHeight ?? "");
-    // The closing animation intentionally overrides CSS min-height to zero;
-    // keep the real floor available to keyboard/pointer input during that frame.
-    const min = Math.max(1, dock?.classList.contains("dock-closing") ? responsiveMin : configuredMin || responsiveMin);
+    const min = Math.min(DEFAULT_DOCK_HEIGHT, window.innerHeight * 0.58);
     // Leave a small chart viewport visible while resizing. The CSS height remains
     // responsive, but an explicit drag should be constrained to the current layout.
     const available = (workspace?.clientHeight || window.innerHeight) - 96;
@@ -185,21 +179,26 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
     setTpPriceRow(manualTpEdit.row);
   }, [manualTpEdit]);
 
-  useEffect(() => {
-    const wasOpen = prevOpenRef.current;
-    prevOpenRef.current = open;
-    if (!wasOpen && open) {
-      setRendered(true);
-      setEntering(true);
-      const id = requestAnimationFrame(() => requestAnimationFrame(() => setEntering(false)));
-      const fallback = window.setTimeout(() => setEntering(false), 500);
-      return () => { cancelAnimationFrame(id); window.clearTimeout(fallback); };
-    }
-    if (wasOpen && !open) {
+  useLayoutEffect(() => {
+    if (open) {
+      if (!rendered) {
+        setRendered(true);
+        return;
+      }
+      // Resolve the starting height before expanding, including a partly closed drawer.
+      dockRef.current?.getBoundingClientRect();
+      setExpanded(true);
+    } else {
+      setExpanded(false);
+      if (!rendered) return;
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        setRendered(false);
+        return;
+      }
       const timer = window.setTimeout(() => setRendered(false), 320);
       return () => window.clearTimeout(timer);
     }
-  }, [open]);
+  }, [open, rendered]);
 
   const loadList = useCallback(async (target: DockTab, filter: HistoryFilter, signal?: AbortSignal) => {
     if (target === "positions") return;
@@ -363,14 +362,14 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
   if (!rendered) {
     return tpPriceRow ? <TpPriceDialog row={tpPriceRow} initialPrice={tpInitialPrice} markPrice={prices[tpPriceRow.symbol] ?? num(tpPriceRow.current_price)} onClose={closeTpPrice} onDone={() => { closeTpPrice(); onChanged(); }} /> : null;
   }
-  const dockCollapsed = !open || entering;
+  const dockCollapsed = !open || !expanded;
   const profitRows = rows.filter((row) => positionPnl(row, prices) > 0);
   const lossRows = rows.filter((row) => positionPnl(row, prices) < 0);
   const profitPnl = profitRows.reduce((total, row) => total + positionPnl(row, prices), 0);
   const lossPnl = lossRows.reduce((total, row) => total + positionPnl(row, prices), 0);
   const totalPnl = rows.reduce((total, row) => total + positionPnl(row, prices), 0);
 
-  return <div ref={dockRef} className={`positions-dock${dockCollapsed ? " dock-closing" : ""}${resizing ? " is-resizing" : ""}`} style={dockHeight === null ? undefined : { height: `${dockHeight}px` }} role="dialog" aria-label="交易抽屉">
+  return <div ref={dockRef} className={`positions-dock${dockCollapsed ? " dock-closing" : ""}${resizing ? " is-resizing" : ""}`} style={dockCollapsed || dockHeight === null ? undefined : { height: `${dockHeight}px` }} role="dialog" aria-label="交易抽屉">
     <div className="positions-dock-topbar">
       <div className="positions-dock-tabs" role="tablist" aria-label="交易信息分类">
         {(["positions", "orders", "history"] as const).map((value) => <button key={value} type="button" role="tab" aria-selected={tab === value} className={`positions-dock-tab ${tab === value ? "active" : ""}`} onClick={() => { setTab(value); setNotice(""); }}>

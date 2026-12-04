@@ -115,13 +115,13 @@
 
 .view-mode {
   position: absolute;
-  right: max(4px, calc(var(--view-mode-axis-width, 70px) - 52px));
+  left: calc(100% - max(52px, var(--view-mode-axis-width, 70px) - 4px));
+  right: 2px;
   bottom: 6px;
   z-index: 5;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 48px;
   height: 22px;
   padding: 0;
   border: 0;

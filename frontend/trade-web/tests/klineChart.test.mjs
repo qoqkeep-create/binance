@@ -108,11 +108,11 @@ if (!styles.includes(".timeframe.active::after") || styles.includes(".timeframe.
 }
 {
   const vmBlock = klineCss.slice(klineCss.indexOf(".view-mode {"), klineCss.indexOf(".view-mode:hover"));
-  if (!vmBlock.includes("position: absolute") || !vmBlock.includes("bottom:") || !vmBlock.includes("right: max(4px, calc(var(--view-mode-axis-width, 70px) - 52px))") || !vmBlock.includes("z-index: 5")) {
-    throw new Error("自动/手动 must float at the chart bottom-right corner, inset into the price axis with room at the right edge");
+  if (!vmBlock.includes("position: absolute") || !vmBlock.includes("bottom:") || !vmBlock.includes("left: calc(100% - max(52px, var(--view-mode-axis-width, 70px) - 4px))") || !vmBlock.includes("right: 2px;") || !vmBlock.includes("z-index: 5")) {
+    throw new Error("自动 must extend from the original price-axis anchor to the right chart inset");
   }
-  if (!vmBlock.includes("height: 22px") || !vmBlock.includes("width: 48px") || !vmBlock.includes("background: color-mix(in srgb, var(--line) 42%, transparent)")) {
-    throw new Error("自动/手动 inactive state must use a compact gray chip slightly shorter and wider than the old text button");
+  if (!vmBlock.includes("height: 22px") || !vmBlock.includes("justify-content: center") || !vmBlock.includes("background: color-mix(in srgb, var(--line) 42%, transparent)")) {
+    throw new Error("自动 must center its label in the compact price-axis button");
   }
   const toolbarBlock = source.slice(source.indexOf('<div className="toolbar-right">'), source.indexOf("</div>", source.indexOf('<div className="toolbar-right">')));
   if (toolbarBlock.includes("view-mode") || !source.includes("kline-stage")) {
