@@ -1,3 +1,13 @@
+## Web 资金归集与账户同步发布（2026-12-04，北京时间）
+
+源码 `cbec1e941f69a117699ba7289b37e57fe6e305f7` 已推送 GitHub `codex/integrated-ios`。47.80.22.243（首尔服务器）19:30 完成后端快速同源发布，四应用从 `integrated-quick-b7b2f8e` 切换为 `integrated-quick-cbec1e9`；随后 Web 从 `trade-web-20261204-light-controls-f04cbf6` 原子切换至 `trade-web-20261204-capital-account-cbec1e9`。静态资源取固定提交快照单独构建；发布同时锁定后端／Web，并校验前一 Web 和新后端版本。旧 release 保留可回退。
+
+交付包含账户资产卡的资金三页签、三个划转方向、主账户收款管理、子账户自动归属、历史统计／分页／显式同步、原 UUID 与旧流水恢复；账户退出登录行移除，策略和止损金额整行可点击，多空工具上下文字条移至框外。后端补齐六个导航值与 KDJ／jColor 设置契约，消除进入账户后“个人设置选项无效”和完整指标设置被拒绝的问题。完整同源版本也纳入此前已推送的 MACD 唯一最高评级代码；首尔仍按普通整合模式运行。
+
+本地 Web 全套测试及生产构建、设置 26 项、资金 110 项、信号 85 项隔离测试、Django check／migration 漂移检查和 `git diff --check` 通过。浏览器使用真实组件与网络替身完成交互、深浅色、计划变更及原编号恢复验收，范围见 [开发](development.md#web-资金归集与账户交互2026-12-04)。本次无新增迁移，快速发布保留 MySQL／Redis 实例。六容器 healthy，数据库／迁移／调度检查均为 true。
+
+域名 `ba.wow211.com` 与 IP 两入口各 6 个静态文件，12 项 SHA-256 全部与发布包一致；tar SHA-256 为 `bff86814af3ba6e2af529c75d18c70b949957018614f1a24181f4b6d172c02c9`。运行中的 API 容器额外执行纯设置校验，接受账户导航、BOLL 关闭和 KDJ 字段，未写用户偏好。部署／浏览器／资源证据位于忽略目录 `.integration-runtime/WebCapitalDec4/`，预检在 `.integration-runtime/CapitalSweepDec4/`。未执行真实开平仓、划转或撤保护单，真实资金到账不在本次验证范围内。
+
 ## Web 行情浅色主题发布（2026-12-04，北京时间）
 
 源码 `f04cbf6` 已推送到 GitHub 的 `codex/integrated-ios`，47.80.22.243（首尔服务器）已将 Web 从 `trade-web-20261204-chart-pointer-8cb31cd` 切换至 `trade-web-20261204-light-controls-f04cbf6`。域名和 IP 入口各 6 个静态文件与构建包的 SHA-256 一致，数据库、迁移和调度健康检查通过。
