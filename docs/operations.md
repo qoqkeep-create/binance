@@ -1,3 +1,9 @@
+## 测量工具说明文字放大发布（2026-12-04，北京时间）
+
+源码提交 **`e4f32e8`** 已推送 GitHub `codex/integrated-ios`。做多／做空测量工具放置并选中后，开仓线上方的说明条（入场价 · RR · 盈亏，`.position-tool-stats`）字号由 8px 放大一倍到 16px；止盈／止损行的价格标签仍保持 8px，未改布局、拖拽或计算逻辑。Computed 实测字号 16px、行高 22.4px、高度 28px。
+
+**发布与并发处理**：首次发布被 Web 版本守卫拒绝，因为并发会话已上线 **`trade-web-20261204-grade-watch-b7b2f8e`** 与后端 **`integrated-quick-b7b2f8e`**。确认这两个提交均包含在本轮 HEAD `e4f32e8` 的祖先中后，基于当前 HEAD 重新打包，`expectedPrevious` 改为该 Web release、`expectedBackend` 改为该后端 release 再切换，未覆盖并发改动。Web 静态 release **`trade-web-20261204-stats-16px-e4f32e8`** 已原子切换到 `/opt/trade-tools-integrated/web/integrated/market`，目标 **47.80.22.243（首尔服务器）**；发布包 tar SHA-256 `b74f6685bb9aed036c03f66ad22436380e9d7ee8172b4782c991d4f2958f6465`。双入口 `https://ba.wow211.com/integrated/market/` 与 `https://47.80.22.243/integrated/market/` 的 index `5bab16df7626d2dc000c9e6c818cd4cf8b7c3802c996e2c765934a9a12c3f3ac`、JS `index-Dz3F-1Pr.js` `535efa392276043f12558ebf44aa4da679171498794cdddc63d80d615b473e94`、CSS `index-CRzS3iYy.css` `6205d50fd61c618864583cc27823164b61c41807ed027a43f51e9953aa4eecbb` 与本地构建逐字节一致，`/integrated/v1/health` 的 database／migrations／scheduler 均为 true。前端 `npm test`、`tsc -b`、`npm run build`、`git diff --check` 通过；未执行真实开平仓、划转或撤保护单。因浏览器面板未展开，未做截图像素级验收。旧 Web `trade-web-20261204-grade-watch-b7b2f8e` 保留可回退；证据在忽略目录 `.integration-runtime/Stats16Dec4/`。
+
 ## 手动止盈线拖拽与盈亏口径修复发布（2026-12-04，北京时间）
 
 源码提交 **`47a8079`** 已推送 GitHub `codex/integrated-ios`。K 线手动止盈线（暗橙 `manual-tp`）的左侧文字卡片改为可上下拖动：只允许多单向上、空单向下，拖动中实时预览新价格和盈亏，并以行情现价（与设置弹窗同一 `priceMap` 值）为边界，价格按价格轴精度取整；松手后恢复真实止盈线并弹出原“设置止盈”弹窗，预填拖动价格，继续保留只做 Maker／市价选择、现价方向和后端二次校验。弹窗确认后走既有止盈命令与幂等链路；取消或关闭不改变真实止盈。抽屉关闭时也能从 K 线打开该弹窗。未新增资金接口，未改自动平仓或止损逻辑。
