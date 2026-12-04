@@ -1,3 +1,9 @@
+## Web 行情浅色主题发布（2026-12-04，北京时间）
+
+源码 `f04cbf6` 已推送到 GitHub 的 `codex/integrated-ios`，47.80.22.243（首尔服务器）已将 Web 从 `trade-web-20261204-chart-pointer-8cb31cd` 切换至 `trade-web-20261204-light-controls-f04cbf6`。域名和 IP 入口各 6 个静态文件与构建包的 SHA-256 一致，数据库、迁移和调度健康检查通过。
+
+Chrome 从线上域名加载发布资源，使用隔离行情和评级样本复验顶部导航、两种左栏选中状态、周期栏、助手与止损价按钮，并核验侧栏、历史验证和弹窗三处「优」的文字颜色。桌面和 390 像素宽度的周期栏均为白底。
+
 ## Web K 线十字线与划线修复发布（2026-12-04，北京时间）
 
 `8cb31cd` 已推送至 GitHub 的 `codex/integrated-ios`。47.80.22.243（首尔服务器）已从 `trade-web-20261204-signal-bell-grade-5740c79` 原子切换至 `trade-web-20261204-chart-pointer-8cb31cd`。线上域名和 IP 入口的 6 个文件与发布包逐项一致，数据库、迁移及调度健康检查通过。
