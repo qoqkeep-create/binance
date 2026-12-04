@@ -74,6 +74,7 @@ _INDICATOR_FIELDS = {
     "boll": {"enabled", "period", "multiplier", "upColor", "midColor", "lowColor"},
     "macd": {"enabled", "fast", "slow", "signal", "difColor", "deaColor", "upColor", "downColor"},
     "stoch": {"enabled", "rsi", "stoch", "k", "d", "kColor", "dColor"},
+    "kdj": {"enabled", "period", "k", "d", "kColor", "dColor", "jColor"},
 }
 _HEX_COLOR = re.compile(r"#[0-9a-fA-F]{6}")
 
@@ -110,7 +111,7 @@ def _validate_indicator_settings(value: object) -> dict:
                     continue
                 checked[field] = [_indicator_number(period, minimum=1, maximum=500, integer=True) for period in item]
                 continue
-            elif field in {"upColor", "downColor", "fillUpColor", "fillDownColor", "midColor", "lowColor", "difColor", "deaColor", "kColor", "dColor"}:
+            elif field in {"upColor", "downColor", "fillUpColor", "fillDownColor", "midColor", "lowColor", "difColor", "deaColor", "kColor", "dColor", "jColor"}:
                 item = _indicator_color(item)
             elif field == "fillOpacity":
                 item = _indicator_number(item, minimum=0, maximum=1)
@@ -169,7 +170,7 @@ def validate_patch(value: object) -> dict:
         raise SettingsValidationError("设置须为 JSON 对象。")
     enums = {
         "theme": {"dark", "light"},
-        "activeNav": {"行情", "信号", "引擎"},
+        "activeNav": {"行情", "信号", "引擎", "历史", "账户", "记事"},
         "marketGroup": {"top20", "watchlist", "alts", "gainers", "losers", "nearHigh", "nearLow"},
         "assistantTopInterval": {"2m", "5m", "10m"},
     }

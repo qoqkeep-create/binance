@@ -1,0 +1,56 @@
+.capital-account-backdrop { z-index: 100; padding: 20px; }
+.capital-account-editor { width: min(480px, 100%); max-height: calc(100svh - 40px); overflow-y: auto; outline: none; padding: 20px; gap: 18px; font: 13px var(--font-ui); }
+.capital-account-editor > header strong { font-size: 15px; font-weight: 600; }
+.capital-account-editor > header button { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 4px; }
+.capital-account-editor > header button:hover { color: var(--text); background: var(--panel-hover); }
+.capital-account-form { display: flex; flex-direction: column; gap: 16px; }
+.capital-account-form > p, .capital-account-editor > p { line-height: 1.8; }
+.capital-account-form > label { display: flex; flex-direction: column; gap: 8px; color: var(--text); font-size: 12px; }
+.capital-account-form input, .capital-account-form select { width: 100%; min-width: 0; min-height: 39px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 5px; color: var(--text); background: var(--bg); outline: none; font: 12px var(--font-ui); }
+.capital-account-form input:focus, .capital-account-form select:focus { border-color: var(--line-bright); }
+.capital-account-form input::placeholder { color: var(--muted-dark); }
+.capital-account-help { margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); background: var(--bg); font-size: 12px; line-height: 1.8; }
+.capital-account-editor footer { margin-top: 2px; display: flex; gap: 8px; }
+.capital-account-editor footer button { flex: 1; min-height: 36px; }
+.capital-account-editor footer .capital-clear { color: var(--red); }
+.capital-account-editor button:disabled, .capital-account-form input:disabled, .capital-account-form select:disabled, .capital-history button:disabled { opacity: .5; cursor: default; }
+.capital-account-editor button:focus-visible, .capital-history button:focus-visible { outline: 2px solid var(--action-bg); outline-offset: 3px; }
+.capital-details-notice { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--red) 35%, var(--line)); border-radius: 6px; color: var(--red); background: color-mix(in srgb, var(--red) 5%, transparent); font: 12px/1.8 var(--font-ui); }
+.capital-details-notice button { flex: none; padding: 4px 7px; border: 1px solid var(--line); border-radius: 4px; color: var(--text); background: transparent; }
+.capital-history { min-width: 0; display: flex; flex-direction: column; gap: 14px; color: var(--text); font: 12px var(--font-ui); }
+.capital-history-summary { border: 1px solid var(--line); border-radius: 6px; background: var(--bg); overflow: hidden; }
+.capital-history-summary-top { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 0; color: var(--muted); font-size: 11px; }
+.capital-history-account-type { padding: 3px 7px; border: 1px solid var(--line); border-radius: 4px; }
+.capital-history-net { display: flex; flex-direction: column; gap: 7px; padding: 14px 16px 18px; }
+.capital-history-net > span, .capital-history-totals span { color: var(--muted); font-size: 12px; }
+.capital-history-net > strong { color: var(--text); font-size: 27px; line-height: 1.25; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.capital-history-net small { margin-left: 8px; color: var(--muted); font-size: 11px; font-weight: 400; }
+.capital-history-totals { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--line); }
+.capital-history-totals > div { min-width: 0; display: flex; flex-direction: column; gap: 7px; padding: 14px 16px; }
+.capital-history-totals > div + div { border-left: 1px solid var(--line); }
+.capital-history-totals strong { color: var(--text); font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.capital-history-totals small { color: var(--muted); font-size: 10px; font-weight: 400; }
+.capital-history-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 4px; }
+.capital-history-heading > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 9px; }
+.capital-history-heading strong { font-size: 13px; font-weight: 600; }
+.capital-history-heading span { color: var(--muted); font-size: 11px; }
+.capital-history-heading button, .capital-history-pagination button { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; min-height: 31px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 5px; color: var(--text); background: transparent; font-size: 11px; }
+.capital-history-heading button:hover:not(:disabled), .capital-history-pagination button:hover:not(:disabled) { border-color: var(--line-bright); background: var(--panel-hover); }
+.capital-history-sync { margin-top: -7px; color: var(--muted-dark); font-size: 11px; line-height: 1.7; }
+.capital-history-sync.is-error { color: var(--red); }
+.capital-history-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; }
+.capital-history-table { width: 100%; border-collapse: collapse; text-align: left; }
+.capital-history-table th { padding: 10px 12px; color: var(--muted); background: var(--bg); font-size: 11px; font-weight: 400; white-space: nowrap; }
+.capital-history-table th:last-child, .capital-history-table td:last-child { text-align: right; }
+.capital-history-table td { padding: 12px; border-top: 1px solid var(--line); font-size: 12px; }
+.capital-history-table td > small { display: block; margin-top: 5px; color: var(--muted); font-size: 10px; }
+.capital-history-table td time { white-space: nowrap; font-size: 11px; }
+.capital-history-table td strong { white-space: nowrap; font-weight: 500; font-variant-numeric: tabular-nums; }
+.capital-history-table td strong small { color: var(--muted); font-size: 10px; font-weight: 400; }
+.capital-history-route { display: flex; align-items: center; gap: 7px; min-width: 100px; }
+.capital-history-route > svg { flex: none; color: var(--muted); }
+.capital-history-route span { line-height: 1.6; }
+.capital-history-empty { display: grid; place-items: center; min-height: 150px; padding: 20px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); background: var(--bg); }
+.capital-history-pagination { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 7px; }
+.capital-history-pagination > span { margin-right: auto; color: var(--muted); font-size: 11px; }
+@media (max-width: 540px) { .capital-account-backdrop { padding: 12px; }.capital-account-editor { padding: 16px; max-height: calc(100svh - 24px); }.capital-history-table th, .capital-history-table td { padding: 10px 8px; }.capital-history-table { min-width: 460px; }.capital-history-net > strong { font-size: 23px; }.capital-history-totals > div { padding: 12px; } }

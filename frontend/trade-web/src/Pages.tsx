@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { RefreshCw, X } from "lucide-react";
 import { useAccount } from "./AccountProvider";
 import { AccountRow, StopLossDialog, StrategyDialog, type StrategyRow } from "./AccountDialogs";
+import { CapitalSweepDialog } from "./CapitalSweepDialog";
 import { tradeApi, isLongSide, type PositionStrategyLevel, type HistoryRow, type OrderRow, type AccountInfo, type Profile, type ApiInfo } from "./lib/tradeApi";
 
 const num = (value: number | string | null | undefined) => {
@@ -144,7 +145,7 @@ export function HistoryPage() {
 }
 
 export function AccountPage({ focus }: { focus?: { kind: "stop-loss" | "strategy"; at: number } | null }) {
-  const { logout } = useAccount();
+  const { user } = useAccount();
   const [info, setInfo] = useState<AccountInfo | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [api, setApi] = useState<ApiInfo | null>(null);
@@ -154,6 +155,7 @@ export function AccountPage({ focus }: { focus?: { kind: "stop-loss" | "strategy
   const [notice, setNotice] = useState("");
   const [stopDialogOpen, setStopDialogOpen] = useState(false);
   const [strategyDialogOpen, setStrategyDialogOpen] = useState(false);
+  const [capitalOpen, setCapitalOpen] = useState(false);
   const [strategies, setStrategies] = useState<StrategyRow[]>([]);
   const [bindOpen, setBindOpen] = useState(false);
   const [bindForm, setBindForm] = useState({ alias: "", api_key: "", secret_key: "" });
@@ -222,6 +224,7 @@ export function AccountPage({ focus }: { focus?: { kind: "stop-loss" | "strategy
           <div><span>现货钱包</span><strong>{fmt(info?.spot_balance)} U</strong></div>
           <div><span>资金钱包</span><strong>{fmt(info?.funding_balance)} U</strong></div>
         </div>
+        {profile?.position_mode !== "lead" && <div className="pg-row"><span>划转、转账与资金记录</span><button type="button" disabled={api?.status !== 1} onClick={() => setCapitalOpen(true)}>归集余额</button></div>}
       </section>
       <section className="pg-card">
         <header><strong>{profile?.display_name || profile?.username || "账户"}</strong><span className="pg-tag">{profile?.position_mode === "lead" ? "带单" : "合约"}</span></header>
@@ -250,9 +253,7 @@ export function AccountPage({ focus }: { focus?: { kind: "stop-loss" | "strategy
       </section>
       <StopLossDialog open={stopDialogOpen} onClose={() => setStopDialogOpen(false)} onSaved={() => void load(false)} />
       <StrategyDialog open={strategyDialogOpen} onClose={() => setStrategyDialogOpen(false)} onChanged={() => void load(false)} />
-      <section className="pg-card">
-        <div className="pg-row"><span>退出登录</span><button type="button" className="is-danger" onClick={() => { void logout().catch(() => undefined).finally(() => window.location.reload()); }}>退出</button></div>
-      </section>
+      {capitalOpen && user && api?.status === 1 && profile?.position_mode !== "lead" && <CapitalSweepDialog key={`${user.id}:${api.api_key_masked}:${api.alias}`} scope={`${user.id}:ordinary:${api.api_key_masked}:${api.alias}`} onClose={() => setCapitalOpen(false)} onUpdated={() => void load(false)} />}
       {confirmUnbind && <div className="pg-confirm-backdrop">
         <div className="pg-confirm" role="dialog" aria-modal="true">
           <header><strong>解除绑定</strong><button type="button" aria-label="关闭" onClick={() => setConfirmUnbind(false)}><X size={15} /></button></header>

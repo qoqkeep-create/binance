@@ -414,11 +414,11 @@ export function StrategyDialog({ open, onClose, onChanged }: { open: boolean; on
 }
 
 export function AccountRow({ label, value, onClick, ariaLabel }: { label: string; value: string; onClick: () => void; ariaLabel: string }) {
-  return <div className="pg-row acct-row">
+  return <button type="button" className="pg-row acct-row acct-row-button" onClick={onClick} aria-label={ariaLabel}>
     <span>{label}</span>
-    <button type="button" onClick={onClick} aria-label={ariaLabel}>
+    <span className="acct-row-value">
       <strong>{value}</strong>
       <ChevronRight size={13} aria-hidden="true" />
-    </button>
-  </div>;
+    </span>
+  </button>;
 }

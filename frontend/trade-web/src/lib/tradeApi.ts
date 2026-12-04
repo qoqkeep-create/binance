@@ -1,5 +1,6 @@
 import { accountApi, getAccessToken } from "./account.js";
 import { apiPath, v1Path } from "./runtime.js";
+import type { CapitalAccount, CapitalAction, CapitalNormalizeInput, CapitalPreview, CapitalWalletExecute, TransferHistoryPage } from "./capitalSweep.js";
 
 interface Envelope<T> { code: number; message?: string; data: T }
 
@@ -24,8 +25,8 @@ async function request<T>(url: string, init: RequestInit = {}, retry = true): Pr
 }
 
 const get = <T>(path: string, signal?: AbortSignal) => request<T>(v1Path(path), { signal });
-const post = <T>(path: string, body: unknown, headers?: Record<string, string>) =>
-  request<T>(v1Path(path), { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
+const post = <T>(path: string, body: unknown, headers?: Record<string, string>, signal?: AbortSignal) =>
+  request<T>(v1Path(path), { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body), signal });
 const del = <T>(path: string, body: unknown) =>
   request<T>(v1Path(path), { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
@@ -89,6 +90,18 @@ export const tradeApi = {
   setStopLoss: (amount: number) => post<unknown>("/account/stop-loss", { amount: String(amount) }),
   getStopLoss: (signal?: AbortSignal) => get<{ current_amount: string; pending_amount: string | null; pending_from_amount: string | null; pending_effective_at: string | null; countdown_seconds: number; minimum_amount: string; maximum_amount: string }>("/account/stop-loss", signal),
   cancelStopLoss: () => post<unknown>("/account/stop-loss/cancel", {}),
+  capitalAccount: (signal?: AbortSignal) => get<CapitalAccount>("/account/capital-collect-account", signal),
+  saveCapitalAccount: (body: { capital_collect_address: string; capital_collect_network: string }) =>
+    post<CapitalAccount>("/account/capital-collect-account", body),
+  capitalWalletPrecheck: (action: CapitalAction, signal?: AbortSignal) =>
+    post<CapitalPreview>("/trade/capital/wallet/precheck", { action }, undefined, signal),
+  capitalWalletExecute: (body: CapitalWalletExecute) => post<CapitalPreview>("/trade/capital/wallet/execute", body),
+  capitalPrecheck: (signal?: AbortSignal) =>
+    post<CapitalPreview>("/trade/capital/precheck", { purpose: "manual_sweep" }, undefined, signal),
+  capitalNormalize: (body: CapitalNormalizeInput) => post<CapitalPreview>("/trade/capital/normalize", body),
+  transferHistory: (page: number, signal?: AbortSignal) =>
+    get<TransferHistoryPage>(`/account/transfer-history?page=${page}&page_size=20`, signal),
+  syncTransferHistory: () => post<TransferHistoryPage>("/account/transfer-history/sync", {}),
   strategyList: (signal?: AbortSignal) => get<Array<{ id: string; name: string; is_active: boolean; levels: unknown[] }>>("/strategy/list", signal),
   strategySave: (body: { strategy_id?: string; name: string; levels: unknown[] }) => post<unknown>("/strategy/save", body),
   strategyDelete: (strategyId: string) => post<unknown>("/strategy/delete", { strategy_id: strategyId }),

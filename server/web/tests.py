@@ -97,6 +97,60 @@ class WebSettingsTests(TestCase):
         invalid = self.client.patch("/api/web/settings", {"patch": {"role": "admin"}, "baseVersion": 0}, format="json")
         self.assertEqual(invalid.status_code, 400)
 
+    def test_all_web_navigation_pages_persist_and_allow_later_settings_updates(self):
+        version = 0
+        for page in ("行情", "信号", "引擎", "历史", "账户", "记事"):
+            with self.subTest(page=page):
+                saved = self.client.patch("/api/web/settings", {
+                    "patch": {"activeNav": page}, "baseVersion": version,
+                }, format="json")
+                self.assertEqual(saved.status_code, 200)
+                version += 1
+                self.assertEqual(saved.data["data"]["version"], version)
+                self.assertEqual(self.client.get("/api/web/settings").data["data"]["settings"]["activeNav"], page)
+                followup = self.client.patch("/api/web/settings", {
+                    "patch": {"theme": "light"}, "baseVersion": version,
+                }, format="json")
+                self.assertEqual(followup.status_code, 200)
+                version += 1
+                self.assertEqual(followup.data["data"]["settings"]["activeNav"], page)
+        for invalid_page in ("admin", "", None, 1):
+            with self.subTest(invalid_page=invalid_page):
+                rejected = self.client.patch("/api/web/settings", {
+                    "patch": {"activeNav": invalid_page}, "baseVersion": version,
+                }, format="json")
+                self.assertEqual(rejected.status_code, 400)
+        self.assertEqual(self.client.get("/api/web/settings").data["data"]["version"], version)
+
+    def test_kdj_settings_and_other_indicator_changes_persist_together(self):
+        indicators = {
+            "ema": {"enabled": True, "periods": [21, 55, 144], "colors": ["#00A88F", "#3860F6", "#71269C"]},
+            "supertrend": {"enabled": True, "period": 10, "multiplier": 6, "upColor": "#00A88F", "downColor": "#F63C55", "fillUpColor": "#00A88F", "fillDownColor": "#F63C55", "fillOpacity": 0.16},
+            "boll": {"enabled": False, "period": 20, "multiplier": 2, "upColor": "#F0B90B", "midColor": "#00A88F", "lowColor": "#F63C55"},
+            "macd": {"enabled": True, "fast": 12, "slow": 26, "signal": 9, "difColor": "#00A88F", "deaColor": "#71269C", "upColor": "#00A88F", "downColor": "#F63C55"},
+            "stoch": {"enabled": True, "rsi": 14, "stoch": 14, "k": 3, "d": 3, "kColor": "#00A88F", "dColor": "#71269C"},
+            "kdj": {"enabled": False, "period": 9, "k": 3, "d": 3, "kColor": "#00A88F", "dColor": "#3860F6", "jColor": "#71269C"},
+        }
+        saved = self.client.patch("/api/web/settings", {
+            "patch": {"chart": {"interval": "15m", "indicators": indicators}}, "baseVersion": 0,
+        }, format="json")
+        self.assertEqual(saved.status_code, 200)
+        self.assertEqual(self.client.get("/api/web/settings").data["data"]["settings"]["chart"]["indicators"], indicators)
+        indicators["kdj"].update({"enabled": True, "period": 14, "jColor": "#123456"})
+        changed = self.client.patch("/api/web/settings", {
+            "patch": {"chart": {"indicators": indicators}}, "baseVersion": 1,
+        }, format="json")
+        self.assertEqual(changed.status_code, 200)
+        self.assertEqual(self.client.get("/api/web/settings").data["data"]["settings"]["chart"]["indicators"], indicators)
+
+    def test_kdj_rejects_invalid_period_color_and_unknown_fields(self):
+        for fields in ({"period": 0}, {"jColor": "red"}, {"enabled": "false"}, {"unknown": True}):
+            with self.subTest(fields=fields):
+                rejected = self.client.patch("/api/web/settings", {
+                    "patch": {"chart": {"indicators": {"kdj": fields}}}, "baseVersion": 0,
+                }, format="json")
+                self.assertEqual(rejected.status_code, 400)
+
     def test_watchlist_market_group_is_persisted_by_settings_api(self):
         response = self.client.patch(
             "/api/web/settings",

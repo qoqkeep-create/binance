@@ -529,10 +529,10 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
           <div className="position-tool-edge left-edge" style={{ top: boxTop, height: boxHeight }} {...toolPress((event) => beginHandle(event, position.id, "leftX"))} />
           <div className="position-tool-edge right-edge" style={{ top: boxTop, height: boxHeight }} {...toolPress((event) => beginHandle(event, position.id, "rightX"))} />
           <div className="position-tool-line entry" style={{ top: `${yEntry}px` }} {...toolPress((event) => beginHandle(event, position.id, "entryY"))} />
-          <div className="position-tool-line target-line" style={{ top: `${yTarget}px` }} {...toolPress((event) => beginHandle(event, position.id, "targetY"))}>
+          <div className={`position-tool-line target-line ${topHandle === "targetY" ? "label-above" : "label-below"}`} style={{ top: `${yTarget}px` }} {...toolPress((event) => beginHandle(event, position.id, "targetY"))}>
             {interactive && <span>止盈 {formatPrice(metrics.targetPrice)}</span>}
           </div>
-          <div className="position-tool-line stop-line" style={{ top: `${yStop}px` }} {...toolPress((event) => beginHandle(event, position.id, "stopY"))}>
+          <div className={`position-tool-line stop-line ${topHandle === "stopY" ? "label-above" : "label-below"}`} style={{ top: `${yStop}px` }} {...toolPress((event) => beginHandle(event, position.id, "stopY"))}>
             {interactive && <span>止损 {formatPrice(metrics.stopPrice)}</span>}
           </div>
           <div className="position-tool-stats" style={{ top: `${yEntry}px` }}>入场 {formatPrice(metrics.entryPrice)} · RR {metrics.riskReward.toFixed(2)} · {formatMoney(metrics.openPnl)}</div>

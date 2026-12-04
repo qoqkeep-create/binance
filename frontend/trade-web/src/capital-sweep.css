@@ -1,0 +1,73 @@
+.capital-backdrop { padding: 20px; }
+.acct-row-button { width: 100%; border: 0; background: transparent; text-align: left; cursor: pointer; font: 13px var(--font-ui); color: var(--text); }
+.acct-row-button:hover { background: var(--bg-elevated); }
+.acct-row-button:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; border-radius: 5px; }
+.acct-row-value { display: flex; align-items: center; gap: 6px; color: var(--text); }
+.acct-row-value strong { font-weight: 600; }
+.acct-row-value svg { color: var(--muted); }
+.pg-confirm.capital-dialog { width: min(720px, 96vw); max-height: min(760px, 92dvh); padding: 0; gap: 0; outline: none; overflow: hidden; font: 13px var(--font-ui); box-shadow: 0 20px 70px #0005; }
+.capital-heading { padding: 18px 20px; border-bottom: 1px solid var(--line); flex: none; }
+.capital-heading > div { display: flex; align-items: center; gap: 9px; }
+.capital-heading strong { font-size: 16px; font-weight: 600; }
+.capital-heading svg { color: var(--green); }
+.capital-heading > button { display: grid; place-items: center; width: 28px; height: 28px; cursor: pointer; }
+.capital-heading > button svg { color: var(--muted); }
+.capital-dialog .capital-tabs { margin: 16px 20px 0; flex: none; align-self: flex-start; }
+.capital-tabs button { min-width: 88px; min-height: 34px; }
+.capital-body { padding: 20px; display: flex; flex-direction: column; gap: 16px; overflow-y: auto; min-height: 240px; overscroll-behavior: contain; }
+.capital-body h3 { font-size: 15px; margin: 0; }
+.capital-columns { display: grid; grid-template-columns: 1.1fr 1fr; gap: 14px; }
+.capital-card { padding: 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.capital-section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.capital-section-head > strong { font-size: 13px; font-weight: 500; }
+.capital-text-button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; border: 0; background: transparent; color: var(--green); padding: 4px 0; cursor: pointer; font: 12px var(--font-ui); }
+.capital-route-select { display: flex; flex-direction: column; gap: 7px; }
+.capital-route-select > span { font-size: 11px; color: var(--muted); }
+.capital-route-select select { width: 100%; color: var(--text); background: var(--panel); border: 1px solid var(--line-bright); border-radius: 6px; padding: 9px 10px; font: 13px var(--font-ui); }
+.capital-wallet-row, .capital-money-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.capital-wallet-row > span, .capital-money-row > span { color: var(--muted); flex-shrink: 0; }
+.capital-wallet-row strong, .capital-money-row strong { font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; text-align: right; }
+.capital-wallet-row small, .capital-money-row small { color: var(--muted); font-size: 10px; font-weight: 400; }
+.capital-route-arrow { display: flex; align-items: center; gap: 8px; color: var(--muted-dark); font-size: 11px; }
+.capital-route-arrow svg { width: 28px; height: 28px; padding: 6px; border-radius: 50%; background: var(--panel); }
+.capital-amount-card { justify-content: center; }
+.capital-amount-card > span { color: var(--muted); }
+.capital-amount { font-size: 30px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.capital-amount small { font: 11px var(--font-ui); color: var(--muted); margin-left: 6px; }
+.capital-amount-card > p { line-height: 1.7; color: var(--muted); }
+.capital-cap { font-size: 11px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 12px; }
+.capital-money-row.is-emphasis { border-top: 1px solid var(--line); padding-top: 16px; }
+.capital-money-row.is-emphasis strong { font-size: 23px; color: var(--green); }
+.capital-add-account { display: flex; align-items: center; gap: 10px; flex-direction: column; min-height: 130px; justify-content: center; border: 1px dashed var(--line-bright); border-radius: 6px; background: transparent; color: var(--green); cursor: pointer; font: 13px var(--font-ui); }
+.capital-add-account > span { color: var(--muted); font-size: 12px; }
+.capital-recipient { display: flex; align-items: center; gap: 12px; min-height: 55px; }
+.capital-recipient > svg { color: var(--green); flex: none; }
+.capital-recipient > div { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.capital-recipient strong { font-weight: 500; }
+.capital-recipient span { color: var(--muted); overflow-wrap: anywhere; font-size: 12px; }
+.capital-dialog p.capital-help { font-size: 12px; line-height: 1.7; color: var(--muted); }
+.capital-status, .capital-success { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); }
+.capital-success { padding: 12px; background: color-mix(in srgb, var(--green) 10%, transparent); color: var(--green); border-radius: 6px; }
+.capital-dialog p.capital-notice { color: var(--red); font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }
+.capital-dialog .capital-footer { padding: 14px 20px; border-top: 1px solid var(--line); align-items: center; justify-content: space-between; flex: none; background: var(--panel); }
+.capital-footer > span { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
+.capital-dialog .capital-footer > button { min-width: 180px; min-height: 38px; font-size: 13px; }
+.capital-dialog button:disabled { opacity: .45; cursor: default; }
+.capital-dialog button:focus-visible, .capital-dialog select:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
+.capital-legacy-address { display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
+.capital-legacy-address span { color: var(--muted); }
+.capital-legacy-address strong { overflow-wrap: anywhere; font-weight: 500; }
+.capital-confirm-actions { display: flex; gap: 10px; }
+.capital-confirm-actions button { flex: 1; border: 1px solid var(--line); border-radius: 6px; padding: 8px; background: transparent; color: var(--text); font: 13px var(--font-ui); }
+.capital-confirm-actions button.is-long { background: var(--action-bg); color: var(--action-text); border-color: var(--action-bg); }
+@media (max-width: 600px) {
+  .capital-backdrop { padding: 8px; }
+  .pg-confirm.capital-dialog { width: 100%; max-height: 94dvh; }
+  .capital-heading, .capital-body { padding: 16px; }
+  .capital-dialog .capital-tabs { margin: 12px 16px 0; align-self: stretch; display: flex; }
+  .capital-tabs button { flex: 1; min-width: 0; }
+  .capital-columns { grid-template-columns: 1fr; }
+  .capital-card { padding: 14px; }
+  .capital-dialog .capital-footer { padding: 12px 16px; flex-direction: column; align-items: stretch; gap: 10px; }
+  .capital-footer > span { justify-content: center; }
+}
