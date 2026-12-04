@@ -1,3 +1,11 @@
+## 唯一信号「翻多首触 EMA144」发布（2026-12-04，北京时间）
+
+源码 `93a7bed` 已推送 GitHub。8.216.45.0（日本服务器）已切换至 `integrated-signal-93a7bed`，采集、调度、API、MySQL 和 Redis 通过健康检查。47.80.22.243（首尔服务器）已切换至 `trade-web-20261204-first-touch-93a7bed`，域名及 IP 入口各 6 个静态文件与发布包一致。
+
+8.216.45.0（日本服务器）在迁移前在线备份本机信号模块的整个 MySQL 数据库并校验，备份位于 `/opt/trade-tools-integrated/backups/integrated-signal-93a7bed/database.sql.gz`，约 693 MiB。压缩期间容器健康探测曾超时，降低此次备份进程的 CPU 优先级后直接检查了行情与调度心跳。后续沿用有待执行迁移时先备份并校验的发布流程。
+
+迁移前抽查共 9,149 条旧形态记录，迁移后按四种退役规则及版本核对，旧记录和旧检查点均为 0，并已逐项确认三代列表缓存的 12 个键全部为空。新调度器已开始按币种回算。公网历史接口实测 BTCUSDT 的 15m、1h、4h、1d 分别返回 6、7、3、1 条新版记录。Chrome 通过线上页面打开真实 1h 历史信号和 K 线。2026-11-05 22:00 的 BTCUSDT 1h 触发线是翻多后第 24 根，按日本原始 OHLC 从同一起点独立回算，确认之前 23 根均未同时满足条件。
+
 ## Web 资金归集与账户同步发布（2026-12-04，北京时间）
 
 源码 `cbec1e941f69a117699ba7289b37e57fe6e305f7` 已推送 GitHub `codex/integrated-ios`。47.80.22.243（首尔服务器）19:30 完成后端快速同源发布，四应用从 `integrated-quick-b7b2f8e` 切换为 `integrated-quick-cbec1e9`；随后 Web 从 `trade-web-20261204-light-controls-f04cbf6` 原子切换至 `trade-web-20261204-capital-account-cbec1e9`。静态资源取固定提交快照单独构建；发布同时锁定后端／Web，并校验前一 Web 和新后端版本。旧 release 保留可回退。
