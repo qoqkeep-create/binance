@@ -55,6 +55,14 @@ class MarketDailyRangeTests(TestCase):
         self.assertFalse(MarketCandle.objects.filter(interval="1d", open_time=cutoff - DAY).exists())
         self.assertTrue(MarketCandle.objects.filter(interval="1d", open_time=cutoff).exists())
 
+    def test_bounds_batch_only_requested_symbols_and_publish_one_snapshot(self):
+        symbols = [f"COIN{i:02d}USDT" for i in range(17)]
+        rows = [self.candle(symbol, TODAY - days * DAY) for symbol in symbols for days in (730, 1)]
+        service.persist(rows)
+        with self.assertNumQueries(2):
+            snapshot = refresh_daily_ranges([*symbols, symbols[0]], now=TODAY)
+        self.assertEqual(set(snapshot["ranges"]), set(symbols))
+
     def test_seed_reopens_existing_exhausted_daily_task_and_fetches_extra_year(self):
         old_key = hashlib.sha256(b"BTCUSDT:1d:0:maintenance").hexdigest()
         MarketHistoryTask.objects.create(key=old_key, symbol="BTCUSDT", interval="1d", kind="maintenance", exhausted=True)

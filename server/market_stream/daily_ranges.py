@@ -21,18 +21,22 @@ def refresh_daily_ranges(symbols, *, now=None):
     onboard = cache.get("market:onboard", {})
     close_old_connections()
     try:
-        bounds = (
-            MarketCandle.objects.filter(interval="1d", open_time__gte=cutoff, open_time__lt=today)
-            .values("symbol")
-            .annotate(first=Min("open_time"), last=Max("open_time"), high=Max("high_price"), low=Min("low_price"))
-        )
-        active = set(symbols)
+        # Bounded symbol ranges use the (symbol, interval, open_time) index.
+        # Publish the snapshot only after every batch has succeeded.
+        active = sorted(set(symbols))
         ranges = {}
-        for row in bounds:
-            symbol = row["symbol"]
-            first_full_day = bucket_open_time(onboard.get(symbol, 0) - 1, "1d") + day
-            if symbol in active and row["first"] <= max(first_full_day, cutoff) and row["last"] == today - day and row["low"] > 0:
-                ranges[symbol] = {"high": str(row["high"]), "low": str(row["low"])}
+        for offset in range(0, len(active), 16):
+            bounds = (
+                MarketCandle.objects.filter(symbol__in=active[offset:offset + 16], interval="1d",
+                                            open_time__gte=cutoff, open_time__lt=today)
+                .values("symbol")
+                .annotate(first=Min("open_time"), last=Max("open_time"), high=Max("high_price"), low=Min("low_price"))
+            )
+            for row in bounds:
+                symbol = row["symbol"]
+                first_full_day = bucket_open_time(onboard.get(symbol, 0) - 1, "1d") + day
+                if row["first"] <= max(first_full_day, cutoff) and row["last"] == today - day and row["low"] > 0:
+                    ranges[symbol] = {"high": str(row["high"]), "low": str(row["low"])}
         payload = {"ranges": ranges, "asOf": today}
         cache.set(CACHE_KEY, payload, timeout=REFRESH_SECONDS * 6)
         return payload

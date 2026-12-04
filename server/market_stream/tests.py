@@ -27,11 +27,12 @@ class MarketCoreTests(SimpleTestCase):
         forming = aggregate_bucket(rows[:1], "16h", source_interval="8h", partial=True)
         self.assertFalse(forming["closed"])
 
-    def test_forming_bucket_survives_missing_source_minutes(self):
+    def test_forming_bucket_requires_contiguous_source_minutes(self):
         from market_stream.core import aggregate_bucket
         rows = [self.minute(0), self.minute(120_000)]
         rows[-1]["closed"] = False
-        forming = aggregate_bucket(rows, "3m", partial=True)
+        self.assertIsNone(aggregate_bucket(rows, "3m", partial=True))
+        forming = aggregate_bucket([rows[0], self.minute(60_000), rows[1]], "3m", partial=True)
         self.assertIsNotNone(forming)
         self.assertFalse(forming["closed"])
         self.assertEqual(forming["openTime"], 0)
@@ -412,6 +413,69 @@ class BackgroundRepairTests(TestCase):
         repair.seed(["BTCUSDT"])
         self.assertEqual(set(MarketHistoryTask.objects.values_list("interval", flat=True)), {"1m", "3m", "5m", "15m", "1h", "4h", "1d"})
         self.assertEqual(MarketHistoryTask.objects.count(), 7)
+
+    def test_reseeding_leaves_existing_deadlines_leases_and_priorities_alone(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from market_stream.models import MarketHistoryTask
+        repair.seed(["BTCUSDT", "ETHUSDT"])
+        MarketHistoryTask.objects.filter(interval="1h").update(due_at=123, completed_at=1, priority=8)
+        MarketHistoryTask.objects.filter(interval="4h").update(lease_until=999, attempts=2)
+        fields = ("key", "due_at", "completed_at", "priority", "lease_until", "attempts")
+        expected = set(MarketHistoryTask.objects.values_list(*fields))
+        with CaptureQueriesContext(connection) as queries:
+            repair.seed(["BTCUSDT", "ETHUSDT"])
+        self.assertFalse(any(q["sql"].startswith(("UPDATE", "INSERT")) for q in queries))
+        self.assertEqual(set(MarketHistoryTask.objects.values_list(*fields)), expected)
+
+    def test_worker_losing_a_claim_does_not_process_the_same_task(self):
+        from django.db.models.query import QuerySet
+        from market_stream.models import MarketHistoryTask
+        task = repair.schedule("BTCUSDT", "1h")
+        original_update = QuerySet.update
+        other_lease = 9999999999
+
+        def claim_elsewhere(queryset, **values):
+            original_update(MarketHistoryTask.objects.filter(pk=task.pk), lease_until=other_lease)
+            return original_update(queryset, **values)
+
+        with patch.object(QuerySet, "update", claim_elsewhere), patch.object(repair, "repair_history") as do_work:
+            self.assertTrue(repair.run_next())
+            do_work.assert_not_called()
+        task.refresh_from_db()
+        self.assertEqual(task.lease_until, other_lease)
+        self.assertEqual(task.completed_at, 0)
+
+    def test_maintenance_rechecks_new_tail_and_reaudits_an_expanded_prefix(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from market_stream.core import INTERVAL_MS
+        from market_stream.models import MarketHistoryTask
+        width = INTERVAL_MS["1m"]
+        task = MarketHistoryTask(symbol="BTCUSDT", interval="1m", kind="maintenance", exhausted=True)
+
+        def store(indices):
+            for index in indices:
+                at = index * width
+                raw = [at, "1", "2", "1", "1.5", "3", at + width - 1, "4.5"]
+                service.persist([rest_candle("BTCUSDT", "1m", raw, 1000 * width)])
+
+        store(range(10, 21))
+        with patch("market_stream.repair.time.time", return_value=21 * 60):
+            repair.repair_history(task)
+        with patch("market_stream.repair.time.time", return_value=21 * 60), CaptureQueriesContext(connection) as queries:
+            repair.repair_history(task)
+        tail_filter = f"{connection.ops.quote_name('open_time')} > {20 * width}"
+        self.assertTrue(any(tail_filter in q["sql"] for q in queries))
+
+        store([22])
+        with patch("market_stream.repair.time.time", return_value=23 * 60), patch.object(repair, "_fetch", return_value=[]) as fetch:
+            repair.repair_history(task)
+            fetch.assert_called_once_with(task, start=21 * width, end=22 * width - 1)
+        store([8])
+        with patch("market_stream.repair.time.time", return_value=23 * 60), patch.object(repair, "_fetch", return_value=[]) as fetch:
+            repair.repair_history(task)
+            fetch.assert_called_once_with(task, start=9 * width, end=10 * width - 1)
 
     @patch("market_stream.service.symbols", return_value=["BTCUSDT"])
     def test_prewarm_majors_skips_symbols_outside_the_market_universe(self, symbols):

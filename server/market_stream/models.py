@@ -66,7 +66,11 @@ class MarketHistoryTask(models.Model):
     exhausted = models.BooleanField(default=False)
 
     class Meta:
-        indexes = [models.Index(fields=["due_at", "lease_until"], name="market_repair_due")]
+        indexes = [
+            models.Index(fields=["due_at", "lease_until"], name="market_repair_due"),
+            models.Index(fields=["priority", "due_at", "id"], name="market_repair_order"),
+            models.Index(fields=["kind", "due_at"], name="market_repair_kind_due"),
+        ]
 
 
 class ChartLoadReport(models.Model):

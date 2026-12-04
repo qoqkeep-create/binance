@@ -129,9 +129,12 @@ if DB_ENGINE == "mysql":
         "replace-with-db-password",
     }:
         raise ImproperlyConfigured("生产环境必须配置独立且非默认的 DB_PASSWORD")
+    background_connection_age = int(os.getenv("BACKGROUND_DB_CONNECTION_SECONDS", "0"))
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.mysql",
+            "CONN_MAX_AGE": background_connection_age,
+            "CONN_HEALTH_CHECKS": background_connection_age > 0,
             "NAME": os.getenv("DB_NAME", "riskon"),
             "USER": os.getenv("DB_USER", "riskon"),
             "PASSWORD": configured_db_password,

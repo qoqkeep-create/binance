@@ -140,7 +140,7 @@ def backup_database(release_name: str, log) -> dict[str, object]:
     process = subprocess.Popen(dump, stdout=subprocess.PIPE, stderr=log)
     try:
         with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as raw:
-            with gzip.GzipFile(fileobj=raw, mode="wb") as compressed:
+            with gzip.GzipFile(fileobj=raw, mode="wb", compresslevel=1) as compressed:
                 if process.stdout is None:
                     raise RuntimeError("Database dump has no output")
                 with process.stdout:

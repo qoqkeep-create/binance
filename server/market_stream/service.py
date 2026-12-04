@@ -128,8 +128,9 @@ def persist(rows):
     if pattern_changes:
         from signal_engine.patterns import candles_changed
         transaction.on_commit(lambda: candles_changed(pattern_changes))
-    for symbol, interval in {(row["symbol"], row["interval"]) for row in closed}:
-        transaction.on_commit(lambda symbol=symbol, interval=interval: history_cache.invalidate(symbol, interval))
+    if not settings.SIGNAL_MODULE_ONLY:
+        for symbol, interval in {(row["symbol"], row["interval"]) for row in closed}:
+            transaction.on_commit(lambda symbol=symbol, interval=interval: history_cache.invalidate(symbol, interval))
 
 
 def warm_history(symbol, interval, before=None, *, prewarm=False):
@@ -362,7 +363,7 @@ def prune_history(*, now=None, batch_size=2000):
                 cutoff = bucket_open_time(cutoff, interval)
             for _ in range(100):
                 ids = list(MarketCandle.objects.filter(interval=interval, open_time__lt=cutoff)
-                    .order_by("id").values_list("id", flat=True)[:batch_size])
+                    .order_by("open_time").values_list("id", flat=True)[:batch_size])
                 if not ids:
                     break
                 MarketCandle.objects.filter(id__in=ids).delete()
@@ -372,7 +373,7 @@ def prune_history(*, now=None, batch_size=2000):
 
 def publish_live_batch(rows, *, emit=True):
     """No database access: live display never waits for closed-bar storage."""
-    if not rows:
+    if not rows or settings.SIGNAL_MODULE_ONLY:
         return
     with LIVE_STATE_LOCK:
         previous_rows = cache.get_many([f"market:live:{row['symbol']}:{row['interval']}" for row in rows])

@@ -4,8 +4,10 @@ import logging
 import time
 import random
 
+from django.conf import settings
 from django.core.cache import cache
 from django.db import close_old_connections, transaction
+from redis.exceptions import RedisError
 
 from market_stream.core import INTERVAL_MS, PREWARM_INTERVALS, aggregate_bucket, bucket_open_time, rest_candle
 from market_stream.models import MarketCandle, MarketHistoryTask
@@ -32,9 +34,14 @@ def schedule(symbol, interval, *, before=None, kind="history", priority=1):
     now = time.time()
     cooldown = 30 if kind.startswith("stats:") else 60
     if task.completed_at and not task.attempts and now - task.completed_at >= cooldown:
-        MarketHistoryTask.objects.filter(pk=task.pk, lease_until__lte=now).update(
-            due_at=now, priority=min(priority, task.priority))
-        task.due_at = now
+        # Repeated foreground reads should not postpone an already queued job.
+        eligible = MarketHistoryTask.objects.filter(pk=task.pk, completed_at=task.completed_at,
+                                                     attempts=0, lease_until__lte=now)
+        if task.due_at > now:
+            if eligible.filter(due_at=task.due_at).update(due_at=now, priority=min(priority, task.priority)):
+                task.due_at = now
+        elif task.priority > priority:
+            eligible.filter(priority__gt=priority).update(priority=priority)
     elif not task.completed_at and task.priority > priority:
         MarketHistoryTask.objects.filter(pk=task.pk).update(priority=priority)
     return task
@@ -45,22 +52,29 @@ def seed(symbols):
     MarketHistoryTask.objects.exclude(kind="maintenance").filter(completed_at__gt=0, completed_at__lt=time.time()-86400).delete()
     active_daily_keys = [task_key(symbol, "1d", 0, "maintenance") for symbol in symbols]
     MarketHistoryTask.objects.filter(interval="1d", kind="maintenance").exclude(key__in=active_daily_keys).delete()
+    _ensure_maintenance_tasks(symbols)
+
+
+def _ensure_maintenance_tasks(symbols):
+    # Completed maintenance jobs already schedule their own next pass. Keeping
+    # their due times also preserves retry backoff, leases and queue order.
+    existing = set(MarketHistoryTask.objects.filter(kind="maintenance", before=0, symbol__in=symbols)
+                   .values_list("key", flat=True))
+    missing = []
     for symbol in symbols:
         for interval in PREWARM_INTERVALS:
-            schedule(symbol, interval, kind="maintenance", priority=10)
+            key = task_key(symbol, interval, 0, "maintenance")
+            if key not in existing:
+                missing.append(MarketHistoryTask(key=key, symbol=symbol, interval=interval, kind="maintenance"))
+    if missing:
+        MarketHistoryTask.objects.bulk_create(missing, batch_size=250, ignore_conflicts=True)
 
 
 def prewarm_majors(symbols):
     """Unlike seed, never deletes other symbols' tasks; only tops up maintenance warm tasks."""
     from market_stream import service
     universe = set(service.symbols(cached_only=True))
-    for symbol in symbols:
-        # TRADIFI_PERPETUAL 品种（如 XAUUSDT、NVDAUSDT）不在行情目录里，
-        # 为其建的维护任务会因 contractType=PERPETUAL 永久失败。
-        if symbol not in universe:
-            continue
-        for interval in PREWARM_INTERVALS:
-            schedule(symbol, interval, kind="maintenance", priority=10)
+    _ensure_maintenance_tasks([symbol for symbol in symbols if symbol in universe])
 
 
 def fetch_page(symbol, interval, *, start=None, end=None, budget_priority="background", timeout=None):
@@ -133,16 +147,32 @@ def repair_history(task):
         rows = _fetch(task)
         advanced = any(row["closed"] and row["openTime"] >= bucket_open_time(now, task.interval) - width for row in rows)
         return False, 1 if advanced else 60
-    previous = None
-    earliest = None
-    for at in query.order_by("open_time").values_list("open_time", flat=True).iterator(chunk_size=2000):
-        earliest = at if earliest is None else earliest
-        if previous is not None and at > previous + width:
+    times = query.order_by("open_time").values_list("open_time", flat=True)
+    earliest = times.first()
+    if earliest is None:  # Concurrent pruning or removal of a delisted symbol.
+        return False, 1
+    # Existing closed bars are upserted in place and retention removes a
+    # prefix. Recheck the tail every pass, and audit the whole range at least
+    # once per hour of visits, including after an out-of-band historical edit.
+    span_key = f"market:verified-span:v1:{task.symbol}:{task.interval}"
+    try:
+        span = cache.get(span_key)
+    except RedisError:
+        span = None
+    covered = span is not None and span[0] <= earliest <= span[1] <= latest
+    previous = span[1] if covered else earliest
+    for at in times.filter(open_time__gt=previous).iterator(chunk_size=2000):
+        if at > previous + width:
             rows = _fetch(task, start=previous + width, end=min(at - 1, previous + 1500 * width - 1))
             # Empty gaps may represent a suspension. Back off instead of spinning.
             return task.exhausted, 60 if not rows else 1
         previous = at
-    if earliest is not None and earliest > cutoff and not task.exhausted:
+    if not covered:
+        try:
+            cache.set(span_key, (earliest, previous), timeout=3600)
+        except RedisError:
+            pass  # The next pass can always audit the database directly.
+    if earliest > cutoff and not task.exhausted:
         rows = _fetch(task, start=max(cutoff, earliest - 1500 * width), end=earliest - 1)
         return not any(row["openTime"] < earliest for row in rows), 1
     return task.exhausted, 60
@@ -170,15 +200,21 @@ def run_next(lane="history"):
         close_old_connections()
         return False
     try:
-        with transaction.atomic():
-            query = MarketHistoryTask.objects.filter(due_at__lte=now, lease_until__lte=now)
-            query = query.filter(kind__startswith="stats:") if lane == "statistics" else query.exclude(kind__startswith="stats:")
-            task = query.select_for_update().order_by("priority", "due_at", "id").first()
-            if task is None:
-                return False
-            lease = now + 180
-            task.lease_until = lease
-            task.save(update_fields=["lease_until"])
+        eligible = MarketHistoryTask.objects.filter(due_at__lte=now, lease_until__lte=now)
+        if lane == "statistics":
+            # On MySQL the plain LIKE can seek the kind index; LIKE BINARY
+            # alone scans the queue. Retain the exact-case lane boundary too.
+            query = eligible.filter(kind__istartswith="stats:", kind__startswith="stats:")
+        else:
+            query = eligible.exclude(kind__startswith="stats:")
+        task = query.order_by("priority", "due_at", "id").first()
+        if task is None:
+            return False
+        lease = now + 180
+        # Only lock the chosen primary key. A concurrent worker which wins the
+        # lease or finishes this job invalidates our eligibility predicate.
+        if not eligible.filter(pk=task.pk).update(lease_until=lease):
+            return True
         try:
             if task.kind.startswith("stats:"):
                 from market_stream import trading_data
@@ -190,8 +226,9 @@ def run_next(lane="history"):
                 from market_stream import service
                 # Routine market-wide maintenance must not evict windows that
                 # users just read. On-demand repairs retain foreground priority.
-                service.warm_history(task.symbol, task.interval, task.before or None,
-                                     prewarm=task.kind == "maintenance")
+                if not settings.SIGNAL_MODULE_ONLY:
+                    service.warm_history(task.symbol, task.interval, task.before or None,
+                                         prewarm=task.kind == "maintenance")
             completed = time.time()
             # On-demand tasks stop after success; maintenance rotates fairly.
             due = completed + delay if task.kind == "maintenance" else completed + 86400 * 365

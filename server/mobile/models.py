@@ -63,6 +63,9 @@ class AccountOutbox(models.Model):
     published_at = models.DateTimeField(null=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
+    class Meta:
+        indexes = [models.Index(fields=["published_at", "id"], name="mobile_outbox_pending")]
+
 
 class PushDevice(models.Model):
     installation_id = models.UUIDField(unique=True)

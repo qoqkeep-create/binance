@@ -8,6 +8,7 @@ class PatternSignal(models.Model):
     interval = models.CharField(max_length=4)
     signal_type = models.CharField(max_length=64)
     rule_version = models.CharField(max_length=24)
+    live_since = models.BigIntegerField(null=True)
     flip_open_time = models.BigIntegerField()
     trigger_open_time = models.BigIntegerField()
     trigger_time = models.BigIntegerField()
@@ -27,7 +28,10 @@ class PatternScanState(models.Model):
     interval = models.CharField(max_length=4)
     signal_type = models.CharField(max_length=64)
     rule_version = models.CharField(max_length=24)
-    # Once seeded, replay never moves its origin with the wall clock or retention.
+    live_since = models.BigIntegerField(null=True)
+    observing_since = models.BigIntegerField(null=True)
+    # Indicator snapshot immediately before the oldest live repairable bar.
+    replay_state = models.JSONField(null=True)
     anchor_open_time = models.BigIntegerField(null=True)
     last_open_time = models.BigIntegerField(null=True)
     dirty_from = models.BigIntegerField(null=True)
@@ -39,3 +43,14 @@ class PatternScanState(models.Model):
             fields=["symbol", "interval", "signal_type", "rule_version"],
             name="pattern_scan_identity",
         )]
+
+
+class PatternMonitoringStart(models.Model):
+    """First activation of live-only recognition for each rule version."""
+    signal_type = models.CharField(max_length=64)
+    rule_version = models.CharField(max_length=24)
+    started_at_ms = models.BigIntegerField()
+    symbol_starts = models.JSONField(null=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["signal_type", "rule_version"], name="pattern_monitor_rule")]

@@ -60,6 +60,26 @@ class BrowserWebSocketAuthTests(SimpleTestCase):
 
 
 class LiveFastPathTests(SimpleTestCase):
+    @override_settings(SIGNAL_MODULE_ONLY=True)
+    async def test_signal_collector_keeps_closes_without_writing_display_frames(self):
+        collector = MarketCollector()
+        kline = {"i": "1m", "t": 0, "T": 59999, "o": "1", "h": "2", "l": "1",
+                 "c": "1.5", "v": "3", "q": "4.5"}
+
+        async def messages():
+            for closed in (False, True):
+                yield json.dumps({"data": {"ps": "BTCUSDT", "E": 60000, "k": {**kline, "x": closed}}})
+
+        await collector.receive_messages(messages())
+        self.assertFalse(collector.live_ready.is_set())
+        self.assertTrue(collector.closed_ready.is_set())
+        self.assertTrue(collector.closed_pending[("BTCUSDT", "1m", 0)]["closed"])
+        with patch.object(service, "cache") as display_cache, patch.object(bus, "publish_batch") as publish:
+            service.publish_live_batch(list(collector.closed_pending.values()))
+            display_cache.get_many.assert_not_called()
+            display_cache.set_many.assert_not_called()
+            publish.assert_not_called()
+
     def setUp(self):
         cache.clear()
 

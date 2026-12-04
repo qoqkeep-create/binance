@@ -41,7 +41,7 @@ export default function SignalPage({ onOpenSymbol }: {
   const [symbolDialogOpen, setSymbolDialogOpen] = useState(false);
   const [verifySymbol, setVerifySymbol] = useState<string | null>(null);
   const [verifyType, setVerifyType] = useState(SIGNAL_TYPES[0].id);
-  const [verifyInterval, setVerifyInterval] = useState("1h");
+  const [verifyInterval, setVerifyInterval] = useState<(typeof INTERVALS)[number]>("1h");
   const [verifyRows, setVerifyRows] = useState<SignalRow[] | null>(null);
   const [verifyLoading, setVerifyLoading] = useState(false);
   const [verifyError, setVerifyError] = useState<string | null>(null);
@@ -66,27 +66,24 @@ export default function SignalPage({ onOpenSymbol }: {
     return () => controller.abort();
   }, []);
 
-  const verifyPeriodLabel = (candidate: string) => (candidate === "all" ? "全部周期" : INTERVAL_LABEL[candidate]);
-
   const pickVerifySymbol = (symbol: string | null) => {
     setVerifySymbol(symbol);
     setSymbolDialogOpen(false);
     resetVerifyResult();
   };
 
-  const pickVerifyInterval = (candidate: string) => {
+  const pickVerifyInterval = (candidate: (typeof INTERVALS)[number]) => {
     setVerifyInterval(candidate);
     resetVerifyResult();
   };
 
   const buildPreview = (symbol: string, rows: SignalRow[]): VerifyPreview | null => {
     if (!rows.length) return null;
-    const previewInterval = verifyInterval === "all" ? (rows[0]?.interval ?? "1h") : verifyInterval;
-    const markers = rows.filter((row) => row.interval === previewInterval).map(rowToMarker);
+    const markers = rows.map(rowToMarker);
     return {
       symbol,
-      interval: previewInterval,
-      periodLabel: verifyPeriodLabel(previewInterval),
+      interval: verifyInterval,
+      periodLabel: INTERVAL_LABEL[verifyInterval],
       markers,
       focusTime: markers[0]?.time,
     };
@@ -105,12 +102,10 @@ export default function SignalPage({ onOpenSymbol }: {
       setVerifyLoading(true);
       setVerifyError(null);
       setPreview(null);
-      const intervals = verifyInterval === "all" ? [...INTERVALS] : [verifyInterval];
-      Promise.all(intervals.map((candidate) => fetchSignalHistory(verifySymbol, candidate, request.signal)))
-        .then((groups) => groups.flat().sort((a, b) => b.trigger_time - a.trigger_time))
+      fetchSignalHistory(verifySymbol, verifyInterval, request.signal)
         .then((rows) => {
           if (verifyRequest.current !== request || request.signal.aborted) return;
-          const matched = rows.filter((row) => row.signal_type === verifyType);
+          const matched = rows.filter((row) => row.signal_type === verifyType).sort((a, b) => b.trigger_time - a.trigger_time);
           setVerifyRows(matched);
           setPreview(buildPreview(verifySymbol, matched));
         })
@@ -166,19 +161,19 @@ export default function SignalPage({ onOpenSymbol }: {
                 )}
               </div>
               <div className="signal-verify-intervals" role="group" aria-label="验证时间周期">
-                {["all", ...INTERVALS].map((candidate) => (
-                  <button type="button" key={candidate} className={verifyInterval === candidate ? "active" : ""} aria-pressed={verifyInterval === candidate} onClick={() => pickVerifyInterval(candidate)} title={verifyPeriodLabel(candidate)}>{candidate === "all" ? "全部" : candidate === "1d" ? "1D" : candidate}</button>
+                {INTERVALS.map((candidate) => (
+                  <button type="button" key={candidate} className={verifyInterval === candidate ? "active" : ""} aria-pressed={verifyInterval === candidate} onClick={() => pickVerifyInterval(candidate)} title={INTERVAL_LABEL[candidate]}>{candidate === "1d" ? "1D" : candidate}</button>
                 ))}
               </div>
               <button className="signal-verify-go" type="button" onClick={startVerify} disabled={verifyLoading}>
                 <Play size={14} aria-hidden="true" /> {verifyLoading ? "正在验证…" : "开始验证"}
               </button>
               {verifyError && <div className="signal-verify-error" role="alert">{verifyError}</div>}
-              {verifyLoading && <div className="loading-row"><RefreshCw size={14} className="spin" /> 正在筛查 {verifySymbol} {verifyPeriodLabel(verifyInterval)} 历史信号…</div>}
+              {verifyLoading && <div className="loading-row"><RefreshCw size={14} className="spin" /> 正在筛查 {verifySymbol} {INTERVAL_LABEL[verifyInterval]} 历史信号…</div>}
               {verifyRows !== null && !verifyLoading && !verifyError && (
                 <div className="signal-verify-results">
                   <div className="signal-market-list-label"><span>验证结果</span><span>{verifyRows.length} 个信号</span></div>
-                  {verifyRows.length > 0 && <p className="signal-verify-count">点击某条信号在右侧 K 线定位触发点；点击「开始验证」重看{verifyInterval === "all" ? "最新信号所属周期的" : "当前周期的"}全部点位</p>}
+                  {verifyRows.length > 0 && <p className="signal-verify-count">点击信号可在右侧 K 线定位触发点，点击「开始验证」可重看当前周期的全部点位</p>}
                   <div className="signal-market-list">
                     {verifyRows.length === 0 && <p className="signal-market-empty">过去一年 {verifySymbol} 无匹配信号</p>}
                     {verifyRows.map((row) => {
@@ -210,7 +205,7 @@ export default function SignalPage({ onOpenSymbol }: {
                 <div><div className="eyebrow">HISTORY AUDIT</div><h3>信号验证 · 历史溯源</h3></div>
               </div>
               {!verifySymbol && <div className="signal-empty">先在左侧搜索并选择币种、类型与周期，点击「开始验证」筛查历史信号</div>}
-              {verifySymbol && verifyRows === null && !verifyLoading && !verifyError && <div className="signal-empty">已选 {verifySymbol} · {verifyPeriodLabel(verifyInterval)}，点击「开始验证」筛查过去一年的匹配信号</div>}
+              {verifySymbol && verifyRows === null && !verifyLoading && !verifyError && <div className="signal-empty">已选 {verifySymbol} · {INTERVAL_LABEL[verifyInterval]}，点击「开始验证」筛查过去一年的匹配信号</div>}
               {preview && (
                 <div className="signal-verify-chart">
                   <div className="signal-verify-chart-head">

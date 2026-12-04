@@ -45,22 +45,6 @@ def _scheduler_heartbeat_job():
 
 
 @_with_database_connections
-def _prewarm_major_histories_job():
-    """预热置顶+成交量前20币种的历史热窗，使信号检测首次访问也命中本地缓存。"""
-    try:
-        from django.core.cache import cache
-        from market_stream import repair
-        from signal_engine.constants import SIGNAL_PINNED_SYMBOLS
-
-        tickers = cache.get("market:tickers") or {}
-        majors = sorted(tickers.values(), key=lambda row: row.get("quoteVolume24h", 0), reverse=True)[:20]
-        symbols = list(dict.fromkeys([*SIGNAL_PINNED_SYMBOLS, *(row["symbol"] for row in majors)]))
-        repair.prewarm_majors(symbols)
-    except Exception as e:
-        logger.error("定时预热主要币种历史失败: %s", safe_error_summary(e))
-
-
-@_with_database_connections
 def _purge_retention_job():
     """每日按保留窗口清理行情数据，控制数据库增长与 IO 压力。"""
     try:
@@ -89,6 +73,8 @@ def start_scheduler():
     if _scheduler is not None:
         return
 
+    from signal_engine.patterns import start_monitoring
+    start_monitoring()
     _scheduler = BackgroundScheduler(executors={"default": ThreadPoolExecutor(10)})
     now = datetime.now()
 
@@ -102,18 +88,6 @@ def start_scheduler():
         max_instances=1,
         coalesce=True,
     )
-    if settings.MARKET_STREAM_ENABLED:
-        _scheduler.add_job(
-            _prewarm_major_histories_job,
-            trigger=IntervalTrigger(seconds=60),
-            id="prewarm_major_histories",
-            name="主要币种历史预热",
-            replace_existing=True,
-            next_run_time=now + timedelta(seconds=20),
-            jitter=5,
-            max_instances=1,
-            coalesce=True,
-        )
     _scheduler.add_job(
         _purge_retention_job,
         trigger=CronTrigger(hour=3, minute=30, timezone="Asia/Shanghai"),

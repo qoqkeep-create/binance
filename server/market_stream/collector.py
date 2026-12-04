@@ -90,7 +90,10 @@ class MarketCollector:
                         self.ticker_pending[ticker["s"]] = ticker
                     self.tickers_ready.set()
                 elif isinstance(data, dict) and "k" in data:
-                    self.accept(normalize_kline(data))
+                    # The signal-only API consumes completed database bars.
+                    # Its upstream connection still updates last_message above.
+                    if not settings.SIGNAL_MODULE_ONLY or data["k"]["x"]:
+                        self.accept(normalize_kline(data))
             except (ValueError, TypeError, KeyError, AttributeError):
                 log.warning("Market stream invalid public event skipped")
 
@@ -249,17 +252,19 @@ class MarketCollector:
                     self.symbols = discovered
                     streams = [f"{symbol.lower()}_perpetual@continuousKline_1m" for symbol in discovered]
                     tasks = [asyncio.create_task(self.consume(streams[i:i+80])) for i in range(0, len(streams), 80)]
-                    tasks += [asyncio.create_task(self.consume(["!ticker@arr"])),
-                              asyncio.create_task(self.flush()), asyncio.create_task(self.store_closed()),
-                              asyncio.create_task(self.flush_tickers()), asyncio.create_task(self.backfill()),
-                              *[asyncio.create_task(self.backfill("statistics")) for _ in range(6)],
-                              asyncio.create_task(self.warm()), asyncio.create_task(self.heartbeat()),
+                    tasks += [asyncio.create_task(self.store_closed()), asyncio.create_task(self.backfill()),
+                              asyncio.create_task(self.heartbeat()),
                               asyncio.create_task(self.retention()),
                               asyncio.create_task(self.minute_gap_sweep())]
-                    if not getattr(settings, "SIGNAL_MODULE_ONLY", False):
+                    if not settings.SIGNAL_MODULE_ONLY:
+                        tasks.extend([asyncio.create_task(self.consume(["!ticker@arr"])),
+                                      asyncio.create_task(self.flush()), asyncio.create_task(self.flush_tickers())])
+                        tasks.extend(asyncio.create_task(self.backfill("statistics")) for _ in range(6))
+                        tasks.append(asyncio.create_task(self.warm()))
                         tasks.append(asyncio.create_task(self.daily_ranges()))
                     log.info("Market collector subscribed to %s %s contracts", len(discovered), settings.MARKET_QUOTE_ASSET)
-                self.warm_ready.set()
+                if not settings.SIGNAL_MODULE_ONLY:
+                    self.warm_ready.set()
                 await asyncio.sleep(300)
         finally:
             for task in tasks:

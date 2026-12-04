@@ -1,29 +1,28 @@
-"""Persistent detection against Japan's own candle database only.
+"""Live observation and explicit historical validation on the signal module.
 
-The initial local candle is a fixed seed anchor. Subsequent runs restore exact
-indicator state; neither live scans nor history requests seed a rolling window.
+Live records describe what the monitor saw at the time; explicit history uses the
+latest stored candles without publishing events or altering live indicators.
 """
 
-import logging
 import time
 from collections import defaultdict
 from decimal import Decimal
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import OuterRef, Subquery
 
-from market_stream.models import MarketCandle
+from market_stream.models import MarketCandle, MarketSymbol
 from signal_engine import ema
-from signal_engine.models import PatternScanState, PatternSignal
+from signal_engine.models import PatternMonitoringStart, PatternScanState, PatternSignal
 from signal_engine.first_touch import FirstTouchDetector, RULE_VERSION, SIGNAL_TYPE
 
 ROW_FIELDS = ("open_time", "open_price", "high_price", "low_price", "close_price", "close_time")
 CHUNK_SIZE = 1000
-logger = logging.getLogger(__name__)
-
-
-class MissingReplayAnchor(ValueError):
-    """The stored indicator seed predates the locally retained candle history."""
+# Five EMA144 spans of actual closes seed the recursive indicators and recent flip state.
+WARMUP_BARS = 720
+REPAIR_BLOCK_BARS = 128
+CATCHUP_BARS = 256
 
 
 def _japan_only():
@@ -31,56 +30,114 @@ def _japan_only():
         raise RuntimeError("形态扫描只允许运行在日本独立信号模块，不读取首尔行情")
 
 
-def scan_symbol(symbol, interval, *, now_ms=None):
-    """Atomically persist new closed bars and the first qualifying touches per flip.
-
-    A row lock serializes scheduler/history callers; the unique event constraint
-    also makes retries safe. Signal records and checkpoint commit together.
-    """
+def _monitor(now_ms=None):
     _japan_only()
     now_ms = int(time.time() * 1000) if now_ms is None else now_ms
-    identity = {"symbol": symbol, "interval": interval, "signal_type": SIGNAL_TYPE, "rule_version": RULE_VERSION}
-    if not MarketCandle.objects.filter(symbol=symbol, interval=interval).exists():
+    monitor, _ = PatternMonitoringStart.objects.get_or_create(
+        signal_type=SIGNAL_TYPE, rule_version=RULE_VERSION, defaults={"started_at_ms": now_ms})
+    return monitor
+
+
+def start_monitoring(now_ms=None):
+    """Only the live scheduler starts an epoch. Container restarts reuse its boundary."""
+    return _monitor(now_ms).started_at_ms
+
+
+def monitored_symbols(symbols, now_ms):
+    """Record entry into the monitored pool; a rejoined contract starts a new observation period."""
+    monitor = _monitor(now_ms)
+    members = set(symbols)
+    if not members:
+        return monitor.started_at_ms, {}
+    if monitor.symbol_starts is not None and members == monitor.symbol_starts.keys():
+        return monitor.started_at_ms, monitor.symbol_starts
+    with transaction.atomic():
+        monitor = PatternMonitoringStart.objects.select_for_update().get(pk=monitor.pk)
+        previous = monitor.symbol_starts or {}
+        joined = monitor.started_at_ms if monitor.symbol_starts is None else now_ms
+        starts = {symbol: previous.get(symbol, joined) for symbol in symbols}
+        if starts != previous:
+            monitor.symbol_starts = starts
+            monitor.save(update_fields=["symbol_starts"])
+    return monitor.started_at_ms, starts
+
+
+def scan_symbol(symbol, interval, *, now_ms=None, live_since=None, observing_since=None):
+    """Observe closed bars after activation in bounded batches, with one writer per series."""
+    _japan_only()
+    now_ms = int(time.time() * 1000) if now_ms is None else now_ms
+    if live_since is None:
+        live_since = start_monitoring(now_ms)
+    duration = ema.INTERVAL_MS[interval]
+    if observing_since is None:
+        observing_since = live_since
+    first_open = observing_since // duration * duration
+    query = _closed_candles(symbol, interval, now_ms)
+    if not query.filter(open_time__gte=first_open).exists():
         return 0
-    # Publish the row before holding the processing lock, so an overlapping
-    # on-commit candle repair can wait for it and mark the completed checkpoint.
+    identity = dict(symbol=symbol, interval=interval, signal_type=SIGNAL_TYPE, rule_version=RULE_VERSION)
     checkpoint, _ = PatternScanState.objects.get_or_create(**identity)
     with transaction.atomic():
         checkpoint = PatternScanState.objects.select_for_update().get(pk=checkpoint.pk)
-        replay = checkpoint.dirty_from is not None
-        detector = FirstTouchDetector.from_state(checkpoint.state) if checkpoint.state and not replay else FirstTouchDetector(symbol, interval)
+        initialized = (checkpoint.live_since == live_since and checkpoint.observing_since == observing_since
+                       and checkpoint.last_open_time is not None)
+        observed = checkpoint.last_open_time if initialized else None
+        repairing = initialized and checkpoint.dirty_from is not None
+        origin = max(0, first_open - WARMUP_BARS * duration)
+        anchor = checkpoint.anchor_open_time if initialized else origin
+        snapshots = dict(checkpoint.replay_state or {}) if initialized else {}
+        if repairing:
+            # The newer snapshot may include the corrected input. Rebuild it from the older one.
+            snapshots.pop("next", None)
+        if initialized and not repairing:
+            detector = FirstTouchDetector.from_state(checkpoint.state)
+            pending = query.filter(open_time__gt=observed)
+            limit = CATCHUP_BARS
+        else:
+            baseline = snapshots.get("before")
+            detector = FirstTouchDetector.from_state(baseline) if baseline else FirstTouchDetector(symbol, interval)
+            pending = query.filter(open_time__gte=anchor)
+            # Enough to restore the entire repair window and still advance after downtime.
+            limit = WARMUP_BARS + 2 * REPAIR_BLOCK_BARS + CATCHUP_BARS
         if detector.symbol != symbol or detector.interval != interval:
             raise ValueError("形态检查点的币种或周期与扫描请求不一致")
-        query = MarketCandle.objects.filter(symbol=symbol, interval=interval, close_time__lt=now_ms,
-                                           open_time__lte=now_ms - ema.INTERVAL_MS[interval])
-        cursor = checkpoint.last_open_time
-        if replay:
-            if checkpoint.anchor_open_time is not None and not query.filter(open_time=checkpoint.anchor_open_time).exists():
-                raise MissingReplayAnchor("固定指标起点行情缺失；须先恢复原始行情后重放")
-            query = query.filter(open_time__gte=checkpoint.anchor_open_time)
-            cursor = None
-            PatternSignal.objects.filter(**identity).delete()
+        rows = list(pending.order_by("open_time").values_list(*ROW_FIELDS)[:limit])
+        if not rows:
+            return 0
+        snapshot_changed = repairing
         created = 0
-        while True:
-            page = query.filter(open_time__gt=cursor) if cursor is not None else query
-            rows = list(page.order_by("open_time").values_list(*ROW_FIELDS)[:CHUNK_SIZE])
-            if not rows:
-                break
-            if checkpoint.anchor_open_time is None:
-                checkpoint.anchor_open_time = rows[0][0]
-            for row in rows:
-                hit = detector.feed(row, now_ms=now_ms)
-                if hit is not None:
-                    _, was_created = PatternSignal.objects.get_or_create(
-                        **identity, flip_open_time=hit["supertrend_flip_time"], trigger_open_time=hit["trigger_open_time"],
-                        defaults={"trigger_time": hit["trigger_time"], "payload": hit},
-                    )
-                    created += int(was_created)
-            cursor = rows[-1][0]
+        for row in rows:
+            stamp = row[0]
+            newer = snapshots.get("next")
+            last_boundary = newer["from"] if newer else anchor
+            if stamp >= last_boundary + REPAIR_BLOCK_BARS * duration:
+                if newer:
+                    anchor = newer["from"]
+                    snapshots["before"] = newer["state"]
+                snapshots["next"] = {"from": stamp, "state": detector.to_state()}
+                snapshot_changed = True
+            hit = detector.feed(row, now_ms=now_ms)
+            if hit and hit["trigger_time"] >= observing_since and (observed is None or stamp > observed):
+                _, inserted = PatternSignal.objects.update_or_create(
+                    **identity, flip_open_time=hit["supertrend_flip_time"], trigger_open_time=stamp,
+                    defaults={"live_since": live_since, "trigger_time": hit["trigger_time"], "payload": hit})
+                created += int(inserted)
+        if repairing and detector.last_open_time < observed:
+            # Retention can remove an old tail. Never move the live cursor back across emitted bars.
+            return 0
+        fields = ["last_open_time", "state", "updated_at"]
         checkpoint.last_open_time = detector.last_open_time
         checkpoint.state = detector.to_state()
-        checkpoint.dirty_from = None
-        checkpoint.save(update_fields=["anchor_open_time", "last_open_time", "dirty_from", "state", "updated_at"])
+        if not initialized or snapshot_changed:
+            checkpoint.live_since = live_since
+            checkpoint.observing_since = observing_since
+            checkpoint.anchor_open_time = anchor
+            checkpoint.replay_state = snapshots
+            fields.extend(["live_since", "observing_since", "anchor_open_time", "replay_state"])
+        if checkpoint.dirty_from is not None:
+            checkpoint.dirty_from = None
+            fields.append("dirty_from")
+        checkpoint.save(update_fields=fields)
     return created
 
 
@@ -99,19 +156,18 @@ def candles_changed(rows):
         with transaction.atomic():
             states = PatternScanState.objects.select_for_update().filter(
                 symbol=symbol, interval=interval, signal_type=SIGNAL_TYPE, rule_version=RULE_VERSION,
-            )
+            ).only("id", "anchor_open_time", "last_open_time", "dirty_from", "live_since")
             for checkpoint in states:
-                if checkpoint.anchor_open_time is None or checkpoint.last_open_time is None:
+                if checkpoint.live_since is None or checkpoint.anchor_open_time is None or checkpoint.last_open_time is None:
                     continue
                 affected = [stamp for stamp in times if checkpoint.anchor_open_time <= stamp <= checkpoint.last_open_time]
-                if affected:
-                    earliest = min(affected)
-                    checkpoint.dirty_from = min(checkpoint.dirty_from, earliest) if checkpoint.dirty_from is not None else earliest
+                if affected and (checkpoint.dirty_from is None or min(affected) < checkpoint.dirty_from):
+                    checkpoint.dirty_from = min(affected)
                     checkpoint.save(update_fields=["dirty_from"])
 
 
 def changed_candles(rows):
-    """Ignore identical REST/close upserts so they do not replay a whole year."""
+    """Ignore identical REST/close upserts so they do not invalidate live indicators."""
     groups = defaultdict(list)
     for row in rows:
         if row["interval"] in ema.INTERVALS:
@@ -128,52 +184,96 @@ def changed_candles(rows):
     return changed
 
 
-def _records(interval, *, symbol=None, since=None, now_ms=None):
-    now_ms = int(time.time() * 1000) if now_ms is None else now_ms
-    query = PatternSignal.objects.filter(interval=interval, signal_type=SIGNAL_TYPE,
-                                         rule_version=RULE_VERSION, trigger_time__lte=now_ms)
-    if symbol is not None:
-        query = query.filter(symbol=symbol)
-    if since is not None:
-        query = query.filter(trigger_time__gte=since)
-    return query.order_by("-trigger_time", "symbol").values_list("payload", flat=True)
-
-
-def scan_interval(interval, scope="all"):
-    _japan_only()
-    now_ms = int(time.time() * 1000)
-    symbols = MarketCandle.objects.filter(interval=interval).order_by().values_list("symbol", flat=True).distinct()
-    allowed = ema._scope_symbols(scope)
-    if allowed is not None:
-        symbols = symbols.filter(symbol__in=allowed)
-    # Evaluate only the small symbol directory; candle history stays paged.
-    symbols = list(symbols.order_by("symbol"))
-    missing_anchors = []
-    for symbol in symbols:
-        try:
-            scan_symbol(symbol, interval, now_ms=now_ms)
-        except MissingReplayAnchor:
-            missing_anchors.append(symbol)
-    if missing_anchors:
-        logger.warning("形态扫描等待恢复固定起点 interval=%s count=%s sample=%s",
-                       interval, len(missing_anchors), ",".join(missing_anchors[:5]))
-    return recent_records(interval, scope=scope, now_ms=now_ms)
-
-
-def recent_records(interval, scope="all", *, now_ms=None):
+def scan_interval(interval, scope="all", *, live_since=None, now_ms=None, symbol_starts=None):
+    """Read current cursors once. Only probe the indexed candle tail of series that can advance."""
     _japan_only()
     now_ms = int(time.time() * 1000) if now_ms is None else now_ms
-    query = _records(interval, since=now_ms - ema.RECENT_SIGNAL_WINDOW_MS, now_ms=now_ms)
+    if live_since is None:
+        live_since = start_monitoring(now_ms)
+    duration = ema.INTERVAL_MS[interval]
+    first_open = live_since // duration * duration
+    last_possible = (now_ms // duration - 1) * duration
+    if last_possible < first_open:
+        return 0
+    if symbol_starts is None:
+        symbol_starts = {s: live_since for s in ema._scope_symbols(scope) or ()}
+    checkpoints = PatternScanState.objects.filter(interval=interval, signal_type=SIGNAL_TYPE,
+                                                  rule_version=RULE_VERSION, live_since=live_since)
+    cursors = {symbol: (last, dirty) for symbol, last, dirty, observing_since
+               in checkpoints.values_list("symbol", "last_open_time", "dirty_from", "observing_since")
+               if symbol_starts.get(symbol) == observing_since}
+    candidates = [symbol for symbol, start in symbol_starts.items()
+                  if start <= last_possible + duration - 1 and cursors.get(symbol) != (last_possible, None)]
+    if not candidates:
+        return 0
+    directory = MarketSymbol.objects.filter(symbol__in=candidates, active=True, quote_asset=settings.MARKET_QUOTE_ASSET)
+    latest = _closed_candles(OuterRef("symbol"), interval, now_ms).filter(open_time__gte=first_open)
+    latest_by_symbol = directory.annotate(latest=Subquery(latest.order_by("-open_time").values("open_time")[:1]))
+    created = 0
+    for symbol, last_closed in latest_by_symbol.values_list("symbol", "latest"):
+        cursor, dirty = cursors.get(symbol, (None, None))
+        start = symbol_starts[symbol]
+        if (last_closed is not None and last_closed + duration - 1 >= start
+                and (cursor is None or last_closed > cursor or dirty is not None)):
+            created += scan_symbol(symbol, interval, now_ms=now_ms, live_since=live_since, observing_since=start)
+    return created
+
+
+def recent_records(interval, scope="all", *, now_ms=None, live_since=None):
+    _japan_only()
+    if live_since is None:
+        monitors = PatternMonitoringStart.objects.filter(signal_type=SIGNAL_TYPE, rule_version=RULE_VERSION)
+        live_since = monitors.values_list("started_at_ms", flat=True).first()
+    if live_since is None:
+        return []
+    now_ms = int(time.time() * 1000) if now_ms is None else now_ms
+    query = PatternSignal.objects.filter(interval=interval, signal_type=SIGNAL_TYPE, rule_version=RULE_VERSION,
+                                         live_since=live_since, trigger_time__lte=now_ms,
+                                         trigger_time__gte=max(live_since, now_ms - ema.RECENT_SIGNAL_WINDOW_MS))
     allowed = ema._scope_symbols(scope)
     if allowed is not None:
         query = query.filter(symbol__in=allowed)
-    return list(query)
+    return list(query.order_by("-trigger_time", "symbol").values_list("payload", flat=True))
+
+
+def _closed_candles(symbol, interval, now_ms):
+    return MarketCandle.objects.filter(symbol=symbol, interval=interval, close_time__lt=now_ms,
+                                       open_time__lte=now_ms - ema.INTERVAL_MS[interval])
+
+
+def _pages(query):
+    after = None
+    while True:
+        page = query if after is None else query.filter(open_time__gt=after)
+        rows = list(page.order_by("open_time").values_list(*ROW_FIELDS)[:CHUNK_SIZE])
+        if rows:
+            yield rows
+        if len(rows) < CHUNK_SIZE:
+            return
+        after = rows[-1][0]
+
+
+def _warmup(query, first_open_time, detector, now_ms):
+    rows = list(query.filter(open_time__lt=first_open_time).order_by("-open_time")
+                .values_list(*ROW_FIELDS)[:WARMUP_BARS])
+    for row in reversed(rows):
+        detector.feed(row, now_ms=now_ms)
 
 
 def history_scan(symbol, interval, days=ema.HISTORY_DAYS):
+    """Read one contract and interval; explicitly requested history has no live side effects."""
     _japan_only()
     now_ms = int(time.time() * 1000)
-    # Same feed/anchor/checkpoint as live monitoring, including when the user
-    # requests history before the scheduler has processed this symbol.
-    scan_symbol(symbol, interval, now_ms=now_ms)
-    return list(_records(interval, symbol=symbol, since=now_ms - days * 86_400_000, now_ms=now_ms))
+    cutoff = now_ms - days * 86_400_000
+    duration = ema.INTERVAL_MS[interval]
+    first_open = cutoff // duration * duration
+    query = _closed_candles(symbol, interval, now_ms)
+    detector = FirstTouchDetector(symbol, interval)
+    _warmup(query, first_open, detector, now_ms)
+    hits = []
+    for rows in _pages(query.filter(open_time__gte=first_open)):
+        for row in rows:
+            hit = detector.feed(row, now_ms=now_ms)
+            if hit and hit["trigger_time"] >= cutoff:
+                hits.append(hit)
+    return hits[::-1]

@@ -28,9 +28,17 @@ services:
       MYSQL_DATABASE: ${DB_NAME:-tradetools_integrated}
       MYSQL_USER: ${DB_USER:-tt_integrated}
       MYSQL_PASSWORD: ${DB_PASSWORD:?Set an independent database password}
-    command: [--character-set-server=utf8mb4, --collation-server=utf8mb4_unicode_ci, --innodb-buffer-pool-size=128M, --max-connections=100, --binlog-expire-logs-seconds=86400]
-    mem_limit: 1g
-    memswap_limit: 2g
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --innodb-buffer-pool-size=128M
+      - --max-connections=100
+      - --binlog-expire-logs-seconds=86400
+      - --temptable-max-ram=128M
+      - --performance-schema-digests-size=2048
+      - --performance-schema-events-statements-history-long-size=1000
+    mem_limit: 1536m
+    memswap_limit: 2560m
     volumes: [integrated-mysql:/var/lib/mysql]
     healthcheck:
       test: [CMD-SHELL, 'MYSQL_PWD="$$MYSQL_ROOT_PASSWORD" mysql -h 127.0.0.1 -uroot -N -e "SELECT 1" >/dev/null']
@@ -53,6 +61,8 @@ services:
       retries: 3
   market:
     <<: *python
+    environment:
+      BACKGROUND_DB_CONNECTION_SECONDS: "60"
     command: [python, manage.py, market_stream]
     mem_limit: 512m
     healthcheck:
@@ -63,6 +73,8 @@ services:
       retries: 3
   worker:
     <<: *python
+    environment:
+      BACKGROUND_DB_CONNECTION_SECONDS: "60"
     command: [python, manage.py, mobile_worker]
     mem_limit: 256m
     healthcheck:

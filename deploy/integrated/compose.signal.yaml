@@ -45,6 +45,8 @@ services:
       options: {max-size: 10m, max-file: '3'}
   market:
     <<: *python
+    environment:
+      BACKGROUND_DB_CONNECTION_SECONDS: "60"
     command: [python, manage.py, market_stream]
     mem_limit: 192m
     healthcheck:
