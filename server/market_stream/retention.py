@@ -5,13 +5,13 @@
 manage.py purge_retention 手动执行首次清理。
 """
 
-import time
 from datetime import timedelta
 
 from django.conf import settings
 from django.db import connection
 from django.utils import timezone
 
+from market_stream.core import candle_retention_cutoff
 from market_stream.models import ChartLoadReport, MarketCandle
 
 # 信号模块部署不包含 mobile 应用；按 INSTALLED_APPS 判断，
@@ -49,15 +49,12 @@ ACCOUNT_FLOW_RETENTION_DAYS = 90
 CANDLE_BATCH_SIZE = 900
 
 
-def _cutoff_ms(days: int) -> int:
-    return int((timezone.now() - timedelta(days=days)).timestamp() * 1000)
-
-
 def purge_old_candles() -> int:
     """按周期窗口分批删除过期 K 线，返回删除行数。"""
     total = 0
+    now = int(timezone.now().timestamp() * 1000)
     for interval, days in CANDLE_RETENTION_DAYS.items():
-        cutoff = _cutoff_ms(days)
+        cutoff = candle_retention_cutoff(now, interval, days)
         while True:
             qs = MarketCandle.objects.filter(interval=interval, open_time__lt=cutoff)
             batch = list(qs.values_list("id", flat=True)[:CANDLE_BATCH_SIZE])

@@ -8,7 +8,8 @@ from django.db import close_old_connections, connection, transaction
 
 from common.binance import BinanceCredentials, BinanceFuturesClient
 from market_stream import bus, history_cache
-from market_stream.core import INTERVAL_MS, PRICE_FIELDS, aggregate_bucket, aggregate_complete, bucket_open_time, rest_candle, wire_candle
+from market_stream.core import (INTERVAL_MS, PRICE_FIELDS, aggregate_bucket, aggregate_complete, bucket_open_time,
+                                candle_retention_cutoff, rest_candle, wire_candle)
 from market_stream.catalog import is_measure_symbol
 from market_stream.models import MarketCandle, MarketSymbol
 
@@ -268,7 +269,7 @@ def repair_minute_gaps(symbol, *, now=None):
     close_old_connections()
     try:
         now = int(time.time() * 1000) if now is None else now
-        retained = now - RETENTION_DAYS["1m"] * 86400000
+        retained = candle_retention_cutoff(now, "1m", RETENTION_DAYS["1m"])
         times = MarketCandle.objects.filter(symbol=symbol, interval="1m", open_time__gte=retained).order_by("open_time").values_list("open_time", flat=True)
         previous = None
         for at in times.iterator(chunk_size=2000):
@@ -360,9 +361,7 @@ def prune_history(*, now=None, batch_size=2000):
     close_old_connections()
     try:
         for interval, days in RETENTION_DAYS.items():
-            cutoff = now - days * 86400000
-            if interval == "1d":
-                cutoff = bucket_open_time(cutoff, interval)
+            cutoff = candle_retention_cutoff(now, interval, days)
             for _ in range(100):
                 ids = list(MarketCandle.objects.filter(interval=interval, open_time__lt=cutoff)
                     .order_by("open_time").values_list("id", flat=True)[:batch_size])

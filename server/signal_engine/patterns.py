@@ -81,23 +81,45 @@ def scan_symbol(symbol, interval, *, now_ms=None, live_since=None, observing_sin
         initialized = (checkpoint.live_since == live_since and checkpoint.observing_since == observing_since
                        and checkpoint.last_open_time is not None)
         observed = checkpoint.last_open_time if initialized else None
-        repairing = initialized and checkpoint.dirty_from is not None
         origin = max(0, first_open - WARMUP_BARS * duration)
         anchor = checkpoint.anchor_open_time if initialized else origin
         snapshots = dict(checkpoint.replay_state or {}) if initialized else {}
+        dirty = checkpoint.dirty_from if initialized else None
+        baseline = snapshots.get("before")
+        # A snapshot taken across missing bars precedes its stored anchor. Older
+        # collectors missed repairs inside that gap; probe only that specific
+        # index range, when this series next advances.
+        last_before = baseline.get("last_open_time") if baseline else None
+        resume = last_before + duration if last_before is not None else None
+        if initialized and resume is not None and resume < anchor:
+            first = max(origin, resume, observed - WARMUP_BARS * duration)
+            if first < anchor and query.filter(open_time__gte=first, open_time__lt=anchor).exists():
+                dirty = first if dirty is None else min(dirty, first)
+        repairing = dirty is not None
         if repairing:
             # The newer snapshot may include the corrected input. Rebuild it from the older one.
             snapshots.pop("next", None)
+            oldest = max(origin, observed - 2 * WARMUP_BARS * duration)
+            if dirty < anchor or anchor < oldest:
+                if resume is not None and oldest <= resume <= dirty:
+                    # The saved indicators predate the insertion, including a
+                    # previously empty interval between that state and anchor.
+                    anchor = resume
+                else:
+                    # This correction is already baked into the saved indicators.
+                    # Warm a fresh detector for this one series before the change.
+                    anchor = max(oldest, dirty - WARMUP_BARS * duration)
+                    snapshots.clear()
+                    baseline = None
         if initialized and not repairing:
             detector = FirstTouchDetector.from_state(checkpoint.state)
             pending = query.filter(open_time__gt=observed)
             limit = CATCHUP_BARS
         else:
-            baseline = snapshots.get("before")
             detector = FirstTouchDetector.from_state(baseline) if baseline else FirstTouchDetector(symbol, interval)
             pending = query.filter(open_time__gte=anchor)
             # Enough to restore the entire repair window and still advance after downtime.
-            limit = WARMUP_BARS + 2 * REPAIR_BLOCK_BARS + CATCHUP_BARS
+            limit = 2 * WARMUP_BARS + CATCHUP_BARS + 1
         if detector.symbol != symbol or detector.interval != interval:
             raise ValueError("形态检查点的币种或周期与扫描请求不一致")
         rows = list(pending.order_by("open_time").values_list(*ROW_FIELDS)[:limit])
@@ -155,11 +177,14 @@ def candles_changed(rows):
         with transaction.atomic():
             states = PatternScanState.objects.select_for_update().filter(
                 symbol=symbol, interval=interval, signal_type=SIGNAL_TYPE, rule_version=RULE_VERSION,
-            ).only("id", "anchor_open_time", "last_open_time", "dirty_from", "live_since")
+            ).only("id", "anchor_open_time", "last_open_time", "dirty_from", "live_since", "observing_since")
             for checkpoint in states:
                 if checkpoint.live_since is None or checkpoint.anchor_open_time is None or checkpoint.last_open_time is None:
                     continue
-                affected = [stamp for stamp in times if checkpoint.anchor_open_time <= stamp <= checkpoint.last_open_time]
+                duration = ema.INTERVAL_MS[interval]
+                start = checkpoint.observing_since if checkpoint.observing_since is not None else checkpoint.live_since
+                floor = max(start // duration * duration, checkpoint.last_open_time) - WARMUP_BARS * duration
+                affected = [stamp for stamp in times if floor <= stamp <= checkpoint.last_open_time]
                 if affected and (checkpoint.dirty_from is None or min(affected) < checkpoint.dirty_from):
                     checkpoint.dirty_from = min(affected)
                     checkpoint.save(update_fields=["dirty_from"])

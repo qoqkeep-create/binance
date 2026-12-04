@@ -11,7 +11,8 @@ from django.db import close_old_connections, transaction
 from redis.exceptions import RedisError
 
 from market_stream import deep_budget
-from market_stream.core import INTERVAL_MS, PREWARM_INTERVALS, aggregate_bucket, bucket_open_time, rest_candle
+from market_stream.core import (INTERVAL_MS, PREWARM_INTERVALS, aggregate_bucket, bucket_open_time,
+                                candle_retention_cutoff, rest_candle)
 from market_stream.models import MarketCandle, MarketHistoryTask
 
 log = logging.getLogger(__name__)
@@ -144,7 +145,7 @@ def fetch_page(symbol, interval, *, start=None, end=None, source_limit=MAX_PAGE_
                 rows.append(row)
     else:
         rows = [rest_candle(symbol, interval, row, now) for row in raw]
-    cutoff = bucket_open_time(now - service.RETENTION_DAYS[interval] * 86400000, interval)
+    cutoff = candle_retention_cutoff(now, interval, service.RETENTION_DAYS[interval])
     return [row for row in rows if row["openTime"] >= cutoff
             and (start is None or row["openTime"] >= start) and (end is None or row["openTime"] <= end)]
 
@@ -166,7 +167,7 @@ def repair_history(task):
     from market_stream.service import RETENTION_DAYS
     width = INTERVAL_MS[task.interval]
     now = int(time.time() * 1000)
-    cutoff = bucket_open_time(now - RETENTION_DAYS[task.interval] * 86400000, task.interval)
+    cutoff = candle_retention_cutoff(now, task.interval, RETENTION_DAYS[task.interval])
     onboard = cache.get("market:onboard", {}).get(task.symbol, 0)
     if onboard > 0:
         cutoff = max(cutoff, bucket_open_time(onboard - 1, task.interval) + width)
@@ -179,11 +180,17 @@ def repair_history(task):
     current = bucket_open_time(now, task.interval)
     query = MarketCandle.objects.filter(symbol=task.symbol, interval=task.interval, open_time__gte=cutoff,
                                         open_time__lt=current)
-    latest = query.filter(close_time__lt=now).order_by("-open_time").values_list("open_time", flat=True).first()
     expected = current - width
-    if latest is not None and bucket_open_time(latest, task.interval) != latest:
-        # An off-grid row from a legacy import cannot determine a repair boundary.
-        latest = expected if latest > expected and query.filter(open_time=expected, close_time__lt=now).exists() else None
+    closed = query.filter(close_time__lt=now)
+    expected_bar = closed.filter(open_time=expected)
+    if expected_bar.exists():
+        latest = expected
+    else:
+        latest = closed.order_by("-open_time").values_list("open_time", flat=True).first()
+        if latest is not None and bucket_open_time(latest, task.interval) != latest:
+            # A legacy off-grid row is not a repair boundary. A live writer
+            # may have inserted the expected bar since our first lookup.
+            latest = expected if latest > expected and expected_bar.exists() else None
     if latest is None or latest < expected:
         source_width = INTERVAL_MS["8h"] if task.interval == "16h" else width
         source_limit = MAX_PAGE_ROWS

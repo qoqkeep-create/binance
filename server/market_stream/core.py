@@ -15,6 +15,11 @@ def bucket_open_time(timestamp, interval):
     return (timestamp - offset) // width * width + offset
 
 
+def candle_retention_cutoff(now_ms, interval, days):
+    """Keep the entire candle containing the rolling retention boundary."""
+    return bucket_open_time(now_ms - days * 86_400_000, interval)
+
+
 def number(value):
     try:
         parsed = Decimal(str(value))

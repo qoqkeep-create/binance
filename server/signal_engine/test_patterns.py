@@ -245,13 +245,72 @@ class PersistentPatternTests(TestCase):
         with patch("signal_engine.patterns.time.time", return_value=self.now / 1000):
             self.assertEqual(history_scan("BTCUSDT", "15m")[0]["trigger_open_time"], self.rows[247].open_time)
 
-    def test_repair_before_rolling_snapshot_never_restarts_a_series(self):
+    def test_correction_before_snapshot_within_warmup_rebuilds_only_this_series(self):
         self.store(self.rows)
         scan_symbol("BTCUSDT", "15m", now_ms=self.now)
         checkpoint = PatternScanState.objects.get()
         self.assertGreater(checkpoint.anchor_open_time, 0)
         from dataclasses import replace
-        self.repair(replace(self.rows[0], low=self.rows[0].low - .01))
+        self.repair(replace(self.rows[0], close=self.rows[0].close - .015))
+        checkpoint.refresh_from_db()
+        self.assertEqual(checkpoint.dirty_from, 0)
+        self.assertEqual(scan_symbol("BTCUSDT", "15m", now_ms=self.now), 0)
+        checkpoint.refresh_from_db()
+        self.assertEqual(checkpoint.state, self.expected_detector().to_state())
+        self.assertEqual(PatternSignal.objects.count(), 1)
+
+    def expected_detector(self):
+        from signal_engine.patterns import ROW_FIELDS
+        detector = FirstTouchDetector("BTCUSDT", "15m")
+        for row in MarketCandle.objects.filter(symbol="BTCUSDT", interval="15m").order_by("open_time").values_list(*ROW_FIELDS):
+            detector.feed(row, now_ms=self.now)
+        return detector
+
+    def test_already_filled_gap_before_old_anchor_is_recovered_on_next_live_bar(self):
+        self.store(self.rows[:80] + self.rows[135:-1])
+        scan_symbol("BTCUSDT", "15m", now_ms=self.now)
+        checkpoint = PatternScanState.objects.get()
+        self.assertEqual(checkpoint.anchor_open_time, self.rows[135].open_time)
+        self.assertEqual(checkpoint.replay_state["before"]["last_open_time"], self.rows[79].open_time)
+        self.assertIsNone(checkpoint.state["emas"][-1]["value"])
+        # Simulate the old collector ignoring these inserts just before the anchor.
+        self.store(self.rows[80:135])
+        self.store(self.rows[-1:])
+        self.assertEqual(scan_symbol("BTCUSDT", "15m", now_ms=self.now), 0)
+        checkpoint.refresh_from_db()
+        self.assertEqual(checkpoint.state, self.expected_detector().to_state())
+        self.assertFalse(PatternSignal.objects.exists())
+
+    def test_unfilled_old_snapshot_gap_still_processes_only_the_new_bar(self):
+        self.store(self.rows[:80] + self.rows[135:-1])
+        scan_symbol("BTCUSDT", "15m", now_ms=self.now)
+        self.store(self.rows[-1:])
+        feed = FirstTouchDetector.feed
+        with patch.object(FirstTouchDetector, "feed", autospec=True, side_effect=feed) as calls:
+            scan_symbol("BTCUSDT", "15m", now_ms=self.now)
+        self.assertEqual(calls.call_count, 1)
+
+    def test_backfill_before_rolled_anchor_recognizes_only_newly_closing_trigger(self):
+        with patch("signal_engine.patterns.REPAIR_BLOCK_BARS", 40):
+            self.store(self.rows[:80] + self.rows[135:246])
+            scan_symbol("BTCUSDT", "15m", now_ms=self.now)
+            self.assertGreater(PatternScanState.objects.get().anchor_open_time, self.rows[135].open_time)
+            self.store(self.rows[80:134])
+            self.repair(self.rows[134])
+            self.store(self.rows[246:])
+            self.assertEqual(scan_symbol("BTCUSDT", "15m", now_ms=self.now), 1)
+        self.assertEqual(PatternSignal.objects.get().payload, self.database_hits()[0])
+        self.assertEqual(PatternScanState.objects.get().state, self.expected_detector().to_state())
+
+    def test_repair_older_than_live_warmup_stays_in_history(self):
+        from dataclasses import replace
+        from signal_engine.constants import WARMUP_BARS
+        sequence = [replace(self.rows[i % len(self.rows)], open_time=i * DURATION,
+                            close_time=(i + 1) * DURATION - 1) for i in range(WARMUP_BARS + 20)]
+        self.store(sequence)
+        scan_symbol("BTCUSDT", "15m", now_ms=sequence[-1].close_time + 1)
+        checkpoint = PatternScanState.objects.get()
+        self.repair(replace(sequence[0], low=sequence[0].low - .01))
         checkpoint.refresh_from_db()
         self.assertIsNone(checkpoint.dirty_from)
 

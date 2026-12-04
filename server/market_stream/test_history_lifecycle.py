@@ -4,14 +4,15 @@ from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 from django.core.cache import cache
-from django.db import transaction
+from django.db import connection, transaction
 from django.test import TestCase, TransactionTestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from redis.exceptions import RedisError
 
 from market_stream import bus, history_cache, repair, service, trading_data
 from market_stream.collector import MarketCollector
 from market_stream.core import PREWARM_INTERVALS, rest_candle
-from market_stream.models import MarketHistoryTask
+from market_stream.models import MarketCandle, MarketHistoryTask
 from market_stream.test_fast_path import IsolatedMarketRedisMixin
 
 
@@ -66,6 +67,45 @@ class BackgroundWarmupTests(TestCase):
         self.assertEqual(result["items"], [])
         with patch.object(cache, "get", side_effect=RedisError):
             self.assertFalse(history_cache.has_latest_reader("BTCUSDT", "1h"))
+
+
+@override_settings(SIGNAL_MODULE_ONLY=False, USE_REDIS_CACHE=False)
+class MaintenanceTailTests(TestCase):
+    width = 60_000
+    current = 1_800_000_000_000
+    now = current + 30_000
+    expected = current - width
+
+    def setUp(self):
+        cache.clear()
+        self.task = MarketHistoryTask(symbol="BTCUSDT", interval="1m", kind="maintenance", exhausted=True)
+        clock = patch.object(repair.time, "time", return_value=self.now / 1000)
+        clock.start()
+        self.addCleanup(clock.stop)
+
+    @patch.object(repair, "_fetch", return_value=[])
+    def test_closed_expected_bar_uses_identity_lookup_and_still_repairs_an_internal_gap(self, fetch):
+        service.persist([closed(self.expected - 2 * self.width), closed(self.expected)])
+        with CaptureQueriesContext(connection) as queries:
+            repair.repair_history(self.task)
+        point = queries[0]["sql"]
+        self.assertIn(f'= {self.expected}', point)
+        self.assertIn('close_time', point)
+        self.assertFalse(any(" DESC" in call["sql"] for call in queries))
+        fetch.assert_called_once_with(self.task, start=self.expected - self.width, end=self.expected - 1)
+
+    @patch.object(repair, "_fetch", return_value=[])
+    def test_expected_row_that_has_not_closed_is_still_repaired(self, fetch):
+        service.persist([closed(self.expected - self.width), closed(self.expected)])
+        MarketCandle.objects.filter(open_time=self.expected).update(close_time=self.now)
+        repair.repair_history(self.task)
+        fetch.assert_called_once_with(self.task, start=self.expected, end=self.now)
+
+    @patch.object(repair, "_fetch", return_value=[])
+    def test_off_grid_latest_row_without_expected_bar_is_not_a_repair_boundary(self, fetch):
+        service.persist([closed(self.expected + 1)])
+        repair.repair_history(self.task)
+        fetch.assert_called_once_with(self.task, end=None, source_limit=repair.MAX_PAGE_ROWS, after=None)
 
 
 class StatisticsHandoffTests(TestCase):
