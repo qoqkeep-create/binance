@@ -1,3 +1,9 @@
+## 止盈策略列表 iOS 卡片化发布（2026-12-04，北京时间）
+
+源码提交 **`abacd76`** 已推送 GitHub `codex/integrated-ios`。策略列表改为 iOS 卡片结构：标题在上，层级详情直接显示在卡片下方，文案对齐 iOS（如 `L1：当 RR≥2，卖出 50%，止损位移动到浮盈- 1R 处`）；删除移到卡片右上角只保留图标，去掉“编辑”按钮；未启用卡片只保留当前样式的“启用”按钮，启用中卡片显示“启用中”标签且不再显示启用按钮；点击卡片内容区域直接打开编辑弹窗。列表弹窗宽度改为 `min(640px, 94vw)`，旧的内联行式列表样式不再使用。
+
+**验证与发布**：本地拦截 `/v1/strategy/list` 返回一条启用、一条未启用策略，实测两张卡片均显示标题、层级详情和右上角删除图标，均无编辑按钮；启用卡显示“启用中”且无启用按钮，未启用卡显示启用按钮；点击启用卡内容后编辑弹窗打开，名称与 `2 / 50% / fixedRR 1R` 字段正确回填。前端 `npm test`、`tsc -b`、`npm run build`、`git diff --check` 通过。Web 静态 release **`trade-web-20261204-strategy-cards-abacd76`** 已原子切换到 `/opt/trade-tools-integrated/web/integrated/market`，目标 **47.80.22.243（首尔服务器）**；`expectedPrevious` 为 `trade-web-20261204-strategy-badges-305c9a4`、`expectedBackend` 为 `integrated-quick-b7b2f8e`，守卫实测匹配，后端未切换。发布包 tar SHA-256 `179db005c245b15b39e7350735084909bce5eb426141b6a899dc0250c4be8277`；双入口 index `607daf5356928dcf01379b26e4fdc472653ee2005c24c821ded2bb83a6ecb554`、JS `index-BHL8t4Wh.js` `6fe375445ece082de67f6d92c7d8bbd27c117f49181b3053e7d2b700c4138d0e`、CSS `index-xVBiNF9a.css` `63377e0a0be2942cdbef56bb336f41082ee4fa0acace623ac74dcef6ef847120` 与本地构建逐字节一致，`/integrated/v1/health` 的 database／migrations／scheduler 均为 true。未执行真实开平仓、划转或撤保护单；因浏览器面板未展开，未做截图像素级验收。旧 Web `trade-web-20261204-strategy-badges-305c9a4` 保留可回退；证据在忽略目录 `.integration-runtime/StrategyCardsDec4/`。
+
 ## 止盈策略移动标签样式与线上逻辑核对（2026-12-04，北京时间）
 
 源码提交 **`305c9a4`** 已推送 GitHub `codex/integrated-ios`。止盈策略编辑弹窗的“移动到 xR”和“当前浮盈 −xR”行，为“一次”“持续”两个词增加文字底和 1px 边框（背景 `var(--bg-elevated)`、圆角 4px、字号 11px），其余布局不变。前端 `npm test`、`tsc -b`、`npm run build`、`git diff --check` 通过。
