@@ -86,6 +86,12 @@ iOS 将图表实时消费拆为控制、K 线和 ticker 三条 lane。K 线 lane
 
 `frontend/trade-web` 与 iOS 并列使用 `market_stream` 的 `/api/market/tickers|symbols|klines` 和 `/ws/v1`，不在浏览器直连 Binance。Web K 线保留 `items` 的毫秒时间和字符串／数字字段映射，分析助手的 `12h` 周期已加入后端共享周期目录；WSS 浏览器鉴权使用 `bearer.<JWT>` subprotocol，token 不进入请求 URL。Web K 线自 2026-11-26 起改用 `lightweight-charts` v5 自绘（替换 TradingView 托管 iframe）：主图蜡烛＋EMA 21/55/144＋Supertrend 10×6，副图 MACD 12/26/9（柱=2×(DIF−DEA)）与 StochRSI 14/14/3/3，参数与配色对齐 iOS；副图自适应比例主图 70%／两副图各 15%、首屏 64 根、切币／切周期单次 `setData` 加载，Supertrend 带可配填充与反转断开，指标启用／参数／颜色经顶部「指标」面板配置并随偏好保存，历史走 `/api/market/klines`、尾根实时走 `/ws/v1`。Web 已完成本地构建、替身测试与本地浏览器验收，尚未部署静态产物或做线上验收。
 
+### Web 副图开关与自动缩放按钮（2026-12-05）
+
+看盘页和信号验证页共用同一个 K 线组件。关闭 MACD、StochRSI 或 KDJ 会移除对应副图及其分隔线。三项全关时，主图直接接时间轴。重新开启时按 MACD、StochRSI、KDJ 的顺序显示当前周期的曲线和图例，并保留当前时间视口。副图开关的自动回归覆盖三项指标的八种组合、窗格顺序和重新挂载。
+
+右下角「自动」按钮为 48 × 22 像素，常规轴宽下左沿进入价格轴 4 像素，窄轴时与图表右缘至少相距 4 像素。
+
 ## Web 实时行情分流与 K 线缺口恢复（2026-11-28，本地）
 
 Web 实时客户端现在使用两个物理 `/ws/v1` 连接。ticker 连接订阅 `market.ticker.batch`，每个全量快照只发送一条批量消息，K 线连接只承载当前订阅交易对的 1m 流。切换交易对或周期时只更新订阅帧，不重建另一条连接。服务端每条连接的出站缓冲区优先发送 K 线、历史和私有事件，旧版逐交易对 ticker 按交易对保留最新一条，ticker 突发不会占满 K 线发送空间。iOS 继续使用既有 `market.ticker` 单连接协议，由 fanout 展开批量消息兼容。

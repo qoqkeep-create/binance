@@ -22,7 +22,8 @@ import { getCachedKlines, putCachedKlines } from "./lib/klineCache";
 import { BRAND_GREEN, DEFAULT_INDICATORS, mergeIndicatorSettings, type IndicatorSettings } from "./lib/indicatorSettings";
 import { createSupertrendBandView, type BandPoint, type BandFillConfig } from "./lib/supertrendBand";
 import { createSupertrendLineView, type SupertrendLinePoint, type SupertrendLineConfig } from "./lib/supertrendLine";
-import { createMacdHistogramView, type MacdBarPoint, type MacdHistogramConfig } from "./lib/macdHistogram";
+import { syncIndicatorPanes, type IndicatorPanes } from "./lib/indicatorPanes";
+import type { MacdBarPoint, MacdHistogramConfig } from "./lib/macdHistogram";
 import { createSignalMarkerView, signalMarkerPoint, type SignalMarker, type SignalMarkerPoint } from "./lib/signalMarkerView";
 import { fetchSignalWindow, signalCandleIndex, signalCandleTime, signalFocusRange } from "./lib/signalFocus";
 import IndicatorSettingsPanel from "./IndicatorSettingsPanel";
@@ -32,8 +33,6 @@ import "./kline-chart.css";
 
 const INTERVALS: readonly ChartInterval[] = ["3m", "5m", "15m", "1h", "4h", "1d"];
 const HISTORY_LIMIT = 300;
-// 自适应高度比例：主图 70%，两个副图各 15%。
-const PANE_STRETCH = { main: 70, sub: 12 };
 const RIGHT_OFFSET = 5;
 const NO_SIGNAL_MARKERS: SignalMarker[] = [];
 
@@ -100,16 +99,6 @@ function lineData(times: number[], values: Array<number | null>): LinePoint[] {
     : { time: time as Time, value: values[index]! });
 }
 
-function applyPaneLayout(chart: IChartApi, settings: IndicatorSettings) {
-  const panes = chart.panes();
-  if (panes.length < 4) return;
-  const enabledSubs = (settings.macd.enabled ? 1 : 0) + (settings.stoch.enabled ? 1 : 0) + (settings.kdj.enabled ? 1 : 0);
-  panes[0].setStretchFactor(100 - PANE_STRETCH.sub * enabledSubs);
-  panes[1].setStretchFactor(settings.macd.enabled ? PANE_STRETCH.sub : 0);
-  panes[2].setStretchFactor(settings.stoch.enabled ? PANE_STRETCH.sub : 0);
-  panes[3].setStretchFactor(settings.kdj.enabled ? PANE_STRETCH.sub : 0);
-}
-
 const crosshairWeekdays = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 const formatCrosshairTime = (seconds: number) => {
   const d = new Date(seconds * 1000);
@@ -157,15 +146,8 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   const bollLowRef = useRef<ISeriesApi<"Line"> | null>(null);
   const stLineRef = useRef<ISeriesApi<"Custom", Time, StLineDataPoint> | null>(null);
   const stLineConfigRef = useRef<SupertrendLineConfig>({ upColor: BRAND_GREEN, downColor: "#F63C55", lineWidth: 1.3 });
-  const macdHistRef = useRef<ISeriesApi<"Custom", Time, MacdDataPoint> | null>(null);
+  const indicatorPanesRef = useRef<IndicatorPanes>({});
   const macdConfigRef = useRef<MacdHistogramConfig>({ upColor: BRAND_GREEN, downColor: "#F63C55", zeroColor: "#333B47" });
-  const macdDifRef = useRef<ISeriesApi<"Line"> | null>(null);
-  const macdDeaRef = useRef<ISeriesApi<"Line"> | null>(null);
-  const stochKRef = useRef<ISeriesApi<"Line"> | null>(null);
-  const stochDRef = useRef<ISeriesApi<"Line"> | null>(null);
-  const kdjKRef = useRef<ISeriesApi<"Line"> | null>(null);
-  const kdjDRef = useRef<ISeriesApi<"Line"> | null>(null);
-  const kdjJRef = useRef<ISeriesApi<"Line"> | null>(null);
   const signalViewRef = useRef<ReturnType<typeof createSignalMarkerView> | null>(null);
   const signalSeriesRef = useRef<ISeriesApi<"Custom", Time, MarkerSeriesData> | null>(null);
   const alignedMarkers = useMemo(() => markers
@@ -218,7 +200,8 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   const candlesSymbolRef = useRef<string | null>(null);
   const themeRef = useRef(theme);
   const settingsRef = useRef(settings);
-  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");  const [crosshair, setCrosshair] = useState<{ x: number; y: number; price: number; pane: number; time: number } | null>(null);
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [crosshair, setCrosshair] = useState<{ x: number; y: number; price: number; pane: "main" | "macd" | "oscillator"; time: number } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [viewMode, setViewMode] = useState<"auto" | "manual">("auto");
@@ -622,6 +605,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     if (!chart || !candleRef.current || !candles.length) return;
     const t = THEMES[themeRef.current];
     const config = settingsRef.current;
+    const { macd, stoch, kdj } = indicatorPanesRef.current;
     const indicators = buildChartIndicators(candles, config);
     indicatorsRef.current = indicators;
     const times = indicators.times;
@@ -663,14 +647,14 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       bollLowRef.current?.update(linePoint(times[last], indicators.boll[last].lower));
       stLineRef.current?.update(stLinePoint(last));
       bandRef.current?.update(bandPoint(last));
-      macdHistRef.current?.update(macdPoint(last));
-      macdDifRef.current?.update(linePoint(times[last], indicators.macd[last].dif));
-      macdDeaRef.current?.update(linePoint(times[last], indicators.macd[last].dea));
-      stochKRef.current?.update(linePoint(times[last], indicators.stoch[last].k));
-      stochDRef.current?.update(linePoint(times[last], indicators.stoch[last].d));
-      kdjKRef.current?.update(linePoint(times[last], indicators.kdj[last].k));
-      kdjDRef.current?.update(linePoint(times[last], indicators.kdj[last].d));
-      kdjJRef.current?.update(linePoint(times[last], indicators.kdj[last].j));
+      macd?.hist.update(macdPoint(last));
+      macd?.dif.update(linePoint(times[last], indicators.macd[last].dif));
+      macd?.dea.update(linePoint(times[last], indicators.macd[last].dea));
+      stoch?.k.update(linePoint(times[last], indicators.stoch[last].k));
+      stoch?.d.update(linePoint(times[last], indicators.stoch[last].d));
+      kdj?.k.update(linePoint(times[last], indicators.kdj[last].k));
+      kdj?.d.update(linePoint(times[last], indicators.kdj[last].d));
+      kdj?.j.update(linePoint(times[last], indicators.kdj[last].j));
       if (!crosshairActiveRef.current) refreshLegends(last);
       syncPositionLines(positionRef.current, candle.close);
       if (!chartTickPendingRef.current) {
@@ -712,48 +696,23 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     macdConfigRef.current.upColor = config.macd.upColor;
     macdConfigRef.current.downColor = config.macd.downColor;
     macdConfigRef.current.zeroColor = t.zero;
-    macdHistRef.current?.setData(times.map((_, index) => macdPoint(index)));
-    macdDifRef.current?.setData(lineData(times, indicators.macd.map((point) => point.dif)));
-    macdDeaRef.current?.setData(lineData(times, indicators.macd.map((point) => point.dea)));
-    macdDifRef.current?.applyOptions({ color: config.macd.difColor, visible: config.macd.enabled });
-    macdDeaRef.current?.applyOptions({ color: config.macd.deaColor, visible: config.macd.enabled });
-    macdHistRef.current?.applyOptions({ visible: config.macd.enabled });
-    stochKRef.current?.setData(lineData(times, indicators.stoch.map((point) => point.k)));
-    stochDRef.current?.setData(lineData(times, indicators.stoch.map((point) => point.d)));
-    stochKRef.current?.applyOptions({ color: config.stoch.kColor, visible: config.stoch.enabled });
-    stochDRef.current?.applyOptions({ color: config.stoch.dColor, visible: config.stoch.enabled });
-    kdjJRef.current?.setData(lineData(times, indicators.kdj.map((point) => point.j)));
-    kdjDRef.current?.setData(lineData(times, indicators.kdj.map((point) => point.d)));
-    kdjKRef.current?.setData(lineData(times, indicators.kdj.map((point) => point.k)));
-    kdjKRef.current?.applyOptions({ color: config.kdj.kColor, visible: config.kdj.enabled });
-    kdjDRef.current?.applyOptions({ color: config.kdj.dColor, visible: config.kdj.enabled });
-    kdjJRef.current?.applyOptions({ color: config.kdj.jColor, visible: config.kdj.enabled });
+    macd?.hist.setData(times.map((_, index) => macdPoint(index)));
+    macd?.dif.setData(lineData(times, indicators.macd.map((point) => point.dif)));
+    macd?.dea.setData(lineData(times, indicators.macd.map((point) => point.dea)));
+    macd?.dif.applyOptions({ color: config.macd.difColor });
+    macd?.dea.applyOptions({ color: config.macd.deaColor });
+    stoch?.k.setData(lineData(times, indicators.stoch.map((point) => point.k)));
+    stoch?.d.setData(lineData(times, indicators.stoch.map((point) => point.d)));
+    stoch?.k.applyOptions({ color: config.stoch.kColor });
+    stoch?.d.applyOptions({ color: config.stoch.dColor });
+    kdj?.j.setData(lineData(times, indicators.kdj.map((point) => point.j)));
+    kdj?.d.setData(lineData(times, indicators.kdj.map((point) => point.d)));
+    kdj?.k.setData(lineData(times, indicators.kdj.map((point) => point.k)));
+    kdj?.k.applyOptions({ color: config.kdj.kColor });
+    kdj?.d.applyOptions({ color: config.kdj.dColor });
+    kdj?.j.applyOptions({ color: config.kdj.jColor });
     syncPositionLines(positionRef.current, candles[last].close);
-    applyPaneLayout(chart, config);
-    setMainPaneHeight(chart.panes()[0]?.getHeight() ?? 0);
     setAxisW(chart.priceScale("right", 0).width());
-    requestAnimationFrame(() => { if (chartRef.current === chart) setMainPaneHeight(chart.panes()[0]?.getHeight() ?? 0); });
-    // TradingView 式附图图例：名称＋参数固定 pane 左上角，禁用时隐藏。
-    const panes = chart.panes();
-    const legendSpecs = [
-      { pane: panes[1], enabled: config.macd.enabled, text: `MACD(${config.macd.fast},${config.macd.slow},${config.macd.signal})` },
-      { pane: panes[2], enabled: config.stoch.enabled, text: `StochRSI(${config.stoch.rsi},${config.stoch.stoch},${config.stoch.k},${config.stoch.d})` },
-      { pane: panes[3], enabled: config.kdj.enabled, text: `KDJ(${config.kdj.period},${config.kdj.k},${config.kdj.d})` },
-    ];
-    legendSpecs.forEach((spec, index) => {
-      // getHTMLElement 返回 tr，不能挂绝对定位子节点；取 pane 画布的 relative 容器。
-      const host = spec.pane?.getHTMLElement()?.querySelector("canvas")?.parentElement ?? null;
-      if (!host) return;
-      let legend = paneLegendRefs.current[index];
-      if (!legend || legend.parentElement !== host) {
-        legend = document.createElement("div");
-        legend.className = "pane-legend";
-        host.appendChild(legend);
-        paneLegendRefs.current[index] = legend;
-      }
-      legend.dataset.name = spec.text;
-      legend.style.display = spec.enabled ? "" : "none";
-    });
     refreshLegends(last);
     if (resetView || (viewModeRef.current === "auto" && !preserveView)) {
       chart.timeScale().setVisibleLogicalRange(autoRange(candles.length));
@@ -889,18 +848,6 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     const signalView = createSignalMarkerView({ visibleRange: liveRange });
     signalViewRef.current = signalView;
     signalSeriesRef.current = chart.addCustomSeries(signalView.view, { priceLineVisible: false, lastValueVisible: false, ...NO_CROSSHAIR_MARKER, priceFormat: MAIN_PRICE_FORMAT, autoscaleInfoProvider: () => visiblePriceScale(signalView.visiblePriceRange()), visible: markersRef.current.length > 0 }, 0);
-    macdHistRef.current = chart.addCustomSeries(createMacdHistogramView(macdConfigRef.current), { priceLineVisible: false, lastValueVisible: false, ...NO_CROSSHAIR_MARKER }, 1);
-    // 慢线先加、快线后加：DIF 压在 DEA 之上（后加者绘制在上）。
-    macdDeaRef.current = chart.addSeries(LineSeries, { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, ...NO_CROSSHAIR_MARKER }, 1);
-    macdDifRef.current = chart.addSeries(LineSeries, { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, ...NO_CROSSHAIR_MARKER }, 1);
-    const fixedRange = { autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) };
-    // D 先加、K 后加：绿 K 压在紫 D 之上。
-    stochDRef.current = chart.addSeries(LineSeries, { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, ...fixedRange, ...NO_CROSSHAIR_MARKER }, 2);
-    stochKRef.current = chart.addSeries(LineSeries, { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, ...fixedRange, ...NO_CROSSHAIR_MARKER }, 2);
-    // KDJ 固定 0–100 轴（对齐 iOS yAxisPolicy .fixed(0,100)）；J 先加、D 次之、K 最后压顶。
-    kdjJRef.current = chart.addSeries(LineSeries, { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, ...fixedRange, ...NO_CROSSHAIR_MARKER }, 3);
-    kdjDRef.current = chart.addSeries(LineSeries, { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, ...fixedRange, ...NO_CROSSHAIR_MARKER }, 3);
-    kdjKRef.current = chart.addSeries(LineSeries, { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, ...fixedRange, ...NO_CROSSHAIR_MARKER }, 3);
     // Pane separator drags do not resize the chart container. Keep every main
     // pane overlay clipped to the actual pane after those drags and study toggles.
     const mainPaneObserver = new ResizeObserver(() => {
@@ -914,7 +861,6 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     const resizeObserver = new ResizeObserver(() => {
       if (!chartRef.current) return;
       tradeContainerWidthRef.current = container.clientWidth;
-      applyPaneLayout(chartRef.current, settingsRef.current);
       setMainPaneHeight(chartRef.current.panes()[0]?.getHeight() ?? 0);
       setAxisW(chartRef.current.priceScale("right", 0).width());
       if (viewModeRef.current === "auto" && candlesRef.current.length) {
@@ -1038,7 +984,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
         }
       }
       const panes = api.panes();
-      let pane = 0;
+      let pane: "main" | "macd" | "oscillator" = "main";
       let price: number | null = null;
       for (let i = 0; i < panes.length; i += 1) {
         const paneApi = panes[i];
@@ -1047,7 +993,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
         if (!paneEl) continue;
         const paneRect = paneEl.getBoundingClientRect();
         if (event.clientY >= paneRect.top && event.clientY <= paneRect.bottom) {
-          pane = i;
+          pane = i === 0 ? "main" : paneApi === indicatorPanesRef.current.macd?.hist.getPane() ? "macd" : "oscillator";
           const series = i === 0 ? candle : paneApi.getSeries()[0];
           price = series ? series.coordinateToPrice(event.clientY - paneRect.top) : null;
           break;
@@ -1085,9 +1031,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       posLabelRefs.current.clear();
       labelPriceRefs.current.clear();
       tradeLayerNodeRef.current = null;
-      macdHistRef.current = macdDifRef.current = macdDeaRef.current = null;
-      stochKRef.current = stochDRef.current = null;
-      kdjKRef.current = kdjDRef.current = kdjJRef.current = null;
+      indicatorPanesRef.current = {};
     };
   }, []);
 
@@ -1106,7 +1050,44 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
 
   useEffect(() => {
     settingsRef.current = settings;
-    if (candlesRef.current.length) renderData(candlesRef.current, false);
+    const chart = chartRef.current;
+    if (!chart) return;
+    const changed = syncIndicatorPanes(chart, indicatorPanesRef.current, settings, macdConfigRef.current);
+    if (changed) {
+      crosshairActiveRef.current = false;
+      setCrosshair(null);
+    }
+    if (candlesRef.current.length) renderData(candlesRef.current, false, false, true);
+    // Chart widgets are reconciled on the next frame and may reuse an old pane's DOM row.
+    const frame = requestAnimationFrame(() => {
+      const { macd, stoch, kdj } = indicatorPanesRef.current;
+      const legendSpecs = [
+        { pane: macd?.hist.getPane(), text: `MACD(${settings.macd.fast},${settings.macd.slow},${settings.macd.signal})` },
+        { pane: stoch?.k.getPane(), text: `StochRSI(${settings.stoch.rsi},${settings.stoch.stoch},${settings.stoch.k},${settings.stoch.d})` },
+        { pane: kdj?.k.getPane(), text: `KDJ(${settings.kdj.period},${settings.kdj.k},${settings.kdj.d})` },
+      ];
+      legendSpecs.forEach((spec, index) => {
+        // getHTMLElement 返回 tr，不能挂绝对定位子节点；取 pane 画布的 relative 容器。
+        const host = spec.pane?.getHTMLElement()?.querySelector("canvas")?.parentElement ?? null;
+        const previous = paneLegendRefs.current[index];
+        if (!host) {
+          previous?.remove();
+          paneLegendRefs.current[index] = null;
+          return;
+        }
+        const legend = previous ?? document.createElement("div");
+        if (legend.parentElement !== host) {
+          legend.className = "pane-legend";
+          host.appendChild(legend);
+          paneLegendRefs.current[index] = legend;
+        }
+        legend.dataset.name = spec.text;
+      });
+      refreshLegends(candlesRef.current.length - 1);
+      setAxisW(chart.priceScale("right", 0).width());
+      setMainPaneHeight(chart.panes()[0]?.getHeight() ?? 0);
+    });
+    return () => cancelAnimationFrame(frame);
   }, [settings, renderData]);
 
   useEffect(() => {
@@ -1399,7 +1380,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
           const base = candlesRef.current[candlesRef.current.length - 1]?.close ?? crosshair.price;
           const pct = base > 0 ? (crosshair.price - base) / base * 100 : 0;
           const up = pct >= 0;
-          const priceText = crosshair.pane === 0 ? priceScaleFormatter(crosshair.price) : crosshair.pane === 1 ? crosshair.price.toFixed(4) : crosshair.price.toFixed(2);
+          const priceText = crosshair.pane === "main" ? priceScaleFormatter(crosshair.price) : crosshair.pane === "macd" ? crosshair.price.toFixed(4) : crosshair.price.toFixed(2);
           const layout = chartRef.current?.options().layout;
           const fontSize = layout?.fontSize ?? 12;
           const fontFamily = layout?.fontFamily ?? "sans-serif";
@@ -1407,7 +1388,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
           if (context) context.font = `${fontSize}px ${fontFamily}`;
           // 与库的当前价签共用字体、5px tick、字号比例内外边距及1px边界。
           const padding = fontSize / 12 * 5;
-          const referenceText = crosshair.pane === 0 ? priceScaleFormatter(base) : priceText;
+          const referenceText = crosshair.pane === "main" ? priceScaleFormatter(base) : priceText;
           const width = Math.ceil(context?.measureText(referenceText).width ?? 48) + 1 + 5 + padding * 2;
           const labelStyle = { top: crosshair.y, left: `calc(100% - ${axisW}px)`, width, paddingLeft: 5 + padding, paddingRight: padding + 1, fontSize, fontFamily };
           return <>
@@ -1416,7 +1397,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
             <div className="kline-crosshair-h" style={{ top: crosshair.y }} />
             <div className="kline-crosshair-tag" style={labelStyle}>
               <span>{priceText}</span>
-              {crosshair.pane === 0 && <span className={up ? "up" : "down"}>{up ? "+" : "-"}{Math.abs(pct).toFixed(2)}%</span>}
+              {crosshair.pane === "main" && <span className={up ? "up" : "down"}>{up ? "+" : "-"}{Math.abs(pct).toFixed(2)}%</span>}
             </div>
           </>;
         })()}

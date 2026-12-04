@@ -115,14 +115,15 @@
 
 .view-mode {
   position: absolute;
-  left: calc(100% - var(--view-mode-axis-width, 70px));
+  right: max(4px, calc(var(--view-mode-axis-width, 70px) - 52px));
   bottom: 6px;
   z-index: 5;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 26px;
-  padding: 0 12px;
+  width: 48px;
+  height: 22px;
+  padding: 0;
   border: 0;
   border-radius: 4px;
   background: color-mix(in srgb, var(--line) 42%, transparent);

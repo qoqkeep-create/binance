@@ -34,9 +34,6 @@ if (!indicators.includes("2 * (dif[index]! - dea[index]!)")) {
 if (!indicators.includes("multiplier = 6") || !indicators.includes("length = 10")) {
   throw new Error("Supertrend must mirror the iOS 10/×6 parameters");
 }
-if (!source.includes("const PANE_STRETCH = { main: 70, sub: 12 }") || !source.includes("panes[1].setStretchFactor(settings.macd.enabled ? PANE_STRETCH.sub : 0)") || !source.includes("panes[2].setStretchFactor(settings.stoch.enabled ? PANE_STRETCH.sub : 0)") || !source.includes("panes[3].setStretchFactor(settings.kdj.enabled ? PANE_STRETCH.sub : 0)")) {
-  throw new Error("Sub-panes must use the adaptive 70/12/12/12 stretch layout");
-}
 if (!source.includes("const AUTO_BAR_SPACING = 7.6") || !source.includes("autoVisibleBars()")) {
   throw new Error("Auto view must size visible bars by bar spacing (iOS-like), not a fixed count");
 }
@@ -54,9 +51,6 @@ if (!band.includes("a.direction !== b.direction") || !stline.includes("style_lin
 }
 if (!source.includes("IndicatorSettingsPanel") || !source.includes("mergeIndicatorSettings(preference.indicators)")) {
   throw new Error("Indicator master settings panel must be wired to preferences");
-}
-if (!source.includes("}, 1);") || !source.includes("}, 2);")) {
-  throw new Error("MACD and StochRSI must render in their own panes");
 }
 if (!source.includes('const INTERVALS: readonly ChartInterval[] = ["3m", "5m", "15m", "1h", "4h", "1d"]')) {
   throw new Error("Interval picker must mirror the iOS favorites");
@@ -114,10 +108,10 @@ if (!styles.includes(".timeframe.active::after") || styles.includes(".timeframe.
 }
 {
   const vmBlock = klineCss.slice(klineCss.indexOf(".view-mode {"), klineCss.indexOf(".view-mode:hover"));
-  if (!vmBlock.includes("position: absolute") || !vmBlock.includes("bottom:") || !vmBlock.includes("left: calc(100% - var(--view-mode-axis-width") || !vmBlock.includes("z-index: 5")) {
-    throw new Error("自动/手动 must float at the chart bottom-right corner, left edge on the price-axis line");
+  if (!vmBlock.includes("position: absolute") || !vmBlock.includes("bottom:") || !vmBlock.includes("right: max(4px, calc(var(--view-mode-axis-width, 70px) - 52px))") || !vmBlock.includes("z-index: 5")) {
+    throw new Error("自动/手动 must float at the chart bottom-right corner, inset into the price axis with room at the right edge");
   }
-  if (!vmBlock.includes("height: 26px") || !vmBlock.includes("padding: 0 12px") || !vmBlock.includes("background: color-mix(in srgb, var(--line) 42%, transparent)")) {
+  if (!vmBlock.includes("height: 22px") || !vmBlock.includes("width: 48px") || !vmBlock.includes("background: color-mix(in srgb, var(--line) 42%, transparent)")) {
     throw new Error("自动/手动 inactive state must use a compact gray chip slightly shorter and wider than the old text button");
   }
   const toolbarBlock = source.slice(source.indexOf('<div className="toolbar-right">'), source.indexOf("</div>", source.indexOf('<div className="toolbar-right">')));
@@ -212,7 +206,7 @@ if (!source.includes("last - bars * 0.8 + 0.5") || !source.includes("last + bars
 if (!source.includes("chart-trade-line") || !source.includes('chartPnlLabel("stop", projectedPositionPnl(row, stop))') || !source.includes("开仓 ") || !source.includes("浮盈") || !source.includes("chart-trade-axis-tag")) {
   throw new Error("Chart must draw entry/stop(loss box)/live-PnL price lines for open positions");
 }
-if (!source.includes("const leftEdge = 8") || !source.includes("const base = leftEdge + strip;") || !source.includes("base + strip + 8") || !source.includes("tradeContainerWidthRef.current / 6") || !source.includes("tradeLayerRef.current") || !source.includes("chart-trade-axis-tag") || !source.includes("tickDirRef.current = close >= refClose ? 1 : -1") || !source.includes("paneEl.getBoundingClientRect()") || !source.includes("kline-crosshair-time") || !source.includes("formatCrosshairTime") || !source.includes("crosshair.pane === 0") || !source.includes('chartPnlLabel("live", projectedPositionPnl(row, close))') || !source.includes("spec.labelColor ?? spec.color") || !source.includes('order.order_kind.endsWith("take_profit")')) {
+if (!source.includes("const leftEdge = 8") || !source.includes("const base = leftEdge + strip;") || !source.includes("base + strip + 8") || !source.includes("tradeContainerWidthRef.current / 6") || !source.includes("tradeLayerRef.current") || !source.includes("chart-trade-axis-tag") || !source.includes("tickDirRef.current = close >= refClose ? 1 : -1") || !source.includes("paneEl.getBoundingClientRect()") || !source.includes("kline-crosshair-time") || !source.includes("formatCrosshairTime") || !source.includes('crosshair.pane === "main"') || !source.includes('chartPnlLabel("live", projectedPositionPnl(row, close))') || !source.includes("spec.labelColor ?? spec.color") || !source.includes('order.order_kind.endsWith("take_profit")')) {
   throw new Error("Entry/stop at left edge+2 strips, PnL one strip right of them, TP at 1/6; tick-colored price line; TP orders drawn");
 }
 if (!source.includes('desired.set("manual-tp"') || !source.includes("#D97706") || !source.includes("manual_take_profit_price") || !source.includes("manual_take_profit_pnl")) {
@@ -244,10 +238,7 @@ if (!source.includes("kline-attempt-timeout") || !source.includes("Promise.race(
 if ((source.match(/priceScale\("right", index\).applyOptions\(\{ autoScale: true \}\)/g) || []).length < 2) {
   throw new Error("Symbol switch must restore price-scale autoScale (manual drag freezes old symbol price window => blank chart)");
 }
-if (source.indexOf("macdDeaRef.current = chart.addSeries") > source.indexOf("macdDifRef.current = chart.addSeries") || source.indexOf("stochDRef.current = chart.addSeries") > source.indexOf("stochKRef.current = chart.addSeries") || source.indexOf("kdjDRef.current = chart.addSeries") > source.indexOf("kdjKRef.current = chart.addSeries")) {
-  throw new Error("Fast MACD line and green Stoch K must render above slow DEA / purple D");
-}
-for (const marker of ["kdjKRef.current = chart.addSeries(LineSeries", "...fixedRange, ...NO_CROSSHAIR_MARKER }, 3)", "aria-label=\"KDJ\"", "KDJ(${config.kdj.period},${config.kdj.k},${config.kdj.d})"]) {
+for (const marker of ["syncIndicatorPanes(chart, indicatorPanesRef.current, settings", "pane: kdj?.k.getPane()", 'aria-label="KDJ"', "KDJ(${settings.kdj.period},${settings.kdj.k},${settings.kdj.d})"]) {
   if (!source.includes(marker)) throw new Error(`KDJ sub-pane wiring missing ${marker}`);
 }
 if ((source.match(/resetView\(\);/g) || []).length < 2 || !source.includes("kline-click-menu") || !source.includes("复制当前价格") || !source.includes("copyCurrentPrice")) {
@@ -298,8 +289,8 @@ const tradeApiSrc = readFileSync(fileURLToPath(new URL("../src/lib/tradeApi.ts",
 if (!tradeApiSrc.includes('export const isLongSide = (side: number | string) => ["0", "long", "buy"].includes(String(side).toLowerCase());') || !pagesSrc.includes("isLongSide(side)") || !source.includes("isLongSide(row.side)") || pagesSrc.includes('side === "0"')) {
   throw new Error("Side badges must treat backend integer 0 as long (0=long 1=short), not string-only compare");
 }
-if ((klineCss.match(/font: 11px var\(--font-ui\);/g) || []).length < 2 || !klineCss.includes("height: 26px;") || klineCss.includes("font: 14px")) {
-  throw new Error("自动/手动/指标 must shrink to the compact icon-button row (26px tall, 11px text)");
+if ((klineCss.match(/font: 11px var\(--font-ui\);/g) || []).length < 2 || klineCss.includes("font: 14px")) {
+  throw new Error("Indicator controls must keep compact toolbar typography");
 }
 if (!styles.includes(".market-row.selected { background: color-mix(in srgb, var(--green) 26%, transparent)") || !styles.includes(".market-tabs button.active { color: var(--green); font-weight: 600; border-color: var(--green)")) {
   throw new Error("Selected market row must be a full green bar; group tabs must use chip-strength selection");
