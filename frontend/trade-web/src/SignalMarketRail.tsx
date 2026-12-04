@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Radio, RefreshCw, Star } from "lucide-react";
+import { ChartLine, RefreshCw, Star } from "lucide-react";
 import { fetchRecentSignals, filterRecentSignals, signalAge, signalsWithinRetentionWindow, signalIdentity, SIGNAL_INTERVAL_LABEL, SIGNAL_TYPES, type SignalRow } from "./lib/signals";
 import SignalNotificationButtons, { type SignalNotificationActions } from "./SignalNotificationButtons";
 import { useSignalClock } from "./useSignalClock";
@@ -102,7 +102,7 @@ export default function SignalMarketRail({ notificationActions, active, selected
   };
 
   return <section className="signal-market-rail" aria-label="最近信号">
-    <div className="signal-market-heading"><span>信号类型</span><span className="signal-market-heading-tools">
+    <div className="signal-market-heading"><h2>信号类型</h2><span className="signal-market-heading-tools">
       <SignalNotificationButtons {...notificationActions} />
       <button type="button" className="signal-market-refresh" aria-label="刷新最近信号" title="刷新最近信号" disabled={refreshing || !scanActive} onClick={() => setAttempt((value) => value + 1)}><RefreshCw size={13} className={refreshing ? "spin" : ""} /></button>
     </span></div>
@@ -110,8 +110,8 @@ export default function SignalMarketRail({ notificationActions, active, selected
       <button type="button" className={`signal-market-type-watch${isWatchMode ? " active" : ""}`} aria-pressed={isWatchMode} onClick={() => setType(WATCH_TYPE)}>
         <span className="signal-market-type-icon signal-market-watch-icon"><Star size={14} aria-hidden="true" /></span><strong>观察列表</strong><span className="signal-market-count" aria-label="观察列表信号数量">{loaded ? watchCount : "—"}</span>
       </button>
-      {SIGNAL_TYPES.map((candidate) => <button type="button" key={candidate.id} className={type === candidate.id ? "active" : ""} aria-pressed={type === candidate.id} onClick={() => setType(candidate.id)}>
-        <span className="signal-market-type-icon"><Radio size={14} aria-hidden="true" /></span><strong>{candidate.name}</strong><span className="signal-market-count" aria-label={`${candidate.name}最新信号数量`}>{loaded ? counts.get(candidate.id) : "—"}</span>
+      {SIGNAL_TYPES.map((candidate) => <button type="button" key={candidate.id} className={`signal-market-type-rule${type === candidate.id ? " active" : ""}`} aria-pressed={type === candidate.id} onClick={() => setType(candidate.id)}>
+        <span className="signal-market-type-icon"><ChartLine size={16} aria-hidden="true" /></span><strong>{candidate.name}</strong><span className="signal-market-count" aria-label={`${candidate.name}最新信号数量`}>{loaded ? counts.get(candidate.id) : "—"}</span>
       </button>)}
     </div>
     <div className="signal-market-periods" role="group" aria-label="信号周期" style={{ gridTemplateColumns: `repeat(${activeIntervals.length + 1}, 1fr)` }}>

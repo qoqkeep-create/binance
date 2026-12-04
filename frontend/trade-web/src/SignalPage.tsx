@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, FlaskConical, Play, Radio, RefreshCw, Search, X } from "lucide-react";
+import { Activity, Check, ChevronDown, FlaskConical, Play, Radio, RefreshCw, Search, X } from "lucide-react";
 import { v1Path } from "./lib/runtime";
 import { getPerpetualSymbols } from "./lib/binance";
 import KlineChart from "./KlineChart";
 import type { SignalMarker } from "./lib/signalMarkerView";
 import { SIGNAL_TYPES, SIGNAL_INTERVALS as INTERVALS, SIGNAL_INTERVAL_LABEL as INTERVAL_LABEL, signalAge, signalRowToMarker as rowToMarker, validateSignalRows, type SignalRow } from "./lib/signals";
 import { useSignalClock } from "./useSignalClock";
+import { getSignalDetectionConfig } from "./lib/signalConfig";
+import { useSignalConfigurations } from "./useSignalDetection";
 import SignalConfiguration from "./SignalConfiguration";
 import "./market-watchlist.css";
 import "./signal-market-rail.css";
@@ -30,6 +32,7 @@ export default function SignalPage({ onOpenSymbol }: {
 }) {
   const [view, setView] = useState<"types" | "verify">("types");
   const [activeType, setActiveType] = useState(SIGNAL_TYPES[0].id);
+  const [configs] = useSignalConfigurations();
   const now = useSignalClock();
 
   // 信号验证：信号类型（自定义下拉）＋币种搜索（复用行情公共搜索弹窗）＋周期＋开始验证
@@ -124,20 +127,26 @@ export default function SignalPage({ onOpenSymbol }: {
       <div className="signal-layout">
         <aside className="signal-rail">
           <div className="signal-rail-head">
-            <div><div className="eyebrow">SIGNALS</div><h2>{view === "verify" ? "信号验证" : "信号类型"}</h2></div>
+            <h2>{view === "verify" ? "信号验证" : "信号类型"}</h2>
             <button type="button" className={`signal-verify-toggle ${view === "verify" ? "active" : ""}`} onClick={() => setView(view === "verify" ? "types" : "verify")} title={view === "verify" ? "返回信号配置" : "信号验证"} aria-label={view === "verify" ? "返回信号配置" : "信号验证"} aria-pressed={view === "verify"}>
               <FlaskConical size={16} aria-hidden="true" />
             </button>
           </div>
           {view === "types" ? (
             <>
-              <div className="signal-type-list">
-                {SIGNAL_TYPES.map((type) => (
-                  <button key={type.id} className={`signal-type ${activeType === type.id ? "active" : ""}`} onClick={() => setActiveType(type.id)}>
-                    <span className="signal-verify-type-icon"><Radio size={14} aria-hidden="true" /></span>
-                    <div><strong>{type.name}</strong></div>
-                  </button>
-                ))}
+              <div className="signal-type-list" role="group" aria-label="选择信号类型">
+                {SIGNAL_TYPES.map((type) => {
+                  const selected = activeType === type.id;
+                  const { intervals } = getSignalDetectionConfig(configs, type.id);
+                  return <button key={type.id} type="button" className="signal-type" aria-labelledby={`type-${type.id}-name`} aria-describedby={`type-${type.id}-periods`} aria-pressed={selected} onClick={() => setActiveType(type.id)}>
+                    <span className="signal-type-icon"><Activity size={17} aria-hidden="true" /></span>
+                    <span className="signal-type-copy">
+                      <strong id={`type-${type.id}-name`}>{type.name}</strong>
+                      <small id={`type-${type.id}-periods`}>周期 {intervals.join(" · ")}</small>
+                    </span>
+                    {selected && <Check className="signal-type-check" size={14} aria-hidden="true" />}
+                  </button>;
+                })}
               </div>
               <div className="signal-rail-note"><Radio size={12} /> 信号由日本行情探测机独立计算，回发展示</div>
             </>

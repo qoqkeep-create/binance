@@ -44,7 +44,6 @@ import SignalPage from "./SignalPage";
 import SignalMarketRail from "./SignalMarketRail";
 import { useSignalConfigurations } from "./useSignalDetection";
 import { useSignalNotifier } from "./useSignalNotifier";
-import SignalNotificationButtons from "./SignalNotificationButtons";
 import { readNotifyEnabled, subscribeNotifyEnabled, writeNotifyEnabled } from "./lib/signalNotifications";
 import MarketWatchlistDialog from "./MarketWatchlistDialog";
 import { useMarketWatchlist } from "./useMarketWatchlist";
@@ -410,7 +409,6 @@ function TerminalApp() {
           >
             {theme === "dark" ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
           </button>
-          <SignalNotificationButtons {...notificationActions} />
           <button className="icon-btn" aria-label="帮助"><CircleHelp size={16} /></button>
           <AccountControl />
         </div>
@@ -422,7 +420,7 @@ function TerminalApp() {
         <section>
           <header><h2 id="signal-rule-title">{FIRST_TOUCH_NAME}</h2><form method="dialog"><button type="submit" className="icon-btn" aria-label="关闭规则说明"><X size={16} /></button></form></header>
           <p>{FIRST_TOUCH_DESCRIPTION}</p>
-          <p>翻多当根不计。EMA21 尚未高于 EMA144 时的触及不会用掉这次机会，每轮翻多最多记录一次。</p>
+          <p>翻转当根不计。触线时若均线条件尚未满足，后续 K 线仍可触发。</p>
         </section>
       </dialog>
       {(notifyMessage || notifyError) && <div className="signal-notify-feedback" role="status">{notifyMessage || notifyError}</div>}

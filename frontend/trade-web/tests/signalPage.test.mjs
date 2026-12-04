@@ -16,7 +16,7 @@ assert(!source.includes("row.direction") && !source.includes("row.name") && !sou
 
 const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
 const rail = readFileSync(new URL("../src/SignalMarketRail.tsx", import.meta.url), "utf8");
-assert(app.includes("<SignalNotificationButtons {...notificationActions}") && rail.includes("<SignalNotificationButtons {...notificationActions}"),
-  "the page header and signal rail must both use the working notification controls");
+assert(!app.includes("<SignalNotificationButtons") && rail.includes("<SignalNotificationButtons {...notificationActions}"),
+  "notification and rule controls must appear only in the market signal rail");
 
 console.log("signal page: scoped structure and unified visual contract passed");
