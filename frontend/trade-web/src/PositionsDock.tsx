@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { LoaderCircle, X } from "lucide-react";
 import { tradeApi, isLongSide, type HistoryRow, type OrderRow, type PositionRow } from "./lib/tradeApi";
+import { projectedPositionPnl } from "./lib/positionPnl";
 import { TpLevels } from "./Pages";
 
 type DockTab = "positions" | "orders" | "history";
@@ -31,10 +32,7 @@ const positionFeeText = (row: PositionRow) => {
 };
 const positionPnl = (row: PositionRow, prices: Record<string, number>) => {
   const mark = prices[row.symbol] ?? num(row.current_price);
-  const entry = num(row.open_price);
-  const notional = num(row.position_amount);
-  const long = isLongSide(row.side);
-  return entry > 0 && Number.isFinite(mark) ? (mark - entry) / entry * notional * (long ? 1 : -1) : num(row.pnl);
+  return projectedPositionPnl(row, mark) ?? num(row.pnl);
 };
 const signedPnl = (value: number) => {
   const magnitude = Math.abs(value).toLocaleString("zh-CN", { maximumFractionDigits: 2 });
@@ -43,10 +41,7 @@ const signedPnl = (value: number) => {
 const takeProfitPnl = (row: PositionRow, price: number) => {
   const reported = nullableNumber(row.manual_take_profit_pnl);
   if (reported !== null) return reported;
-  const entry = num(row.open_price);
-  const current = num(row.current_price) || entry;
-  const quantity = current > 0 ? num(row.position_amount) / current : 0;
-  return entry > 0 && quantity > 0 ? (price - entry) * quantity * (isLongSide(row.side) ? 1 : -1) : null;
+  return projectedPositionPnl(row, price);
 };
 const takeProfitCellText = (row: PositionRow) => {
   const price = nullableNumber(row.manual_take_profit_price);
@@ -544,9 +539,7 @@ function TpPriceDialog({ row, initialPrice = null, markPrice, onClose, onDone }:
 
 function BreakEvenDialog({ row, markPrice, onClose, onDone }: { row: PositionRow; markPrice: number; onClose: () => void; onDone: (message: string) => void }) {
   const long = isLongSide(row.side);
-  const entry = num(row.open_price);
-  const notional = num(row.position_amount);
-  const pnl = entry > 0 && Number.isFinite(markPrice) ? (markPrice - entry) / entry * notional * (long ? 1 : -1) : num(row.pnl);
+  const pnl = projectedPositionPnl(row, markPrice) ?? num(row.pnl);
   const fee = Math.abs(num(row.estimated_total_fee));
   const [busy, setBusy] = useState<"with_fee" | "without_fee" | null>(null);
   const [error, setError] = useState("");

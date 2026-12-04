@@ -11,6 +11,7 @@ import { useAccount, usePreference } from "./AccountProvider";
 import { listenChartPointer } from "./lib/chartPointer";
 import { getKlines, type Candle } from "./lib/binance";
 import { tradeApi, isLongSide, type OrderRow, type PositionRow } from "./lib/tradeApi";
+import { chartPnlLabel, projectedPositionPnl } from "./lib/positionPnl";
 import { setCopiedPrice } from "./lib/priceClipboard";
 import { priceScaleFormatter, minMoveFor } from "./lib/priceFormat";
 import { intervalSeconds, isChartInterval, type ChartInterval } from "./lib/analysisIndicators";
@@ -333,21 +334,21 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     if (row) {
       const entry = Number(row.open_price);
       const stop = Number(row.market_stop_price);
-      const notional = Number(row.position_amount);
-      if (Number.isFinite(entry) && entry > 0 && Number.isFinite(notional)) {
+      if (Number.isFinite(entry) && entry > 0) {
         const long = isLongSide(row.side);
-        const loss = Number.isFinite(stop) && stop > 0 ? notional * Math.abs(entry - stop) / entry : 0;
-        const close = liveClose !== undefined && Number.isFinite(liveClose) ? liveClose : entry;
-        const pnl = (close - entry) / entry * notional * (long ? 1 : -1);
+        const close = liveClose !== undefined && Number.isFinite(liveClose) && liveClose > 0 ? liveClose : Number(row.current_price);
         // 价格线方向用「相对前一根收盘」的稳定参照：逐 tick 比较会红绿闪色。
         const cs = candlesRef.current;
         const refClose = cs.length > 1 ? cs[cs.length - 2].close : close;
         tickDirRef.current = close >= refClose ? 1 : -1;
         const dirColor = tickDirRef.current === 1 ? BRAND_GREEN : "#F63C55";
-        const pnlColor = pnl >= 0 ? BRAND_GREEN : "#F63C55";
         desired.set("entry", { price: entry, text: `开仓 ${priceScaleFormatter(entry)}`, color: "#3179F5", style: "dashed" });
-        if (Number.isFinite(stop) && stop > 0) desired.set("stop", { price: stop, text: `止损 -${loss.toFixed(2)}U`, color: "#F63C55", style: "dashed" });
-        desired.set("pnl", { price: close, text: `${pnl >= 0 ? "浮盈" : "浮亏"} ${pnl >= 0 ? "+" : "-"}${Math.abs(pnl).toFixed(2)}U`, color: dirColor, labelColor: pnlColor, style: "dotted" });
+        if (Number.isFinite(stop) && stop > 0) {
+          desired.set("stop", { price: stop, ...chartPnlLabel("stop", projectedPositionPnl(row, stop)), color: "#F63C55", style: "dashed" });
+        }
+        if (Number.isFinite(close) && close > 0) {
+          desired.set("pnl", { price: close, ...chartPnlLabel("live", projectedPositionPnl(row, close)), color: dirColor, style: "dotted" });
+        }
         tpOrdersRef.current.forEach((tp, index) => {
           if (Number.isFinite(tp.price) && tp.price > 0) desired.set(tp.key, { price: tp.price, text: `止盈${tpOrdersRef.current.length > 1 ? ` L${index + 1}` : ""} ${priceScaleFormatter(tp.price)}`, color: BRAND_GREEN, style: "dashed" });
         });
@@ -357,10 +358,9 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
         if (Number.isFinite(manualTp) && manualTp > 0) {
           const rawPnl = row.manual_take_profit_pnl;
           const pnlParsed = rawPnl === null || rawPnl === undefined || String(rawPnl).trim() === "" ? null : Number(rawPnl);
-          const quantity = notional / (Number(row.current_price) || entry);
-          const localTpPnl = (manualTp - entry) * quantity * (long ? 1 : -1);
-          const tpPnl = manualTpPreview === null && pnlParsed !== null && Number.isFinite(pnlParsed) ? pnlParsed : localTpPnl;
-          desired.set("manual-tp", { price: manualTp, text: `止盈 ${priceScaleFormatter(manualTp)}（${tpPnl >= 0 ? "+" : "-"}${Math.abs(tpPnl).toFixed(2)}U）`, color: "#D97706", style: "dashed", axisLabel: true });
+          const tpPnl = manualTpPreview === null && pnlParsed !== null && Number.isFinite(pnlParsed) ? pnlParsed : projectedPositionPnl(row, manualTp);
+          const estimate = tpPnl === null ? "" : `（${tpPnl >= 0 ? "+" : "-"}${Math.abs(tpPnl).toFixed(2)}U）`;
+          desired.set("manual-tp", { price: manualTp, text: `止盈 ${priceScaleFormatter(manualTp)}${estimate}`, color: "#D97706", style: "dashed", axisLabel: true });
         }
         // 策略减仓层级：开仓时已预挂 reduce-only 止盈算法单，按层级价格与原始减仓数量画线。
         if (row.strategy_status === 1 && row.strategy_config?.length) {
