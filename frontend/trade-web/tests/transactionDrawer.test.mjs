@@ -24,7 +24,9 @@ assert(source.includes("positions-dock-card-head is-order") && source.includes("
 assert(source.includes("<small>/usdt</small>"), "Transaction drawer symbols must use the compact /usdt quote label");
 assert(source.includes('className="pd-symbol"><em className={`pd-side') && source.includes('className="pd-card-symbol"><span className={`pd-side'), "Side badges must precede symbols in all transaction tabs");
 assert(styles.includes(".pd-side.long") && styles.includes(".pd-side.short") && styles.includes("width: 18px; height: 18px"), "Long and short badges must be green/red rounded squares");
-assert(styles.includes('html[data-theme="light"] .pd-side.long { color: #06281c; }'), "Light theme long badges must use the shared green button text color");
+assert(styles.includes(".pd-side.long { color: var(--action-text); background: var(--action-bg); }"), "Long badges must use the theme's solid action colors");
+const lightTheme = styles.match(/:root\[data-theme="light"\]\s*\{([^}]+)\}/)?.[1];
+assert(/--action-text:\s*#fff(?:fff)?\s*;/i.test(lightTheme ?? ""), "Light-theme solid green actions must have white text");
 assert(styles.includes(".positions-dock-card-head.is-order"), "Order headings must share the order card grid");
 assert(source.includes('row.order_kind === "maker" ? "maker-fallback"'), "Maker rows must route through the durable maker-fallback command");
 assert(source.includes("client_request_id: row.client_request_id") && source.includes("cancel_only: true"), "Maker cancel must carry the client_request_id plus cancel_only");

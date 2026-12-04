@@ -51,7 +51,7 @@
 .signal-selection-dialog footer button { min-width: 66px; min-height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 5px; font: 500 12px var(--font-ui); }
 .signal-selection-cancel { color: var(--text); background: var(--bg-elevated); }
 .signal-selection-cancel:hover { background: var(--panel-hover); }
-.signal-selection-dialog footer .signal-selection-confirm { border-color: var(--green); color: #06281c; background: var(--green); }
+.signal-selection-dialog footer .signal-selection-confirm { border-color: var(--action-bg); color: var(--action-text); background: var(--action-bg); }
 .signal-selection-confirm:disabled { opacity: .45; cursor: default; }
 @media (max-width: 920px) { .terminal-shell:has(.signal-configuration) { min-height: 0; height: 100dvh; overflow: hidden; } }
 @media (max-width: 700px) { .signal-config-periods { gap: 12px; }.signal-config-description { flex-basis: 100%; padding-left: 0; border-left: 0; } }

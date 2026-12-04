@@ -6,6 +6,17 @@
 .market-rail-switch button[aria-pressed="true"] { color: var(--text); }
 .market-rail-switch button[aria-pressed="true"] svg { color: var(--green); }
 .market-rail-switch button:hover { color: var(--text); }
+:root[data-theme="light"] .market-rail-switch {
+  background: var(--control-surface);
+  border-color: var(--control-line);
+}
+:root[data-theme="light"] .market-rail-switch::before {
+  background: var(--action-bg);
+  border-color: var(--action-bg);
+  box-shadow: none;
+}
+:root[data-theme="light"] .market-rail-switch button[aria-pressed="true"] { color: var(--action-text); }
+:root[data-theme="light"] .market-rail-switch button[aria-pressed="true"] svg { color: inherit; }
 .market-rail-switch button:focus-visible, .signal-market-rail button:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 .market-rail-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px 12px; }
 .market-rail-tools .market-assistant-entry { display: inline-flex; min-height: 30px; }
@@ -73,6 +84,7 @@
 .signal-grade { display: inline-grid; place-items: center; min-width: 20px; height: 19px; padding: 0 4px; border-radius: 3px; color: #111; font-size: 11px; font-weight: 700; }
 .signal-grade-good { background: #F0B90B; }
 .signal-grade-excellent { background: #2DBD85; }
+:root[data-theme="light"] .signal-grade-excellent { background: var(--action-bg); color: var(--action-text); }
 .signal-market-meta { display: inline-flex; align-items: center; gap: 5px; }
 .signal-interval-badge { display: inline-grid; place-items: center; min-width: 30px; height: 19px; padding: 0 6px; border-radius: 5px; font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: .02em; white-space: nowrap; }
 .signal-interval-badge.interval-15m { color: #38BDF8; background: color-mix(in srgb, #38BDF8 16%, transparent); }
