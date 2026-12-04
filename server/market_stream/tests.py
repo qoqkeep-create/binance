@@ -350,6 +350,142 @@ class BackgroundRepairTests(TestCase):
                 self.assertEqual(request.call_args.args[1]["endTime"], base + width*2-1)
                 self.assertEqual(MarketCandle.objects.filter(interval=interval).count(), 3)
 
+    def test_maintenance_fetches_only_missing_tail_and_the_forming_display_bar(self):
+        from market_stream.core import INTERVAL_MS, bucket_open_time
+        from market_stream.models import MarketHistoryTask
+        for interval, missing in [("1m", 1), ("15m", 3), ("1h", 2), ("1d", 1), ("1w", 1), ("16h", 1)]:
+            with self.subTest(interval=interval):
+                width = INTERVAL_MS[interval]
+                source_width = INTERVAL_MS["8h"] if interval == "16h" else width
+                current = bucket_open_time(1_800_000_000_000, interval)
+                now = current + width * 3 // 4
+                latest = current - (missing + 1) * width
+                def row(at, step=source_width):
+                    return [at, "1", "2", "1", "1.5", "3", at + step - 1, "4.5"]
+                service.persist([rest_candle("BTCUSDT", interval, row(latest, width), now)])
+                # An overlapping exchange response must not overwrite our established closed row.
+                overlap = row(latest)
+                overlap[4] = "9"
+                request_rows = [overlap, *(row(at) for at in range(latest + width, now + 1, source_width))]
+                with patch("market_stream.repair.time.time", return_value=now / 1000), patch(
+                    "market_stream.service.public_request", return_value=request_rows
+                ) as request:
+                    self.assertEqual(repair.repair_history(MarketHistoryTask(symbol="BTCUSDT", interval=interval,
+                                                                            kind="maintenance")), (False, 1))
+                expected_source_count = (now - (latest + width)) // source_width + 1
+                self.assertEqual(request.call_count, 1)
+                self.assertEqual(request.call_args.args[1], {
+                    "pair": "BTCUSDT", "contractType": "PERPETUAL", "interval": "8h" if interval == "16h" else interval,
+                    "startTime": latest + width, "endTime": now, "limit": expected_source_count})
+                closed = MarketCandle.objects.filter(symbol="BTCUSDT", interval=interval)
+                self.assertEqual(list(closed.order_by("open_time").values_list("open_time",flat=True)),
+                                 list(range(latest, current, width)))
+                self.assertEqual(float(closed.get(open_time=latest).close_price), 1.5)
+                self.assertEqual(cache.get(f"market:live:BTCUSDT:{interval}")["openTime"], current)
+
+    def test_signal_tail_omits_forming_eight_hour_sources_in_both_halves_of_sixteen_hours(self):
+        from django.test import override_settings
+        from market_stream.core import INTERVAL_MS
+        from market_stream.models import MarketHistoryTask
+        step = INTERVAL_MS["8h"]
+        current = 100 * step
+        latest = current - 4 * step
+        saved = [latest, "1", "2", "1", "1.5", "3", latest + 2 * step - 1, "4.5"]
+        service.persist([rest_candle("BTCUSDT", "16h", saved, current)])
+        for now in (current, current + step, current + 2 * step - 1):
+            with self.subTest(now=now), override_settings(SIGNAL_MODULE_ONLY=True), patch(
+                "market_stream.repair.time.time", return_value=now / 1000
+            ), patch("market_stream.service.public_request", return_value=[]) as request:
+                self.assertEqual(repair.repair_history(MarketHistoryTask(symbol="BTCUSDT", interval="16h",
+                                                                         kind="maintenance")), (False, 60))
+                params = request.call_args.args[1]
+                self.assertEqual((params["startTime"], params["endTime"], params["limit"], params["interval"]),
+                                 (current - 2 * step, current - 1, 2, "8h"))
+
+    def test_cold_or_distant_maintenance_prioritizes_newest_page_and_halted_tail_backs_off(self):
+        from market_stream.models import MarketHistoryTask
+        width = 60_000
+        current = 6000 * width
+        latest = current - 2000 * width
+        def row(at, close="1.5"):
+            return [at, "1", "2", "1", close, "3", at + width - 1, "4.5"]
+        task = MarketHistoryTask(symbol="BTCUSDT", interval="1m", kind="maintenance")
+        with patch("market_stream.repair.time.time", return_value=(current + 100) / 1000), patch(
+            "market_stream.service.public_request", return_value=[row(latest)]
+        ) as request:
+            self.assertEqual(repair.repair_history(task), (False, 60))
+            self.assertEqual(MarketCandle.objects.count(), 1)
+            # While suspended, a newest-page read can return only this old row again.
+            request.return_value = [row(latest, close="2")]
+            self.assertEqual(repair.repair_history(task), (False, 60))
+            self.assertEqual(float(MarketCandle.objects.get().close_price), 1.5)
+            request.return_value = [row(latest), row(current - width), row(current)]
+            self.assertEqual(repair.repair_history(task), (False, 1))
+        self.assertEqual(request.call_count, 3)
+        for call in request.call_args_list:
+            self.assertEqual(call.args[1], {"pair": "BTCUSDT", "contractType": "PERPETUAL", "interval": "1m", "limit": 1500})
+        self.assertEqual(list(MarketCandle.objects.order_by("open_time").values_list("open_time", flat=True)),
+                         [latest, current - width])
+
+    def test_signal_cold_and_overdue_series_request_latest_closed_warmup_without_lower_bound(self):
+        from django.test import override_settings
+        from market_stream.core import INTERVAL_MS
+        from market_stream.models import MarketHistoryTask
+        from signal_engine.constants import WARMUP_BARS
+        for interval, source, limit in [("15m", "15m", WARMUP_BARS + 1), ("16h", "8h", 2 * (WARMUP_BARS + 1))]:
+            width = INTERVAL_MS[interval]
+            current = 2000 * width
+            task = MarketHistoryTask(symbol="BTCUSDT", interval=interval, kind="maintenance")
+            with self.subTest(interval=interval), override_settings(SIGNAL_MODULE_ONLY=True), patch(
+                "market_stream.repair.time.time", return_value=(current + 15000) / 1000
+            ), patch("market_stream.service.public_request", return_value=[]) as request:
+                for cold in (True, False):
+                    if not cold:
+                        stamp = current - 730 * width
+                        MarketCandle.objects.create(symbol="BTCUSDT", interval=interval, open_time=stamp,
+                            close_time=stamp + width - 1, open_price=1, high_price=2, low_price=1,
+                            close_price=1, volume=1, quote_volume=1)
+                    self.assertEqual(repair.repair_history(task), (False, 60))
+                    self.assertEqual(request.call_args.args[1], {"pair": "BTCUSDT", "contractType": "PERPETUAL",
+                                     "interval": source, "limit": limit, "endTime": current - 1})
+                self.assertEqual(request.call_count, 2)
+
+    def test_legacy_off_grid_row_cannot_mask_last_missing_close(self):
+        from market_stream.models import MarketHistoryTask
+        width = 60_000
+        current = 80 * width
+        MarketCandle.objects.create(symbol="BTCUSDT", interval="1m", open_time=current - width // 2,
+                                    close_time=current - 1, open_price=1, high_price=2, low_price=1,
+                                    close_price=1, volume=1, quote_volume=1)
+        task = MarketHistoryTask(symbol="BTCUSDT", interval="1m", kind="maintenance", exhausted=True)
+        row = [current - width, "1", "2", "1", "1.5", "3", current - 1, "4.5"]
+        with patch("market_stream.repair.time.time", return_value=current / 1000), patch(
+            "market_stream.service.public_request", return_value=[row]
+        ) as request:
+            self.assertEqual(repair.repair_history(task), (False, 1))
+            self.assertNotIn("startTime", request.call_args.args[1])
+            self.assertEqual(repair.repair_history(task), (True, 60))
+            self.assertEqual(request.call_count, 1)
+        self.assertTrue(MarketCandle.objects.filter(open_time=current - width).exists())
+
+    def test_forming_response_alone_does_not_report_missing_close_as_repaired(self):
+        from market_stream.models import MarketHistoryTask
+        width = 60_000
+        current = 60 * width
+        def row(at):
+            return [at, "1", "2", "1", "1.5", "3", at + width - 1, "4.5"]
+        service.persist([rest_candle("BTCUSDT", "1m", row(current - 2 * width), current)])
+        task = MarketHistoryTask(symbol="BTCUSDT", interval="1m", kind="maintenance")
+        with patch("market_stream.repair.time.time", return_value=current / 1000), patch(
+            "market_stream.service.public_request", return_value=[row(current)]
+        ) as request:
+            self.assertEqual(repair.repair_history(task), (False, 60))
+            self.assertEqual(cache.get("market:live:BTCUSDT:1m")["openTime"], current)
+            self.assertEqual(MarketCandle.objects.count(), 1)
+            request.return_value = [row(current-width), row(current)]
+            self.assertEqual(repair.repair_history(task), (False, 1))
+            self.assertEqual(MarketCandle.objects.count(), 2)
+
     def test_sixteen_hour_history_uses_bounded_eight_hour_pages(self):
         from market_stream.core import INTERVAL_MS
         from market_stream.models import MarketHistoryTask

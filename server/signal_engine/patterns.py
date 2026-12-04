@@ -14,13 +14,12 @@ from django.db.models import OuterRef, Subquery
 
 from market_stream.models import MarketCandle, MarketSymbol
 from signal_engine import ema
+from signal_engine.constants import WARMUP_BARS
 from signal_engine.models import PatternMonitoringStart, PatternScanState, PatternSignal
 from signal_engine.first_touch import FirstTouchDetector, RULE_VERSION, SIGNAL_TYPE
 
 ROW_FIELDS = ("open_time", "open_price", "high_price", "low_price", "close_price", "close_time")
 CHUNK_SIZE = 1000
-# Five EMA144 spans of actual closes seed the recursive indicators and recent flip state.
-WARMUP_BARS = 720
 REPAIR_BLOCK_BARS = 128
 CATCHUP_BARS = 256
 

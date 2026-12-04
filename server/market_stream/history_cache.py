@@ -15,6 +15,7 @@ from django.core.cache import cache
 MAX_WINDOWS = 192
 MAX_WINDOW_BYTES = 256 * 1024
 TTL = 300
+READER_REFRESH_SECONDS = 60
 INDEX = "market:history:v4:lru"
 
 READ = """
@@ -64,6 +65,24 @@ def redis_client():
     # Revision values use Django's serializer. Keep their atomic comparison and
     # the history windows on that same Redis, even with a separate market bus.
     return cache.client.get_client(write=True)
+
+
+def mark_latest_read(symbol, interval):
+    # A committed candle invalidates its payload; demand must survive that
+    # revision so maintenance can rebuild a window somebody is actually using.
+    key = f"market:history:reader:{symbol}:{interval}"
+    try:
+        if cache.add(f"{key}:refresh", True, READER_REFRESH_SECONDS):
+            cache.set(key, True, TTL + READER_REFRESH_SECONDS)
+    except RedisError:
+        pass
+
+
+def has_latest_reader(symbol, interval):
+    try:
+        return bool(cache.get(f"market:history:reader:{symbol}:{interval}"))
+    except RedisError:
+        return False
 
 
 def invalidate(symbol, interval):

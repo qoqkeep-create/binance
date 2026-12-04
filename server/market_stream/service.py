@@ -224,6 +224,8 @@ def load_history(symbol, interval, limit=300, before=None, *, schedule_repair=Tr
     from market_stream import repair
     now = int(time.time() * 1000)
     width = INTERVAL_MS[interval]
+    if before is None:
+        history_cache.mark_latest_read(symbol, interval)
     stored = warm_history(symbol, interval, before)[-limit:]
     current_open = bucket_open_time(now, interval)
 
@@ -418,13 +420,20 @@ def consume_batch(rows):
 
 def aggregate_closed(last):
     end = last["openTime"] + 60000
-    for interval, width in INTERVAL_MS.items():
-        if interval == "1m" or bucket_open_time(end, interval) != end:
-            continue
-        source_interval = "1h" if interval in HOURLY_AGGREGATED_INTERVALS else "1m"
-        minutes = MarketCandle.objects.filter(symbol=last["symbol"], interval=source_interval,
-                                               open_time__gte=end-width, open_time__lt=end).order_by("open_time")
-        result = aggregate_complete([from_model(row) for row in minutes], interval, source_interval=source_interval)
+    periods = [(interval, width, "1h" if interval in HOURLY_AGGREGATED_INTERVALS else "1m")
+               for interval, width in INTERVAL_MS.items()
+               if interval != "1m" and bucket_open_time(end, interval) == end]
+    rows_by_source = {}
+    for interval, width, source_interval in periods:
+        if source_interval not in rows_by_source:
+            # Load the shared window on first use. The 1h bar for this close
+            # has already been persisted when an hourly-sourced period runs.
+            longest = max(size for _, size, source in periods if source == source_interval)
+            candles = MarketCandle.objects.filter(symbol=last["symbol"], interval=source_interval,
+                                                  open_time__gte=end - longest, open_time__lt=end).order_by("open_time")
+            rows_by_source[source_interval] = [from_model(row) for row in candles]
+        window = [row for row in rows_by_source[source_interval] if row["openTime"] >= end - width]
+        result = aggregate_complete(window, interval, source_interval=source_interval)
         if result:
             with transaction.atomic():
                 persist([result])

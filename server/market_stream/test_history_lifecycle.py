@@ -6,9 +6,11 @@ from unittest.mock import patch
 from django.core.cache import cache
 from django.db import transaction
 from django.test import TestCase, TransactionTestCase, override_settings
+from redis.exceptions import RedisError
 
 from market_stream import bus, history_cache, repair, service, trading_data
-from market_stream.core import rest_candle
+from market_stream.collector import MarketCollector
+from market_stream.core import PREWARM_INTERVALS, rest_candle
 from market_stream.models import MarketHistoryTask
 from market_stream.test_fast_path import IsolatedMarketRedisMixin
 
@@ -20,6 +22,50 @@ def closed(at=0, symbol="BTCUSDT", price="1.5"):
 def snapshot(at=3600000):
     return {"symbol": "BTCUSDT", "interval": "1h",
             "items": [{"openTime": at, "closeTime": at + 3599999}]}
+
+
+@override_settings(SIGNAL_MODULE_ONLY=False, USE_REDIS_CACHE=False)
+class BackgroundWarmupTests(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    def test_subscriptions_precede_default_windows_and_unviewed_tail_stays_cold(self):
+        collector = MarketCollector()
+        ranked = [f"COIN{index}USDT" for index in range(23)]
+        collector.symbols = ["BTCUSDT", "WATCHUSDT", *ranked]
+        cache.set("market:tickers", {s: {"quoteVolume24h": 100 - i} for i, s in enumerate(ranked)})
+        with patch.object(service, "active_viewed_symbols", return_value=["DELISTED", "WATCHUSDT"]):
+            targets = collector._warm_targets()
+        self.assertEqual(targets[:len(PREWARM_INTERVALS)], [("WATCHUSDT", i) for i in PREWARM_INTERVALS])
+        expected = {(s, i) for s in ["BTCUSDT", *ranked[:20]] for i in ("15m", "1h")}
+        self.assertEqual(set(targets[len(PREWARM_INTERVALS):]), expected)
+        self.assertEqual(len(targets), len(set(targets)))
+
+    @patch("common.binance.rate_limit_cooldown_remaining", return_value=0)
+    @patch.object(repair, "repair_history", return_value=(True, 60))
+    def test_maintenance_rebuilds_only_latest_windows_with_recent_readers(self, fix, _):
+        service.load_history("READUSDT", "1h", schedule_repair=False)
+        history_cache.invalidate("READUSDT", "1h")
+        service.load_history("PAGEUSDT", "1h", before=60000, schedule_repair=False)
+        for symbol in ("READUSDT", "PAGEUSDT", "COLDUSDT"):
+            repair.schedule(symbol, "1h", kind="maintenance")
+        with patch.object(service, "warm_history") as warm:
+            for _ in range(3):
+                self.assertTrue(repair.run_next())
+        warm.assert_called_once_with("READUSDT", "1h", None, prewarm=True)
+        self.assertEqual(fix.call_count, 3)
+        self.assertEqual(MarketHistoryTask.objects.filter(completed_at__gt=0).count(), 3)
+
+    def test_marker_writes_are_coalesced_and_failure_does_not_block_read(self):
+        with patch.object(cache, "set", wraps=cache.set) as write:
+            history_cache.mark_latest_read("BTCUSDT", "1m")
+            history_cache.mark_latest_read("BTCUSDT", "1m")
+        self.assertEqual(write.call_count, 1)
+        with patch.object(cache, "add", side_effect=RedisError):
+            result = service.load_history("BTCUSDT", "1h", schedule_repair=False)
+        self.assertEqual(result["items"], [])
+        with patch.object(cache, "get", side_effect=RedisError):
+            self.assertFalse(history_cache.has_latest_reader("BTCUSDT", "1h"))
 
 
 class StatisticsHandoffTests(TestCase):

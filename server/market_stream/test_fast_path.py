@@ -218,6 +218,38 @@ class LiveFastPathTests(SimpleTestCase):
 
 
 class HistoryFastPathTests(TestCase):
+    def test_overlapping_closes_reuse_source_reads_and_include_the_new_hour(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from market_stream.core import INTERVAL_MS, aggregate_complete
+        from market_stream.models import MarketCandle
+
+        minute, hour = INTERVAL_MS["1m"], INTERVAL_MS["1h"]
+        minutes = [candle(i * minute, closed=True) for i in range(240)]
+        hours = [aggregate_complete(minutes[i:i + 60], "1h") for i in (0, 60, 120)]
+        service.persist([*minutes, *hours])
+        stored_minutes = [service.from_model(row) for row in
+                          MarketCandle.objects.filter(interval="1m").order_by("open_time")]
+        with CaptureQueriesContext(connection) as queries, patch.object(service, "publish_live_batch") as publish:
+            service.aggregate_closed(minutes[-1])
+        source_reads = [q for q in queries if q["sql"].lstrip().startswith("SELECT") and
+                        "market_stream_marketcandle" in q["sql"]]
+        self.assertEqual(len(source_reads), 2)
+        emitted = [call.args[0][0] for call in publish.call_args_list]
+        self.assertEqual([row["interval"] for row in emitted], ["3m", "5m", "15m", "30m", "1h", "2h", "4h"])
+        for row in emitted:
+            size = INTERVAL_MS[row["interval"]] // minute
+            expected = aggregate_complete(stored_minutes[-size:], row["interval"])
+            self.assertEqual(row, expected)
+
+        MarketCandle.objects.filter(interval="1m", open_time=hour).delete()
+        with patch.object(service, "publish_live_batch") as publish:
+            service.aggregate_closed(minutes[-1])
+        periods = [call.args[0][0]["interval"] for call in publish.call_args_list]
+        self.assertNotIn("4h", periods)
+        self.assertIn("1h", periods)
+        self.assertIn("2h", periods)
+
     def setUp(self):
         cache.clear()
 

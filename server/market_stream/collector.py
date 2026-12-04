@@ -7,6 +7,7 @@ import time
 
 from django.conf import settings
 from django.core.cache import cache
+from redis.exceptions import RedisError
 from websockets.asyncio.client import connect
 
 from market_stream import repair, service, upstream
@@ -181,15 +182,30 @@ class MarketCollector:
         while True:
             await self.warm_ready.wait()
             self.warm_ready.clear()
-            tickers = await asyncio.to_thread(cache.get, "market:tickers", {})
-            ranked = sorted(self.symbols, key=lambda symbol: tickers.get(symbol, {}).get("quoteVolume24h", 0), reverse=True)
-            for symbol in ranked:
-                for interval in PREWARM_INTERVALS:
-                    try:
-                        await asyncio.to_thread(service.warm_history, symbol, interval, prewarm=True)
-                    except Exception as exc:
-                        log.warning("Market warmup deferred (%s)", type(exc).__name__)
-                    await asyncio.sleep(0)
+            for symbol, interval in await asyncio.to_thread(self._warm_targets):
+                try:
+                    await asyncio.to_thread(service.warm_history, symbol, interval, prewarm=True)
+                except Exception as exc:
+                    log.warning("Market warmup deferred (%s)", type(exc).__name__)
+                await asyncio.sleep(0)
+
+    def _warm_targets(self):
+        from trading.constants import PINNED_TRADING_SYMBOLS
+
+        universe = set(self.symbols)
+        viewed = [symbol for symbol in service.active_viewed_symbols() if symbol in universe]
+        try:
+            tickers = cache.get("market:tickers") or {}
+        except RedisError:
+            tickers = {}
+        ranked = sorted((symbol for symbol in tickers if symbol in universe),
+                        key=lambda symbol: tickers[symbol].get("quoteVolume24h", 0), reverse=True)[:20]
+        targets = [(symbol, interval) for symbol in viewed for interval in PREWARM_INTERVALS]
+        # Web and native charts initially open on 15m and 1h respectively.
+        for symbol in dict.fromkeys([*PINNED_TRADING_SYMBOLS, *ranked]):
+            if symbol in universe and symbol not in viewed:
+                targets.extend([(symbol, "15m"), (symbol, "1h")])
+        return targets
 
     async def heartbeat(self):
         while True:

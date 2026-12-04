@@ -1,6 +1,7 @@
 """Durable, budgeted public-data repair, executed by the market collector only."""
 import hashlib
 import logging
+import math
 import time
 import random
 
@@ -9,10 +10,40 @@ from django.core.cache import cache
 from django.db import close_old_connections, transaction
 from redis.exceptions import RedisError
 
+from market_stream import deep_budget
 from market_stream.core import INTERVAL_MS, PREWARM_INTERVALS, aggregate_bucket, bucket_open_time, rest_candle
 from market_stream.models import MarketCandle, MarketHistoryTask
 
 log = logging.getLogger(__name__)
+MAX_PAGE_ROWS = 1500
+
+
+def _first_gap(times, first, last, width, span_key):
+    """Find the first absent range, rechecking a verified span at least hourly."""
+    try:
+        span = cache.get(span_key)
+    except RedisError:
+        span = None
+    now = time.time()
+    covered = span is not None and span[2] > now and span[0] <= first <= span[1] <= last
+    previous = span[1] if covered else first - width
+    gap = None
+    for at in times.filter(open_time__gt=previous, open_time__lte=last).iterator(chunk_size=2000):
+        if at > previous + width:
+            gap = (previous + width, at - 1)
+            break
+        previous = at
+    # Advance past newly verified pages without extending the original audit
+    # deadline. A deferred gap must not rescan an ever-growing prefix.
+    if previous >= first and (not covered or previous - span[1] >= 128 * width):
+        expires = span[2] if covered else now + 3600
+        try:
+            cache.set(span_key, (first, previous, expires), timeout=max(1, math.ceil(expires - time.time())))
+        except RedisError:
+            pass
+    if gap is None and previous < last:
+        gap = (previous + width, last + width - 1)
+    return gap
 
 
 def task_key(symbol, interval, before, kind):
@@ -77,14 +108,15 @@ def prewarm_majors(symbols):
     _ensure_maintenance_tasks([symbol for symbol in symbols if symbol in universe])
 
 
-def fetch_page(symbol, interval, *, start=None, end=None, budget_priority="background", timeout=None):
+def fetch_page(symbol, interval, *, start=None, end=None, source_limit=MAX_PAGE_ROWS, budget_priority="background", timeout=None):
     """One bounded 1500-row exchange page, normalized and retention-filtered."""
     from market_stream import service
     now = int(time.time() * 1000)
     source_interval = "8h" if interval == "16h" else interval
-    params = {"pair": symbol, "contractType": "PERPETUAL", "interval": source_interval, "limit": 1500}
-    if interval == "1d" and start is not None and end is not None:
-        params["limit"] = min(1500, (end - start) // INTERVAL_MS["1d"] + 1)
+    params = {"pair": symbol, "contractType": "PERPETUAL", "interval": source_interval, "limit": source_limit}
+    source_width = INTERVAL_MS[source_interval]
+    if start is not None and end is not None:
+        params["limit"] = min(source_limit, (end - start) // source_width + 1)
     if start is not None:
         params["startTime"] = start
     if end is not None:
@@ -93,9 +125,11 @@ def fetch_page(symbol, interval, *, start=None, end=None, budget_priority="backg
                                  budget_priority=budget_priority, timeout=timeout)
     if interval == "16h":
         # Binance has no native 16h interval. Two bounded 8h pages produce up to 1500 16h bars.
-        if len(raw) == 1500 and (start is None or min(row[0] for row in raw) > start):
-            older = service.public_request("/fapi/v1/continuousKlines",
-                {**params, "endTime": min(row[0] for row in raw) - 1},
+        if len(raw) == MAX_PAGE_ROWS and (start is None or min(row[0] for row in raw) > start):
+            older_params = {**params, "endTime": min(row[0] for row in raw) - 1}
+            if start is not None:
+                older_params["limit"] = min(MAX_PAGE_ROWS, (older_params["endTime"] - start) // source_width + 1)
+            older = service.public_request("/fapi/v1/continuousKlines", older_params,
                 budget_priority=budget_priority, timeout=timeout)
             raw = older + raw
         sources = {int(row[0]): rest_candle(symbol, source_interval, row, now) for row in raw}
@@ -115,9 +149,11 @@ def fetch_page(symbol, interval, *, start=None, end=None, budget_priority="backg
             and (start is None or row["openTime"] >= start) and (end is None or row["openTime"] <= end)]
 
 
-def _fetch(task, *, start=None, end=None):
+def _fetch(task, *, start=None, end=None, after=None, source_limit=MAX_PAGE_ROWS):
     from market_stream import service
-    rows = fetch_page(task.symbol, task.interval, start=start, end=end)
+    rows = fetch_page(task.symbol, task.interval, start=start, end=end, source_limit=source_limit)
+    if after is not None:
+        rows = [row for row in rows if row["openTime"] > after]
     with transaction.atomic():
         service.persist(rows)
     # HTTP readers see a repaired snapshot immediately, without replaying old
@@ -140,42 +176,116 @@ def repair_history(task):
         rows = _fetch(task, end=task.before - 1 if task.before else None)
         return not rows, 3600 if task.before else 60
 
-    query = MarketCandle.objects.filter(symbol=task.symbol, interval=task.interval, open_time__gte=cutoff)
-    latest = query.order_by("-open_time").values_list("open_time", flat=True).first()
-    if latest is None or latest < bucket_open_time(now, task.interval) - width:
-        # No startTime: ask for the newest page first, then grow backwards.
-        rows = _fetch(task)
-        advanced = any(row["closed"] and row["openTime"] >= bucket_open_time(now, task.interval) - width for row in rows)
+    current = bucket_open_time(now, task.interval)
+    query = MarketCandle.objects.filter(symbol=task.symbol, interval=task.interval, open_time__gte=cutoff,
+                                        open_time__lt=current)
+    latest = query.filter(close_time__lt=now).order_by("-open_time").values_list("open_time", flat=True).first()
+    expected = current - width
+    if latest is not None and bucket_open_time(latest, task.interval) != latest:
+        # An off-grid row from a legacy import cannot determine a repair boundary.
+        latest = expected if latest > expected and query.filter(open_time=expected, close_time__lt=now).exists() else None
+    if latest is None or latest < expected:
+        source_width = INTERVAL_MS["8h"] if task.interval == "16h" else width
+        source_limit = MAX_PAGE_ROWS
+        end = now
+        if settings.SIGNAL_MODULE_ONLY:
+            from signal_engine.constants import WARMUP_BARS
+            deep_budget.cancel(task)
+            source_limit = min(MAX_PAGE_ROWS, (1 + WARMUP_BARS) * (width // source_width))
+            end = current - 1
+        if latest is not None and end - (latest + width) < source_limit * source_width:
+            rows = _fetch(task, start=latest + width, end=end)
+        else:
+            # No lower bound: even a suspended symbol can return its last real
+            # page. Ignore rows already present when this is a tail repair.
+            rows = _fetch(task, end=end if settings.SIGNAL_MODULE_ONLY else None,
+                          source_limit=source_limit, after=latest)
+        advanced = any(row["closed"] and row["openTime"] == expected for row in rows)
         return False, 1 if advanced else 60
     times = query.order_by("open_time").values_list("open_time", flat=True)
     earliest = times.first()
     if earliest is None:  # Concurrent pruning or removal of a delisted symbol.
         return False, 1
-    # Existing closed bars are upserted in place and retention removes a
-    # prefix. Recheck the tail every pass, and audit the whole range at least
-    # once per hour of visits, including after an out-of-band historical edit.
-    span_key = f"market:verified-span:v1:{task.symbol}:{task.interval}"
-    try:
-        span = cache.get(span_key)
-    except RedisError:
-        span = None
-    covered = span is not None and span[0] <= earliest <= span[1] <= latest
-    previous = span[1] if covered else earliest
-    for at in times.filter(open_time__gt=previous).iterator(chunk_size=2000):
-        if at > previous + width:
-            rows = _fetch(task, start=previous + width, end=min(at - 1, previous + 1500 * width - 1))
-            # Empty gaps may represent a suspension. Back off instead of spinning.
-            return task.exhausted, 60 if not rows else 1
-        previous = at
-    if not covered:
-        try:
-            cache.set(span_key, (earliest, previous), timeout=3600)
-        except RedisError:
-            pass  # The next pass can always audit the database directly.
+    span_key = f"market:verified-span:v2:{task.symbol}:{task.interval}"
+    if settings.SIGNAL_MODULE_ONLY:
+        from signal_engine.constants import WARMUP_BARS
+        warm_start = max(cutoff, current - (WARMUP_BARS + 1) * width)
+        if warm_start > cutoff:
+            # A gap crossing the boundary fills its recent side first. Empty
+            # recent ranges (e.g. a suspension) do not prove older history ended.
+            first = max(earliest, warm_start) if task.exhausted else warm_start
+            result = _signal_gap(task, times, first, latest, width, span_key + ":warm", deep=False)
+            if result is not None:
+                deep_budget.cancel(task)
+                return result
+            last = warm_start - width
+            if earliest > last and task.exhausted:
+                deep_budget.cancel(task)
+                return True, 60
+            # Check before traversing old index pages. Only claim the global
+            # slot when a specific page is actually about to be requested.
+            deep_budget.reserve(task)
+            result = _signal_gap(task, times, earliest, last, width, span_key + ":deep", deep=True)
+            if result is not None:
+                return result
+            end = min(earliest, warm_start) - 1
+            if end >= cutoff and not task.exhausted:
+                deep_budget.reserve(task, claim=True)
+                rows = _past_page(task, cutoff, end, width)
+                return not rows, deep_budget.PAGE_INTERVAL + 1
+            deep_budget.cancel(task)
+            return task.exhausted, 60
+    gap = _first_gap(times, earliest, latest, width, span_key)
+    if gap:
+        start, end = gap
+        rows = _fetch(task, start=start, end=min(end, start + MAX_PAGE_ROWS * width - 1))
+        return task.exhausted, 1 if rows else 60
     if earliest > cutoff and not task.exhausted:
-        rows = _fetch(task, start=max(cutoff, earliest - 1500 * width), end=earliest - 1)
+        rows = _fetch(task, start=max(cutoff, earliest - MAX_PAGE_ROWS * width), end=earliest - 1)
         return not any(row["openTime"] < earliest for row in rows), 1
     return task.exhausted, 60
+
+
+def _past_page(task, start, end, width):
+    # Anchor wide historical gaps at their end so an empty near edge doesn't
+    # conceal older trading across an extended suspension. Filter before SQL.
+    # Two 8h bars make a 16h bar. Keep even large 16h repairs to one source call.
+    step = INTERVAL_MS["8h"] if task.interval == "16h" else width
+    cap = MAX_PAGE_ROWS - 2 if task.interval == "16h" else MAX_PAGE_ROWS
+    if (end - start) // step + 1 <= cap:
+        return _fetch(task, start=start, end=end)
+    return _fetch(task, end=end, after=start - 1, source_limit=cap)
+
+
+def _signal_gap(task, times, first, last, width, span_key, *, deep):
+    while first <= last:
+        gap = _first_gap(times, first, last, width, span_key)
+        if gap is None:
+            break
+        start, end = gap
+        empty_key = f"{span_key}:empty:{end}"
+        try:
+            known_empty = cache.get(empty_key)
+        except RedisError:
+            known_empty = None
+        if known_empty is not None and known_empty <= start:
+            first = end + 1
+            continue
+        if deep:
+            deep_budget.reserve(task, claim=True)
+            rows = _past_page(task, start, end, width)
+        else:
+            rows = _fetch(task, start=start, end=end)
+        if not rows:
+            # Other gaps and older prefixes remain eligible after this ranged
+            # lookup returned no exchange bars. Recheck suspensions periodically.
+            try:
+                cache.set(empty_key, start, timeout=3600)
+            except RedisError:
+                pass  # Retrying an empty range is safe.
+        delay = deep_budget.PAGE_INTERVAL + 1 if deep else 1
+        return task.exhausted, delay if rows else 60
+    return None
 
 
 def notify_ready(task):
@@ -208,12 +318,26 @@ def run_next(lane="history"):
         else:
             query = eligible.exclude(kind__startswith="stats:")
         task = query.order_by("priority", "due_at", "id").first()
+        claim = eligible
+        if settings.SIGNAL_MODULE_ONLY and lane == "history" and (task is None or task.priority >= 10):
+            # A full queue of periodic jobs can take minutes to rotate through.
+            # Wake the FIFO head when its slot opens, after higher-priority work.
+            head = deep_budget.preferred_task_id()
+            if head is not None and (task is None or task.pk != head):
+                pending = MarketHistoryTask.objects.filter(pk=head, kind="maintenance", attempts=0,
+                                                          lease_until__lte=now)
+                preferred = pending.first()
+                if preferred is None:
+                    deep_budget.cancel_id(head)
+                else:
+                    task = preferred
+                    claim = pending.filter(due_at=task.due_at, lease_until=task.lease_until)
         if task is None:
             return False
         lease = now + 180
         # Only lock the chosen primary key. A concurrent worker which wins the
         # lease or finishes this job invalidates our eligibility predicate.
-        if not eligible.filter(pk=task.pk).update(lease_until=lease):
+        if not claim.filter(pk=task.pk).update(lease_until=lease):
             return True
         try:
             if task.kind.startswith("stats:"):
@@ -223,12 +347,13 @@ def run_next(lane="history"):
                 exhausted, delay = False, 30
             else:
                 exhausted, delay = repair_history(task)
-                from market_stream import service
-                # Routine market-wide maintenance must not evict windows that
-                # users just read. On-demand repairs retain foreground priority.
-                if not settings.SIGNAL_MODULE_ONLY:
+                from market_stream import history_cache, service
+                maintenance = task.kind == "maintenance"
+                if not settings.SIGNAL_MODULE_ONLY and (
+                    not maintenance or history_cache.has_latest_reader(task.symbol, task.interval)
+                ):
                     service.warm_history(task.symbol, task.interval, task.before or None,
-                                         prewarm=task.kind == "maintenance")
+                                         prewarm=maintenance)
             completed = time.time()
             # On-demand tasks stop after success; maintenance rotates fairly.
             due = completed + delay if task.kind == "maintenance" else completed + 86400 * 365
@@ -237,7 +362,13 @@ def run_next(lane="history"):
                 due_at=due, priority=10 if task.kind == "maintenance" else 5)
             if updated and task.kind != "maintenance":
                 transaction.on_commit(lambda: notify_ready(task))
+        except deep_budget.Deferred as deferred:
+            # Return the lease without recording successful work or a failure.
+            MarketHistoryTask.objects.filter(pk=task.pk, lease_until=lease).update(
+                lease_until=0, due_at=time.time() + deferred.delay)
         except Exception as exc:
+            if settings.SIGNAL_MODULE_ONLY and task.kind == "maintenance":
+                deep_budget.cancel(task)
             attempts = min(task.attempts + 1, 16)
             budget_wait = getattr(exc.__cause__, "retry_after", 0)
             delay = max(min(300, 2 ** attempts), budget_wait, rate_limit_cooldown_remaining("futures"))
