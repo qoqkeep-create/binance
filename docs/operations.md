@@ -1,3 +1,9 @@
+## K 线策略减仓委托线发布（2026-12-04，北京时间）
+
+源码提交 **`2778c54`** 已推送 GitHub `codex/integrated-ios`。K 线新增策略减仓层级线：仅对运行中的策略、且 `reducePosition > 0` 的层级绘制绿色虚线，触发价按“开仓价 ± profitRR × 初始R（初始止损到开仓价）”计算，盈亏按“原始仓位 × 减仓百分比 × 价格差”计算，文案为用户指定格式 `减仓 50%浮盈 30U`。已执行层级按原始仓位与交易所剩余仓位比例自动隐藏，避免执行后的止盈单仍显示；策略取消或未运行时全部不显示。开仓绑定策略时后端已预挂 reduce-only 止盈算法单，本轮只补 Web K 线展示，不改下单/资金逻辑。
+
+**验证与发布**：本地注入策略持仓，实测生成 `减仓 50%浮盈 7.50U` 线条与文案；将交易所剩余仓位改为 50%、配置两档减仓后，只保留 `减仓 25%浮盈 5.63U`，已执行 L1 自动隐藏。前端 `npm test`、`tsc -b`、`npm run build`、`git diff --check` 通过。Web 静态 release **`trade-web-20261204-strategy-tp-lines-2778c54`** 已原子切换到 `/opt/trade-tools-integrated/web/integrated/market`，目标 **47.80.22.243（首尔服务器）**；`expectedPrevious` 为 `trade-web-20261204-strategy-cards-abacd76`、`expectedBackend` 为 `integrated-quick-b7b2f8e`，守卫实测匹配，后端未切换。发布包 tar SHA-256 `0504473cdae652edb885d63fb3f7d87b03fd21f598b46766a4c4d9fb453cdaf2`；双入口 index `bf56b7be6365b6fdfdae87aff061e4a861526136378ed48da6a1072011956d3b`、JS `index-BcBLGM9R.js` `58525b171f2f8aee9bcde3ceef5b8b44db7ded379811ec1acbb654466918cf51`、CSS `index-xVBiNF9a.css` `63377e0a0be2942cdbef56bb336f41082ee4fa0acace623ac74dcef6ef847120` 与本地构建逐字节一致，`/integrated/v1/health` 的 database／migrations／scheduler 均为 true。未执行真实开平仓、划转或撤保护单；因浏览器面板未展开，未做截图像素级验收。旧 Web `trade-web-20261204-strategy-cards-abacd76` 保留可回退；证据在忽略目录 `.integration-runtime/StrategyTpLinesDec4/`。
+
 ## 止盈策略列表 iOS 卡片化发布（2026-12-04，北京时间）
 
 源码提交 **`abacd76`** 已推送 GitHub `codex/integrated-ios`。策略列表改为 iOS 卡片结构：标题在上，层级详情直接显示在卡片下方，文案对齐 iOS（如 `L1：当 RR≥2，卖出 50%，止损位移动到浮盈- 1R 处`）；删除移到卡片右上角只保留图标，去掉“编辑”按钮；未启用卡片只保留当前样式的“启用”按钮，启用中卡片显示“启用中”标签且不再显示启用按钮；点击卡片内容区域直接打开编辑弹窗。列表弹窗宽度改为 `min(640px, 94vw)`，旧的内联行式列表样式不再使用。
