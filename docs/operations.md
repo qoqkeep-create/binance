@@ -1,3 +1,9 @@
+## 测量文字显隐与划线设置条扁平化发布（2026-12-04，北京时间）
+
+源码提交 **`962d95a`** 已推送 GitHub `codex/integrated-ios`。做多／做空测量工具不再要求选中才显示开仓线的说明条：未选中时只保留中间“入场 · RR · 盈亏”一行，选中时同时显示止盈行、开仓行、止损行三处文字。划线工具设置条改为无容器底色、无描边、无圆角和无阴影，按钮之间只用 1px 竖线分隔；文字、按钮高度、内边距、图标、线样和色块整体放大 30%（字号 9→12px、按钮最小高度 24→31px、内边距 4/6→5/9px、图标 16px、线样 23px、色块 16px），下拉菜单下移避免被加高后的按钮遮挡。未改测量与划线计算逻辑。
+
+**验证与发布**：本地 DOM 实测未选中测量工具时 `.position-tool-stats` 为 1 条、`.position-tool-line span` 为 0 条；选中划线的设置条容器 computed 背景透明、边框 0、阴影 none、按钮高 31px、字号 12px，按钮间左边框为 1px 分隔线。前端 `npm test`、`tsc -b`、`npm run build`、`git diff --check` 通过。Web 静态 release **`trade-web-20261204-measure-flat-962d95a`** 已原子切换到 `/opt/trade-tools-integrated/web/integrated/market`，目标 **47.80.22.243（首尔服务器）**；`expectedPrevious` 为 `trade-web-20261204-stats-16px-e4f32e8`、`expectedBackend` 为 `integrated-quick-b7b2f8e`，守卫实测匹配，后端未切换。发布包 tar SHA-256 `bf24b6c73684fde9b09289030013357ee4eb66b6e5e9c9719f88a7b466e06622`；双入口 `https://ba.wow211.com/integrated/market/` 与 `https://47.80.22.243/integrated/market/` 的 index `42e4e41071c28a98308bd373219fdd9c7c13cf4810008ae23663a61c94b23ede`、JS `index-CRT4hOsR.js` `6684c412d92639c544f31fcc63bf03557681b81f919e64e95b8f8095584ef887`、CSS `index-D79oQTCj.css` `8c2d87e2c94d5aeaf366f47228d70bb6fe5d37a67d8cf913bf520ba1e0e5a493` 与本地构建逐字节一致，`/integrated/v1/health` 的 database／migrations／scheduler 均为 true。未执行真实开平仓、划转或撤保护单；因浏览器面板未展开，未做截图像素级验收。旧 Web `trade-web-20261204-stats-16px-e4f32e8` 保留可回退；证据在忽略目录 `.integration-runtime/MeasureFlatDec4/`。
+
 ## 测量工具说明文字放大发布（2026-12-04，北京时间）
 
 源码提交 **`e4f32e8`** 已推送 GitHub `codex/integrated-ios`。做多／做空测量工具放置并选中后，开仓线上方的说明条（入场价 · RR · 盈亏，`.position-tool-stats`）字号由 8px 放大一倍到 16px；止盈／止损行的价格标签仍保持 8px，未改布局、拖拽或计算逻辑。Computed 实测字号 16px、行高 22.4px、高度 28px。
