@@ -274,7 +274,7 @@ for (const marker of [".position-tool-layer", "position-tool-trigger.is-active s
 if (!positionCss.includes(".chart-trade-layer { position:absolute; inset:0; z-index:5;") || !positionCss.includes(".chart-line-tool { position:absolute; z-index:3;") || !positionCss.includes(".chart-line-editor { position:absolute; z-index:8;")) {
   throw new Error("Open/stop/PnL/TP lines must stack above horizontal/vertical guide lines but below the line editor");
 }
-if (!positionOverlay.includes("<div className=\"chart-trade-layer\" ref={tradeLayerRef} />") || !source.includes("tradeLayerRef={tradeLayerRef}")) {
+if (!positionOverlay.includes("<div className=\"chart-trade-layer\" ref={tradeLayerRef} />") || !source.includes("tradeLayerRef={showTradeLevels ? tradeLayerRef : undefined}")) {
   throw new Error("Trade lines must render inside the shared overlay above guide lines");
 }
 if (positionOverlay.includes('usePreference("positionTools"') || positionOverlay.includes("position-tool-settings-panel")) {
@@ -409,7 +409,7 @@ const overlaySrc = readFileSync(fileURLToPath(new URL("../src/PositionToolOverla
 if (!overlaySrc.includes('listenChartPointer("move", handlePointerMove)') || !positionToolsCss.includes(".position-tool-drawing { position:absolute; top:0; bottom:0; pointer-events:none; }")) {
   throw new Error("Overlay must not intercept chart mouse events (crosshair survives hover/drag); tool drag via window pointer listeners");
 }
-if (!source.includes("设为止损价") || source.includes("已复制") || !source.includes("onStopPrice?.(clickMenu.price)") || pasteSrc.includes("pg-notice") || pasteSrc.includes("setNotice")) {
+if (!source.includes("设为止损价") || source.includes("已复制") || !source.includes("onStopPrice(clickMenu.price)") || pasteSrc.includes("pg-notice") || pasteSrc.includes("setNotice")) {
   throw new Error("Right-click menu: copy closes menu, 设为止损价 fills stop directly; right panel shows no notices");
 }
 

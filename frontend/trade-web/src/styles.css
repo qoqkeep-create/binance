@@ -689,6 +689,9 @@ html[data-theme="light"] .pg-close-btn { color: var(--green); }
 .signal-page .signal-rail-note { display: flex; align-items: flex-start; gap: 7px; margin-top: auto; padding: 12px 0 0; border-top: 1px solid var(--line); color: var(--muted-dark); font: 10px/1.5 var(--font-ui); }
 .signal-page .signal-rail-note svg { flex: none; margin-top: 1px; color: var(--green); }
 .signal-page .signal-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 14px; overflow: hidden; padding: 18px 20px; background: var(--bg); }
+.signal-page[data-view="verify"] .signal-main { position: relative; gap: 0; padding: 0; }
+.signal-page[data-view="verify"] .kline-stage { margin: 0; }
+.signal-page .signal-verify-placeholder { margin: auto; padding: 16px; color: var(--muted); font-size: 12px; line-height: 1.5; text-align: center; }
 .signal-page .signal-toolbar { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(220px, .8fr); gap: 22px; align-items: stretch; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
 .signal-page .signal-toolbar-left { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .signal-page .signal-filters { display: flex; flex-wrap: wrap; gap: 5px; }
@@ -714,7 +717,6 @@ html[data-theme="light"] .pg-close-btn { color: var(--green); }
 .signal-page .signal-symbol strong { overflow-wrap: anywhere; color: var(--text); font: 600 12px/1.2 var(--font-ui); }
 .signal-page .signal-symbol small { margin-left: 3px; color: var(--muted-dark); font: 10px var(--font-ui); }
 .signal-page .signal-time { margin-left: 0; color: var(--muted); font: 11px var(--font-ui); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.signal-page .signal-empty { padding: 24px 12px; border: 1px dashed var(--line-bright); border-radius: var(--signal-radius); color: var(--muted-dark); font: 11px var(--font-ui); text-align: center; }
 .signal-page .signal-verify-config { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .signal-page .signal-verify-signal { display: flex; flex-direction: column; gap: 7px; padding-bottom: 13px; border-bottom: 1px solid var(--line); }
 .signal-page .signal-verify-signal > span { color: var(--muted); font-size: 11px; }
@@ -742,20 +744,10 @@ html[data-theme="light"] .pg-close-btn { color: var(--green); }
 .signal-page .signal-verify-go:hover { filter: brightness(1.08); }
 .signal-page .signal-verify-go:disabled { opacity: .55; cursor: default; }
 .signal-page .signal-verify-error { margin-top: 10px; color: var(--red); font: 10px/1.45 var(--font-ui); }
-.signal-page .signal-verify-head { display: flex; flex-direction: column; gap: 3px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
-.signal-page .signal-verify-head h3 { margin: 0; color: var(--text); font: 600 14px/1.2 var(--font-ui); }
 .signal-page .signal-verify-count { margin: 0 0 8px; color: var(--muted-dark); font: 10px/1.5 var(--font-ui); }
 .signal-page .signal-verify-results { flex: 1; min-height: 0; display: flex; flex-direction: column; margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); }
 .signal-page .signal-verify-results .signal-market-list-label { padding: 0 1px 8px; }
 .signal-page .signal-verify-results .signal-market-list { flex: 1; min-height: 60px; }
-.signal-page .signal-verify-chart { flex: 1; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--line-bright); border-radius: 8px; background: var(--bg); overflow: hidden; }
-.signal-page .signal-verify-chart-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
-.signal-page .signal-verify-chart-head .eyebrow { font-size: 9px; }
-.signal-page .signal-verify-chart-head h3 { margin: 2px 0 0; color: var(--text); font: 600 13px/1.2 var(--font-ui); }
-.signal-page .signal-verify-chart-close { display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--line); border-radius: var(--signal-radius); background: var(--bg-elevated); color: var(--muted); }
-.signal-page .signal-verify-chart-close:hover { border-color: var(--line-bright); color: var(--text); }
-.signal-page .signal-verify-chart-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.signal-page .signal-verify-chart-body .chart-workspace, .signal-page .signal-verify-chart-body .kline-stage { min-height: 0; }
 @media (max-width: 1100px) {
   .signal-page .signal-toolbar { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .signal-page .signal-desc { padding: 10px 0 0; border-top: 1px solid var(--line); border-left: 0; }
@@ -771,7 +763,8 @@ html[data-theme="light"] .pg-close-btn { color: var(--green); }
   .signal-page .signal-rail { width: 100%; border-right: 0; border-bottom: 1px solid var(--line); }
   .signal-page .signal-rail-note { display: none; }
   .signal-page .signal-main { overflow: visible; }
-  .signal-page .signal-verify-chart { min-height: 430px; }
+  .signal-page[data-view="verify"] .signal-rail { max-height: min(47dvh, 390px); overflow-y: auto; }
+  .signal-page[data-view="verify"] .signal-main { min-height: min(430px, 55dvh); overflow: hidden; }
 }
 
 /* 止盈策略编辑弹窗：沿用 iOS 的层级卡片结构，Web 端只做尺寸适配。 */

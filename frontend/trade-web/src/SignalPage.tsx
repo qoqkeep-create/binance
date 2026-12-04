@@ -16,7 +16,7 @@ import "./signal-market-rail.css";
 export type { SignalRow } from "./lib/signals";
 interface HistoryPayload { symbol: string; interval: string; window_days: number; items: SignalRow[] }
 interface Envelope<T> { code: number; message?: string; data: T }
-interface VerifyPreview { symbol: string; interval: string; periodLabel: string; markers: SignalMarker[]; focusTime?: number }
+interface VerifyPreview { symbol: string; interval: string; markers: SignalMarker[]; focusTime?: number }
 
 async function fetchSignalHistory(symbol: string, interval: string, signal?: AbortSignal): Promise<SignalRow[]> {
   const response = await fetch(`${v1Path("/signal/history")}?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}`, { signal, headers: { accept: "application/json" } });
@@ -28,8 +28,9 @@ async function fetchSignalHistory(symbol: string, interval: string, signal?: Abo
   return validateSignalRows(payload.data.items, interval);
 }
 
-export default function SignalPage({ onOpenSymbol }: {
+export default function SignalPage({ onOpenSymbol, theme }: {
   onOpenSymbol: (symbol: string, interval: string) => void;
+  theme: "light" | "dark";
 }) {
   const [view, setView] = useState<"types" | "verify">("types");
   const [activeType, setActiveType] = useState(SIGNAL_TYPES[0].id);
@@ -83,7 +84,6 @@ export default function SignalPage({ onOpenSymbol }: {
     return {
       symbol,
       interval: verifyInterval,
-      periodLabel: INTERVAL_LABEL[verifyInterval],
       markers,
       focusTime: markers[0]?.time,
     };
@@ -117,7 +117,7 @@ export default function SignalPage({ onOpenSymbol }: {
   };
 
   return (
-    <div className="pg-scroll signal-page">
+    <div className="pg-scroll signal-page" data-view={view}>
       <div className="signal-layout">
         <aside className="signal-rail">
           <div className="signal-rail-head">
@@ -182,7 +182,7 @@ export default function SignalPage({ onOpenSymbol }: {
                       return <button key={rowKey} type="button"
                         className={`signal-market-item${preview?.symbol === row.symbol && preview.interval === row.interval && preview.focusTime === marker.time ? " selected" : ""}`}
                         title={`${INTERVAL_LABEL[row.interval] ?? row.interval} · ${new Date(row.trigger_time).toLocaleString("zh-CN")}`}
-                        onClick={() => setPreview({ symbol: row.symbol, interval: row.interval, periodLabel: INTERVAL_LABEL[row.interval], markers: [marker], focusTime: marker.time })}>
+                        onClick={() => setPreview({ symbol: row.symbol, interval: row.interval, markers: [marker], focusTime: marker.time })}>
                         <SignalContractLabel row={row} />
                         <span className="signal-market-meta">
                           <span className={`signal-interval-badge interval-${row.interval}`}>{row.interval === "1d" ? "1D" : row.interval}</span>
@@ -196,31 +196,16 @@ export default function SignalPage({ onOpenSymbol }: {
             </div>
           )}
         </aside>
-        <main className="signal-main">
+        <main className="signal-main" aria-label={view === "verify" ? "信号验证图表" : "信号配置"}>
           {view === "types" ? (
             <SignalConfiguration signalType={activeType} onOpenSymbol={onOpenSymbol} />
-          ) : (
-            <>
-              <div className="signal-verify-head">
-                <div><div className="eyebrow">HISTORY AUDIT</div><h3>信号验证 · 历史溯源</h3></div>
-              </div>
-              {!verifySymbol && <div className="signal-empty">先在左侧搜索并选择币种、类型与周期，点击「开始验证」筛查历史信号</div>}
-              {verifySymbol && verifyRows === null && !verifyLoading && !verifyError && <div className="signal-empty">已选 {verifySymbol} · {INTERVAL_LABEL[verifyInterval]}，点击「开始验证」筛查过去一年的匹配信号</div>}
-              {preview && (
-                <div className="signal-verify-chart">
-                  <div className="signal-verify-chart-head">
-                    <div>
-                      <div className="eyebrow">SIGNAL KLINE</div>
-                      <h3>{preview.symbol.replace(/USDT$/, "")}/USDT · {preview.periodLabel} · {preview.markers.length} 个信号标记</h3>
-                    </div>
-                    <button className="signal-verify-chart-close" type="button" onClick={() => setPreview(null)} aria-label="关闭 K 线"><X size={15} /></button>
-                  </div>
-                  <div className="signal-verify-chart-body">
-                    <KlineChart key={`${preview.symbol}-${preview.interval}`} symbol={preview.symbol} intervalOverride={preview.interval} markers={preview.markers} focusTime={preview.focusTime} />
-                  </div>
-                </div>
-              )}
-            </>
+          ) : preview ? (
+            <KlineChart key={`${preview.symbol}-${preview.interval}`} symbol={preview.symbol} intervalOverride={preview.interval}
+              theme={theme} showTradeLevels={false} markers={preview.markers} focusTime={preview.focusTime} />
+          ) : !verifyLoading && !verifyError && verifyRows === null && (
+            <p className="signal-verify-placeholder">
+              {verifySymbol ? `已选 ${verifySymbol} · ${INTERVAL_LABEL[verifyInterval]}，点击「开始验证」查看图表` : "选择币种和周期，开始验证后查看图表"}
+            </p>
           )}
         </main>
       </div>

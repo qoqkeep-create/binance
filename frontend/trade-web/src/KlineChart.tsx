@@ -117,11 +117,12 @@ const formatCrosshairTime = (seconds: number) => {
   return `${crosshairWeekdays[d.getDay()]} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
-export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDrawer, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, intervalOverride, focusTime, focusKey }: {
+export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDrawer, showTradeLevels = true, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, intervalOverride, focusTime, focusKey }: {
   symbol: string;
   insightToggle?: ReactNode;
   tradeToggle?: ReactNode;
   tradeDrawer?: ReactNode;
+  showTradeLevels?: boolean;
   theme?: "dark" | "light";
   onSymbolChange?: (symbol: string) => void;
   onStopPrice?: (price: number) => void;
@@ -521,7 +522,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     const down = (event: PointerEvent) => beginManualTpDrag(event);
     layer.addEventListener("pointerdown", down);
     return () => layer.removeEventListener("pointerdown", down);
-  }, [status]);
+  }, [status, showTradeLevels]);
 
   useEffect(() => () => {
     manualTpDragCleanupRef.current?.();
@@ -534,6 +535,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   }, [status, syncPositionLines]);
 
   useEffect(() => {
+    if (!showTradeLevels) return;
     let active = true;
     manualTpPreviewRef.current = null;
     const loadPos = () => Promise.all([
@@ -557,9 +559,11 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       active = false;
       window.clearInterval(timer);
       positionRef.current = null;
+      tpOrdersRef.current = [];
+      makerOrdersRef.current = [];
       syncPositionLines(null);
     };
-  }, [symbol, syncPositionLines]);
+  }, [symbol, showTradeLevels, syncPositionLines]);
 
   // 附图图例数值：无十字线时显示最新一根，十字线移动时显示所在 K 线的指标值。
   const refreshLegends = (barIndex: number) => {
@@ -1363,11 +1367,11 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
         <div ref={containerRef} className="kline-container" />
         {clickMenu && <div ref={clickMenuRef} className="kline-click-menu" role="menu" aria-label="K 线右键菜单" style={{ left: clickMenu.x, top: clickMenu.y }} onClick={(event) => event.stopPropagation()}>
             <button type="button" onClick={() => { setClickMenu(null); void refreshChart(); }}>刷新</button>
-            <button type="button" onClick={() => { if (clickMenu.price !== null) onStopPrice?.(clickMenu.price); setClickMenu(null); }}>设为止损价</button>
+            {onStopPrice && <button type="button" onClick={() => { if (clickMenu.price !== null) onStopPrice(clickMenu.price); setClickMenu(null); }}>设为止损价</button>}
             <button type="button" onClick={() => { void copyCurrentPrice(); setClickMenu(null); }}>复制当前价格</button>
         </div>}
         <button type="button" className={`view-mode ${viewMode === "auto" ? "active" : ""}`} style={{ "--view-mode-axis-width": `${axisW || 70}px` } as CSSProperties} aria-pressed={viewMode === "auto"} title={viewMode === "auto" ? "自动缩放已开启，点击切为手动" : "当前手动缩放，点击切为自动"} onClick={() => { if (viewMode === "auto") { viewModeRef.current = "manual"; setViewMode("manual"); viewModeApplyRef.current("manual"); } else { viewModeApplyRef.current("auto"); resetView(); } }}>自动</button>
-        {status === "ready" && <PositionToolOverlay currentPrice={candlesRef.current[candlesRef.current.length - 1]?.close ?? 0} readOnly={false} activeTool={activePositionTool} onActiveToolChange={setActivePositionTool} activeLineTool={activeLineTool} onActiveLineToolChange={setActiveLineTool} api={chartRef.current} clearSignal={clearToolsTick} tradeLayerRef={tradeLayerRef} />}
+        {status === "ready" && <PositionToolOverlay currentPrice={candlesRef.current[candlesRef.current.length - 1]?.close ?? 0} readOnly={false} activeTool={activePositionTool} onActiveToolChange={setActivePositionTool} activeLineTool={activeLineTool} onActiveLineToolChange={setActiveLineTool} api={chartRef.current} clearSignal={clearToolsTick} tradeLayerRef={showTradeLevels ? tradeLayerRef : undefined} />}
         {crosshair && (() => {
           const base = candlesRef.current[candlesRef.current.length - 1]?.close ?? crosshair.price;
           const pct = base > 0 ? (crosshair.price - base) / base * 100 : 0;

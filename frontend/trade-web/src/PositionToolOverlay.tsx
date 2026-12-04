@@ -24,7 +24,7 @@ interface PositionToolOverlayProps {
   onActiveLineToolChange: (tool: ChartLineOrientation | null) => void;
   api: IChartApi | null;
   clearSignal?: number;
-  tradeLayerRef: MutableRefObject<HTMLDivElement | null>;
+  tradeLayerRef?: MutableRefObject<HTMLDivElement | null>;
 }
 
 export type ChartLineOrientation = "horizontal" | "vertical";
@@ -482,7 +482,7 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
 
   return <div className="position-tool-layer">
     <div className={`position-tool-surface ${activeTool ? "is-drawing" : ""}`} ref={surfaceRef}>
-      <div className="chart-trade-layer" ref={tradeLayerRef} />
+      {tradeLayerRef && <div className="chart-trade-layer" ref={tradeLayerRef} />}
       {chartLines.map((line) => {
         const coordinate = line.orientation === "horizontal" && line.price !== undefined ? priceToY(line.price) : line.time !== undefined ? timeToX(line.time) : null;
         if (coordinate === null) return null;
