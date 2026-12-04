@@ -32,3 +32,11 @@
 .chart-line-color-menu { min-width:160px; }
 .chart-line-axis-tag, .chart-trade-axis-tag { position:absolute; right:0; transform:translateY(-50%); z-index:3; /* 对齐库现价标签(PriceAxisRendererOptionsProvider, fontSize 12)：高17=字12+上下padding各2.5，文本右距10=tick占位5+paddingInner5，左距5，左2px圆角右直角 */ height:17px; padding:0 10px 0 5px; border-radius:2px 0 0 2px; font:400 12px/17px -apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif; text-align:right; white-space:nowrap; pointer-events:none; }
 .chart-line-tool:active { cursor:grabbing; }.pd-line-sample { display:inline-block; width:18px; border-top:2px solid currentColor; vertical-align:middle; }.pd-line-sample.is-dashed { border-top-style:dashed; }.pd-line-sample-lg { width:76px; flex:none; }.pd-color-swatch { display:inline-block; width:12px; height:12px; border-radius:3px; }
+.chart-line-editor.chart-line-editor-center { gap:0; padding:0 2px; border:0; border-radius:0; background:transparent; box-shadow:none; }
+.chart-line-editor-center > button { min-height:31px; padding:5px 9px; border:0; border-radius:0; background:transparent; color:var(--muted); font-size:12px; gap:4px; }
+.chart-line-editor-center > button + button { border-left:1px solid var(--line); }
+.chart-line-editor-center > button:hover { color:var(--text); border-color:transparent; }
+.chart-line-editor-center > button > svg { width:16px; height:16px; }
+.chart-line-editor-center .pd-line-sample { width:23px; }
+.chart-line-editor-center .pd-color-swatch { width:16px; height:16px; }
+.chart-line-editor-center .chart-line-menu { top:40px; }
