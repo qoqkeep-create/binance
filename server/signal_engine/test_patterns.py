@@ -1,6 +1,9 @@
 """Database integration: closed input, atomic checkpoints, replay and API parity."""
 
+import gzip
+import json
 from decimal import Decimal
+from pathlib import Path
 from unittest.mock import patch
 
 from django.core.cache import cache
@@ -12,6 +15,7 @@ from market_stream.service import from_model, persist
 from signal_engine.models import PatternScanState, PatternSignal
 from signal_engine.patterns import history_scan, scan_symbol
 from signal_engine.first_touch import FirstTouchDetector, RULE_VERSION, SIGNAL_TYPE
+from signal_engine.indicators import Candle
 from signal_engine.test_st_ema_wick import DURATION, real_rows
 
 
@@ -22,9 +26,9 @@ class PersistentPatternTests(TestCase):
         self.now = len(self.rows) * DURATION + 1
         cache.clear()
 
-    def store(self, rows):
+    def store(self, rows, interval="15m"):
         MarketCandle.objects.bulk_create([
-            MarketCandle(symbol="BTCUSDT", interval="15m", open_time=row.open_time,
+            MarketCandle(symbol="BTCUSDT", interval=interval, open_time=row.open_time,
                          close_time=row.close_time, open_price=Decimal(str(row.open)),
                          high_price=Decimal(str(row.high)), low_price=Decimal(str(row.low)),
                          close_price=Decimal(str(row.close)), volume=1, quote_volume=1)
@@ -74,6 +78,34 @@ class PersistentPatternTests(TestCase):
             scan_symbol("BTCUSDT", "15m", now_ms=row.close_time + 1)
         self.assertEqual(PatternSignal.objects.get().payload, batch)
         self.assertEqual(PatternScanState.objects.get().state, state)
+
+    def test_hourly_bearish_flip_persists_both_levels_across_restart_and_replay(self):
+        fixture = Path(__file__).with_name("fixtures") / "japan-btcusdt-1h-20261019.json.gz"
+        rows = [Candle.from_row(row) for row in json.loads(gzip.decompress(fixture.read_bytes()))["rows"]]
+        flip = 1791828000000
+        hour = 3600000
+        first_time = flip + 8 * hour
+        second_time = flip + 9 * hour
+        self.store([r for r in rows if r.open_time <= second_time], interval="1h")
+        identity = dict(symbol="BTCUSDT", interval="1h", signal_type=SIGNAL_TYPE, flip_open_time=flip)
+        PatternSignal.objects.create(**identity, rule_version="5", trigger_open_time=first_time,
+                                     trigger_time=first_time + hour - 1, payload={"rule_version": "5"})
+        event = PatternSignal.objects.filter(**identity, rule_version=RULE_VERSION).order_by("trigger_open_time")
+
+        scan_symbol("BTCUSDT", "1h", now_ms=first_time + hour)
+        self.assertEqual([row["touch_levels"] for row in event.values_list("payload", flat=True)], [[55]])
+        now = second_time + hour
+        with patch("signal_engine.patterns.time.time", return_value=now / 1000):
+            payload = self.client.get("/v1/signal/history?symbol=BTCUSDT&interval=1h").json()["data"]["items"]
+        expected = [(first_time, [55]), (second_time, [144])]
+        self.assertEqual([(hit["trigger_open_time"], hit["touch_levels"]) for hit in reversed(payload)
+                          if hit["supertrend_flip_time"] == flip], expected)
+        self.assertEqual(scan_symbol("BTCUSDT", "1h", now_ms=now), 0)
+        PatternScanState.objects.filter(rule_version=RULE_VERSION).update(dirty_from=first_time)
+        scan_symbol("BTCUSDT", "1h", now_ms=now)
+        self.assertEqual([(row["trigger_open_time"], row["touch_levels"])
+                          for row in event.values_list("payload", flat=True)], expected)
+        self.assertTrue(PatternSignal.objects.filter(**identity, rule_version="5").exists())
 
     def test_unfinished_stored_candle_cannot_confirm_signal(self):
         self.store(self.rows)

@@ -16,8 +16,8 @@ class PatternSignal(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(
-            fields=["symbol", "interval", "signal_type", "rule_version", "flip_open_time"],
-            name="pattern_signal_flip_identity",
+            fields=["symbol", "interval", "signal_type", "rule_version", "flip_open_time", "trigger_open_time"],
+            name="pattern_signal_flip_bar",
         )]
         indexes = [models.Index(fields=["interval", "-trigger_time"], name="pattern_signal_recent")]
 

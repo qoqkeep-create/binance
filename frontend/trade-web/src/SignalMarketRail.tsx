@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ChartLine, RefreshCw, Star } from "lucide-react";
 import { fetchRecentSignals, filterRecentSignals, signalAge, signalsWithinRetentionWindow, signalIdentity, SIGNAL_INTERVAL_LABEL, SIGNAL_TYPES, type SignalRow } from "./lib/signals";
 import SignalNotificationButtons, { type SignalNotificationActions } from "./SignalNotificationButtons";
+import SignalContractLabel from "./SignalContractLabel";
 import { useSignalClock } from "./useSignalClock";
 import { useSignalConfigurations } from "./useSignalDetection";
 import { getSignalDetectionConfig, selectConfiguredSignalTargets } from "./lib/signalConfig";
@@ -131,7 +132,7 @@ export default function SignalMarketRail({ notificationActions, active, selected
             className={`signal-market-item${selectedSymbol === row.symbol && selectedInterval === row.interval ? " selected" : ""}`}
             title={row.name} aria-label={`${row.symbol} ${row.name} ${age}，查看 ${SIGNAL_INTERVAL_LABEL[row.interval] ?? row.interval} K 线`}
             onClick={() => onOpenSignal(row)}>
-            <strong>{row.symbol.replace(/USDT$/, "")}<small>/USDT</small></strong>
+            <SignalContractLabel row={row} />
             <span className="signal-market-meta">
               <span className={`signal-interval-badge interval-${row.interval}`}>{row.interval === "1d" ? "1D" : row.interval}</span>
             </span>

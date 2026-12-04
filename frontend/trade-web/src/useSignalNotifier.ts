@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { MarketRow } from "./lib/binance";
 import type { SignalConfigurations } from "./lib/signalConfig";
-import { SIGNAL_TYPES, validateSignalRows, type SignalRow } from "./lib/signals";
+import { SIGNAL_TYPES, readNotificationSignal, type SignalRow } from "./lib/signals";
 import {
   NOTIFY_POLL_MS, buildSignalScopes, deliverNotifyRows, fetchScopedSignals, notifyIntervalKey, notifyScopeKey,
   readNotifyEnabled, showSignalNotification, withNotifyTabLock,
@@ -26,7 +26,7 @@ export function useSignalNotifier({ enabled, markets, watchlistSymbols, configs,
   useEffect(() => {
     const open = (value: unknown) => {
       try {
-        const row = validateSignalRows([value], (value as SignalRow).interval)[0];
+        const row = readNotificationSignal(value);
         if (row) onOpenRef.current(row);
       } catch { /* Ignore malformed notification data. */ }
     };

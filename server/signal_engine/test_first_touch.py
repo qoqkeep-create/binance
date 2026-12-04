@@ -46,19 +46,37 @@ class FirstTouchTests(TestCase):
         self.assertEqual(self.stream([flip, touch, down, down]), [])
         self.assertEqual([h["bars_since_flip"] for h in self.stream([down, flip, miss, down, flip, touch])], [1])
 
-    def test_bearish_flip_first_joint_touch_of_ema55(self):
+    def test_bearish_window_for_each_target(self):
         up = ("up", 110, 95, 111)
         down = ("down", 99, 110, 120)
-        filtered = ("down", 100, 110, 121)
-        miss = ("down", 99, 95, 101)  # Contains EMA144 only.
+        filtered = ("down", 100, 95, 121)
         for n in (1, 8, 30, 31):
-            with self.subTest(n=n):
-                hits = self.stream([up, down] + [filtered] * (n - 1) + [down, down])
-                self.assertEqual([h["bars_since_flip"] for h in hits], [n] if n <= 30 else [])
-        hits = self.stream([up, down, miss, filtered, ("down", 99, 120, 122), down, up, up])
-        self.assertEqual([(h["direction"], h["level"], h["bars_since_flip"]) for h in hits],
-                         [("short", 55, 3), ("long", 144, 1)])
-        self.assertEqual(self.stream([up, down, miss, up, down]), [])
+            for level, touch in [(55, down), (144, ("down", 99, 100, 110))]:
+                with self.subTest(n=n, level=level):
+                    hits = self.stream([up, down] + [filtered] * (n - 1) + [touch, touch])
+                    self.assertEqual([(h["bars_since_flip"], h["touch_levels"]) for h in hits],
+                                     [(n, [level])] if n <= 30 else [])
+
+    def test_bearish_first_touches_are_independent_and_same_bar_is_one_signal(self):
+        up = ("up", 110, 95, 121)
+        both = ("down", 99, 100, 120)
+        touch55 = ("down", 99, 119, 120)
+        touch144 = ("down", 99, 99, 100)
+        cases = [
+            ([touch55, touch55, both, touch144], [(1, 55, [55]), (3, 144, [144])]),
+            ([touch144, both, touch55], [(1, 144, [144]), (2, 55, [55])]),
+            ([both, both, touch144, touch55], [(1, 144, [55, 144])]),
+        ]
+        for sequence, expected in cases:
+            with self.subTest(sequence=sequence):
+                hits = self.stream([up, both, *sequence])
+                self.assertEqual([(h["bars_since_flip"], h["level"], h["touch_levels"]) for h in hits], expected)
+                for hit in hits:
+                    self.assertEqual(hit["direction"], "short")
+                    self.assertEqual(hit["name"], "翻空首触 " + "、".join(f"EMA{level}" for level in hit["touch_levels"]))
+        hits = self.stream([up, both, touch55, up, up, both, both])
+        self.assertEqual([(h["direction"], h["touch_levels"]) for h in hits],
+                         [("short", [55]), ("long", [144]), ("short", [55, 144])])
 
     def test_stored_japan_candles_match_independent_batch_reference_across_restart(self):
         path = Path(__file__).with_name("fixtures") / "japan-btcusdt-1h-20261019.json.gz"
@@ -66,28 +84,29 @@ class FirstTouchTests(TestCase):
         candles = [Candle.from_row(row) for row in fixture["rows"]]
         series = build_indicators(candles)
         expected = []
-        flip = None
-        for i in range(1, len(candles)):
-            direction = series.direction[i]
-            if {direction, series.direction[i-1]} == {"up", "down"}:
-                flip = i
-                continue
-            if flip is None or i - flip > 30 or series.ema144[i] is None:
-                continue
-            bullish = direction == "up"
-            aligned = series.ema21[i] > series.ema144[i] if bullish else series.ema21[i] < series.ema144[i]
-            target = series.ema144[i] if bullish else series.ema55[i]
-            if aligned and candles[i].low <= target <= candles[i].high:
-                expected.append(("long" if bullish else "short", candles[flip].open_time, candles[i].open_time))
-                flip = None
-        self.assertEqual({direction for direction, _, _ in expected}, {"long", "short"})
+        flips = [i for i in range(1, len(candles)) if {series.direction[i], series.direction[i-1]} == {"up", "down"}]
+        for flip, next_flip in zip(flips, flips[1:] + [len(candles)]):
+            bullish = series.direction[flip] == "up"
+            levels_at = {}
+            targets = [(144, series.ema144)] if bullish else [(55, series.ema55), (144, series.ema144)]
+            for level, values in targets:
+                for i in range(flip + 1, min(flip + 31, next_flip)):
+                    if series.ema144[i] is None:
+                        continue
+                    aligned = series.ema21[i] > series.ema144[i] if bullish else series.ema21[i] < series.ema144[i]
+                    if aligned and candles[i].low <= values[i] <= candles[i].high:
+                        levels_at.setdefault(i, []).append(level)
+                        break
+            for i, levels in sorted(levels_at.items()):
+                expected.append(("long" if bullish else "short", candles[flip].open_time, candles[i].open_time, levels))
+        self.assertEqual({tuple(levels) for _, _, _, levels in expected}, {(55,), (144,), (55, 144)})
         detector = FirstTouchDetector(fixture["symbol"], fixture["interval"])
         actual = []
         for i, c in enumerate(candles):
             self.assertIsNone(detector.feed(c, now_ms=c.close_time))
             hit = detector.feed(c, now_ms=c.close_time+1)
             if hit:
-                actual.append((hit["direction"], hit["supertrend_flip_time"], hit["trigger_open_time"]))
+                actual.append((hit["direction"], hit["supertrend_flip_time"], hit["trigger_open_time"], hit["touch_levels"]))
             if i % 17 == 0:
                 detector = FirstTouchDetector.from_state(json.loads(json.dumps(detector.to_state())))
         self.assertEqual(actual, expected)

@@ -1,10 +1,10 @@
-"""First qualifying EMA touch on closed bars 1 through 30 after a Supertrend flip."""
+"""First qualifying touch of each target EMA on closed bars 1–30 after a Supertrend flip."""
 
 from signal_engine.ema import FAST, INTERVAL_MS, MID, SLOW
 from signal_engine.indicators import Candle, EMAState, SupertrendState, SUPERTREND_MULTIPLIER, SUPERTREND_PERIOD, finite
 
 SIGNAL_TYPE = "st-ema144-touch"
-RULE_VERSION = "5"
+RULE_VERSION = "6"
 LOOKBACK = 30
 
 
@@ -21,6 +21,7 @@ class FirstTouchDetector:
         self.supertrend = SupertrendState()
         self.previous_direction = None
         self.flip_time = None
+        self.triggered_levels = []
 
     def feed(self, row, *, now_ms):
         candle = Candle.from_row(row)
@@ -42,6 +43,7 @@ class FirstTouchDetector:
             return None
         if (self.previous_direction, direction) in (("up", "down"), ("down", "up")):
             self.flip_time = candle.open_time
+            self.triggered_levels = []
         elif direction not in ("up", "down"):
             self.flip_time = None
         self.previous_direction = direction
@@ -55,18 +57,22 @@ class FirstTouchDetector:
             return None
         bullish = direction == "up"
         aligned = fast > slow if bullish else fast < slow
-        target = slow if bullish else mid
-        if not aligned or not candle.low <= target <= candle.high:
+        if not aligned:
             return None
-
-        flip = self.flip_time
-        self.flip_time = None
+        targets = ((SLOW, slow),) if bullish else ((MID, mid), (SLOW, slow))
+        touch_levels = [level for level, value in targets
+                        if level not in self.triggered_levels and candle.low <= value <= candle.high]
+        if not touch_levels:
+            return None
+        self.triggered_levels.extend(touch_levels)
+        target_name = "、".join(f"EMA{level}" for level in touch_levels)
         return {
             "symbol": self.symbol, "interval": self.interval, "direction": "long" if bullish else "short",
-            "signal_type": SIGNAL_TYPE, "name": "翻多首触 EMA144" if bullish else "翻空首触 EMA55", "rule_version": RULE_VERSION,
-            "level": SLOW if bullish else MID, "score": 100, "price": candle.close,
+            "signal_type": SIGNAL_TYPE, "name": ("翻多首触 " if bullish else "翻空首触 ") + target_name,
+            "rule_version": RULE_VERSION, "level": max(touch_levels), "touch_levels": touch_levels,
+            "score": 100, "price": candle.close,
             "trigger_time": candle.close_time, "trigger_open_time": candle.open_time,
-            "supertrend_flip_time": flip, "supertrend_flip_close_time": flip + self.duration - 1,
+            "supertrend_flip_time": self.flip_time, "supertrend_flip_close_time": self.flip_time + self.duration - 1,
             "bars_since_flip": bars,
             "ohlc": {"open": candle.open, "high": candle.high, "low": candle.low, "close": candle.close},
             "ema21": fast, "ema55": mid, "ema144": slow, "ema_spread": max(fast, mid, slow) - min(fast, mid, slow),
@@ -79,6 +85,7 @@ class FirstTouchDetector:
             "rule_version": RULE_VERSION, "symbol": self.symbol, "interval": self.interval,
             "last_open_time": self.last_open_time, "previous_direction": self.previous_direction,
             "flip_time": self.flip_time, "emas": [item.to_state() for item in self.emas],
+            "triggered_levels": list(self.triggered_levels),
             "supertrend": self.supertrend.to_state(),
         }
 
@@ -90,6 +97,7 @@ class FirstTouchDetector:
         detector.last_open_time = state["last_open_time"]
         detector.previous_direction = state["previous_direction"]
         detector.flip_time = state["flip_time"]
+        detector.triggered_levels = list(state["triggered_levels"])
         detector.emas = [EMAState.from_state(item) for item in state["emas"]]
         detector.supertrend = SupertrendState.from_state(state["supertrend"])
         return detector

@@ -1,4 +1,4 @@
-import { fetchRecentSignals, fetchSignalList, filterRecentSignals, signalAge, signalIdentity, signalRowToMarker, signalsWithinRetentionWindow, SIGNAL_INTERVALS, SIGNAL_TYPES, ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, EMA144_TOUCH_TYPE, type SignalRow } from "../src/lib/signals.js";
+import { fetchRecentSignals, fetchSignalList, filterRecentSignals, readNotificationSignal, signalAge, signalIdentity, signalRowToMarker, signalsWithinRetentionWindow, SIGNAL_INTERVALS, SIGNAL_TYPES, ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, EMA144_TOUCH_TYPE, type SignalRow } from "../src/lib/signals.js";
 
 function assert(condition: unknown, message: string): asserts condition { if (!condition) throw new Error(message); }
 function equal(actual: unknown, expected: unknown, message: string) {
@@ -6,7 +6,7 @@ function equal(actual: unknown, expected: unknown, message: string) {
 }
 function row(symbol: string, interval: string, time: number, type = EMA144_TOUCH_TYPE): SignalRow {
   return { symbol, interval, trigger_time: time, signal_type: type, direction: "long", name: "翻多首触 EMA144",
-    rule_version: "5", level: 144, price: 100, score: 100, bars_since_flip: 1,
+    rule_version: "6", level: 144, touch_levels: [144], price: 100, score: 100, bars_since_flip: 1,
     supertrend_flip_time: time - 2, trigger_open_time: time - 1,
     ohlc: { open: 100, high: 101, low: 98, close: 100 }, ema21: 101, ema55: 102, ema144: 99, ema_spread: 3,
     parameters: { emaFast: 21, emaMid: 55, emaSlow: 144, supertrendPeriod: 10, supertrendMultiplier: 6, supertrendLookback: 30 } };
@@ -51,13 +51,27 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
     equal(signalRowToMarker(signals[0]), { time: open / 1000, price: 98, position: "below-candle", shape: "triangle-up" }, "mark the exact triggering candle");
     assert(signalIdentity(current) !== signalIdentity(retired[3]), "old watch entries cannot select new-rule signals");
   });
-  const short = { ...current, direction: "short", name: "翻空首触 EMA55", ema21: 98, ema55: 100, level: 55 };
-  await withFetch(async () => response("1h", [{ ...current, rule_version: "4" }, short]), async () => {
+  const short: SignalRow = { ...current, direction: "short", name: "翻空首触 EMA55", ema21: 98, ema55: 100, level: 55, touch_levels: [55] };
+  const later: SignalRow = { ...short, name: "翻空首触 EMA144", level: 144, touch_levels: [144], trigger_open_time: open + 3_600_000, trigger_time: current.trigger_time + 3_600_000 };
+  const combined: SignalRow = { ...short, name: "翻空首触 EMA55、EMA144", level: 144, touch_levels: [55, 144] };
+  await withFetch(async () => response("1h", [{ ...current, rule_version: "5" }, short, later]), async () => {
     const rows = await fetchSignalList("1h");
-    equal(rows.length, 1, "only current-version signals enter the feed");
+    equal(rows.map((row) => row.touch_levels), [[55], [144]], "two different first touches in one flip enter the v6 feed");
     equal(signalRowToMarker(rows[0]), { time: open / 1000, price: 101, position: "above-candle", shape: "triangle-down" }, "mark the high of the exact short candle");
+    equal(signalRowToMarker(rows[1]).time, open / 1000 + 3600, "the second target marks its own candle");
   });
-  for (const patch of [{ trigger_open_time: undefined }, { ohlc: undefined }, { bars_since_flip: 31 }, { direction: "short" }, { parameters: {} }, { ema144: null }]) {
+  const legacyLong = { ...current, rule_version: "5", touch_levels: undefined };
+  const legacyShort = { ...short, rule_version: "5", touch_levels: undefined };
+  equal(signalIdentity(current), signalIdentity(legacyLong), "the same long candle retains stars and notification receipts after the upgrade");
+  equal(signalIdentity(short), signalIdentity(legacyShort), "the same short EMA55 candle retains receipts");
+  equal(signalIdentity(combined), signalIdentity(legacyShort), "a combined EMA55/144 candle retains the old EMA55 receipt");
+  assert(signalIdentity(later) !== signalIdentity(short), "a later EMA144 candle has a new receipt");
+  equal(readNotificationSignal(legacyShort)?.trigger_open_time, open, "clicking an existing v5 notification still opens the right candle");
+  await withFetch(async () => response("1h", [combined, combined]), async () => {
+    const merged = await fetchRecentSignals(undefined, ["1h"]);
+    equal(merged.map((row) => row.touch_levels), [[55, 144]], "both targets on one candle produce just one selectable marker");
+  });
+  for (const patch of [{ trigger_open_time: undefined }, { ohlc: undefined }, { bars_since_flip: 31 }, { level: 55, touch_levels: [55] }, { touch_levels: undefined }, { touch_levels: [55, 144] }, { direction: "short", touch_levels: [144, 144] }, { direction: "short", level: 55, touch_levels: [144] }, { parameters: {} }, { ema144: null }]) {
     await withFetch(async () => response("1h", [{ ...current, ...patch }]), async () => {
       await rejected(fetchSignalList("1h"), "数据返回异常");
     });

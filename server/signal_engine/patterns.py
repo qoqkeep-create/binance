@@ -32,7 +32,7 @@ def _japan_only():
 
 
 def scan_symbol(symbol, interval, *, now_ms=None):
-    """Atomically persist new closed bars and the first full candidate per flip.
+    """Atomically persist new closed bars and the first qualifying touches per flip.
 
     A row lock serializes scheduler/history callers; the unique event constraint
     also makes retries safe. Signal records and checkpoint commit together.
@@ -72,10 +72,8 @@ def scan_symbol(symbol, interval, *, now_ms=None):
                 hit = detector.feed(row, now_ms=now_ms)
                 if hit is not None:
                     _, was_created = PatternSignal.objects.get_or_create(
-                        **identity, flip_open_time=hit["supertrend_flip_time"], defaults={
-                            "trigger_open_time": hit["trigger_open_time"],
-                            "trigger_time": hit["trigger_time"], "payload": hit,
-                        },
+                        **identity, flip_open_time=hit["supertrend_flip_time"], trigger_open_time=hit["trigger_open_time"],
+                        defaults={"trigger_time": hit["trigger_time"], "payload": hit},
                     )
                     created += int(was_created)
             cursor = rows[-1][0]

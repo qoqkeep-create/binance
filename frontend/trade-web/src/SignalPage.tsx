@@ -10,6 +10,7 @@ import { useSignalClock } from "./useSignalClock";
 import { getSignalDetectionConfig } from "./lib/signalConfig";
 import { useSignalConfigurations } from "./useSignalDetection";
 import SignalConfiguration from "./SignalConfiguration";
+import SignalContractLabel from "./SignalContractLabel";
 import "./market-watchlist.css";
 import "./signal-market-rail.css";
 export type { SignalRow } from "./lib/signals";
@@ -120,8 +121,6 @@ export default function SignalPage({ onOpenSymbol }: {
     setPreview(buildPreview(verifySymbol, verifyRows));
   };
 
-  const previewRowKey = preview ? `${preview.symbol}-${preview.interval}-${preview.focusTime ?? ""}` : "";
-
   return (
     <div className="pg-scroll signal-page">
       <div className="signal-layout">
@@ -186,10 +185,10 @@ export default function SignalPage({ onOpenSymbol }: {
                       const marker = rowToMarker(row);
                       const rowKey = `${row.symbol}-${row.interval}-${row.trigger_time}`;
                       return <button key={rowKey} type="button"
-                        className={`signal-market-item${rowKey === previewRowKey ? " selected" : ""}`}
+                        className={`signal-market-item${preview?.symbol === row.symbol && preview.interval === row.interval && preview.focusTime === marker.time ? " selected" : ""}`}
                         title={`${INTERVAL_LABEL[row.interval] ?? row.interval} · ${new Date(row.trigger_time).toLocaleString("zh-CN")}`}
                         onClick={() => setPreview({ symbol: row.symbol, interval: row.interval, periodLabel: INTERVAL_LABEL[row.interval], markers: [marker], focusTime: marker.time })}>
-                        <strong>{row.symbol.replace(/USDT$/, "")}<small>/USDT</small></strong>
+                        <SignalContractLabel row={row} />
                         <span className="signal-market-meta">
                           <span className={`signal-interval-badge interval-${row.interval}`}>{row.interval === "1d" ? "1D" : row.interval}</span>
                         </span>
