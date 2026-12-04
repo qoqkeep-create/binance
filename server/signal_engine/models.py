@@ -2,6 +2,8 @@
 
 from django.db import models
 
+from signal_engine.numeric_json import SignalJSONDecoder, SignalJSONEncoder
+
 
 class PatternSignal(models.Model):
     symbol = models.CharField(max_length=32)
@@ -12,7 +14,7 @@ class PatternSignal(models.Model):
     flip_open_time = models.BigIntegerField()
     trigger_open_time = models.BigIntegerField()
     trigger_time = models.BigIntegerField()
-    payload = models.JSONField()
+    payload = models.JSONField(encoder=SignalJSONEncoder, decoder=SignalJSONDecoder)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -31,11 +33,11 @@ class PatternScanState(models.Model):
     live_since = models.BigIntegerField(null=True)
     observing_since = models.BigIntegerField(null=True)
     # Indicator snapshot immediately before the oldest live repairable bar.
-    replay_state = models.JSONField(null=True)
+    replay_state = models.JSONField(null=True, encoder=SignalJSONEncoder, decoder=SignalJSONDecoder)
     anchor_open_time = models.BigIntegerField(null=True)
     last_open_time = models.BigIntegerField(null=True)
     dirty_from = models.BigIntegerField(null=True)
-    state = models.JSONField(default=dict)
+    state = models.JSONField(default=dict, encoder=SignalJSONEncoder, decoder=SignalJSONDecoder)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -82,7 +84,7 @@ class PatternHistorySeries(models.Model):
     first_open_ms = models.BigIntegerField(null=True)
     last_open_ms = models.BigIntegerField(null=True)
     processed_bars = models.PositiveIntegerField(default=0)
-    state = models.JSONField(default=dict)
+    state = models.JSONField(default=dict, encoder=SignalJSONEncoder, decoder=SignalJSONDecoder)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["run", "symbol", "interval"], name="archive_series_identity")]
@@ -96,7 +98,7 @@ class PatternHistorySignal(models.Model):
     interval = models.CharField(max_length=4)
     direction = models.CharField(max_length=5)
     trigger_time = models.BigIntegerField()
-    payload = models.JSONField()
+    payload = models.JSONField(encoder=SignalJSONEncoder, decoder=SignalJSONDecoder)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["run", "symbol", "interval", "trigger_time"],

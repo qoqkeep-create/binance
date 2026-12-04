@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from django.core.cache import cache
 from django.db import connection, transaction
-from django.test import TestCase, override_settings
+from django.test import TestCase, TransactionTestCase, override_settings, skipUnlessDBFeature
 from django.test.utils import CaptureQueriesContext
 from redis.exceptions import ConnectionError
 
@@ -191,7 +191,13 @@ class LiveCloseTests(TestCase):
             self.assertTrue(worker.step())
             self.assertEqual(run.call_count, 2*worker.BATCH)
 
+
+
+class SignalJobSchedulingTests(TransactionTestCase):
+    # Scheduler entry points recycle their thread's DB connection. Exercise
+    # that ownership in autocommit, outside Django TestCase's shared transaction.
     def test_history_yields_to_live_and_backs_off_after_completion(self):
+        self.assertFalse(connection.in_atomic_block)
         jobs = SignalJobs()
         with patch.object(jobs.live, "step", return_value=True), patch("signal_engine.history_jobs.run_history_step") as history:
             jobs.step()
@@ -268,9 +274,6 @@ class BlackholedRedisTest(TestCase):
                 server.shutdown()
                 thread.join()
                 live_queue._offline_until = 0
-
-
-from django.test import TransactionTestCase, skipUnlessDBFeature
 
 
 @override_settings(SIGNAL_MODULE_ONLY=True)
