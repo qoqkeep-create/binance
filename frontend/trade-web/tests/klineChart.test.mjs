@@ -171,7 +171,10 @@ if (!source.includes("tradeSyncRenderer = { draw: () => layoutPosLabelsRef.curre
 if (!source.includes("const gen = loadGenRef.current") || !source.includes("gen !== loadGenRef.current || symbolRef.current !== symbol")) {
   throw new Error("Older-history loads must be discarded across symbol/interval changes to avoid cross-symbol cache poisoning");
 }
-if (!source.includes("Math.round(logical) as Logical") || !source.includes("kline-crosshair-v") || !source.includes("vertLine: { visible: false, labelVisible: false }") || !source.includes('window.addEventListener("pointermove", onCrosshairMove)')) {
+if (!source.includes("const series = i === 0 ? candle : paneApi.getSeries()[0]")) {
+  throw new Error("Main-pane crosshair prices must remain available before the Supertrend band has data");
+}
+if (!source.includes("Math.round(logical) as Logical") || !source.includes("kline-crosshair-v") || !source.includes("vertLine: { visible: false, labelVisible: false }") || !source.includes('listenChartPointer("move", onCrosshairMove)')) {
   throw new Error("Crosshair must snap at bar midpoints (round), self-drawn, and follow pointermove even while dragging tools");
 }
 if (!source.includes("if (x > rect.width - axisWidth) { clearCrosshair(); return; }")) {
@@ -403,7 +406,7 @@ if (!overlaySrc2.includes("px.x >= x1 && px.x <= Math.max(x2, x1 + 8) && px.y >=
   throw new Error("Selection only inside zone; outside click deselects; empty hint and hover-selection removed");
 }
 const overlaySrc = readFileSync(fileURLToPath(new URL("../src/PositionToolOverlay.tsx", import.meta.url)), "utf8");
-if (!overlaySrc.includes('window.addEventListener("pointermove", move)') || !positionToolsCss.includes(".position-tool-drawing { position:absolute; top:0; bottom:0; pointer-events:none; }")) {
+if (!overlaySrc.includes('listenChartPointer("move", handlePointerMove)') || !positionToolsCss.includes(".position-tool-drawing { position:absolute; top:0; bottom:0; pointer-events:none; }")) {
   throw new Error("Overlay must not intercept chart mouse events (crosshair survives hover/drag); tool drag via window pointer listeners");
 }
 if (!source.includes("设为止损价") || source.includes("已复制") || !source.includes("onStopPrice?.(clickMenu.price)") || pasteSrc.includes("pg-notice") || pasteSrc.includes("setNotice")) {

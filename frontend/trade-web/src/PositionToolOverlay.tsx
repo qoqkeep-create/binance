@@ -10,6 +10,7 @@ import {
   type PositionTool,
   type PositionToolDefaults,
 } from "./lib/positionTools";
+import { listenChartPointer } from "./lib/chartPointer";
 import { priceScaleFormatter } from "./lib/priceFormat";
 import { BRAND_GREEN } from "./lib/indicatorSettings";
 import "./position-tools.css";
@@ -108,6 +109,14 @@ function readLineDefaults(): LineDefaults {
   } catch { return fallback; }
 }
 function saveLineDefaults(next: LineDefaults) { try { window.localStorage.setItem(LINE_DEFAULTS_KEY, JSON.stringify(next)); } catch { /* keep session value */ } }
+
+// Preventing the primary pointer press suppresses its compatibility mousedown.
+function toolPress(start: (event: React.MouseEvent) => void) {
+  return {
+    onPointerDown: (event: React.PointerEvent) => { if (event.isPrimary && event.button === 0) start(event); },
+    onMouseDown: (event: React.MouseEvent) => { if (event.button === 0) start(event); },
+  };
+}
 
 function newId() { return `position-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`; }
 // 中线不得越过止盈/止损两条边线：距两边各 5% 区间边缘即锁死。
@@ -309,20 +318,25 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
     return { t, p };
   }
   useEffect(() => {
-    const down = (event: PointerEvent) => {
-      if (!event.isPrimary || event.button !== 0 || (event.target as HTMLElement).closest(".kline-click-menu")) return;
-      if ((event.target as HTMLElement).closest(".position-tool-resize-handle, .position-tool-edge, .position-tool-line, .position-tool-detail, .chart-line-tool, .chart-line-editor")) return;
+    const down = (event: MouseEvent) => {
+      const target = event.target;
+      if (event.button !== 0 || !(target instanceof Element)) return;
+      // These controls own their press, including ones that stop propagation at the target.
+      if (target.closest(".position-tool-trigger")) return;
+      if (target.closest(".kline-click-menu, .position-tool-resize-handle, .position-tool-edge, .position-tool-line, .position-tool-detail, .chart-line-tool, .chart-line-editor, .pos-label.is-manual-tp")) return;
       const live = liveRef.current;
-      if (live.activeTool || live.activeLineTool) {
-        // 工具按钮的切换交给按钮自身 onClick，绘图/取消只看 K 线区域内外。
-        if ((event.target as HTMLElement).closest(".position-tool-trigger")) return;
-        if (!inSurface(event)) {
+      const stage = surfaceRef.current?.closest(".kline-stage");
+      if (!stage?.contains(target) || !inSurface(event)) {
+        if (live.activeTool || live.activeLineTool) {
           onActiveToolChange(null);
           onActiveLineToolChange(null);
           setDraft(null);
-          return;
         }
+        setSelectedId(null);
+        clearLineSelection();
+        return;
       }
+      if (target.closest("button, input, select, textarea, a")) return;
       const point = dataPoint(event);
       if (!point) return;
       if (live.activeLineTool) {
@@ -368,24 +382,15 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
         setLineMenu(null);
       }
     };
-    const move = (event: PointerEvent) => handlePointerMove(event);
-    const up = (event: PointerEvent) => handlePointerUp(event);
-    window.addEventListener("pointerdown", down);
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    return () => {
-      window.removeEventListener("pointerdown", down);
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-    };
+    const stopDown = listenChartPointer("down", down);
+    const stopMove = listenChartPointer("move", handlePointerMove);
+    const stopUp = listenChartPointer("up", handlePointerUp);
+    return () => { stopDown(); stopMove(); stopUp(); };
   }, []);
-  useEffect(() => {
-    const container = surfaceRef.current?.closest(".kline-container") as HTMLElement | null;
-    if (container) container.style.cursor = activeTool ? "crosshair" : "";
-  }, [activeTool]);
 
   function handlePointerMove(event: { clientX: number; clientY: number }) {
     const live = liveRef.current;
+    if (!live.dragHandle && !live.moveDrag && !live.lineDrag && !live.draft) return;
     const point = dataPoint(event);
     if (live.dragHandle) {
       if (!point) return;
@@ -462,8 +467,8 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
     if (selectedLineId === id) setSelectedLineId(null);
     setLineMenu(null);
   }
-  function beginHandle(event: React.PointerEvent, id: string, handle: ResizeHandle) {
-    if (draft || !event.isPrimary || event.button !== 0) return;
+  function beginHandle(event: React.MouseEvent, id: string, handle: ResizeHandle) {
+    if (draft) return;
     event.stopPropagation();
     event.preventDefault();
     setSelectedId(id);
@@ -485,8 +490,7 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
         const lineStyle = line.orientation === "horizontal"
           ? { top: coordinate, borderTop: `${line.lineWidth}px ${line.lineStyle} ${line.color}` }
           : { left: coordinate, borderLeft: `${line.lineWidth}px ${line.lineStyle} ${line.color}` };
-        return <div key={line.id} className={`chart-line-tool ${line.orientation} ${selected ? "is-selected" : ""}`} style={lineStyle} onPointerDown={(event) => {
-          if (!event.isPrimary || event.button !== 0) return;
+        return <div key={line.id} className={`chart-line-tool ${line.orientation} ${selected ? "is-selected" : ""}`} style={lineStyle} {...toolPress((event) => {
           event.preventDefault();
           event.stopPropagation();
           setSelectedLineId(line.id);
@@ -496,7 +500,7 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
           if (!point) return;
           setLineDrag({ id: line.id, orientation: line.orientation });
           document.body.style.cursor = "grabbing";
-        }} />;
+        })} />;
       })}
       {renderedPositions.map((position) => {
         const metrics = calculatePositionMetrics(position, currentPrice, defaults);
@@ -522,21 +526,21 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
         const interactive = selected;
         return <div key={position.id} className={`position-tool-drawing ${position.direction} ${selected ? "is-selected" : ""}`} style={{ left, width }}>
           <div className="position-tool-zone target" style={{ top: targetTop, height: targetHeight }} /><div className="position-tool-zone stop" style={{ top: stopTop, height: stopHeight }} />
-          <div className="position-tool-edge left-edge" style={{ top: boxTop, height: boxHeight }} onPointerDown={(event) => beginHandle(event, position.id, "leftX")} />
-          <div className="position-tool-edge right-edge" style={{ top: boxTop, height: boxHeight }} onPointerDown={(event) => beginHandle(event, position.id, "rightX")} />
-          <div className="position-tool-line entry" style={{ top: `${yEntry}px` }} onPointerDown={(event) => beginHandle(event, position.id, "entryY")} />
-          <div className="position-tool-line target-line" style={{ top: `${yTarget}px` }} onPointerDown={(event) => beginHandle(event, position.id, "targetY")}>
+          <div className="position-tool-edge left-edge" style={{ top: boxTop, height: boxHeight }} {...toolPress((event) => beginHandle(event, position.id, "leftX"))} />
+          <div className="position-tool-edge right-edge" style={{ top: boxTop, height: boxHeight }} {...toolPress((event) => beginHandle(event, position.id, "rightX"))} />
+          <div className="position-tool-line entry" style={{ top: `${yEntry}px` }} {...toolPress((event) => beginHandle(event, position.id, "entryY"))} />
+          <div className="position-tool-line target-line" style={{ top: `${yTarget}px` }} {...toolPress((event) => beginHandle(event, position.id, "targetY"))}>
             {interactive && <span>止盈 {formatPrice(metrics.targetPrice)}</span>}
           </div>
-          <div className="position-tool-line stop-line" style={{ top: `${yStop}px` }} onPointerDown={(event) => beginHandle(event, position.id, "stopY")}>
+          <div className="position-tool-line stop-line" style={{ top: `${yStop}px` }} {...toolPress((event) => beginHandle(event, position.id, "stopY"))}>
             {interactive && <span>止损 {formatPrice(metrics.stopPrice)}</span>}
           </div>
           <div className="position-tool-stats" style={{ top: `${yEntry}px` }}>入场 {formatPrice(metrics.entryPrice)} · RR {metrics.riskReward.toFixed(2)} · {formatMoney(metrics.openPnl)}</div>
           {selected && !previewPosition && <div className="position-tool-handles">
-            <button type="button" className="position-tool-resize-handle top-left" style={{ top: `${topHandleY}px` }} aria-label="调整上方高度" onPointerDown={(event) => beginHandle(event, position.id, topHandle)} />
-            <button type="button" className="position-tool-resize-handle bottom-left" style={{ top: `${bottomHandleY}px` }} aria-label="调整下方高度" onPointerDown={(event) => beginHandle(event, position.id, bottomHandle)} />
-            <button type="button" className="position-tool-resize-handle middle-left" style={{ top: `${yEntry}px` }} aria-label="自由移动左点" onPointerDown={(event) => beginHandle(event, position.id, "leftFree")} />
-            <button type="button" className="position-tool-resize-handle middle-right" style={{ top: `${yEntry}px` }} aria-label="左右调整宽度" onPointerDown={(event) => beginHandle(event, position.id, "rightX")} />
+            <button type="button" className="position-tool-resize-handle top-left" style={{ top: `${topHandleY}px` }} aria-label="调整上方高度" {...toolPress((event) => beginHandle(event, position.id, topHandle))} />
+            <button type="button" className="position-tool-resize-handle bottom-left" style={{ top: `${bottomHandleY}px` }} aria-label="调整下方高度" {...toolPress((event) => beginHandle(event, position.id, bottomHandle))} />
+            <button type="button" className="position-tool-resize-handle middle-left" style={{ top: `${yEntry}px` }} aria-label="自由移动左点" {...toolPress((event) => beginHandle(event, position.id, "leftFree"))} />
+            <button type="button" className="position-tool-resize-handle middle-right" style={{ top: `${yEntry}px` }} aria-label="左右调整宽度" {...toolPress((event) => beginHandle(event, position.id, "rightX"))} />
           </div>}
         </div>;
       })}

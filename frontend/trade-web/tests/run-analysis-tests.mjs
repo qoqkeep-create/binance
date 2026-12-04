@@ -11,13 +11,14 @@ try {
     join(root, "node_modules/typescript/bin/tsc"), "--ignoreConfig",
     "--target", "ES2020", "--module", "ESNext", "--moduleResolution", "Bundler",
     "--lib", "ES2020,DOM", "--skipLibCheck", "--outDir", output,
-    "tests/contractAnalysis.test.ts", "tests/analysisIndicators.test.ts", "tests/chartIndicators.test.ts", "tests/accountPreferences.test.ts", "tests/networkReliability.test.ts", "tests/candleMerge.test.ts", "tests/priceFormat.test.ts", "tests/positionTools.test.ts", "tests/colorFormat.test.ts", "tests/marketWatchlist.test.ts", "tests/signals.test.ts", "tests/marketRanking.test.ts", "tests/signalConfig.test.ts", "tests/signalMarkerView.test.ts", "tests/signalFocus.test.ts", "tests/signalNotifications.test.ts",
+    "tests/contractAnalysis.test.ts", "tests/analysisIndicators.test.ts", "tests/chartIndicators.test.ts", "tests/chartPointer.test.ts", "tests/accountPreferences.test.ts", "tests/networkReliability.test.ts", "tests/candleMerge.test.ts", "tests/priceFormat.test.ts", "tests/positionTools.test.ts", "tests/colorFormat.test.ts", "tests/marketWatchlist.test.ts", "tests/signals.test.ts", "tests/marketRanking.test.ts", "tests/signalConfig.test.ts", "tests/signalMarkerView.test.ts", "tests/signalFocus.test.ts", "tests/signalNotifications.test.ts",
   ], { cwd: root, stdio: "inherit" });
   writeFileSync(join(output, "package.json"), '{"type":"module"}');
   symlinkSync(join(root, "node_modules"), join(output, "node_modules"), "dir");
   execFileSync(process.execPath, [join(output, "tests/contractAnalysis.test.js")], { stdio: "inherit" });
   execFileSync(process.execPath, [join(output, "tests/analysisIndicators.test.js")], { stdio: "inherit" });
   execFileSync(process.execPath, [join(output, "tests/chartIndicators.test.js")], { stdio: "inherit" });
+  execFileSync(process.execPath, [join(output, "tests/chartPointer.test.js")], { stdio: "inherit" });
   execFileSync(process.execPath, [join(output, "tests/accountPreferences.test.js")], { stdio: "inherit" });
   execFileSync(process.execPath, [join(output, "tests/networkReliability.test.js")], { stdio: "inherit" });
   execFileSync(process.execPath, [join(output, "tests/candleMerge.test.js")], { stdio: "inherit" });

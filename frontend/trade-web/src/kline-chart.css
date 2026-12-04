@@ -17,6 +17,7 @@
   position: absolute;
   inset: 0;
 }
+.kline-stage.is-drawing .kline-container canvas { cursor: crosshair; }
 .kline-symbol { position: absolute; top: 6px; left: 10px; z-index: 3; pointer-events: none; }
 .kline-symbol strong { color: var(--text); font: 700 13px var(--font-ui); }
 .kline-symbol strong span { color: var(--muted); font-size: 9px; font-weight: 500; white-space: nowrap; }

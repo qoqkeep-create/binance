@@ -8,6 +8,7 @@ import {
   type CandlestickData, type LineData, type WhitespaceData,
 } from "lightweight-charts";
 import { useAccount, usePreference } from "./AccountProvider";
+import { listenChartPointer } from "./lib/chartPointer";
 import { getKlines, type Candle } from "./lib/binance";
 import { tradeApi, isLongSide, type OrderRow, type PositionRow } from "./lib/tradeApi";
 import { setCopiedPrice } from "./lib/priceClipboard";
@@ -923,7 +924,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       setClickMenu(null);
       const rect = container.getBoundingClientRect();
       const axisWidth = chart.priceScale("right", 0).width();
-      if (viewModeRef.current !== "manual" || event.button !== 0) return;
+      if (event.defaultPrevented || viewModeRef.current !== "manual" || event.button !== 0) return;
       if (event.clientX - rect.left > rect.width - axisWidth) return;
       const scale = chart.priceScale("right", 0);
       const range = scale.getVisibleRange();
@@ -980,7 +981,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     chart.timeScale().subscribeVisibleLogicalRangeChange(onRange);
     // 自绘十字线：round 取整＝越过两根中轴线中点即跳下一根（库 ceil 需到中心才跳）。
     const onCrosshairMove = (event: MouseEvent) => {
-      if ((event.target as HTMLElement).closest(".kline-click-menu")) return;
+      if (event.target instanceof Element && event.target.closest(".kline-click-menu")) return;
       const api = chartRef.current;
       const candle = candleRef.current;
       if (!api || !candle) return;
@@ -997,7 +998,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       if (logical === null) { clearCrosshair(); return; }
       const barX = ts.logicalToCoordinate(Math.round(logical) as Logical);
       if (barX === null) { clearCrosshair(); return; }
-      const gridData = candle.data();
+      const gridData = candlesRef.current;
       const idx = Math.round(logical);
       let time = 0;
       if (gridData.length) {
@@ -1005,7 +1006,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
         else {
           const lastIdx = gridData.length - 1;
           const lastTime = Number(gridData[lastIdx].time);
-          const interval = gridData.length > 1 ? Number(gridData[1].time) - Number(gridData[0].time) : 60;
+          const interval = intervalSeconds[intervalRef.current];
           time = lastTime + (idx - lastIdx) * interval;
         }
       }
@@ -1020,7 +1021,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
         const paneRect = paneEl.getBoundingClientRect();
         if (event.clientY >= paneRect.top && event.clientY <= paneRect.bottom) {
           pane = i;
-          const series = paneApi.getSeries()[0];
+          const series = i === 0 ? candle : paneApi.getSeries()[0];
           price = series ? series.coordinateToPrice(event.clientY - paneRect.top) : null;
           break;
         }
@@ -1031,11 +1032,10 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       setCrosshair({ x: barX, y, price, pane, time });
     };
     const onCrosshairLeave = () => clearCrosshair();
-    // pointermove 不受 pointerdown preventDefault 抑制（兼容 mousemove 会停发），拖拽柄/工具期间十字线仍跟随鼠标。
-    window.addEventListener("pointermove", onCrosshairMove);
+    const stopCrosshairInput = listenChartPointer("move", onCrosshairMove);
     document.addEventListener("mouseleave", onCrosshairLeave);
     return () => {
-      window.removeEventListener("pointermove", onCrosshairMove);
+      stopCrosshairInput();
       document.removeEventListener("mouseleave", onCrosshairLeave);
       container.removeEventListener("pointerdown", onPointerDown);
       container.removeEventListener("pointermove", onPointerMove);
@@ -1352,7 +1352,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
         </div>}
       </div>
       {tradeDrawer}
-      <div className="kline-stage" data-chart-theme={theme} style={{ "--position-tool-main-height": mainPaneHeight > 0 ? `${mainPaneHeight}px` : "100%" } as CSSProperties}>
+      <div className={`kline-stage${activePositionTool || activeLineTool ? " is-drawing" : ""}`} data-chart-theme={theme} style={{ "--position-tool-main-height": mainPaneHeight > 0 ? `${mainPaneHeight}px` : "100%" } as CSSProperties}>
         <div className="kline-symbol" aria-hidden="true"><strong>{symbol.replace(/USDT$/, "")}<span>/USDT</span></strong></div>
         {status === "loading" && <div className="kline-loading" role="status" aria-label="K 线加载中"><span className="kline-bars" aria-hidden="true"><i /><i /><i /><i /></span></div>}
         {status === "ready" && signalFocusStatus !== "idle" && <div className="chart-widget-notice" role="status">
