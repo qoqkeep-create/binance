@@ -380,8 +380,11 @@ if (!source.includes("chart-tool-group") || !source.includes("tool-sep") || !sou
 if (!positionToolsCss.includes("transform:translateY(calc(-100% - 2px))") || !positionToolsCss.includes("width:11px; height:11px;") || !positionToolsCss.includes(".position-tool-line.stop-line span { background:var(--red); color:#ffffff; border-radius:3px; }") || !positionToolsCss.includes("font-size:8px")) {
   throw new Error("Stats chip right-aligned green/white rounded; stop label red/white; handles half size; label text 8px");
 }
-if (!positionToolsCss.includes("background:var(--green); color:#ffffff; font-size:16px; line-height:1.4;")) {
-  throw new Error("Measurement entry-line stats text must be doubled to 16px");
+if (!positionToolsCss.includes("background:var(--green); color:#ffffff; font-size:13.6px; line-height:1.4;")) {
+  throw new Error("Measurement entry-line stats text must be 13.6px (16px reduced by 15%)");
+}
+if (!positionToolsCss.includes(".position-tool-line span { position:absolute; right:4px; padding:3px 7px; background:var(--bg-elevated); color:var(--muted); font-size:13.6px; line-height:1.4; white-space:nowrap; pointer-events:none; }") || !positionToolsCss.includes(".position-tool-line.target-line span { top:auto; bottom:calc(100% + 2px); }")) {
+  throw new Error("Measurement top/bottom price labels must match the reduced middle text size and stay clear of their lines");
 }
 if (!positionToolsCss.includes(".chart-line-editor.chart-line-editor-center { gap:0; padding:0 2px; border:0; border-radius:0; background:transparent; box-shadow:none; }") || !positionToolsCss.includes(".chart-line-editor-center > button { min-height:31px; padding:5px 9px; border:0; border-radius:0; background:transparent; color:var(--muted); font-size:12px; gap:4px; }") || !positionToolsCss.includes(".chart-line-editor-center > button + button { border-left:1px solid var(--line); }") || !positionToolsCss.includes(".chart-line-editor-center > button > svg { width:16px; height:16px; }") || !positionToolsCss.includes(".chart-line-editor-center .pd-line-sample { width:23px; }") || !positionToolsCss.includes(".chart-line-editor-center .pd-color-swatch { width:16px; height:16px; }")) {
   throw new Error("Line settings bar must be borderless/flat with vertical button separators and 30% larger text/controls");
