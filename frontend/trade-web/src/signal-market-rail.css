@@ -21,8 +21,8 @@
 .market-rail-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px 12px; }
 .market-rail-tools .market-assistant-entry { display: inline-flex; min-height: 30px; }
 .signal-market-rail {
-  --watch-accent: #d80832; /* favicon.png 右下角的 #E60935 混入 6% 黑色。 */
-  --watch-text: color-mix(in srgb, var(--watch-accent) 67%, white);
+  --watch-accent: #bf072c;
+  --watch-text: color-mix(in srgb, var(--watch-accent) 63%, white);
   display: flex; flex-direction: column; min-height: 0; flex: 1;
 }
 :root[data-theme="light"] .signal-market-rail { --watch-text: color-mix(in srgb, var(--watch-accent) 94%, black); }
@@ -72,7 +72,7 @@
 .signal-market-types button:first-child { border-top-left-radius: 7px; border-top-right-radius: 7px; }
 .signal-market-types button:last-child { border-bottom-left-radius: 7px; border-bottom-right-radius: 7px; }
 .signal-market-types .signal-market-type-watch {
-  --category-accent: var(--watch-accent);
+  --category-accent: var(--watch-text);
   color: var(--watch-text);
 }
 .signal-market-type-name { display: flex; align-items: center; gap: 6px; font: 500 13px/1.45 var(--font-ui); }
@@ -102,8 +102,8 @@
 .signal-market-row { display: flex; align-items: stretch; }
 .signal-market-row .signal-market-item { flex: 1; min-width: 0; }
 .signal-market-watch { display: grid; place-items: center; flex: none; width: 27px; padding: 0; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); background: transparent; color: var(--muted-dark); cursor: pointer; }
-.signal-market-watch:hover, .signal-market-watch.watched { color: var(--watch-accent); }
-.signal-market-rail .signal-market-watch:focus-visible { outline: 2px solid var(--watch-accent); outline-offset: -2px; }
+.signal-market-watch:hover, .signal-market-watch.watched { color: var(--watch-text); }
+.signal-market-rail .signal-market-watch:focus-visible { outline: 2px solid var(--watch-text); outline-offset: -2px; }
 .signal-market-periods { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding: 12px 12px 10px; }
 .signal-market-periods button { min-height: 28px; padding: 4px 0; border-radius: 4px; background: transparent; color: var(--muted-dark); font-size: 11px; }
 .signal-market-periods button.active { color: var(--green); background: color-mix(in srgb, var(--green) 12%, transparent); font-weight: 600; }
