@@ -44,6 +44,9 @@ if (!dialogsSrc.includes("单笔止损金额") || !dialogsSrc.includes("确认�
 if (!dialogsSrc.includes("export function StrategyEditorDialog") || !dialogsSrc.includes("<StrategyEditorDialog") || !dialogsSrc.includes("说明：R 是指基准止损金额") || !dialogsSrc.includes("剩余仓位") || !dialogsSrc.includes("当盈利达到") || !dialogsSrc.includes("不减仓") || !dialogsSrc.includes("不移动止损位") || !dialogsSrc.includes("移动到") || !dialogsSrc.includes("当前浮盈 −") || !dialogsSrc.includes("累计减仓不能超过 100%") || !dialogsSrc.includes("strategySave({") || !cssSrc.includes(".strategy-level-card") || !cssSrc.includes(".strategy-radio") || !cssSrc.includes(".strategy-editor-dialog")) {
   throw new Error("Strategy create/edit must use the iOS-structured popup: name, R note, L1-L5 cards, reduce/stop radios, validation and save");
 }
+if (!dialogsSrc.includes('className="strategy-move-badge">一次') || !dialogsSrc.includes('className="strategy-move-badge">持续') || !cssSrc.includes(".strategy-move-badge { display: inline-flex; align-items: center; padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg-elevated);")) {
+  throw new Error("止盈移动方式的 一次/持续 文字必须带文字底和边框");
+}
 if (panel.includes("trade-side-row") || panel.includes("止损价低于现价为多") || !panel.includes('className={`trade-submit ${isLong ? "is-long" : "is-short"}`}') || !cssSrc.includes(".trade-submit.is-short { background: var(--red); color: #ffffff; }")) {
   throw new Error("No long/short hint row; submit button itself shows 市价开多/开空 and colors green/red");
 }

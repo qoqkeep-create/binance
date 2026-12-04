@@ -300,12 +300,12 @@ export function StrategyEditorDialog({ open, row, onClose, onSaved }: {
               <div className="strategy-radio-row">
                 <StrategyRadio selected={level.stopType === "absoluteRR"} onSelect={() => updateLevel(index, { stopType: "absoluteRR" })}>移动到</StrategyRadio>
                 <input className="strategy-num-input" inputMode="decimal" value={level.absoluteStop} onChange={(event) => updateLevel(index, { absoluteStop: decimalInput(event.target.value) })} />
-                <span>R 一次</span>
+                <span>R</span><span className="strategy-move-badge">一次</span>
               </div>
               <div className="strategy-radio-row">
                 <StrategyRadio selected={level.stopType === "fixedRR"} onSelect={() => updateLevel(index, { stopType: "fixedRR" })}>当前浮盈 −</StrategyRadio>
                 <input className="strategy-num-input" inputMode="decimal" value={level.trailingStop} onChange={(event) => updateLevel(index, { trailingStop: decimalInput(event.target.value) })} />
-                <span>R 持续</span>
+                <span>R</span><span className="strategy-move-badge">持续</span>
               </div>
             </div>}
           </div>;
