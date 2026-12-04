@@ -331,6 +331,7 @@ export function StrategyDialog({ open, onClose, onChanged }: { open: boolean; on
   const [notice, setNotice] = useState("");
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<StrategyRow | null>(null);
+  const [confirmUse, setConfirmUse] = useState<StrategyRow | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -382,16 +383,16 @@ export function StrategyDialog({ open, onClose, onChanged }: { open: boolean; on
         <header><strong>止盈策略</strong><button type="button" aria-label="关闭" onClick={onClose}><X size={15} /></button></header>
         <div className="acct-strategy-list">
           {rows.length === 0 && <p className="acct-muted">暂无策略，点击下方新建。</p>}
-          {rows.map((row) => <article key={row.id} className={`acct-strategy-card${row.is_active ? " is-active" : ""}`} role="button" tabIndex={0} aria-label={`编辑策略 ${row.name}`} onClick={() => { setEditing(row); setEditorOpen(true); }} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setEditing(row); setEditorOpen(true); } }}>
+          {rows.map((row) => <article key={row.id} className={`acct-strategy-card${row.is_active ? " is-active" : ""}`} role="button" tabIndex={0} aria-label={`使用策略 ${row.name}`} onClick={() => { if (!row.is_active) setConfirmUse(row); }} onKeyDown={(event) => { if ((event.key === "Enter" || event.key === " ") && !row.is_active) { event.preventDefault(); setConfirmUse(row); } }}>
             <header className="acct-strategy-card-head">
+              <button type="button" className="acct-strategy-delete" aria-label={`删除策略 ${row.name}`} disabled={busy} onClick={(event) => { event.stopPropagation(); void remove(row); }}><Trash2 size={15} /></button>
               <strong>{row.name}</strong>
               {row.is_active && <em className="acct-current-chip">启用中</em>}
-              <button type="button" className="acct-strategy-delete" aria-label={`删除策略 ${row.name}`} disabled={busy} onClick={(event) => { event.stopPropagation(); void remove(row); }}><Trash2 size={15} /></button>
+              <button type="button" className="acct-strategy-edit" aria-label={`编辑策略 ${row.name}`} disabled={busy} onClick={(event) => { event.stopPropagation(); setEditing(row); setEditorOpen(true); }}><Pencil size={15} /></button>
             </header>
             <div className="acct-strategy-card-levels">
               {row.levels?.length ? row.levels.map((level, index) => <span key={index}>{strategyLevelText(level, index)}</span>) : <span>暂无层级</span>}
             </div>
-            {!row.is_active && <div className="acct-strategy-card-actions"><button type="button" disabled={busy} onClick={(event) => { event.stopPropagation(); void activate(row); }}>启用</button></div>}
           </article>)}
         </div>
         {notice && <p className="acct-notice">{notice}</p>}
@@ -399,6 +400,16 @@ export function StrategyDialog({ open, onClose, onChanged }: { open: boolean; on
       </div>
     </div>
     <StrategyEditorDialog open={editorOpen} row={editing} onClose={() => setEditorOpen(false)} onSaved={() => { setEditorOpen(false); void load(); onChanged?.(); }} />
+    {confirmUse && <div className="pg-confirm-backdrop strategy-use-backdrop" onClick={() => setConfirmUse(null)}>
+      <div className="pg-confirm" role="dialog" aria-modal="true" aria-label="确认使用策略" onClick={(event) => event.stopPropagation()}>
+        <header><strong>确认使用</strong><button type="button" aria-label="关闭" onClick={() => setConfirmUse(null)}><X size={15} /></button></header>
+        <p>确定使用“{confirmUse.name}”策略吗？</p>
+        <footer>
+          <button type="button" onClick={() => setConfirmUse(null)}>取消</button>
+          <button type="button" className="trade-submit is-long" disabled={busy} onClick={() => { const row = confirmUse; setConfirmUse(null); void activate(row); }}>确定</button>
+        </footer>
+      </div>
+    </div>}
   </>;
 }
 

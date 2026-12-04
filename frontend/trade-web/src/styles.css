@@ -808,8 +808,8 @@ html[data-theme="light"] .signal-page .signal-verify-go { color: #06281c; }
 .acct-strategy-card.is-active { border-color: color-mix(in srgb, var(--green) 60%, var(--line)); }
 .acct-strategy-card-head { display: flex; align-items: center; gap: 8px; }
 .acct-strategy-card-head strong { color: var(--text); font: 600 15px var(--font-ui); }
-.acct-strategy-delete { display: grid; place-items: center; margin-left: auto; padding: 2px; border: 0; background: transparent; color: var(--red); }
+.acct-strategy-delete { display: grid; place-items: center; padding: 2px; border: 0; background: transparent; color: var(--red); }
+.acct-strategy-edit { display: grid; place-items: center; margin-left: auto; padding: 2px; border: 0; background: transparent; color: var(--muted); }
 .acct-strategy-card-levels { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font: 13px var(--font-ui); line-height: 1.45; }
-.acct-strategy-card-actions { display: flex; justify-content: flex-end; }
-.acct-strategy-card-actions button { padding: 4px 10px; border: 1px solid var(--line); border-radius: 5px; background: transparent; color: var(--muted); font: 12px var(--font-ui); }
-.acct-strategy-card-actions button:hover { color: var(--text); border-color: var(--line-bright); }
+.acct-strategy-edit:hover { color: var(--text); }
+.strategy-use-backdrop { z-index: 75; }
