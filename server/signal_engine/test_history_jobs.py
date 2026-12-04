@@ -2,8 +2,10 @@ import gzip
 import json
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
+from django.db import connection
 from django.test import TestCase, override_settings
 
 from market_stream.models import MarketCandle
@@ -141,6 +143,62 @@ class HistoricalReplayTests(TestCase):
         MarketCandle.objects.filter(open_time=self.rows[5].open_time).update(open_time=self.rows[4].open_time)
         self.assertFalse(history_jobs.run_history_step())
         self.assertEqual(self.api()["progress"], progress)
+
+    def test_resumed_pages_match_orm_across_holes_and_both_window_edges(self):
+        self.store()
+        symbol = "币USDT"
+        MarketCandle.objects.update(symbol=symbol)
+        MarketCandle.objects.filter(open_time=self.rows[29].open_time).delete()
+        run = SimpleNamespace(window_from_ms=self.rows[13].open_time + 600, window_to_ms=self.rows[240].close_time)
+        MarketCandle.objects.filter(open_time=self.rows[28].open_time).update(close_time=run.window_to_ms)
+        series = SimpleNamespace(symbol=symbol, interval="15m", last_open_ms=None)
+        lower = self.rows[13].open_time
+        closed = patterns._closed_candles(symbol, series.interval, run.window_to_ms)
+        expected = list(closed.filter(open_time__gte=lower, close_time__gte=run.window_from_ms)
+                        .order_by("open_time").values_list(*patterns.ROW_FIELDS))
+        actual = []
+        while page := history_jobs._ascending_page(closed, series, run, lower, 41):
+            self.assertLessEqual(len(page), 41)
+            if series.last_open_ms is not None:
+                self.assertGreater(page[0][0], series.last_open_ms)
+            actual.extend(page)
+            series.last_open_ms = page[-1][0]
+        self.assertEqual(actual, expected)
+        self.assertEqual([actual[0][0], actual[-1][0]], [lower, self.rows[239].open_time])
+
+    def test_mysql_reads_one_page_from_the_ascending_key_without_sorting_the_series(self):
+        if connection.vendor != "mysql":
+            self.skipTest("checks MySQL handler and sort counters")
+        symbol = "XUSDT"
+        MarketCandle.objects.bulk_create([
+            MarketCandle(symbol=symbol, interval="15m", open_time=i * DURATION, close_time=(i + 1) * DURATION - 1,
+                         open_price=1, high_price=1, low_price=1, close_price=1, volume=1, quote_volume=1)
+            for i in range(3500)
+        ], batch_size=250)
+        def counters():
+            with connection.cursor() as cursor:
+                cursor.execute("SHOW SESSION STATUS WHERE Variable_name IN ('Handler_read_next','Handler_read_prev','Sort_rows')")
+                return {key: int(value) for key, value in cursor.fetchall()}
+        queries = []
+        def capture(execute, sql, params, many, context):
+            queries.append((sql, params))
+            return execute(sql, params, many, context)
+        series = SimpleNamespace(symbol=symbol, interval="15m", last_open_ms=None)
+        run = SimpleNamespace(window_from_ms=0, window_to_ms=3500 * DURATION)
+        closed = patterns._closed_candles(symbol, series.interval, run.window_to_ms)
+        for number in range(2):
+            before = counters()
+            with connection.execute_wrapper(capture):
+                page = history_jobs._ascending_page(closed, series, run, 0, 1000)
+            after = counters()
+            self.assertEqual(len(page), 1000)
+            self.assertEqual(page[0][0], number * 1000 * DURATION)
+            self.assertLessEqual(after["Handler_read_next"] - before["Handler_read_next"], 1000)
+            self.assertEqual(after["Handler_read_prev"], before["Handler_read_prev"])
+            self.assertEqual(after["Sort_rows"], before["Sort_rows"])
+            series.last_open_ms = page[-1][0]
+        self.assertTrue(all("FORCE INDEX (market_candle_identity)" in sql and symbol in params
+                            for sql, params in queries))
 
     def test_real_btc_hourly_archive_matches_every_field_of_the_manual_long_and_short_hits(self):
         path = Path(__file__).with_name("fixtures") / "japan-btcusdt-1h-20261019.json.gz"

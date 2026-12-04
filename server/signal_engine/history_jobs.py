@@ -4,7 +4,7 @@ import logging
 import time
 
 from django.conf import settings
-from django.db import transaction
+from django.db import connections, transaction
 from django.db.models import F
 
 from signal_engine import ema
@@ -77,22 +77,42 @@ def run_history_step():
     return True
 
 
+def _ascending_page(closed, series, run, lower, limit):
+    """Seek the next archive page in the contract's ascending candle index."""
+    db = connections[closed.db]
+    if db.vendor == "mysql":
+        # The descending index can make MySQL filesort an entire year for each
+        # 1,000-bar page. All SQL identifiers here are fixed schema identifiers.
+        start = lower if series.last_open_ms is None else max(lower, series.last_open_ms + 1)
+        latest = run.window_to_ms - ema.INTERVAL_MS[series.interval]
+        with db.cursor() as cursor:
+            cursor.execute("""
+                SELECT open_time, open_price, high_price, low_price, close_price, close_time
+                FROM market_stream_marketcandle FORCE INDEX (market_candle_identity)
+                WHERE symbol = %s AND `interval` = %s AND open_time >= %s AND open_time <= %s
+                  AND close_time >= %s AND close_time < %s
+                ORDER BY open_time ASC LIMIT %s
+            """, [series.symbol, series.interval, start, latest, run.window_from_ms, run.window_to_ms, limit])
+            return cursor.fetchall()
+    query = closed.filter(open_time__gte=lower, close_time__gte=run.window_from_ms)
+    if series.last_open_ms is not None:
+        query = query.filter(open_time__gt=series.last_open_ms)
+    return list(query.order_by("open_time").values_list(*ROW_FIELDS)[:limit])
+
+
 def _replay_page(run, series):
     width = ema.INTERVAL_MS[series.interval]
     lower = run.window_from_ms // width * width
     # Include only bars whose close falls inside [window_from, live_since).
     closed = _closed_candles(series.symbol, series.interval, run.window_to_ms)
-    query = closed.filter(open_time__gte=lower, close_time__gte=run.window_from_ms)
     detector = (FirstTouchDetector.from_state(series.state) if series.state
                 else FirstTouchDetector(series.symbol, series.interval))
     limit = PAGE_BARS
-    if series.last_open_ms is not None:
-        query = query.filter(open_time__gt=series.last_open_ms)
-    else:
+    if series.last_open_ms is None:
         # Use the same available pre-window context as an explicit backtest.
         # Warmup consumes this page's budget and never publishes historical hits.
         limit = max(1, PAGE_BARS - _warmup(closed, lower, detector, run.window_to_ms))
-    rows = list(query.order_by("open_time").values_list(*ROW_FIELDS)[:limit])
+    rows = _ascending_page(closed, series, run, lower, limit)
     if rows:
         hits = []
         for row in rows:
