@@ -1,3 +1,13 @@
+## 止盈策略移动标签样式与线上逻辑核对（2026-12-04，北京时间）
+
+源码提交 **`305c9a4`** 已推送 GitHub `codex/integrated-ios`。止盈策略编辑弹窗的“移动到 xR”和“当前浮盈 −xR”行，为“一次”“持续”两个词增加文字底和 1px 边框（背景 `var(--bg-elevated)`、圆角 4px、字号 11px），其余布局不变。前端 `npm test`、`tsc -b`、`npm run build`、`git diff --check` 通过。
+
+**策略逻辑核对（只读）**：代码中 `fixedRR` 不是只移动一次。策略引擎每 10 秒运行，读取 1 分钟标记价 K 线最高／最低价，并与持仓期间持久化的 `last_extreme_price` 取更优极值；达到层级盈利 R 后先按 `extreme ± 1R` 计算止损并移动，之后 `trail_completed_fixed_rr_level` 每轮继续用最新极值推进，`_move_stop_loss` 仅在候选价优于当前止损至少一个 tick 且未越过现价时提交。减仓 50% 是开仓时预挂的 reduce-only 止盈算法单，达到 2R 触发。结论：用户描述的“2R 减仓 50%，并把止损移动到浮盈 −1R，按 1 分钟 K 线极值持续移动”与实现一致；首个止损移动可能比触发晚最多约 10 秒（引擎周期）。
+
+**线上订单实测**：订单 73 为 ETHUSDT 空单，开仓 1603.71，初始止损 1628.51（R=24.80），策略快照为 `2R / 减仓 50% / fixedRR 1R`；交易所存在预挂止盈算法单：buy 1.017（50%）触发价 1554.11（2R），以及止损算法单 buy 2.035 触发价 1628.51。该单最新极值 1589.64（约 0.57R），标记价约 1590.82（约 0.52R），尚未达到 2R（1554.11），因此减仓与止损移动均未触发；`last_extreme_price` 在连续查询间继续更新，证明策略引擎正在运行。未做任何写操作或真实交易。
+
+**发布**：Web 静态 release **`trade-web-20261204-strategy-badges-305c9a4`** 已原子切换到 `/opt/trade-tools-integrated/web/integrated/market`，目标 **47.80.22.243（首尔服务器）**；`expectedPrevious` 为 `trade-web-20261204-strategy-editor-cd25293`、`expectedBackend` 为 `integrated-quick-b7b2f8e`，守卫实测匹配，后端未切换。发布包 tar SHA-256 `c0933d249e2ed9b8c8b7b2a63fab6ed7d25b645101de1db85c1e1446e8221977`；双入口 index `0e023366cf1603b8e375fc53e7cfe3286d6575016aa88751f3cf5808f4d77f15`、JS `index-BgqfhFYe.js` `142d6f61d9aa7d3264b89bd0bc0ea56c5fa9fdd809fc8dcd4bac69c53593c20a`、CSS `index-DyJfvc52.css` `28468913c87710fd66f932227787444b98edb7d75c6c770c66195e49b54a1591` 与本地构建逐字节一致，`/integrated/v1/health` 的 database／migrations／scheduler 均为 true。旧 Web `trade-web-20261204-strategy-editor-cd25293` 保留可回退；证据在忽略目录 `.integration-runtime/StrategyBadgesDec4/`。
+
 ## 止盈策略新建/编辑弹窗发布（2026-12-04，北京时间）
 
 源码提交 **`cd25293`** 已推送 GitHub `codex/integrated-ios`。账户页和交易面板的“止盈策略”列表弹窗不再跳回账户页内联编辑，而是叠加打开新的编辑弹窗，结构对齐 iOS：顶部可编辑策略名称、R 基准止损金额说明条、L1–L5 层级卡片（剩余仓位、盈利 R、减仓/不减仓、移动/不移动止损位、移动到 N R 一次或当前浮盈 −N R 持续）、添加层级和底部保存。校验沿用 iOS 口径并对齐后端限制：名称必填且≤100 字、盈利 R 严格递增、减仓为 0–100 整数且累计≤100%、fixedRR 大于 0、absoluteRR 大于 -1。原账户页内联编辑器和相关状态/样式已移除；保存、启用、删除后统一刷新策略列表并通知账户页更新启用名称。
