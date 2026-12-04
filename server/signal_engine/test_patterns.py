@@ -213,8 +213,7 @@ class PersistentPatternTests(TestCase):
         with patch.object(PatternSignal.objects, "update_or_create", side_effect=RuntimeError("injected write failure")):
             with self.assertRaises(RuntimeError):
                 scan_symbol("BTCUSDT", "15m", now_ms=self.now)
-        self.assertEqual(PatternScanState.objects.get().state, {})
-        self.assertIsNone(PatternScanState.objects.get().last_open_time)
+        self.assertFalse(PatternScanState.objects.exists())
         self.assertFalse(PatternSignal.objects.exists())
         self.assertEqual(scan_symbol("BTCUSDT", "15m", now_ms=self.now), 1)
 

@@ -22,6 +22,11 @@ def _json_fail(message, code=400, status=400):
     return JsonResponse({"code": code, "message": message, "data": None}, status=status)
 
 
+def _valid_symbol(symbol):
+    return (bool(symbol) and len(symbol) <= 32 and symbol.endswith("USDT")
+            and all(char.isalnum() or unicodedata.category(char).startswith("L") for char in symbol))
+
+
 @require_GET
 def signal_list(request):
     interval = request.GET.get("interval", "1h")
@@ -40,8 +45,7 @@ def signal_history(request):
     """信号验证：单币种单周期历史溯源，返回过去 1 年全部匹配信号。"""
     symbol = (request.GET.get("symbol") or "").strip().upper()
     interval = request.GET.get("interval", "1h")
-    if (not symbol or len(symbol) > 32 or not symbol.endswith("USDT")
-            or any(not (char.isalnum() or unicodedata.category(char).startswith("L")) for char in symbol)):
+    if not _valid_symbol(symbol):
         return _json_fail("币种参数不正确，需为 USDT 合约（如 BTCUSDT）")
     if interval not in ema.INTERVALS:
         return _json_fail("周期参数不正确，可选：15m/1h/4h/1d")
@@ -50,6 +54,35 @@ def signal_history(request):
         from signal_engine.patterns import history_scan
         items = history_scan(symbol, interval)
     return _json_ok({"symbol": symbol, "interval": interval, "window_days": ema.HISTORY_DAYS, "items": items})
+
+
+@require_GET
+def signal_archive(request):
+    from signal_engine.archive import archive_page
+
+    symbol = request.GET.get("symbol", "").strip().upper()
+    interval = request.GET.get("interval", "")
+    direction = request.GET.get("direction", "")
+    cursor = request.GET.get("cursor", "")
+    if symbol and not _valid_symbol(symbol):
+        return _json_fail("币种参数不正确，需为 USDT 合约")
+    if interval and interval not in ema.INTERVALS:
+        return _json_fail("周期参数不正确，可选：15m/1h/4h/1d")
+    if direction and direction not in ("long", "short"):
+        return _json_fail("方向参数不正确，可选：long/short")
+    if len(cursor) > 1000:
+        return _json_fail("翻页参数无效")
+    try:
+        limit = int(request.GET.get("limit", "50"))
+        if not 1 <= limit <= 100:
+            raise ValueError
+    except ValueError:
+        return _json_fail("每页数量必须在 1 到 100 之间")
+    try:
+        return _json_ok(archive_page(symbol=symbol, interval=interval, direction=direction,
+                                     cursor=cursor, limit=limit))
+    except ValueError as exc:
+        return _json_fail(str(exc))
 
 
 @csrf_exempt

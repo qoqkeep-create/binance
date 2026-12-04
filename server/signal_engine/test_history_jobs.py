@@ -1,0 +1,186 @@
+import gzip
+import json
+from decimal import Decimal
+from pathlib import Path
+from unittest.mock import patch
+
+from django.test import TestCase, override_settings
+
+from market_stream.models import MarketCandle
+from signal_engine import ema, history_jobs, patterns
+from signal_engine.first_touch import RULE_VERSION, SIGNAL_TYPE
+from signal_engine.models import (PatternHistoryRun, PatternHistorySeries, PatternHistorySignal,
+                                  PatternMonitoringStart, PatternScanState, PatternSignal)
+from signal_engine.test_st_ema_wick import DURATION, real_rows
+
+
+@override_settings(SIGNAL_MODULE_ONLY=True, ROOT_URLCONF="riskon.urls_signal")
+class HistoricalReplayTests(TestCase):
+    def setUp(self):
+        self.rows = real_rows()
+        self.boundary = self.rows[-1].close_time + 1
+        self.symbols = patch.object(ema, "_scope_symbols", return_value=["BTCUSDT", "空USDT"]).start()
+        self.addCleanup(patch.stopall)
+        self.clock = patch.object(history_jobs.time, "time", return_value=self.boundary / 1000 + 300).start()
+
+    def store(self):
+        MarketCandle.objects.bulk_create([
+            MarketCandle(symbol="BTCUSDT", interval="15m", open_time=c.open_time, close_time=c.close_time,
+                         open_price=Decimal(str(c.open)), high_price=Decimal(str(c.high)),
+                         low_price=Decimal(str(c.low)), close_price=Decimal(str(c.close)), volume=1, quote_volume=1)
+            for c in self.rows])
+
+    def activate(self, boundary=None):
+        return PatternMonitoringStart.objects.create(signal_type=SIGNAL_TYPE, rule_version=RULE_VERSION,
+                                                    started_at_ms=self.boundary if boundary is None else boundary)
+
+    def finish(self):
+        for _ in range(100):
+            self.clock.return_value += 2
+            if not history_jobs.run_history_step():
+                return
+        self.fail("historical replay did not finish")
+
+    def api(self, **params):
+        response = self.client.get("/v1/signal/archive", params)
+        self.assertEqual(response.status_code, 200)
+        return response.json()["data"]
+
+    def test_only_scheduler_starts_fixed_one_time_universe_and_restart_resumes_bounded_pages(self):
+        self.store()
+        self.assertEqual(self.api()["progress"]["status"], "pending")
+        self.assertFalse(history_jobs.run_history_step())
+        self.assertFalse(PatternMonitoringStart.objects.exists())
+        self.activate()
+        with patch.object(history_jobs, "PAGE_BARS", 75), patch.object(ema, "HISTORY_DAYS", 1):
+            self.assertTrue(history_jobs.run_history_step())
+            self.symbols.return_value = ["NEWUSDT"]
+            self.assertTrue(history_jobs.run_history_step())
+            self.assertFalse(history_jobs.run_history_step())  # shared minimum interval, even across workers
+            series = PatternHistorySeries.objects.get(symbol="BTCUSDT", interval="15m")
+            self.assertIsNotNone(series.last_open_ms)
+            self.assertTrue(series.state)
+            self.finish()
+        with patch.object(patterns.time, "time", return_value=self.boundary / 1000):
+            expected = patterns.history_scan("BTCUSDT", "15m", days=1)
+        data = self.api()
+        self.assertEqual(data["items"], expected)
+        self.assertEqual(len(expected), 1)
+        progress = data["progress"]
+        self.assertEqual((progress["total_series"], progress["completed_series"], progress["data_series"]), (8, 8, 1))
+        self.assertEqual(progress["processed_bars"], 96)
+        self.assertEqual(progress["matched_signals"], 1)
+        self.assertEqual(progress["window_to_ms"], self.boundary)
+        self.assertEqual(progress["covered_to_ms"], self.rows[-1].close_time)
+        self.assertEqual(progress["status"], "completed")
+        self.assertFalse(history_jobs.run_history_step())
+        self.assertFalse(PatternSignal.objects.exists())
+        self.assertFalse(PatternScanState.objects.exists())
+        self.assertFalse(PatternHistorySeries.objects.exclude(state={}).exists())
+
+    def test_close_on_activation_boundary_is_only_a_live_observation(self):
+        self.store()
+        trigger = self.rows[246]
+        boundary = trigger.close_time
+        self.activate(boundary)
+        self.finish()
+        self.assertEqual(self.api()["items"], [])
+        self.assertEqual(patterns.scan_symbol("BTCUSDT", "15m", live_since=boundary, now_ms=self.boundary), 1)
+        self.assertEqual(PatternSignal.objects.get().trigger_time, boundary)
+
+    def test_a_failed_page_rolls_back_hits_and_checkpoint_and_other_series_run(self):
+        self.store()
+        self.activate()
+        self.assertTrue(history_jobs.run_history_step())
+        with patch.object(PatternHistorySeries, "save", side_effect=RuntimeError("interrupted")):
+            self.assertFalse(history_jobs.run_history_step())
+        failed = PatternHistorySeries.objects.get(symbol="BTCUSDT", interval="15m")
+        self.assertEqual(failed.failures, 1)
+        self.assertIsNone(failed.last_open_ms)
+        self.assertFalse(PatternHistorySignal.objects.exists())
+        self.assertEqual(PatternHistoryRun.objects.get().processed_bars, 0)
+        self.assertTrue(history_jobs.run_history_step())
+        self.assertEqual(PatternHistoryRun.objects.get().completed_series, 1)
+        self.finish()
+        self.assertEqual(PatternHistoryRun.objects.get().matched_signals, 1)
+        self.assertEqual(PatternHistorySeries.objects.get(pk=failed.pk).failures, 0)
+
+    def test_cold_catalog_waits_and_completed_runs_never_reseed(self):
+        self.activate()
+        self.symbols.return_value = []
+        self.assertFalse(history_jobs.run_history_step())
+        self.assertFalse(PatternHistoryRun.objects.exists())
+        self.symbols.return_value = ["新USDT"]
+        self.finish()
+        self.assertEqual(self.api()["progress"]["total_series"], 4)
+        self.assertEqual(self.api()["progress"]["data_series"], 0)
+        with override_settings(SIGNAL_MODULE_ONLY=False):
+            self.assertFalse(history_jobs.run_history_step())
+
+    def test_future_rule_has_its_own_window_and_does_not_reopen_previous_archive(self):
+        self.activate()
+        self.finish()
+        previous = PatternHistoryRun.objects.get()
+        next_boundary = self.boundary + DURATION
+        PatternMonitoringStart.objects.create(signal_type=SIGNAL_TYPE, rule_version="next", started_at_ms=next_boundary)
+        with patch.object(history_jobs, "RULE_VERSION", "next"), patch("signal_engine.archive.RULE_VERSION", "next"):
+            self.assertEqual(self.api()["progress"]["status"], "pending")
+            self.finish()
+            self.assertEqual(self.api()["progress"]["window_to_ms"], next_boundary)
+        self.assertEqual(PatternHistoryRun.objects.count(), 2)
+        self.assertEqual(self.api()["progress"]["window_to_ms"], previous.window_to_ms)
+
+    def test_sparse_source_reports_actual_coverage_and_never_revisits_completed_series(self):
+        self.store()
+        MarketCandle.objects.exclude(open_time__in=[self.rows[5].open_time, self.rows[208].open_time]).delete()
+        self.activate()
+        self.finish()
+        progress = self.api()["progress"]
+        self.assertEqual((progress["processed_bars"], progress["covered_from_ms"], progress["covered_to_ms"]),
+                         (2, self.rows[5].open_time, self.rows[208].close_time))
+        MarketCandle.objects.filter(open_time=self.rows[5].open_time).update(open_time=self.rows[4].open_time)
+        self.assertFalse(history_jobs.run_history_step())
+        self.assertEqual(self.api()["progress"], progress)
+
+    def test_real_btc_hourly_archive_matches_every_field_of_the_manual_long_and_short_hits(self):
+        path = Path(__file__).with_name("fixtures") / "japan-btcusdt-1h-20261019.json.gz"
+        rows = json.loads(gzip.decompress(path.read_bytes()))["rows"]
+        self.boundary = rows[-1][5] + 1
+        MarketCandle.objects.bulk_create([
+            MarketCandle(symbol="BTCUSDT", interval="1h", open_time=r[0], open_price=r[1], high_price=r[2],
+                         low_price=r[3], close_price=r[4], close_time=r[5], volume=1, quote_volume=1) for r in rows
+        ], batch_size=200)
+        self.activate()
+        self.clock.return_value = self.boundary / 1000
+        expected = patterns.history_scan("BTCUSDT", "1h")
+        self.assertEqual(len(expected), 12)
+        self.assertEqual({r["direction"] for r in expected}, {"long", "short"})
+        with patch.object(history_jobs, "PAGE_BARS", 97):
+            self.finish()
+        archived = self.api(symbol="BTCUSDT", interval="1h")
+        self.assertEqual(archived["progress"]["processed_bars"], len(rows))
+        self.assertEqual(archived["items"], expected)
+        self.assertFalse(PatternSignal.objects.exists())
+
+    def test_filtered_cursor_reads_a_stable_snapshot_and_rejects_changed_filters(self):
+        monitor = self.activate()
+        run = PatternHistoryRun.objects.create(monitor=monitor, window_from_ms=0, window_to_ms=999, total_series=8)
+        def hit(stamp, interval="15m", direction="long", symbol="币USDT"):
+            return PatternHistorySignal.objects.create(run=run, symbol=symbol, interval=interval, direction=direction,
+                trigger_time=stamp, payload={"symbol": symbol, "interval": interval, "trigger_time": stamp, "direction": direction})
+        hit(200)
+        hit(200, symbol="BTCUSDT")
+        hit(190)
+        hit(160, direction="short")
+        hit(170, interval="1h")
+        first = self.api(interval="15m", direction="long", limit=1)
+        self.assertEqual(first["items"][0]["symbol"], "BTCUSDT")
+        hit(185)
+        second = self.api(interval="15m", direction="long", limit=2, cursor=first["next_cursor"])
+        self.assertEqual([r["trigger_time"] for r in second["items"]], [200, 190])
+        self.assertIsNone(second["next_cursor"])
+        self.assertEqual(len(self.api(symbol="币usdt", direction="short")["items"]), 1)
+        for params in ({"cursor": first["next_cursor"]}, {"cursor": "bad"}, {"symbol": "x?"},
+                       {"direction": "both"}, {"interval": "7d"}, {"limit": "101"}):
+            self.assertEqual(self.client.get("/v1/signal/archive", params).status_code, 400)
+        self.assertEqual(self.client.post("/v1/signal/archive").status_code, 405)

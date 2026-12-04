@@ -40,7 +40,7 @@ import ContractAnalysisAssistant from "./ContractAnalysisAssistant";
 import { AccountProvider, useAccount, usePreference } from "./AccountProvider";
 import { AccountControl, AccountGate } from "./AccountDialog";
 import NotesPage from "./Notes";
-import SignalPage from "./SignalPage";
+import SignalPage, { type SignalView } from "./SignalPage";
 import SignalMarketRail from "./SignalMarketRail";
 import { useSignalConfigurations } from "./useSignalDetection";
 import { useSignalNotifier } from "./useSignalNotifier";
@@ -86,6 +86,7 @@ function TerminalApp() {
   const watchlist = useMarketWatchlist(user?.id ?? null);
   const [watchlistDialogOpen, setWatchlistDialogOpen] = useState(false);
   const [railMode, setRailMode] = useState<"markets" | "signals">("markets");
+  const [signalView, setSignalView] = useState<SignalView>("types");
   const notifyEnabled = useSyncExternalStore(subscribeNotifyEnabled, readNotifyEnabled);
   const [notifyPending, setNotifyPending] = useState(false);
   const [notifyMessage, setNotifyMessage] = useState("");
@@ -388,7 +389,7 @@ function TerminalApp() {
       <header className="topbar">
         <div className="brand-lockup"><img className="brand-logo" src={`${import.meta.env.BASE_URL}favicon.png`} alt="ORBITAL" /><div><div className="brand-name">ORBITAL</div><div className="brand-sub">MARKET INTELLIGENCE</div></div></div>
         <nav className="main-nav" aria-label="主导航" ref={navRef}>
-          {(["行情", "信号", "引擎", "历史", "账户", "记事"] as NavItem[]).map((item) => <button key={item} className={`nav-item ${activeNav === item ? "active" : ""}`} onClick={() => setActiveNav(item)}>{item}{item === "信号" && <span className="nav-badge">LIVE</span>}</button>)}
+          {(["行情", "信号", "引擎", "历史", "账户", "记事"] as NavItem[]).map((item) => <button key={item} className={`nav-item ${activeNav === item ? "active" : ""}`} onClick={() => setActiveNav(item)}>{item}{item === "信号" && (activeNav !== "信号" || signalView === "types") && <span className="nav-badge">LIVE</span>}</button>)}
         </nav>
         <div className="top-actions">
           <div className={`connection-status is-${latencyInfo.tone}`} role="button" tabIndex={0} title="点击查看连接分层诊断" onClick={() => setDiagOpen((open) => !open)} onKeyDown={(event) => { if (event.key === "Enter") setDiagOpen((open) => !open); }}><span className={`status-light ${connection === "live" ? "is-live" : ""}`} /> {connectionLabel}<span className="conn-latency">{latencyInfo.text}</span></div>
@@ -433,7 +434,7 @@ function TerminalApp() {
               <button type="button" aria-pressed={railMode === "signals"} onClick={() => setRailMode("signals")}><Radio size={14} aria-hidden="true" />信号</button>
             </div>
           </div>
-          {railMode === "signals" ? <SignalMarketRail notificationActions={notificationActions} markets={markets} watchlistSymbols={watchlist.symbols} active={activeNav === "行情"} selectedSymbol={selectedSymbol} selectedInterval={chartPreference.interval} onOpenSignal={openSignal} /> : <>
+          {railMode === "signals" ? <SignalMarketRail notificationActions={notificationActions} markets={markets} watchlistSymbols={watchlist.symbols} active={activeNav === "行情"} selectedSymbol={selectedSymbol} selectedInterval={chartPreference.interval} onOpenSignal={openSignal} onOpenArchive={() => { setSignalView("archive"); setActiveNav("信号"); }} /> : <>
           <div className="market-tabs" role="group" aria-label="行情分类">
             {MARKET_GROUPS.map(([key, label]) => (
               <button key={key} type="button" className={group === key ? "active" : ""} aria-pressed={group === key} onClick={() => setGroup(key)}>{label}</button>
@@ -521,7 +522,7 @@ function TerminalApp() {
       {activeNav === "历史" && <div className="pg-scroll"><HistoryPage /></div>}
       {activeNav === "账户" && <div className="pg-scroll"><AccountPage focus={accountFocus} /></div>}
       {activeNav === "记事" && <div className="pg-scroll"><NotesPage /></div>}
-      {activeNav === "信号" && <SignalPage theme={theme} onOpenSymbol={(symbol, interval) => { setSelectedSymbol(symbol); setChartPreference((previous) => ({ ...previous, interval })); setActiveNav("行情"); }} />}
+      {activeNav === "信号" && <SignalPage theme={theme} view={signalView} onViewChange={setSignalView} onOpenSymbol={(symbol, interval) => { setSelectedSymbol(symbol); setChartPreference((previous) => ({ ...previous, interval })); setActiveNav("行情"); }} />}
       {activeNav === "引擎" && <section className="empty-state"><div className="empty-orbit"><Cpu size={34} /></div><h1>引擎模块即将上线</h1><p>信号引擎将在这里管理扫描规则与自定义配置。切换回行情查看实时盘面。</p><button onClick={() => setActiveNav("行情")}><LayoutDashboard size={15} /> 返回行情</button></section>}
       {watchlistDialogOpen && <MarketWatchlistDialog markets={markets.all} symbols={watchlist.symbols} loading={watchlist.loading} saving={watchlist.saving} error={watchlist.error} onToggle={(symbol) => { void watchlist.toggle(symbol); }} onSelect={(symbol) => { setSelectedSymbol(symbol); setWatchlistDialogOpen(false); }} onRetry={watchlist.retry} onReload={reloadWatchlist} onClose={() => setWatchlistDialogOpen(false)} />}
       <footer className="statusbar"><span><Wifi size={13} /> 币安 API <strong>{marketStatus === "ready" ? "已同步" : marketStatus === "loading" ? "同步中" : "同步失败"}</strong></span><span><Activity size={13} /> WebSocket <strong className={connection === "live" ? "positive" : ""}>{connectionLabel}</strong></span><span className="statusbar-right">ORBITAL TERMINAL <b>v0.1.0</b></span></footer>

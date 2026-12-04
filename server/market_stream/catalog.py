@@ -145,4 +145,7 @@ def refresh_market_caps():
         raise ValueError("Empty market capitalization snapshot")
     # Commit only after every page succeeded. A timeout preserves the last good snapshot.
     MarketCapitalization.objects.filter(pk="coingecko").update(coins=coins, refreshed_at=now)
+    if settings.SIGNAL_MODULE_ONLY:
+        from signal_engine import live_queue
+        transaction.on_commit(lambda: live_queue.enqueue([live_queue.SCOPE_CHANGED]))
     return True

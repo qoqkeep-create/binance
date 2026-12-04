@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Activity, Check, RefreshCw, Star } from "lucide-react";
+import { Activity, Archive, Check, ChevronRight, RefreshCw, Star } from "lucide-react";
 import { fetchRecentSignals, filterRecentSignals, signalAge, signalsWithinRetentionWindow, signalIdentity, SIGNAL_INTERVAL_LABEL, SIGNAL_TYPES, type SignalRow } from "./lib/signals";
 import SignalNotificationButtons, { type SignalNotificationActions } from "./SignalNotificationButtons";
 import SignalContractLabel from "./SignalContractLabel";
@@ -14,7 +14,7 @@ const WATCH_TYPE = "__watch__";
 const WATCH_INTERVALS = ["15m", "1h", "4h", "1d"];
 const isWatchlist = (value: unknown): value is string[] => Array.isArray(value) && value.every((entry) => typeof entry === "string");
 
-export default function SignalMarketRail({ notificationActions, active, selectedSymbol, selectedInterval, markets, watchlistSymbols, onOpenSignal }: {
+export default function SignalMarketRail({ notificationActions, active, selectedSymbol, selectedInterval, markets, watchlistSymbols, onOpenSignal, onOpenArchive }: {
   notificationActions: SignalNotificationActions;
   active: boolean;
   selectedSymbol: string;
@@ -22,6 +22,7 @@ export default function SignalMarketRail({ notificationActions, active, selected
   markets: { all: MarketRow[]; top20: MarketRow[] };
   watchlistSymbols: readonly string[];
   onOpenSignal: (row: SignalRow) => void;
+  onOpenArchive: () => void;
 }) {
   const [type, setType] = useState<string>(SIGNAL_TYPES[0].id);
   const [interval, setInterval] = useState("all");
@@ -107,10 +108,11 @@ export default function SignalMarketRail({ notificationActions, active, selected
   };
 
   return <section className="signal-market-rail" aria-label="最近信号">
-    <div className="signal-market-heading"><h2>信号类型</h2><span className="signal-market-heading-tools">
+    <div className="signal-market-heading"><h2>实时信号</h2><span className="signal-market-heading-tools">
       <SignalNotificationButtons {...notificationActions} />
       <button type="button" className="signal-market-refresh" aria-label="刷新最近信号" title="刷新最近信号" disabled={refreshing || !scanActive} onClick={() => setAttempt((value) => value + 1)}><RefreshCw size={13} className={refreshing ? "spin" : ""} /></button>
     </span></div>
+    <button type="button" className="signal-archive-shortcut" onClick={onOpenArchive}><Archive size={14} aria-hidden="true" />全市场历史<ChevronRight size={14} aria-hidden="true" /></button>
     <div className="signal-market-types" role="group" aria-label="信号类型">
       {categories.map(({ id, name, count, Icon }) => (
         <button key={id} type="button" className={id === WATCH_TYPE ? "signal-market-type-watch" : "signal-market-type-rule"}

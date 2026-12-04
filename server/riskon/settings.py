@@ -291,7 +291,7 @@ MARKET_WS_ATTEMPTS_PER_MINUTE = int(os.getenv("MARKET_WS_ATTEMPTS_PER_MINUTE", "
 MARKET_WS_CONNECT_SPACING_SECONDS = float(os.getenv("MARKET_WS_CONNECT_SPACING_SECONDS", "1"))
 MARKET_REDIS_URL = os.getenv("MARKET_REDIS_URL", os.getenv("REDIS_URL", "redis://127.0.0.1:6379/0"))
 MARKET_STREAM_ENABLED = os.getenv("MARKET_STREAM_ENABLED", "true").lower() == "true"
-SIGNAL_SCAN_INTERVAL_SECONDS = int(os.getenv("SIGNAL_SCAN_INTERVAL_SECONDS", "60"))
+SIGNAL_RECONCILE_SECONDS = int(os.getenv("SIGNAL_RECONCILE_SECONDS", "600"))
 ACCOUNT_WS_URL = os.getenv("ACCOUNT_WS_URL", "wss://fstream.binance.com/private")
 ACCOUNT_STREAM_ENABLED = os.getenv("ACCOUNT_STREAM_ENABLED", "false").lower() == "true"
 CACHES["default"]["KEY_PREFIX"] = os.getenv("CACHE_KEY_PREFIX", "trade-integrated")

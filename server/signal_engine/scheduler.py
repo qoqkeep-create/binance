@@ -5,6 +5,7 @@
 """
 
 import logging
+import time
 from datetime import datetime, timedelta
 from functools import wraps
 
@@ -12,7 +13,6 @@ from apscheduler.executors.pool import ThreadPoolExecutor
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
-from django.conf import settings
 from django.db import close_old_connections
 
 from common.errors import safe_error_summary
@@ -56,14 +56,43 @@ def _purge_retention_job():
         logger.error("每日保留窗口清理失败: %s", safe_error_summary(e))
 
 
-@_with_database_connections
-def _run_pattern_scan_job():
-    try:
-        from signal_engine.scan import run_pattern_scan
+class SignalJobs:
+    def __init__(self):
+        from signal_engine.scan import LiveScanner
+        self.live = LiveScanner()
+        self.history_due = 0
+        self.history_idle = 1
 
-        run_pattern_scan()
-    except Exception as e:
-        logger.error("形态信号扫描失败: %s", safe_error_summary(e))
+    @_with_database_connections
+    def step(self):
+        # Run these in priority order on one thread; historical work is a single
+        # bounded page, so a new live batch gets the next turn. Heartbeat and
+        # retention have their own executor capacity.
+        if self.live.step() or self.live.redis_down:
+            return
+        clock = time.monotonic()
+        phase = time.time() % 900
+        if clock < self.history_due or phase < 90 or phase >= 890:
+            return
+        from signal_engine.history_jobs import run_history_step
+        for page in range(8):
+            started = time.monotonic()
+            if not run_history_step():
+                self.history_idle = min(60, 2 * self.history_idle)
+                self.history_due = started + self.history_idle
+                return
+            self.history_idle = 1
+            elapsed = time.monotonic() - started
+            self.history_due = clock if elapsed <= 0.2 else time.monotonic() + max(1, 4 * elapsed)
+            # Reserve most of each second for the collector, API and live work.
+            # One slow page yields immediately; idle fast pages may share 200ms.
+            if page == 7 or time.monotonic() + max(0, 0.025 - elapsed) >= clock + 0.2:
+                return
+            if elapsed < 0.025:
+                time.sleep(0.025 - elapsed)
+            phase = time.time() % 900
+            if phase < 90 or phase >= 890 or self.live.step():
+                return
 
 
 def start_scheduler():
@@ -75,7 +104,8 @@ def start_scheduler():
 
     from signal_engine.patterns import start_monitoring
     start_monitoring()
-    _scheduler = BackgroundScheduler(executors={"default": ThreadPoolExecutor(10)})
+    logging.getLogger("apscheduler.executors.signals").setLevel(logging.WARNING)
+    _scheduler = BackgroundScheduler(executors={"default": ThreadPoolExecutor(2), "signals": ThreadPoolExecutor(1)})
     now = datetime.now()
 
     _scheduler.add_job(
@@ -100,13 +130,13 @@ def start_scheduler():
         coalesce=True,
     )
     _scheduler.add_job(
-        _run_pattern_scan_job,
-        trigger=IntervalTrigger(seconds=settings.SIGNAL_SCAN_INTERVAL_SECONDS),
-        id="pattern_scan",
+        SignalJobs().step,
+        trigger=IntervalTrigger(seconds=1),
+        executor="signals",
+        id="signal_events",
         name="形态信号扫描",
         replace_existing=True,
-        next_run_time=now + timedelta(seconds=5),
-        jitter=5,
+        next_run_time=now,
         max_instances=1,
         coalesce=True,
     )

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Activity, Check, ChevronDown, FlaskConical, Play, Radio, RefreshCw, Search, X } from "lucide-react";
+import { Activity, Check, ChevronDown, Play, Radio, RefreshCw, Search, X } from "lucide-react";
 import { v1Path } from "./lib/runtime";
 import { getPerpetualSymbols } from "./lib/binance";
 import KlineChart from "./KlineChart";
@@ -11,6 +11,7 @@ import { getSignalDetectionConfig } from "./lib/signalConfig";
 import { useSignalConfigurations } from "./useSignalDetection";
 import SignalConfiguration from "./SignalConfiguration";
 import SignalContractLabel from "./SignalContractLabel";
+import SignalArchive from "./SignalArchive";
 import "./market-watchlist.css";
 import "./signal-market-rail.css";
 export type { SignalRow } from "./lib/signals";
@@ -18,6 +19,7 @@ interface HistoryPayload { symbol: string; interval: string; window_days: number
 interface Envelope<T> { code: number; message?: string; data: T }
 type VerifyInterval = (typeof INTERVALS)[number];
 interface VerifyPreview { symbol: string; interval: VerifyInterval; markers: SignalMarker[]; focusKey: number }
+export type SignalView = "types" | "verify" | "archive";
 
 async function fetchSignalHistory(symbol: string, interval: string, signal?: AbortSignal): Promise<SignalRow[]> {
   const response = await fetch(`${v1Path("/signal/history")}?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}`, { signal, headers: { accept: "application/json" } });
@@ -29,14 +31,15 @@ async function fetchSignalHistory(symbol: string, interval: string, signal?: Abo
   return validateSignalRows(payload.data.items, interval);
 }
 
-export default function SignalPage({ onOpenSymbol, theme }: {
+export default function SignalPage({ onOpenSymbol, theme, view, onViewChange }: {
   onOpenSymbol: (symbol: string, interval: string) => void;
   theme: "light" | "dark";
+  view: SignalView;
+  onViewChange: (view: SignalView) => void;
 }) {
-  const [view, setView] = useState<"types" | "verify">("types");
   const [activeType, setActiveType] = useState(SIGNAL_TYPES[0].id);
   const [configs] = useSignalConfigurations();
-  const now = useSignalClock();
+  const now = useSignalClock(view === "verify");
 
   // 信号验证：信号类型（自定义下拉）＋币种搜索（复用行情公共搜索弹窗）＋周期＋开始验证
   const [verifySymbols, setVerifySymbols] = useState<string[] | null>(null);
@@ -61,12 +64,13 @@ export default function SignalPage({ onOpenSymbol, theme }: {
   };
 
   useEffect(() => {
+    if (view !== "verify" || verifySymbols !== null) return;
     const controller = new AbortController();
     getPerpetualSymbols()
       .then((list) => { if (!controller.signal.aborted) setVerifySymbols(list.map((item) => item.symbol).sort()); })
       .catch(() => { if (!controller.signal.aborted) setVerifySymbols([]); });
     return () => controller.abort();
-  }, []);
+  }, [view, verifySymbols]);
 
   const pickVerifySymbol = (symbol: string | null) => {
     setVerifySymbol(symbol);
@@ -112,16 +116,23 @@ export default function SignalPage({ onOpenSymbol, theme }: {
     showPreview(verifySymbol, verifyRows.map(rowToMarker));
   };
 
+  const navigation = <nav className="signal-section-nav" aria-label="信号工作区">
+    {([["types", "实时配置"], ["verify", "单币验证"], ["archive", "全市场历史"]] as const).map(([id, label]) =>
+      <button key={id} type="button" aria-current={view === id ? "page" : undefined} onClick={() => onViewChange(id)}>{label}</button>)}
+  </nav>;
+
+  if (view === "archive") return <div className="pg-scroll signal-page" data-view="archive">
+    <div className="signal-layout"><SignalArchive navigation={navigation} theme={theme} /></div>
+  </div>;
+
   return (
     <div className="pg-scroll signal-page" data-view={view}>
       <div className="signal-layout">
         <aside className="signal-rail">
           <div className="signal-rail-head">
             <h2>{view === "verify" ? "信号验证" : "信号类型"}</h2>
-            <button type="button" className={`signal-verify-toggle ${view === "verify" ? "active" : ""}`} onClick={() => setView(view === "verify" ? "types" : "verify")} title={view === "verify" ? "返回信号配置" : "信号验证"} aria-label={view === "verify" ? "返回信号配置" : "信号验证"} aria-pressed={view === "verify"}>
-              <FlaskConical size={16} aria-hidden="true" />
-            </button>
           </div>
+          {navigation}
           {view === "types" ? (
             <>
               <div className="signal-type-list" role="group" aria-label="选择信号类型">

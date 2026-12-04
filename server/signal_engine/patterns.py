@@ -10,7 +10,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import OuterRef, Subquery
+from django.db.models import OuterRef, Q, Subquery
 
 from market_stream.models import MarketCandle, MarketSymbol
 from signal_engine import ema
@@ -22,6 +22,7 @@ ROW_FIELDS = ("open_time", "open_price", "high_price", "low_price", "close_price
 CHUNK_SIZE = 1000
 REPAIR_BLOCK_BARS = 128
 CATCHUP_BARS = 256
+REORDER_GRACE_MS = 30_000
 
 
 def _japan_only():
@@ -62,7 +63,12 @@ def monitored_symbols(symbols, now_ms):
 
 
 def scan_symbol(symbol, interval, *, now_ms=None, live_since=None, observing_since=None):
-    """Observe closed bars after activation in bounded batches, with one writer per series."""
+    created, _ = advance_symbol(symbol, interval, now_ms=now_ms, live_since=live_since, observing_since=observing_since)
+    return created
+
+
+def advance_symbol(symbol, interval, *, now_ms=None, live_since=None, observing_since=None):
+    """Process an ordered SQL page; report if the consumer should schedule another page."""
     _japan_only()
     now_ms = int(time.time() * 1000) if now_ms is None else now_ms
     if live_since is None:
@@ -73,17 +79,26 @@ def scan_symbol(symbol, interval, *, now_ms=None, live_since=None, observing_sin
     first_open = observing_since // duration * duration
     query = _closed_candles(symbol, interval, now_ms)
     if not query.filter(open_time__gte=first_open).exists():
-        return 0
+        return 0, None
     identity = dict(symbol=symbol, interval=interval, signal_type=SIGNAL_TYPE, rule_version=RULE_VERSION)
-    checkpoint, _ = PatternScanState.objects.get_or_create(**identity)
     with transaction.atomic():
-        checkpoint = PatternScanState.objects.select_for_update().get(pk=checkpoint.pk)
+        checkpoint = PatternScanState.objects.select_for_update().filter(**identity).first()
+        if checkpoint is None:
+            # The catalog row exists before a contract can join the monitored pool.
+            # Take the same creation lock as an ingest with no existing cursor.
+            MarketSymbol.objects.select_for_update().filter(pk=symbol).exists()
+            checkpoint, _ = PatternScanState.objects.select_for_update().get_or_create(**identity)
         initialized = (checkpoint.live_since == live_since and checkpoint.observing_since == observing_since
                        and checkpoint.last_open_time is not None)
         observed = checkpoint.last_open_time if initialized else None
         origin = max(0, first_open - WARMUP_BARS * duration)
         anchor = checkpoint.anchor_open_time if initialized else origin
         snapshots = dict(checkpoint.replay_state or {}) if initialized else {}
+        original_missing = set(snapshots.pop("missing_live", ()))
+        # Only positively observed holes in the live stream can admit a late
+        # trigger. An existing bar that is corrected never becomes a new event.
+        earliest_live = max(first_open, ((now_ms - ema.RECENT_SIGNAL_WINDOW_MS) // duration) * duration)
+        missing = {stamp for stamp in original_missing if stamp >= earliest_live}
         dirty = checkpoint.dirty_from if initialized else None
         baseline = snapshots.get("before")
         # A snapshot taken across missing bars precedes its stored anchor. Older
@@ -124,11 +139,33 @@ def scan_symbol(symbol, interval, *, now_ms=None, live_since=None, observing_sin
             raise ValueError("形态检查点的币种或周期与扫描请求不一致")
         rows = list(pending.order_by("open_time").values_list(*ROW_FIELDS)[:limit])
         if not rows:
-            return 0
+            return 0, None
         snapshot_changed = repairing
         created = 0
+        retry_after = None
+        recovering_gap = False
+        advanced = False
         for row in rows:
             stamp = row[0]
+            previous = detector.last_open_time
+            if previous is None and stamp >= first_open:
+                previous = first_open - duration
+            fresh = observed is None or stamp > observed
+            if (fresh and previous is not None and
+                    (observed is not None or row[-1] >= now_ms - duration - REORDER_GRACE_MS)):
+                gap_start = max(earliest_live, previous + duration)
+                if gap_start < stamp:
+                    if now_ms < row[-1] + REORDER_GRACE_MS:
+                        # Let a newer close wait briefly for the missing predecessor.
+                        # Retry at the deadline or immediately on a predecessor hint.
+                        retry_after = (row[-1] + REORDER_GRACE_MS - now_ms) / 1000
+                        break
+                    missing.update(range(gap_start, stamp, duration))
+            # A late A can restore a later B's flip or EMA and reveal a missed
+            # hit on B. Never replace an already published observation on B.
+            recovering_gap |= stamp in missing
+            missing.discard(stamp)
+            advanced = True
             newer = snapshots.get("next")
             last_boundary = newer["from"] if newer else anchor
             if stamp >= last_boundary + REPAIR_BLOCK_BARS * duration:
@@ -138,14 +175,21 @@ def scan_symbol(symbol, interval, *, now_ms=None, live_since=None, observing_sin
                 snapshots["next"] = {"from": stamp, "state": detector.to_state()}
                 snapshot_changed = True
             hit = detector.feed(row, now_ms=now_ms)
-            if hit and hit["trigger_time"] >= observing_since and (observed is None or stamp > observed):
+            if hit and hit["trigger_time"] >= observing_since and (fresh or recovering_gap):
+                if not fresh and PatternSignal.objects.filter(**identity, trigger_open_time=stamp).exists():
+                    continue
                 _, inserted = PatternSignal.objects.update_or_create(
                     **identity, flip_open_time=hit["supertrend_flip_time"], trigger_open_time=stamp,
                     defaults={"live_since": live_since, "trigger_time": hit["trigger_time"], "payload": hit})
                 created += int(inserted)
+        if not advanced:
+            return 0, retry_after
+        if missing:
+            snapshots["missing_live"] = sorted(missing)
+        snapshot_changed |= missing != original_missing
         if repairing and detector.last_open_time < observed:
             # Retention can remove an old tail. Never move the live cursor back across emitted bars.
-            return 0
+            return 0, None
         fields = ["last_open_time", "state", "updated_at"]
         checkpoint.last_open_time = detector.last_open_time
         checkpoint.state = detector.to_state()
@@ -159,35 +203,59 @@ def scan_symbol(symbol, interval, *, now_ms=None, live_since=None, observing_sin
             checkpoint.dirty_from = None
             fields.append("dirty_from")
         checkpoint.save(update_fields=fields)
-    return created
+    return created, 0 if retry_after is None and len(rows) == limit else retry_after
 
 
-def candles_changed(rows):
-    """After Japan candle upserts commit, invalidate overlapping recognition.
+def persist_with_wakeups(rows, write):
+    """Commit candles and correction flags together. Redis only accelerates delivery."""
+    from signal_engine.live_queue import enqueue
 
-    Lock even during an initial scan; the writer must inspect its committed
-    cursor, rather than miss a repair inserted while that scan was in flight.
-    """
-    _japan_only()
-    groups = defaultdict(list)
+    by_interval = defaultdict(set)
     for row in rows:
         if row["interval"] in ema.INTERVALS:
+            by_interval[row["interval"]].add(row["symbol"])
+    if not by_interval:
+        write()
+        return
+    scope = Q()
+    for interval, symbols in by_interval.items():
+        scope |= Q(interval=interval, symbol__in=symbols)
+    with transaction.atomic(savepoint=False):
+        # Use the same per-series lock as the scanner before comparing or changing
+        # candles. Lock multi-series batches in a stable order across collectors.
+        states_query = PatternScanState.objects.filter(scope, signal_type=SIGNAL_TYPE, rule_version=RULE_VERSION)
+        existing = set(states_query.values_list("symbol", "interval"))
+        missing_symbols = {symbol for interval, symbols in by_interval.items() for symbol in symbols
+                           if (symbol, interval) not in existing}
+        if missing_symbols:
+            list(MarketSymbol.objects.select_for_update().filter(pk__in=missing_symbols)
+                 .order_by("pk").values_list("pk", flat=True))
+        locked = states_query.select_for_update().order_by("id").only("id", "symbol", "interval", "live_since", "last_open_time", "dirty_from")
+        states = {(state.symbol, state.interval): state for state in locked}
+        changed = changed_candles(rows)
+        write()
+        groups = defaultdict(list)
+        for row in changed:
             groups[(row["symbol"], row["interval"])].append(row["openTime"])
-    for (symbol, interval), times in groups.items():
-        with transaction.atomic():
-            states = PatternScanState.objects.select_for_update().filter(
-                symbol=symbol, interval=interval, signal_type=SIGNAL_TYPE, rule_version=RULE_VERSION,
-            ).only("id", "anchor_open_time", "last_open_time", "dirty_from", "live_since", "observing_since")
-            for checkpoint in states:
-                if checkpoint.live_since is None or checkpoint.anchor_open_time is None or checkpoint.last_open_time is None:
-                    continue
-                duration = ema.INTERVAL_MS[interval]
-                start = checkpoint.observing_since if checkpoint.observing_since is not None else checkpoint.live_since
-                floor = max(start // duration * duration, checkpoint.last_open_time) - WARMUP_BARS * duration
-                affected = [stamp for stamp in times if floor <= stamp <= checkpoint.last_open_time]
-                if affected and (checkpoint.dirty_from is None or min(affected) < checkpoint.dirty_from):
-                    checkpoint.dirty_from = min(affected)
-                    checkpoint.save(update_fields=["dirty_from"])
+        wakeups = []
+        now_ms = int(time.time() * 1000)
+        for key, stamps in groups.items():
+            state = states.get(key)
+            duration = ema.INTERVAL_MS[key[1]]
+            if state is None or state.live_since is None or state.last_open_time is None:
+                # A deep cache fill must not wake an unobserved historical series.
+                if max(stamps) >= (now_ms // duration - 2) * duration:
+                    wakeups.append(key)
+                continue
+            cursor = state.last_open_time
+            corrected = [stamp for stamp in stamps if cursor - WARMUP_BARS * duration <= stamp <= cursor]
+            if corrected and (state.dirty_from is None or min(corrected) < state.dirty_from):
+                state.dirty_from = min(corrected)
+                state.save(update_fields=["dirty_from"])
+            if corrected or max(stamps) > cursor:
+                wakeups.append(key)
+        if wakeups:
+            transaction.on_commit(lambda: enqueue(wakeups))
 
 
 def changed_candles(rows):
@@ -221,6 +289,17 @@ def scan_interval(interval, scope="all", *, live_since=None, now_ms=None, symbol
         return 0
     if symbol_starts is None:
         symbol_starts = {s: live_since for s in ema._scope_symbols(scope) or ()}
+    ready = pending_series(interval, live_since, symbol_starts, now_ms)
+    return sum(scan_symbol(symbol, interval, now_ms=now_ms, live_since=live_since,
+                           observing_since=symbol_starts[symbol]) for symbol in ready)
+
+
+def pending_series(interval, live_since, symbol_starts, now_ms):
+    duration = ema.INTERVAL_MS[interval]
+    first_open = live_since // duration * duration
+    last_possible = (now_ms // duration - 1) * duration
+    if last_possible < first_open:
+        return []
     checkpoints = PatternScanState.objects.filter(interval=interval, signal_type=SIGNAL_TYPE,
                                                   rule_version=RULE_VERSION, live_since=live_since)
     cursors = {symbol: (last, dirty) for symbol, last, dirty, observing_since
@@ -229,18 +308,18 @@ def scan_interval(interval, scope="all", *, live_since=None, now_ms=None, symbol
     candidates = [symbol for symbol, start in symbol_starts.items()
                   if start <= last_possible + duration - 1 and cursors.get(symbol) != (last_possible, None)]
     if not candidates:
-        return 0
+        return []
     directory = MarketSymbol.objects.filter(symbol__in=candidates, active=True, quote_asset=settings.MARKET_QUOTE_ASSET)
     latest = _closed_candles(OuterRef("symbol"), interval, now_ms).filter(open_time__gte=first_open)
     latest_by_symbol = directory.annotate(latest=Subquery(latest.order_by("-open_time").values("open_time")[:1]))
-    created = 0
+    ready = []
     for symbol, last_closed in latest_by_symbol.values_list("symbol", "latest"):
         cursor, dirty = cursors.get(symbol, (None, None))
         start = symbol_starts[symbol]
         if (last_closed is not None and last_closed + duration - 1 >= start
                 and (cursor is None or last_closed > cursor or dirty is not None)):
-            created += scan_symbol(symbol, interval, now_ms=now_ms, live_since=live_since, observing_since=start)
-    return created
+            ready.append(symbol)
+    return ready
 
 
 def recent_records(interval, scope="all", *, now_ms=None, live_since=None):
@@ -282,6 +361,7 @@ def _warmup(query, first_open_time, detector, now_ms):
                 .values_list(*ROW_FIELDS)[:WARMUP_BARS])
     for row in reversed(rows):
         detector.feed(row, now_ms=now_ms)
+    return len(rows)
 
 
 def history_scan(symbol, interval, days=ema.HISTORY_DAYS):

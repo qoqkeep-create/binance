@@ -1,4 +1,5 @@
 import { fetchRecentSignals, fetchSignalList, filterRecentSignals, readNotificationSignal, signalAge, signalIdentity, signalRowToMarker, signalsWithinRetentionWindow, SIGNAL_INTERVALS, SIGNAL_TYPES, ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, EMA144_TOUCH_TYPE, type SignalRow } from "../src/lib/signals.js";
+import { allArchiveSignals, archiveSymbol, fetchSignalArchive } from "../src/lib/signalArchive.js";
 
 function assert(condition: unknown, message: string): asserts condition { if (!condition) throw new Error(message); }
 function equal(actual: unknown, expected: unknown, message: string) {
@@ -202,3 +203,40 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
 }
 
 console.log("signals: four-period merge, identity, sorting, filters, response validation, failure, abort and timeout checks passed");
+
+{
+  equal(["", "btc", " eth/usdt ", "哈基米"].map(archiveSymbol), ["", "BTCUSDT", "ETHUSDT", "哈基米USDT"], "archive symbol filters accept full or base contracts");
+  for (const invalid of ["/USDT", "BTC X", "BTC/BUSD"]) {
+    let failed = false;
+    try { archiveSymbol(invalid); } catch { failed = true; }
+    assert(failed, "malformed symbol cannot start an archive request");
+  }
+  const items = [row("BTCUSDT", "1d", 1000), row("ETHUSDT", "15m", 500)];
+  const progress = { status: "running", rule_version: "6", total_series: 4, completed_series: 2, matched_signals: 2, processed_bars: 40,
+    window_from_ms: null, window_to_ms: null, covered_from_ms: null, covered_to_ms: null };
+  const urls: URL[] = [];
+  await withFetch(async (input, init) => {
+    const url = new URL(String(input), "https://example.invalid");
+    assert(url.pathname === "/v1/signal/archive" && (init?.method ?? "GET") === "GET", "browsing archive only issues dedicated read requests");
+    urls.push(url);
+    return new Response(JSON.stringify({ code: 200, data: { items: url.searchParams.has("cursor") ? [] : items, next_cursor: "x+:=", progress } }));
+  }, async () => {
+    const controller = new AbortController();
+    const first = await fetchSignalArchive(allArchiveSignals, null, controller.signal);
+    equal(first.items.map(({ symbol, interval, trigger_time }) => [symbol, interval, trigger_time]), [["BTCUSDT", "1d", 1000], ["ETHUSDT", "15m", 500]], "preserve all periods and old timestamps in server order");
+    await fetchSignalArchive({ symbol: "哈基米USDT", interval: "15m", direction: "short" }, first.next_cursor, controller.signal);
+    equal(urls[0].search, "?limit=50", "all-market first page needs no filters");
+    equal(["limit", "symbol", "interval", "direction", "cursor"].map((key) => urls[1].searchParams.get(key)), ["50", "哈基米USDT", "15m", "short", "x+:="], "filters and an opaque cursor survive encoding");
+  });
+  await withFetch(async () => new Response(JSON.stringify({ code: 200, data: { items, progress: {}, next_cursor: null } })), async () => {
+    await rejected(fetchSignalArchive(allArchiveSignals, null, new AbortController().signal), "格式异常");
+  });
+  await withFetch(async (_input, init) => new Promise((_resolve, reject) =>
+    init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), { once: true })), async () => {
+    const request = new AbortController();
+    const pending = fetchSignalArchive(allArchiveSignals, null, request.signal);
+    request.abort();
+    assert((await rejected(pending)) instanceof DOMException, "leaving archive cancels in-flight read");
+  });
+  console.log("signal archive: read-only archive route, unbounded age, mixed periods, cursor, filters, invalid responses and cancellation passed");
+}

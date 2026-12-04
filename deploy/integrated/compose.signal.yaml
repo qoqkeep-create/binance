@@ -57,6 +57,8 @@ services:
       retries: 3
   scheduler:
     <<: *python
+    environment:
+      BACKGROUND_DB_CONNECTION_SECONDS: "60"
     command: [python, manage.py, run_signal_scheduler]
     mem_limit: 192m
     healthcheck:

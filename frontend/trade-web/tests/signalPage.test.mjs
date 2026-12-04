@@ -20,4 +20,13 @@ const rail = readFileSync(new URL("../src/SignalMarketRail.tsx", import.meta.url
 assert(!app.includes("<SignalNotificationButtons") && rail.includes("<SignalNotificationButtons {...notificationActions}"),
   "notification and rule controls must appear only in the market signal rail");
 
+const archive = readFileSync(new URL("../src/SignalArchive.tsx", import.meta.url), "utf8");
+const notifier = readFileSync(new URL("../src/useSignalNotifier.ts", import.meta.url), "utf8");
+assert(source.includes('["verify", "单币验证"]') && source.includes('["archive", "全市场历史"]') && source.includes('v1Path("/signal/history")'),
+  "the single-symbol verification and all-market archive must remain distinct destinations");
+assert(rail.includes("onClick={onOpenArchive}") && app.includes('setSignalView("archive")') && archive.includes("showTradeLevels={false}"),
+  "the market rail opens the isolated archive whose chart does not include trade tools");
+assert(!/usePreference|useSignalNotifier|tradeApi|fetchRecentSignals|signalWatchlist/.test(archive) && !notifier.includes("fetchSignalArchive"),
+  "archive results cannot enter live alerts, watchlists, or trade actions");
+
 console.log("signal page: scoped structure and unified visual contract passed");

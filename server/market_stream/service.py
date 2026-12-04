@@ -66,10 +66,14 @@ def symbols(refresh=False, *, cached_only=False):
                 MarketSymbol.objects.bulk_create(objects, update_conflicts=True,
                     update_fields=["quote_asset", "onboard_date", "active", "updated_at"],
                     unique_fields=["symbol"] if connection.vendor != "mysql" else None)
+        directory_changed = settings.SIGNAL_MODULE_ONLY and cache.get("market:universe:last") != result
         cache.set(key, result, 300)
         cache.set("market:universe:last", result, 86400)
         cache.set("market:onboard", {row["symbol"]: int(row.get("onboardDate", 0))
                                      for row in info["symbols"] if row["symbol"] in result}, 86400)
+        if directory_changed:
+            from signal_engine import live_queue
+            transaction.on_commit(lambda: live_queue.enqueue([live_queue.SCOPE_CHANGED]))
     return result
 
 
@@ -115,23 +119,22 @@ def persist(rows):
     closed = [row for row in rows if row["closed"]]
     if not closed:
         return
-    pattern_changes = []
-    if getattr(settings, "SIGNAL_MODULE_ONLY", False):
-        from signal_engine.patterns import changed_candles
-        pattern_changes = changed_candles(closed)
     # Duplicate close events and REST repair share the same database identity.
     objects = [MarketCandle(symbol=row["symbol"], interval=row["interval"],
                             open_time=row["openTime"], close_time=row["closeTime"],
                             **{field: row[wire] for wire, field in FIELD_MAP.items()}) for row in closed]
-    MarketCandle.objects.bulk_create(objects, update_conflicts=True,
-                                    update_fields=["close_time", *FIELD_MAP.values()],
-                                    unique_fields=["symbol", "interval", "open_time"] if connection.vendor != "mysql" else None)
-    if pattern_changes:
-        from signal_engine.patterns import candles_changed
-        transaction.on_commit(lambda: candles_changed(pattern_changes))
-    if not settings.SIGNAL_MODULE_ONLY:
-        for symbol, interval in {(row["symbol"], row["interval"]) for row in closed}:
-            transaction.on_commit(lambda symbol=symbol, interval=interval: history_cache.invalidate(symbol, interval))
+    def write():
+        MarketCandle.objects.bulk_create(objects, update_conflicts=True,
+                                        update_fields=["close_time", *FIELD_MAP.values()],
+                                        unique_fields=["symbol", "interval", "open_time"] if connection.vendor != "mysql" else None)
+
+    if settings.SIGNAL_MODULE_ONLY:
+        from signal_engine.patterns import persist_with_wakeups
+        persist_with_wakeups(closed, write)
+        return
+    write()
+    for symbol, interval in {(row["symbol"], row["interval"]) for row in closed}:
+        transaction.on_commit(lambda symbol=symbol, interval=interval: history_cache.invalidate(symbol, interval))
 
 
 def warm_history(symbol, interval, before=None, *, prewarm=False):

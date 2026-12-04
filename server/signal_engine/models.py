@@ -54,3 +54,54 @@ class PatternMonitoringStart(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["signal_type", "rule_version"], name="pattern_monitor_rule")]
+
+
+class PatternHistoryRun(models.Model):
+    """One archive of the business pool as it stood when this rule first started replay."""
+    monitor = models.OneToOneField(PatternMonitoringStart, on_delete=models.PROTECT)
+    window_from_ms = models.BigIntegerField()
+    window_to_ms = models.BigIntegerField()
+    total_series = models.PositiveIntegerField()
+    completed_series = models.PositiveIntegerField(default=0)
+    processed_bars = models.PositiveBigIntegerField(default=0)
+    matched_signals = models.PositiveIntegerField(default=0)
+    data_series = models.PositiveIntegerField(default=0)
+    covered_from_ms = models.BigIntegerField(null=True)
+    covered_to_ms = models.BigIntegerField(null=True)
+    next_step_ms = models.BigIntegerField(default=0)
+
+
+class PatternHistorySeries(models.Model):
+    run = models.ForeignKey(PatternHistoryRun, on_delete=models.CASCADE)
+    symbol = models.CharField(max_length=32)
+    interval = models.CharField(max_length=4)
+    done = models.BooleanField(default=False)
+    pages = models.PositiveIntegerField(default=0)
+    failures = models.PositiveSmallIntegerField(default=0)
+    retry_after_ms = models.BigIntegerField(default=0)
+    first_open_ms = models.BigIntegerField(null=True)
+    last_open_ms = models.BigIntegerField(null=True)
+    processed_bars = models.PositiveIntegerField(default=0)
+    state = models.JSONField(default=dict)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["run", "symbol", "interval"], name="archive_series_identity")]
+        indexes = [models.Index(fields=["run", "done", "pages", "id"], name="archive_series_queue")]
+
+
+class PatternHistorySignal(models.Model):
+    """Historical hits are never consumed by the live notification pipeline."""
+    run = models.ForeignKey(PatternHistoryRun, on_delete=models.CASCADE)
+    symbol = models.CharField(max_length=32)
+    interval = models.CharField(max_length=4)
+    direction = models.CharField(max_length=5)
+    trigger_time = models.BigIntegerField()
+    payload = models.JSONField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["run", "symbol", "interval", "trigger_time"],
+                                               name="archive_signal_identity")]
+        indexes = [
+            models.Index(fields=["run", "-trigger_time", "-id"], name="archive_hits_recent"),
+            models.Index(fields=["run", "interval", "-trigger_time", "-id"], name="archive_hits_interval"),
+        ]

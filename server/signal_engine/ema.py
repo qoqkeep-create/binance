@@ -281,8 +281,8 @@ def history_scan(symbol, interval, days=HISTORY_DAYS):
     return hits
 
 
-def load_config():
-    config = cache.get(CONFIG_KEY)
+def load_config(*, read=None):
+    config = (read or cache.get)(CONFIG_KEY)
     if not isinstance(config, dict) or config.get("scope") not in SCOPES:
         config = {"scope": "all", "updated_at": None}
     return config
@@ -293,4 +293,8 @@ def save_config(scope):
         raise ValueError(f"扫描范围必须是 {SCOPES} 之一")
     config = {"scope": scope, "updated_at": timezone.now().isoformat()}
     cache.set(CONFIG_KEY, config, timeout=CONFIG_CACHE_TTL)
+    from django.conf import settings
+    if settings.SIGNAL_MODULE_ONLY:
+        from signal_engine import live_queue
+        live_queue.enqueue([live_queue.SCOPE_CHANGED])
     return config
