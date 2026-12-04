@@ -380,6 +380,9 @@ if (!source.includes("chart-tool-group") || !source.includes("tool-sep") || !sou
 if (!positionToolsCss.includes("transform:translateY(calc(-100% - 2px))") || !positionToolsCss.includes("width:11px; height:11px;") || !positionToolsCss.includes(".position-tool-line.stop-line span { background:var(--red); color:#ffffff; border-radius:3px; }") || !positionToolsCss.includes("font-size:8px")) {
   throw new Error("Stats chip right-aligned green/white rounded; stop label red/white; handles half size; label text 8px");
 }
+if (!positionToolsCss.includes("background:var(--green); color:#ffffff; font-size:16px; line-height:1.4;")) {
+  throw new Error("Measurement entry-line stats text must be doubled to 16px");
+}
 const overlaySrc2 = readFileSync(fileURLToPath(new URL("../src/PositionToolOverlay.tsx", import.meta.url)), "utf8");
 if (overlaySrc2.includes("浮动盈亏") || !overlaySrc2.includes("入场 {formatPrice(metrics.entryPrice)} · RR") || !overlaySrc2.includes('aria-label="自由移动左点"') || !overlaySrc2.includes('"leftFree"') || !overlaySrc2.includes('beginHandle(event, position.id, "rightX")')) {
   throw new Error("Handles: top/bottom-left vertical only, right horizontal only, left free 2D drag");
