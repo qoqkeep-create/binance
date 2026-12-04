@@ -13,6 +13,8 @@ assert(/: preview \? \(\s*<KlineChart\b/.test(source) && source.includes("theme=
 assert(styles.includes(".signal-page .signal-layout") && styles.includes(".signal-page .signal-rail") && styles.includes(".signal-page .signal-main"), "Signal page styles must be scoped to avoid insight-panel collisions");
 assert(styles.includes(".signal-page .signal-row { display: grid") && styles.includes(".signal-page .signal-row { display: grid") && styles.includes("margin-top: 0"), "Signal list rows must use the compact unified grid style");
 assert(styles.includes(".signal-page .signal-chip") && styles.includes("font: 500 11px/1 var(--font-ui)") && styles.includes(".signal-page .signal-chip.active"), "Signal controls must use the shared compact type scale and green active state");
+assert(source.includes('<div className="signal-verify-signal">') && source.includes('className="signal-verify-dropdown-trigger" aria-haspopup="listbox" aria-expanded={open} aria-label="验证信号"'),
+  "The verification signal caption and field padding must not activate the named listbox button");
 assert(!source.includes("row.direction") && !source.includes("row.name") && !source.includes("signal-price"), "Signal rows and chart markers must omit direction, description and displayed price");
 
 const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");

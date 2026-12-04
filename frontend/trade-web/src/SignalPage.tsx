@@ -153,10 +153,10 @@ export default function SignalPage({ onOpenSymbol, theme, view, onViewChange }: 
             </>
           ) : (
             <div className="signal-verify-config">
-              <label className="signal-verify-signal">
+              <div className="signal-verify-signal">
                 <span>信号</span>
                 <VerifyTypeSelect value={verifyType} onChange={(id) => { setVerifyType(id); resetVerifyResult(); }} />
-              </label>
+              </div>
               <div className="signal-verify-symbol-picker">
                 <button type="button" className="search-box search-trigger signal-verify-symbol-trigger" aria-haspopup="dialog" onClick={() => setSymbolDialogOpen(true)}>
                   <Search size={15} aria-hidden="true" /><span>{verifySymbol ? `${verifySymbol.replace(/USDT$/, "")}/USDT` : "搜索交易对"}</span>

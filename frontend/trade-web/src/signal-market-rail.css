@@ -105,37 +105,26 @@
 .signal-market-watch:hover, .signal-market-watch.watched { color: var(--watch-text); }
 .signal-market-rail .signal-market-watch:focus-visible { outline: 2px solid var(--watch-text); outline-offset: -2px; }
 .signal-market-periods {
-  --period-fill: #b5b9be;
-  --period-highlight: #d2d5d9;
   display: grid;
   gap: 4px;
   padding: 12px 12px 10px;
 }
-:root[data-theme="light"] .signal-market-periods {
-  --period-fill: #eceef0;
-  --period-highlight: #d9dde1;
-}
 .signal-market-periods button {
-  position: relative;
   min-height: 28px;
   padding: 4px 0;
-  border-radius: 6px;
-  background: var(--period-fill);
-  color: #373c43;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted-dark);
   font-size: 11px;
 }
-.signal-market-periods button:hover,
-.signal-market-periods button[aria-pressed="true"] { background: var(--period-highlight); color: #191c20; }
-.signal-market-periods button[aria-pressed="true"] { font-weight: 600; }
-.signal-market-periods button[aria-pressed="true"]::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 3px;
-  width: 12px;
-  height: 2px;
-  margin-inline: auto;
-  border-radius: 1px;
-  background: currentColor;
+.signal-market-periods button[aria-pressed="true"] {
+  color: var(--green);
+  background: color-mix(in srgb, var(--green) 12%, transparent);
+  font-weight: 600;
+}
+.signal-market-periods button[aria-pressed="false"]:hover {
+  color: var(--text);
+  background: var(--panel-hover);
 }
 .signal-market-list-label { display: flex; justify-content: space-between; flex: none; padding: 0 13px 8px; color: var(--muted-dark); font-size: 10px; }
 .signal-market-list { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
