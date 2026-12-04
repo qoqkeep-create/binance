@@ -132,7 +132,7 @@ if (!styles.includes(".timeframe.active::after") || styles.includes(".timeframe.
     return klineCss.slice(klineCss.indexOf(".view-mode {"), klineCss.indexOf(".view-mode:hover"));
   }
 }
-if (source.includes("createPortal(") || source.includes(">重置</button>") || !source.includes('vertTouchDrag: mode === "manual"') || !source.includes("</div>\n          {insightToggle}")) {
+if (source.includes(">重置</button>") || !source.includes('vertTouchDrag: mode === "manual"') || !source.includes("</div>\n          {insightToggle}")) {
   throw new Error("Reset button removed; auto locks vertical drag/price-axis zoom while manual allows all; insight toggle rightmost in toolbar-right");
 }
 if (!source.includes('chart.priceScale("right", index).applyOptions({ autoScale: true })')) {
@@ -324,6 +324,9 @@ if (!klineCss.includes("background: rgba(240, 243, 247, 0.1)") || !klineCss.incl
 }
 if (!source.includes("pane-legend") || !source.includes("getHTMLElement()") || !klineCss.includes(".pane-legend")) {
   throw new Error("Sub-panes must show TradingView-style name+params legends at their top-left");
+}
+if (!source.includes("toggleIndicator({ [key]: { ...settings[key], enabled: false } })") || !source.includes("controls.push({ key: spec.key, element: host })") || !klineCss.includes("tr:hover .pane-hide-indicator { visibility: visible; }") || !positionOverlay.includes('target.closest(".pane-hide-indicator,')) {
+  throw new Error("Only the hovered indicator row may reveal its close control and its press must bypass drawing tools");
 }
 if (!source.includes('grid: "rgba(240, 244, 250, 0.045)"')) {
   throw new Error("Chart grid must stay finer than the pane separators");

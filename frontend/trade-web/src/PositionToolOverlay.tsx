@@ -323,7 +323,7 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
       if (event.button !== 0 || !(target instanceof Element)) return;
       // These controls own their press, including ones that stop propagation at the target.
       if (target.closest(".position-tool-trigger")) return;
-      if (target.closest(".kline-click-menu, .position-tool-resize-handle, .position-tool-edge, .position-tool-line, .position-tool-detail, .chart-line-tool, .chart-line-editor, .pos-label.is-manual-tp")) return;
+      if (target.closest(".pane-hide-indicator, .kline-click-menu, .position-tool-resize-handle, .position-tool-edge, .position-tool-line, .position-tool-detail, .chart-line-tool, .chart-line-editor, .pos-label.is-manual-tp")) return;
       const live = liveRef.current;
       const stage = surfaceRef.current?.closest(".kline-stage");
       if (!stage?.contains(target) || !inSurface(event)) {

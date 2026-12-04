@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
-import { ArrowLeftRight, Minus, MoveVertical, SlidersHorizontal, TrendingDown, TrendingUp } from "lucide-react";
+import { createPortal } from "react-dom";
+import { ArrowLeftRight, Eye, Minus, MoveVertical, SlidersHorizontal, TrendingDown, TrendingUp } from "lucide-react";
 import {
   createChart, ColorType, CrosshairMode,
   CandlestickSeries, LineSeries,
@@ -35,6 +36,8 @@ const INTERVALS: readonly ChartInterval[] = ["3m", "5m", "15m", "1h", "4h", "1d"
 const HISTORY_LIMIT = 300;
 const RIGHT_OFFSET = 5;
 const NO_SIGNAL_MARKERS: SignalMarker[] = [];
+const PANE_LABELS = { macd: "MACD", stoch: "StochRSI", kdj: "KDJ" } as const;
+type PaneControlHost = { key: keyof IndicatorPanes; element: HTMLElement };
 
 interface ChartPreference { interval: ChartInterval; indicators?: unknown }
 const defaultChartPreference: ChartPreference = { interval: "15m", indicators: DEFAULT_INDICATORS };
@@ -168,6 +171,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   const candlesLoadingRef = useRef(false);
   const candlesRef = useRef<Candle[]>([]);
   const paneLegendRefs = useRef<Array<HTMLDivElement | null>>([null, null, null]);
+  const [paneControls, setPaneControls] = useState<PaneControlHost[]>([]);
   const indicatorsRef = useRef<ChartIndicatorSeries | null>(null);
   const crosshairActiveRef = useRef(false);
   const symbolRef = useRef<string | null>(null);
@@ -1062,10 +1066,11 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     const frame = requestAnimationFrame(() => {
       const { macd, stoch, kdj } = indicatorPanesRef.current;
       const legendSpecs = [
-        { pane: macd?.hist.getPane(), text: `MACD(${settings.macd.fast},${settings.macd.slow},${settings.macd.signal})` },
-        { pane: stoch?.k.getPane(), text: `StochRSI(${settings.stoch.rsi},${settings.stoch.stoch},${settings.stoch.k},${settings.stoch.d})` },
-        { pane: kdj?.k.getPane(), text: `KDJ(${settings.kdj.period},${settings.kdj.k},${settings.kdj.d})` },
-      ];
+        { key: "macd", pane: macd?.hist.getPane(), text: `MACD(${settings.macd.fast},${settings.macd.slow},${settings.macd.signal})` },
+        { key: "stoch", pane: stoch?.k.getPane(), text: `StochRSI(${settings.stoch.rsi},${settings.stoch.stoch},${settings.stoch.k},${settings.stoch.d})` },
+        { key: "kdj", pane: kdj?.k.getPane(), text: `KDJ(${settings.kdj.period},${settings.kdj.k},${settings.kdj.d})` },
+      ] as const;
+      const controls: PaneControlHost[] = [];
       legendSpecs.forEach((spec, index) => {
         // getHTMLElement 返回 tr，不能挂绝对定位子节点；取 pane 画布的 relative 容器。
         const host = spec.pane?.getHTMLElement()?.querySelector("canvas")?.parentElement ?? null;
@@ -1082,7 +1087,9 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
           paneLegendRefs.current[index] = legend;
         }
         legend.dataset.name = spec.text;
+        controls.push({ key: spec.key, element: host });
       });
+      setPaneControls(controls);
       refreshLegends(candlesRef.current.length - 1);
       setAxisW(chart.priceScale("right", 0).width());
       setMainPaneHeight(chart.panes()[0]?.getHeight() ?? 0);
@@ -1369,6 +1376,13 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
         </div>}
         {status === "error" && <div className="chart-widget-notice chart-widget-error"><p role="status">K 线加载失败</p><button className="chart-restore" type="button" onClick={() => setAttempt((previous) => previous + 1)}>重试</button></div>}
         <div ref={containerRef} className="kline-container" />
+        {paneControls.map(({ key, element }) => settings[key].enabled && createPortal(
+          <button type="button" className="pane-hide-indicator" aria-label={`隐藏 ${PANE_LABELS[key]}`} title={`隐藏 ${PANE_LABELS[key]}`}
+            onPointerDown={(event) => event.stopPropagation()} onMouseDown={(event) => event.stopPropagation()}
+            onClick={(event) => { event.stopPropagation(); toggleIndicator({ [key]: { ...settings[key], enabled: false } }); }}>
+            <Eye size={15} aria-hidden="true" />
+          </button>, element, key,
+        ))}
         {clickMenu && <div ref={clickMenuRef} className="kline-click-menu" role="menu" aria-label="K 线右键菜单" style={{ left: clickMenu.x, top: clickMenu.y }} onClick={(event) => event.stopPropagation()}>
             <button type="button" onClick={() => { setClickMenu(null); void refreshChart(); }}>刷新</button>
             {onStopPrice && <button type="button" onClick={() => { if (clickMenu.price !== null) onStopPrice(clickMenu.price); setClickMenu(null); }}>设为止损价</button>}
