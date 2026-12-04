@@ -215,6 +215,9 @@ if (!source.includes("const leftEdge = 8") || !source.includes("const base = lef
 if (!source.includes('desired.set("manual-tp"') || !source.includes("#D97706") || !source.includes("manual_take_profit_price") || !source.includes("manual_take_profit_pnl")) {
   throw new Error("Manual take-profit draws a dark-orange dashed line whose left chip shows projected PnL and whose right-axis label shows the take-profit price");
 }
+if (!source.includes("strategy-tp-") || !source.includes("减仓 ${percentText}%浮盈") || !source.includes("initial_stop_price") || !source.includes("exchange_size") || !source.includes("executedPercent >= cumulativePercent - 1")) {
+  throw new Error("Strategy reduce levels must draw dashed lines from initial stop/size, label 减仓 N%浮盈 XU, and hide executed levels by remaining position");
+}
 if (!source.includes("kline-attempt-timeout") || !source.includes("Promise.race([getKlines(symbol, selectedInterval, HISTORY_LIMIT, controller.signal), guard])")) {
   throw new Error("Each history attempt must time out (backend sync-thread queue hang) and retry with backoff");
 }

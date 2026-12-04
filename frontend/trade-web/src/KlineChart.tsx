@@ -361,6 +361,35 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
           const tpPnl = manualTpPreview === null && pnlParsed !== null && Number.isFinite(pnlParsed) ? pnlParsed : localTpPnl;
           desired.set("manual-tp", { price: manualTp, text: `止盈 ${priceScaleFormatter(manualTp)}（${tpPnl >= 0 ? "+" : "-"}${Math.abs(tpPnl).toFixed(2)}U）`, color: "#D97706", style: "dashed", axisLabel: true });
         }
+        // 策略减仓层级：开仓时已预挂 reduce-only 止盈算法单，按层级价格与原始减仓数量画线。
+        if (row.strategy_status === 1 && row.strategy_config?.length) {
+          const initialStop = Number(row.initial_stop_price);
+          const baseR = Math.abs(entry - initialStop);
+          const originalSize = Number(row.size);
+          const currentSize = Number(row.exchange_size);
+          const executedPercent = originalSize > 0 && Number.isFinite(currentSize)
+            ? Math.max(0, Math.min(100, (1 - currentSize / originalSize) * 100))
+            : 0;
+          let cumulativePercent = 0;
+          row.strategy_config.forEach((level, index) => {
+            const reducePercent = Number(level.reducePosition);
+            if (!Number.isFinite(reducePercent) || reducePercent <= 0) return;
+            cumulativePercent += reducePercent;
+            if (executedPercent >= cumulativePercent - 1) return;
+            if (!Number.isFinite(baseR) || baseR <= 0 || !Number.isFinite(originalSize) || originalSize <= 0) return;
+            const trigger = long ? entry + Number(level.profitRR) * baseR : entry - Number(level.profitRR) * baseR;
+            if (!Number.isFinite(trigger) || trigger <= 0) return;
+            const quantity = originalSize * reducePercent / 100;
+            const pnl = (trigger - entry) * quantity * (long ? 1 : -1);
+            const percentText = Number.isInteger(reducePercent) ? String(reducePercent) : reducePercent.toFixed(2);
+            desired.set(`strategy-tp-${index}`, {
+              price: trigger,
+              text: `减仓 ${percentText}%浮盈 ${pnl.toFixed(2)}U`,
+              color: BRAND_GREEN,
+              style: "dashed",
+            });
+          });
+        }
       }
     }
     // Maker 挂单：未成交前按委托金额画在 K 线上，多绿空红，价格轴同步显示委托价。
