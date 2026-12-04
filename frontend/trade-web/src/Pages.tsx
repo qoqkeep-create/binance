@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { RefreshCw, X } from "lucide-react";
 import { useAccount } from "./AccountProvider";
-import { AccountRow, StopLossDialog, StrategyDialog } from "./AccountDialogs";
+import { AccountRow, StopLossDialog, StrategyDialog, type StrategyRow } from "./AccountDialogs";
 import { tradeApi, isLongSide, type PositionStrategyLevel, type HistoryRow, type OrderRow, type AccountInfo, type Profile, type ApiInfo } from "./lib/tradeApi";
 
 const num = (value: number | string | null | undefined) => {
@@ -9,8 +9,6 @@ const num = (value: number | string | null | undefined) => {
   return Number.isFinite(parsed) ? parsed : 0;
 };
 const fmt = (value: number | string | null | undefined, digits = 2) => num(value).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
-interface StrategyLevel { profitRR: number; reducePosition: number; stopLossType: "none" | "fixedRR" | "absoluteRR"; stopLossRR: number; stopLossAbsoluteRR: number }
-const emptyLevel = (): StrategyLevel => ({ profitRR: 1, reducePosition: 50, stopLossType: "none", stopLossRR: 1, stopLossAbsoluteRR: 1 });
 function SideBadge({ side }: { side: number | string }) {
   return <span className={`pg-side ${isLongSide(side) ? "is-long" : "is-short"}`}>{isLongSide(side) ? "多" : "空"}</span>;
 }
@@ -156,8 +154,7 @@ export function AccountPage({ focus }: { focus?: { kind: "stop-loss" | "strategy
   const [notice, setNotice] = useState("");
   const [stopDialogOpen, setStopDialogOpen] = useState(false);
   const [strategyDialogOpen, setStrategyDialogOpen] = useState(false);
-  const [strategies, setStrategies] = useState<Array<{ id: string; name: string; is_active: boolean; levels: StrategyLevel[] }>>([]);
-  const [editing, setEditing] = useState<{ id?: string; name: string; levels: StrategyLevel[] } | null>(null);
+  const [strategies, setStrategies] = useState<StrategyRow[]>([]);
   const [bindOpen, setBindOpen] = useState(false);
   const [bindForm, setBindForm] = useState({ alias: "", api_key: "", secret_key: "" });
   const [confirmUnbind, setConfirmUnbind] = useState(false);
@@ -174,7 +171,7 @@ export function AccountPage({ focus }: { focus?: { kind: "stop-loss" | "strategy
       setInfo(account);
       setProfile(prof);
       setApi(apiInfo);
-      setStrategies(strat as Array<{ id: string; name: string; is_active: boolean; levels: StrategyLevel[] }>);
+      setStrategies(strat as StrategyRow[]);
       setStopLoss(num(account.stop_loss_amount) || 120);
       setState("ready");
     } catch (err) {
@@ -212,17 +209,6 @@ export function AccountPage({ focus }: { focus?: { kind: "stop-loss" | "strategy
     }
   }
 
-  async function saveStrategy() {
-    if (!editing) return;
-    const levels = editing.levels;
-    const sum = levels.reduce((acc, l) => acc + l.reducePosition, 0);
-    if (!editing.name.trim()) { setNotice("策略名称不能为空"); return; }
-    if (!levels.length || sum > 100) { setNotice("至少一档且减仓比例合计不超过 100%"); return; }
-    for (let i = 1; i < levels.length; i++) if (levels[i].profitRR <= levels[i - 1].profitRR) { setNotice("止盈 RR 需严格递增"); return; }
-    await runBusy(() => tradeApi.strategySave({ strategy_id: editing.id, name: editing.name.trim(), levels }), "策略已保存");
-    setEditing(null);
-  }
-
   return <div className="pg-wrap">
     <header className="pg-head"><h2>账户</h2><button type="button" className="pg-refresh" onClick={() => void load(true)} aria-label="刷新余额"><RefreshCw size={14} /></button></header>
     {state === "loading" && <div className="pg-empty"><RefreshCw size={14} className="spin" /> 正在加载账户…</div>}
@@ -257,26 +243,13 @@ export function AccountPage({ focus }: { focus?: { kind: "stop-loss" | "strategy
       </section>
       <section className="pg-card" id="account-strategy">
         <AccountRow label="止盈策略" value={strategies.find((s) => s.is_active)?.name ?? "未启用"} onClick={() => setStrategyDialogOpen(true)} ariaLabel="查看止盈策略" />
-        {editing && <div className="pg-strategy-editor" id="account-strategy-editor">
-          <label className="trade-field"><span>策略名称</span><input value={editing.name} onChange={(e) => setEditing((cur) => cur && { ...cur, name: e.target.value })} /></label>
-          {editing.levels.map((level, index) => <div key={index} className="pg-level-row">
-            <label><span>止盈RR</span><input type="number" step="0.1" value={level.profitRR} onChange={(e) => setEditing((cur) => cur && { ...cur, levels: cur.levels.map((l, i) => i === index ? { ...l, profitRR: Number(e.target.value) } : l) })} /></label>
-            <label><span>减仓%</span><input type="number" step="5" value={level.reducePosition} onChange={(e) => setEditing((cur) => cur && { ...cur, levels: cur.levels.map((l, i) => i === index ? { ...l, reducePosition: Number(e.target.value) } : l) })} /></label>
-            <label><span>止损类型</span><select value={level.stopLossType} onChange={(e) => setEditing((cur) => cur && { ...cur, levels: cur.levels.map((l, i) => i === index ? { ...l, stopLossType: e.target.value as StrategyLevel["stopLossType"] } : l) })}><option value="none">不动</option><option value="fixedRR">固定RR</option><option value="absoluteRR">绝对RR</option></select></label>
-            {level.stopLossType !== "none" && <label><span>止损RR</span><input type="number" step="0.1" value={level.stopLossType === "fixedRR" ? level.stopLossRR : level.stopLossAbsoluteRR} onChange={(e) => setEditing((cur) => cur && { ...cur, levels: cur.levels.map((l, i) => i === index ? (l.stopLossType === "fixedRR" ? { ...l, stopLossRR: Number(e.target.value) } : { ...l, stopLossAbsoluteRR: Number(e.target.value) }) : l) })} /></label>}
-            <button type="button" className="is-danger" onClick={() => setEditing((cur) => cur && { ...cur, levels: cur.levels.filter((_, i) => i !== index) })}>删</button>
-          </div>)}
-          <div className="pg-row">
-            <button type="button" disabled={editing.levels.length >= 5} onClick={() => setEditing((cur) => cur && { ...cur, levels: [...cur.levels, emptyLevel()] })}>加档</button>
-            <span><button type="button" disabled={busy} onClick={() => void saveStrategy()}>{busy ? "保存中…" : "保存策略"}</button><button type="button" onClick={() => setEditing(null)}>取消</button></span>
-          </div>
-        </div>}
+
       </section>
       <section className="pg-card" id="account-stop-loss">
         <AccountRow label="止损金额" value={`${stopLoss} U`} onClick={() => setStopDialogOpen(true)} ariaLabel="设定止损金额" />
       </section>
       <StopLossDialog open={stopDialogOpen} onClose={() => setStopDialogOpen(false)} onSaved={() => void load(false)} />
-      <StrategyDialog open={strategyDialogOpen} onClose={() => setStrategyDialogOpen(false)} onCreate={() => { setStrategyDialogOpen(false); setEditing({ name: "", levels: [emptyLevel()] }); requestAnimationFrame(() => document.getElementById("account-strategy-editor")?.scrollIntoView({ behavior: "smooth", block: "center" })); }} onEdit={(row) => { setStrategyDialogOpen(false); const levels = row.levels as StrategyLevel[]; setEditing({ id: row.id, name: row.name, levels: levels?.length ? levels : [emptyLevel()] }); requestAnimationFrame(() => document.getElementById("account-strategy-editor")?.scrollIntoView({ behavior: "smooth", block: "center" })); }} />
+      <StrategyDialog open={strategyDialogOpen} onClose={() => setStrategyDialogOpen(false)} onChanged={() => void load(false)} />
       <section className="pg-card">
         <div className="pg-row"><span>退出登录</span><button type="button" className="is-danger" onClick={() => { void logout().catch(() => undefined).finally(() => window.location.reload()); }}>退出</button></div>
       </section>

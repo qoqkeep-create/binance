@@ -49,7 +49,7 @@ function fmtQty(value: number | string | null | undefined) {
   return parsed.toLocaleString("zh-CN", { useGrouping: false, maximumFractionDigits: 8 });
 }
 
-export default function TradePanel({ symbol, price, visible, onNavigate, onOpenSuccess, onViewPosition, stopPriceRequest }: {
+export default function TradePanel({ symbol, price, visible, onOpenSuccess, onViewPosition, stopPriceRequest }: {
   symbol: string; price: number | undefined; visible: boolean;
   onNavigate: (target: "stop-loss" | "strategy") => void;
   onOpenSuccess?: (symbol: string) => void;
@@ -357,7 +357,7 @@ export default function TradePanel({ symbol, price, visible, onNavigate, onOpenS
       </div>
     </div>}
     <StopLossDialog open={stopDialogOpen} onClose={() => setStopDialogOpen(false)} onSaved={() => void load()} />
-    <StrategyDialog open={strategyDialogOpen} onClose={() => setStrategyDialogOpen(false)} onCreate={() => { setStrategyDialogOpen(false); onNavigate("strategy"); }} />
+    <StrategyDialog open={strategyDialogOpen} onClose={() => setStrategyDialogOpen(false)} />
     {confirmOpen && <div className="pg-confirm-backdrop">
       <div className="pg-confirm" role="dialog" aria-modal="true">
         <header><strong>确认{orderType === "market" ? "开仓" : "挂单"}</strong><button type="button" aria-label="关闭" onClick={() => setConfirmOpen(false)}><X size={15} /></button></header>

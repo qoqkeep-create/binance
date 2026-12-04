@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ChevronRight, X } from "lucide-react";
+import { ChevronRight, Pencil, Plus, Trash2, X } from "lucide-react";
 import { tradeApi } from "./lib/tradeApi";
 
 export interface StopLossState {
@@ -110,16 +110,224 @@ export function StopLossDialog({ open, onClose, onSaved }: { open: boolean; onCl
   </div>;
 }
 
-export interface StrategyRow { id: string; name: string; is_active: boolean; levels: unknown[] }
+export type StrategyStopType = "none" | "fixedRR" | "absoluteRR";
+export interface StrategyLevel {
+  profitRR: number | string;
+  reducePosition: number | string;
+  stopLossType: StrategyStopType;
+  stopLossRR?: number | string | null;
+  stopLossAbsoluteRR?: number | string | null;
+}
+export interface StrategyRow { id: string; name: string; is_active: boolean; levels: StrategyLevel[] }
 
-export function StrategyDialog({ open, onClose, onCreate, onEdit }: { open: boolean; onClose: () => void; onCreate: () => void; onEdit?: (row: StrategyRow) => void }) {
+interface StrategyDraftLevel {
+  profit: string;
+  reduceEnabled: boolean;
+  reduce: string;
+  stopType: StrategyStopType;
+  absoluteStop: string;
+  trailingStop: string;
+}
+
+const strategyNumber = (value: unknown, fallback = "") => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? String(parsed) : fallback;
+};
+const newStrategyLevel = (profit: string): StrategyDraftLevel => ({
+  profit,
+  reduceEnabled: true,
+  reduce: "20",
+  stopType: "none",
+  absoluteStop: "0",
+  trailingStop: "1",
+});
+const strategyDraftLevels = (row?: StrategyRow | null): StrategyDraftLevel[] => {
+  const levels = row?.levels ?? [];
+  if (!levels.length) return [newStrategyLevel("1")];
+  return levels.slice(0, 5).map((level) => ({
+    profit: strategyNumber(level.profitRR, "1"),
+    reduceEnabled: Number(level.reducePosition) > 0,
+    reduce: strategyNumber(level.reducePosition, "20"),
+    stopType: level.stopLossType === "fixedRR" || level.stopLossType === "absoluteRR" ? level.stopLossType : "none",
+    absoluteStop: strategyNumber(level.stopLossAbsoluteRR, "0"),
+    trailingStop: strategyNumber(level.stopLossRR, "1"),
+  }));
+};
+const decimalInput = (value: string) => {
+  const next = value.replace(/[^\d.-]/g, "").replace(/(?!^)-/g, "");
+  const parts = next.split(".");
+  return parts.length > 2 ? `${parts[0]}.${parts.slice(1).join("")}` : next;
+};
+const wholeInput = (value: string) => value.replace(/[^\d]/g, "");
+
+function StrategyRadio({ selected, onSelect, children, label }: { selected: boolean; onSelect: () => void; children: React.ReactNode; label?: string }) {
+  return <button type="button" role="radio" aria-checked={selected} aria-label={label} className={`strategy-radio${selected ? " is-selected" : ""}`} onClick={onSelect}>{children}</button>;
+}
+
+export function StrategyEditorDialog({ open, row, onClose, onSaved }: {
+  open: boolean;
+  row: StrategyRow | null;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [name, setName] = useState("新策略");
+  const [levels, setLevels] = useState<StrategyDraftLevel[]>([newStrategyLevel("1")]);
+  const [editingName, setEditingName] = useState(false);
+  const [risk, setRisk] = useState<number | null>(null);
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setName(row?.name || "新策略");
+    setLevels(strategyDraftLevels(row));
+    setEditingName(false);
+    setNotice("");
+    setBusy(false);
+    let active = true;
+    tradeApi.accountInfo(false).then((info) => {
+      if (active) setRisk(Number(info.stop_loss_amount));
+    }).catch(() => {
+      if (active) setRisk(null);
+    });
+    return () => { active = false; };
+  }, [open, row]);
+
+  if (!open) return null;
+
+  const updateLevel = (index: number, patch: Partial<StrategyDraftLevel>) => {
+    setLevels((current) => current.map((level, i) => i === index ? { ...level, ...patch } : level));
+    setNotice("");
+  };
+
+  function buildPayload(): StrategyLevel[] | null {
+    if (!name.trim()) { setNotice("策略名称不能为空"); return null; }
+    if (name.trim().length > 100) { setNotice("策略名称不能超过 100 个字符"); return null; }
+    let previousProfit = -1;
+    let totalReduce = 0;
+    const payload: StrategyLevel[] = [];
+    for (let index = 0; index < levels.length; index++) {
+      const level = levels[index];
+      const profitText = level.profit.trim();
+      const profit = Number(profitText);
+      if (!profitText || !Number.isFinite(profit) || profit <= 0) {
+        setNotice(`L${index + 1} 的盈利数值必须大于0`);
+        return null;
+      }
+      if (profit <= previousProfit) {
+        setNotice(`L${index + 1} 的盈利数值必须大于上一层`);
+        return null;
+      }
+      const reduce = level.reduceEnabled ? Number(level.reduce) : 0;
+      if (!Number.isInteger(reduce) || reduce < 0 || reduce > 100) {
+        setNotice("减仓比例须为 0 至 100 的整数");
+        return null;
+      }
+      const item: StrategyLevel = { profitRR: profit, reducePosition: reduce, stopLossType: level.stopType };
+      if (level.stopType === "fixedRR") {
+        const trailing = Number(level.trailingStop);
+        if (!level.trailingStop.trim() || !Number.isFinite(trailing) || trailing <= 0) {
+          setNotice("选择“当前浮盈 − xR 持续”时，x 必须大于 0");
+          return null;
+        }
+        item.stopLossRR = trailing;
+      }
+      if (level.stopType === "absoluteRR") {
+        const absolute = Number(level.absoluteStop);
+        if (!level.absoluteStop.trim() || !Number.isFinite(absolute) || absolute <= -1) {
+          setNotice("选择“移动到 xR 一次”时，x 必须大于 -1");
+          return null;
+        }
+        item.stopLossAbsoluteRR = absolute;
+      }
+      previousProfit = profit;
+      totalReduce += reduce;
+      payload.push(item);
+    }
+    if (totalReduce > 100) { setNotice("累计减仓不能超过 100%"); return null; }
+    return payload;
+  }
+
+  async function save() {
+    if (busy) return;
+    const payload = buildPayload();
+    if (!payload) return;
+    setBusy(true);
+    setNotice("");
+    try {
+      await tradeApi.strategySave({ strategy_id: row?.id, name: name.trim(), levels: payload });
+      onSaved();
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "策略保存失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <div className="pg-confirm-backdrop strategy-editor-backdrop" onClick={onClose}>
+    <div className="pg-confirm acct-dialog strategy-editor-dialog" role="dialog" aria-modal="true" aria-label={row ? "编辑止盈策略" : "新建止盈策略"} onClick={(event) => event.stopPropagation()}>
+      <header><strong>{row ? "编辑策略" : "新建策略"}</strong><button type="button" aria-label="关闭" onClick={onClose}><X size={15} /></button></header>
+      <div className="strategy-name-row">
+        {editingName ? <input className="strategy-name-input" value={name} maxLength={100} autoFocus onChange={(event) => setName(event.target.value)} onBlur={() => setEditingName(false)} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} /> : <><strong>{name || "新策略"}</strong><button type="button" aria-label="编辑策略名称" onClick={() => setEditingName(true)}><Pencil size={14} /></button></>}
+      </div>
+      <p className="strategy-r-note">说明：R 是指基准止损金额，您当前的基准止损金额为 {risk !== null && Number.isFinite(risk) ? `${risk.toLocaleString("zh-CN", { maximumFractionDigits: 2 })} U` : "—"}。</p>
+      <div className="strategy-levels">
+        {levels.map((level, index) => {
+          const remaining = 100 - levels.slice(0, index).reduce((sum, item) => sum + (item.reduceEnabled ? Number(item.reduce) || 0 : 0), 0);
+          return <div className="strategy-level-card" key={index}>
+            <div className="strategy-level-head">
+              <strong>L{index + 1}</strong>
+              <span className="strategy-remain">剩余仓位 {remaining}%</span>
+              {levels.length > 1 && <button type="button" className="strategy-level-remove" aria-label={`删除 L${index + 1}`} onClick={() => { setLevels((current) => current.filter((_, i) => i !== index)); setNotice(""); }}><Trash2 size={14} /></button>}
+            </div>
+            <div className="strategy-level-row">
+              <span>当盈利达到</span>
+              <input className="strategy-num-input" inputMode="decimal" value={level.profit} onChange={(event) => updateLevel(index, { profit: decimalInput(event.target.value) })} />
+              <span>R 时</span>
+            </div>
+            <div className="strategy-divider" />
+            <div className="strategy-radio-row">
+              <StrategyRadio selected={!level.reduceEnabled} onSelect={() => updateLevel(index, { reduceEnabled: false })}>不减仓</StrategyRadio>
+              <StrategyRadio selected={level.reduceEnabled} onSelect={() => updateLevel(index, { reduceEnabled: true })}>减仓</StrategyRadio>
+              {level.reduceEnabled && <><input className="strategy-num-input" inputMode="numeric" value={level.reduce} onChange={(event) => updateLevel(index, { reduce: wholeInput(event.target.value) })} /><span>%</span></>}
+            </div>
+            <div className="strategy-divider-label"><span>同时</span></div>
+            <div className="strategy-radio-row">
+              <StrategyRadio selected={level.stopType === "none"} onSelect={() => updateLevel(index, { stopType: "none" })}>不移动止损位</StrategyRadio>
+              <StrategyRadio selected={level.stopType !== "none"} onSelect={() => { if (level.stopType === "none") updateLevel(index, { stopType: "absoluteRR" }); }}>移动止损位</StrategyRadio>
+            </div>
+            {level.stopType !== "none" && <div className="strategy-stop-options">
+              <div className="strategy-radio-row">
+                <StrategyRadio selected={level.stopType === "absoluteRR"} onSelect={() => updateLevel(index, { stopType: "absoluteRR" })}>移动到</StrategyRadio>
+                <input className="strategy-num-input" inputMode="decimal" value={level.absoluteStop} onChange={(event) => updateLevel(index, { absoluteStop: decimalInput(event.target.value) })} />
+                <span>R 一次</span>
+              </div>
+              <div className="strategy-radio-row">
+                <StrategyRadio selected={level.stopType === "fixedRR"} onSelect={() => updateLevel(index, { stopType: "fixedRR" })}>当前浮盈 −</StrategyRadio>
+                <input className="strategy-num-input" inputMode="decimal" value={level.trailingStop} onChange={(event) => updateLevel(index, { trailingStop: decimalInput(event.target.value) })} />
+                <span>R 持续</span>
+              </div>
+            </div>}
+          </div>;
+        })}
+      </div>
+      {levels.length < 5 && <button type="button" className="strategy-add-level" onClick={() => { setLevels((current) => [...current, newStrategyLevel(String(current.length + 1))]); setNotice(""); }}><Plus size={14} />添加层级</button>}
+      {notice && <p className="acct-notice">{notice}</p>}
+      <footer><button type="button" className="trade-submit is-long" disabled={busy || !name.trim()} onClick={() => void save()}>{busy ? "保存中…" : "保存策略"}</button></footer>
+    </div>
+  </div>;
+}
+
+export function StrategyDialog({ open, onClose, onChanged }: { open: boolean; onClose: () => void; onChanged?: () => void }) {
   const [rows, setRows] = useState<StrategyRow[]>([]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editing, setEditing] = useState<StrategyRow | null>(null);
 
   const load = useCallback(async () => {
     try {
-      setRows(await tradeApi.strategyList());
+      setRows(await tradeApi.strategyList() as StrategyRow[]);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "读取策略失败");
     }
@@ -139,6 +347,7 @@ export function StrategyDialog({ open, onClose, onCreate, onEdit }: { open: bool
     try {
       await tradeApi.strategySetActive(row.id);
       await load();
+      onChanged?.();
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "启用失败");
     } finally {
@@ -152,6 +361,7 @@ export function StrategyDialog({ open, onClose, onCreate, onEdit }: { open: bool
     try {
       await tradeApi.strategyDelete(row.id);
       await load();
+      onChanged?.();
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "删除失败");
     } finally {
@@ -159,24 +369,27 @@ export function StrategyDialog({ open, onClose, onCreate, onEdit }: { open: bool
     }
   }
 
-  return <div className="pg-confirm-backdrop" onClick={onClose}>
-    <div className="pg-confirm acct-dialog" role="dialog" aria-modal="true" aria-label="止盈策略" onClick={(event) => event.stopPropagation()}>
-      <header><strong>止盈策略</strong><button type="button" aria-label="关闭" onClick={onClose}><X size={15} /></button></header>
-      <div className="acct-strategy-list">
-        {rows.length === 0 && <p className="acct-muted">暂无策略，点击下方新建。</p>}
-        {rows.map((row) => <div key={row.id} className="acct-strategy-row">
-          <span className="acct-strategy-name">{row.name}{row.is_active && <em className="acct-current-chip">启用中</em>}</span>
-          <span className="acct-strategy-actions">
-            {!row.is_active && <button type="button" disabled={busy} onClick={() => void activate(row)}>启用</button>}
-            {onEdit && <button type="button" disabled={busy} onClick={() => onEdit(row)}>编辑</button>}
-            <button type="button" className="is-danger" disabled={busy} onClick={() => void remove(row)}>删除</button>
-          </span>
-        </div>)}
+  return <>
+    <div className="pg-confirm-backdrop" onClick={onClose}>
+      <div className="pg-confirm acct-dialog" role="dialog" aria-modal="true" aria-label="止盈策略" onClick={(event) => event.stopPropagation()}>
+        <header><strong>止盈策略</strong><button type="button" aria-label="关闭" onClick={onClose}><X size={15} /></button></header>
+        <div className="acct-strategy-list">
+          {rows.length === 0 && <p className="acct-muted">暂无策略，点击下方新建。</p>}
+          {rows.map((row) => <div key={row.id} className="acct-strategy-row">
+            <span className="acct-strategy-name">{row.name}{row.is_active && <em className="acct-current-chip">启用中</em>}</span>
+            <span className="acct-strategy-actions">
+              {!row.is_active && <button type="button" disabled={busy} onClick={() => void activate(row)}>启用</button>}
+              <button type="button" disabled={busy} onClick={() => { setEditing(row); setEditorOpen(true); }}>编辑</button>
+              <button type="button" className="is-danger" disabled={busy} onClick={() => void remove(row)}>删除</button>
+            </span>
+          </div>)}
+        </div>
+        {notice && <p className="acct-notice">{notice}</p>}
+        <footer><button type="button" className="trade-submit is-long" onClick={() => { setEditing(null); setEditorOpen(true); }}>新建策略</button></footer>
       </div>
-      {notice && <p className="acct-notice">{notice}</p>}
-      <footer><button type="button" className="trade-submit is-long" onClick={onCreate}>新建策略</button></footer>
     </div>
-  </div>;
+    <StrategyEditorDialog open={editorOpen} row={editing} onClose={() => setEditorOpen(false)} onSaved={() => { setEditorOpen(false); void load(); onChanged?.(); }} />
+  </>;
 }
 
 export function AccountRow({ label, value, onClick, ariaLabel }: { label: string; value: string; onClick: () => void; ariaLabel: string }) {
