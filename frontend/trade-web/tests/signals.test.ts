@@ -1,11 +1,15 @@
-import { fetchRecentSignals, fetchSignalList, filterRecentSignals, premiumSignalIdentities, signalAge, signalIdentity, signalRowToMarker, signalsWithinRetentionWindow, SIGNAL_INTERVALS, SIGNAL_TYPES, ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, EMA144_TOUCH_TYPE, type SignalRow } from "../src/lib/signals.js";
+import { fetchRecentSignals, fetchSignalList, filterRecentSignals, signalAge, signalIdentity, signalRowToMarker, signalsWithinRetentionWindow, SIGNAL_INTERVALS, SIGNAL_TYPES, ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, EMA144_TOUCH_TYPE, type SignalRow } from "../src/lib/signals.js";
 
 function assert(condition: unknown, message: string): asserts condition { if (!condition) throw new Error(message); }
 function equal(actual: unknown, expected: unknown, message: string) {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(`${message}: ${JSON.stringify(actual)} !== ${JSON.stringify(expected)}`);
 }
-function row(symbol: string, interval: string, time: number, type = "ema-pullback"): SignalRow {
-  return { symbol, interval, trigger_time: time, signal_type: type, direction: "long", name: "EMA 多头回踩", level: 55, price: 100, score: 40 };
+function row(symbol: string, interval: string, time: number, type = EMA144_TOUCH_TYPE): SignalRow {
+  return { symbol, interval, trigger_time: time, signal_type: type, direction: "long", name: "翻多首触 EMA144",
+    rule_version: "4", level: 144, price: 100, score: 100, bars_since_flip: 1,
+    supertrend_flip_time: time - 2, trigger_open_time: time - 1,
+    ohlc: { open: 100, high: 101, low: 98, close: 100 }, ema21: 101, ema55: 102, ema144: 99, ema_spread: 3,
+    parameters: { emaFast: 21, emaMid: 55, emaSlow: 144, supertrendPeriod: 10, supertrendMultiplier: 6, supertrendLookback: 30 } };
 }
 const response = (interval: string, items: unknown) => new Response(JSON.stringify({ code: 200, data: { interval, items } }), { status: 200 });
 const intervalOf = (input: RequestInfo | URL) => new URL(String(input), "https://example.invalid").searchParams.get("interval")!;
@@ -34,37 +38,21 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
 
 {
   const open = 1_800_000_000_000;
-  const wick: SignalRow = { ...row("BTCUSDT", "1h", open + 3_600_000 - 1, ST_EMA_WICK_TYPE),
-    name: "翻多回踩EMA144", level: 144, rule_version: "2", supertrend_flip_time: open - 3_600_000, trigger_open_time: open,
-    ohlc: { open: 100, high: 101, low: 90, close: 99 }, ema21: 100, ema55: 99, ema144: 98, ema_spread: 2, lower_wick_range_ratio: 9 / 11,
-    parameters: { supertrendLookback: 20, emaCrossLookback: 30, emaSlopeLookback: 3, maxEmaSpreadRangeRatio: 0.5 } };
-  assert(SIGNAL_TYPES.some(({ id, name }) => id === ST_EMA_WICK_TYPE && name === "翻多回踩EMA144"), "the second rule must appear in the shared navigation and verification catalog");
-  assert(SIGNAL_TYPES.some(({ id, name }) => id === MACD_REVERSAL_TYPE && name === "翻多 MACD 反转"), "the MACD reversal rule must appear in the shared navigation and verification catalog");
-  assert(SIGNAL_TYPES.some(({ id, name }) => id === EMA144_TOUCH_TYPE && name === "翻转后 EMA144 接触"), "the EMA144 touch rule must appear in the shared navigation and verification catalog");
-  const macd: SignalRow = { ...row("SOLUSDT", "1h", open + 3_600_000 - 1, MACD_REVERSAL_TYPE), name: "翻多 MACD 反转", level: 155,
-    grade: "excellent", grade_label: "优", grade_labels: ["良", "优"], ema155: 100, macd_dif: 1, macd_dea: 1.1, macd_histogram: -0.1 };
-  const touch: SignalRow = { ...row("BNBUSDT", "1h", open + 3_600_000 - 1, EMA144_TOUCH_TYPE), name: "翻转后 EMA144 接触", level: 144,
-    rule_version: "3", supertrend_flip_time: open - 3_600_000, trigger_open_time: open,
-    ohlc: { open: 100, high: 101, low: 98, close: 100.5 }, ema21: 102, ema55: 101, ema144: 100,
-    ema_spread: 2, parameters: { emaFast: 21, emaMid: 55, emaSlow: 144, supertrendPeriod: 10, supertrendMultiplier: 6 } };
-  equal(premiumSignalIdentities([macd, wick, touch]), [signalIdentity(macd)], "只有带良/优评级的信号才被自动收录进观察列表");
-  await withFetch(async () => response("1h", [macd]), async () => {
+  const current = row("BTCUSDT", "1h", open + 3_600_000 - 1);
+  current.trigger_open_time = open;
+  current.supertrend_flip_time = open - 3_600_000;
+  equal(SIGNAL_TYPES, [{ id: EMA144_TOUCH_TYPE, name: "翻多首触 EMA144" }], "only the new rule is offered");
+  const retired = ["ema-pullback", ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, EMA144_TOUCH_TYPE]
+    .map((type) => ({ ...current, signal_type: type, rule_version: "3" }));
+  await withFetch(async () => response("1h", [...retired, current]), async () => {
     const signals = await fetchSignalList("1h");
-    equal(signals[0].grade_labels, ["优"], "legacy dual grades display only the highest grade");
+    equal(signals.length, 1, "retired rows never enter the feed");
+    for (const key of Object.keys(current) as Array<keyof SignalRow>) equal(signals[0][key], current[key], `API preserves ${key}`);
+    equal(signalRowToMarker(signals[0]), { time: open / 1000, price: 98, position: "below-candle", shape: "triangle-up" }, "mark the exact triggering candle");
+    assert(signalIdentity(current) !== signalIdentity(retired[3]), "old watch entries cannot select new-rule signals");
   });
-  await withFetch(async () => response("1h", [touch]), async () => {
-    const signals = await fetchSignalList("1h");
-    equal(signals[0].signal_type, EMA144_TOUCH_TYPE, "EMA144 touch records must pass API validation on 1h");
-  });
-  await withFetch(async () => response("1h", [wick, row("ETHUSDT", "1h", 1000)]), async () => {
-    const signals = await fetchSignalList("1h");
-    for (const key of Object.keys(wick) as Array<keyof SignalRow>) equal(signals[0][key], wick[key], `API parsing preserves recorded ${key} without calculating indicators`);
-    equal(signalRowToMarker(signals[0]), { time: open / 1000, price: 90, position: "below-candle", shape: "triangle-up" }, "second-rule navigation uses exact candle open time and low for a triangle underneath the candle");
-    equal(signalRowToMarker(signals[1]), { time: 1, price: 100 }, "legacy signals retain their existing price marker placement");
-    equal(filterRecentSignals(signals, ST_EMA_WICK_TYPE).map(({ trigger_time }) => trigger_time), [wick.trigger_time], "the new type filters independently of the first rule");
-  });
-  for (const patch of [{ trigger_open_time: undefined }, { ohlc: undefined }, { ohlc: { ...wick.ohlc, low: NaN } }, { rule_version: undefined }, { parameters: {} }, { ema144: null }]) {
-    await withFetch(async () => response("1h", [{ ...wick, ...patch }]), async () => {
+  for (const patch of [{ trigger_open_time: undefined }, { ohlc: undefined }, { bars_since_flip: 31 }, { direction: "short" }, { parameters: {} }, { ema144: null }]) {
+    await withFetch(async () => response("1h", [{ ...current, ...patch }]), async () => {
       await rejected(fetchSignalList("1h"), "数据返回异常");
     });
   }
@@ -81,10 +69,10 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
   await withFetch(async (input) => { const interval = intervalOf(input); calls.push(interval); return response(interval, groups[interval]); }, async () => {
     const rows = await fetchRecentSignals();
     equal(calls, [...SIGNAL_INTERVALS], "all supported intervals must be requested once");
-    equal(rows.map((item) => item.trigger_time), [4000, 3000, 3000, 2000, 1000], "recent signals must be globally sorted before any display limit");
-    assert(rows.length === 5, "duplicate signal identities must be removed without dropping Unicode symbols");
+    equal(rows.map((item) => item.trigger_time), [4000, 3000, 2000, 1000], "recent signals must be globally sorted before any display limit");
+    assert(rows.length === 4, "duplicate signal identities must be removed without dropping Unicode symbols");
     assert(rows.filter((item) => item.symbol === "BTCUSDT").length === 2, "the same symbol's different intervals are distinct signals");
-    equal(filterRecentSignals(rows, "ema-pullback", "all").map((item) => item.symbol), ["哈基米USDT", "ETHUSDT", "BTCUSDT", "BTCUSDT"], "type filtering keeps global time order and the original contract symbol");
+    equal(filterRecentSignals(rows, EMA144_TOUCH_TYPE, "all").map((item) => item.symbol), ["哈基米USDT", "ETHUSDT", "BTCUSDT", "BTCUSDT"], "type filtering keeps global time order and the original contract symbol");
     equal(filterRecentSignals(rows, "all", "4h").map((item) => [item.symbol, item.interval, item.trigger_time]), [["BTCUSDT", "4h", 2000]], "period filtering uses each row's actual interval");
     assert(filterRecentSignals(rows, "missing", "all").length === 0, "an unmatched signal type yields no rows");
     equal(filterRecentSignals(rows), rows, "all/all retains all unique recent signals");

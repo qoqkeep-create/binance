@@ -11,7 +11,7 @@ from market_stream.models import MarketCandle
 from market_stream.service import from_model, persist
 from signal_engine.models import PatternScanState, PatternSignal
 from signal_engine.patterns import history_scan, scan_symbol
-from signal_engine.st_ema_wick import RULE_VERSION, SIGNAL_TYPE, wick_hits
+from signal_engine.first_touch import FirstTouchDetector, RULE_VERSION, SIGNAL_TYPE
 from signal_engine.test_st_ema_wick import DURATION, real_rows
 
 
@@ -36,7 +36,8 @@ class PersistentPatternTests(TestCase):
         # normalizes Decimal storage precision differently from in-memory floats.
         rows = MarketCandle.objects.filter(symbol="BTCUSDT", interval="15m").order_by("open_time").values_list(
             "open_time", "open_price", "high_price", "low_price", "close_price", "close_time")
-        return wick_hits("BTCUSDT", "15m", rows, now_ms=self.now)
+        detector = FirstTouchDetector("BTCUSDT", "15m")
+        return [hit for row in rows if (hit := detector.feed(row, now_ms=self.now))]
 
     def repair(self, row):
         with self.captureOnCommitCallbacks(execute=True):
@@ -185,3 +186,23 @@ class PersistentPatternTests(TestCase):
     def test_seoul_mode_cannot_run_pattern_detection(self):
         with self.assertRaisesRegex(RuntimeError, "日本"):
             scan_symbol("BTCUSDT", "15m", now_ms=self.now)
+
+
+class RetiredRuleCleanupTests(TestCase):
+    def test_cleanup_is_scoped_and_idempotent(self):
+        from importlib import import_module
+        from types import SimpleNamespace
+        from django.apps import apps
+        from django.db import connection
+
+        rules = [("ema-pullback", "1"), ("st-ema-wick-pullback", "2"), ("st-macd-reversal", "1"),
+                 (SIGNAL_TYPE, "1"), (SIGNAL_TYPE, "2"), (SIGNAL_TYPE, "3"), (SIGNAL_TYPE, RULE_VERSION)]
+        for kind, version in rules:
+            identity = dict(symbol="BTCUSDT", interval="1h", signal_type=kind, rule_version=version)
+            PatternScanState.objects.create(**identity)
+            PatternSignal.objects.create(**identity, flip_open_time=1, trigger_open_time=2, trigger_time=3, payload={})
+        retire = import_module("signal_engine.migrations.0003_retire_four_signal_rules").delete_retired_rules
+        for _ in range(2):
+            retire(apps, SimpleNamespace(connection=connection))
+            for model in (PatternScanState, PatternSignal):
+                self.assertEqual(list(model.objects.values_list("signal_type", "rule_version")), [(SIGNAL_TYPE, RULE_VERSION)])

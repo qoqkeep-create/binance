@@ -73,16 +73,6 @@ def _purge_retention_job():
 
 
 @_with_database_connections
-def _run_signal_scan_job():
-    try:
-        from signal_engine.ema import scan_all
-
-        scan_all()
-    except Exception as e:
-        logger.error("EMA 回踩扫描失败: %s", safe_error_summary(e))
-
-
-@_with_database_connections
 def _run_pattern_scan_job():
     try:
         from signal_engine.scan import run_pattern_scan
@@ -136,23 +126,12 @@ def start_scheduler():
         coalesce=True,
     )
     _scheduler.add_job(
-        _run_signal_scan_job,
-        trigger=IntervalTrigger(seconds=settings.SIGNAL_SCAN_INTERVAL_SECONDS),
-        id="signal_scan",
-        name="EMA 回踩扫描",
-        replace_existing=True,
-        next_run_time=now + timedelta(seconds=5),
-        jitter=5,
-        max_instances=1,
-        coalesce=True,
-    )
-    _scheduler.add_job(
         _run_pattern_scan_job,
         trigger=IntervalTrigger(seconds=settings.SIGNAL_SCAN_INTERVAL_SECONDS),
         id="pattern_scan",
         name="形态信号扫描",
         replace_existing=True,
-        next_run_time=now + timedelta(seconds=45),
+        next_run_time=now + timedelta(seconds=5),
         jitter=5,
         max_instances=1,
         coalesce=True,

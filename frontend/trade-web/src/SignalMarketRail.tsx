@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Radio, RefreshCw, Star } from "lucide-react";
-import { fetchRecentSignals, filterRecentSignals, premiumSignalIdentities, signalAge, signalsWithinRetentionWindow, signalIdentity, SIGNAL_INTERVAL_LABEL, SIGNAL_TYPES, type SignalRow } from "./lib/signals";
+import { fetchRecentSignals, filterRecentSignals, signalAge, signalsWithinRetentionWindow, signalIdentity, SIGNAL_INTERVAL_LABEL, SIGNAL_TYPES, type SignalRow } from "./lib/signals";
 import SignalNotificationButtons, { type SignalNotificationActions } from "./SignalNotificationButtons";
 import { useSignalClock } from "./useSignalClock";
 import { useSignalConfigurations } from "./useSignalDetection";
@@ -101,16 +101,6 @@ export default function SignalMarketRail({ notificationActions, active, selected
     setSignalWatchlist((current) => current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id].slice(-300));
   };
 
-  // 带「良」或「优」评级的信号（无论类型）自动收录进观察列表；当前评级由 MACD 反转规则产出。
-  useEffect(() => {
-    if (!loaded) return;
-    setSignalWatchlist((current) => {
-      const have = new Set(current);
-      const adds = premiumSignalIdentities(items).filter((id) => !have.has(id));
-      return adds.length ? [...current, ...adds].slice(-300) : current;
-    });
-  }, [loaded, items, setSignalWatchlist]);
-
   return <section className="signal-market-rail" aria-label="最近信号">
     <div className="signal-market-heading"><span>信号类型</span><span className="signal-market-heading-tools">
       <SignalNotificationButtons {...notificationActions} />
@@ -143,7 +133,6 @@ export default function SignalMarketRail({ notificationActions, active, selected
             onClick={() => onOpenSignal(row)}>
             <strong>{row.symbol.replace(/USDT$/, "")}<small>/USDT</small></strong>
             <span className="signal-market-meta">
-              {row.grade_labels?.map((label) => <span key={label} className={`signal-grade signal-grade-${label === "良" ? "good" : "excellent"}`}>{label}</span>)}
               <span className={`signal-interval-badge interval-${row.interval}`}>{row.interval === "1d" ? "1D" : row.interval}</span>
             </span>
             <time dateTime={new Date(row.trigger_time).toISOString()}>{age}</time>

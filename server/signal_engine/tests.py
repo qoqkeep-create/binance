@@ -371,17 +371,17 @@ class SignalApiTests(TestCase):
         self.assertEqual(body["code"], 200)
         self.assertEqual(body["data"]["interval"], "1h")
         self.assertEqual(body["data"]["items"], [])
-        self.assertTrue(body["data"]["emaPending"])
+        self.assertNotIn("emaPending", body["data"])
 
     @override_settings(ROOT_URLCONF="riskon.urls_signal")
-    def test_cached_signal_ages_out_at_the_three_day_boundary(self):
+    def test_retired_ema_cache_cannot_resurface(self):
         now = 1_800_000_000_000
         boundary = now - 3 * 24 * 60 * 60 * 1000
         rows = [{"trigger_time": t} for t in (now + 1, now, boundary, boundary - 1)]
         with patch("signal_engine.ema.time.time", return_value=now / 1000):
             cache.set(f"{ema.LIST_CACHE_KEY}:1h", rows, timeout=90)
             result = self.client.get("/v1/signal/list", {"interval": "1h"})
-        self.assertEqual(result.json()["data"]["items"], rows[1:3])
+        self.assertEqual(result.json()["data"]["items"], [])
 
     @override_settings(ROOT_URLCONF="riskon.urls_signal")
     def test_put_config_requires_key(self):

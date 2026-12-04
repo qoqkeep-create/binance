@@ -182,7 +182,6 @@ export default function SignalPage({ onOpenSymbol }: {
                         onClick={() => setPreview({ symbol: row.symbol, interval: row.interval, periodLabel: INTERVAL_LABEL[row.interval], markers: [marker], focusTime: marker.time })}>
                         <strong>{row.symbol.replace(/USDT$/, "")}<small>/USDT</small></strong>
                         <span className="signal-market-meta">
-                          {row.grade_labels?.map((label) => <span key={label} className={`signal-grade signal-grade-${label === "良" ? "good" : "excellent"}`}>{label}</span>)}
                           <span className={`signal-interval-badge interval-${row.interval}`}>{row.interval === "1d" ? "1D" : row.interval}</span>
                         </span>
                         <time dateTime={new Date(row.trigger_time).toISOString()}>{signalAge(row.trigger_time, now)}</time>

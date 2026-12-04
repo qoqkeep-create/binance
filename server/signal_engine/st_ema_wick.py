@@ -9,18 +9,19 @@ EMA 复用本应用的 SMA 种子 EMA。Supertrend 是 Web 图表
 移动的短窗口重新播种 EMA/ATR。历史与实时都通过 candidate_at 判断。
 """
 
-import math
 import time
 from dataclasses import asdict, dataclass
 from typing import Mapping, Optional, Sequence
 
-from signal_engine.ema import FAST, INTERVAL_MS, MID, SLOW, ema, ema_next
+from signal_engine.ema import FAST, INTERVAL_MS, MID, SLOW, ema
+
+from signal_engine.indicators import (
+    Candle, EMAState, SupertrendState, SUPERTREND_MULTIPLIER, SUPERTREND_PERIOD, finite, supertrend,
+)
 
 SIGNAL_TYPE = "st-ema-wick-pullback"
 SIGNAL_NAME = "翻多回踩EMA144"
 RULE_VERSION = "2"
-SUPERTREND_PERIOD = 10
-SUPERTREND_MULTIPLIER = 6
 
 
 @dataclass(frozen=True)
@@ -44,43 +45,9 @@ def _parameters(value):
             raise ValueError(f"{name} 必须为正整数")
     for name in ("maxEmaSpreadRangeRatio",):
         number = getattr(result, name)
-        if not _finite(number) or number < 0:
+        if not finite(number) or number < 0:
             raise ValueError(f"{name} 必须为非负有限数")
     return result
-
-
-def _finite(value):
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
-
-
-@dataclass(frozen=True)
-class Candle:
-    open_time: int
-    open: float
-    high: float
-    low: float
-    close: float
-    close_time: int
-    closed: bool = True
-
-    @classmethod
-    def from_row(cls, row):
-        if isinstance(row, cls):
-            return row
-        return cls(row[0], *(float(value) for value in row[1:5]), row[5], *(row[6:7]))
-
-    def valid(self, interval_ms):
-        return (
-            _finite(self.open_time) and isinstance(self.open_time, int)
-            and self.open_time % interval_ms == 0
-            and self.close_time == self.open_time + interval_ms - 1
-            and all(_finite(value) for value in (self.open, self.high, self.low, self.close))
-            and 0 < self.low <= min(self.open, self.close)
-            and max(self.open, self.close) <= self.high
-        )
-
-    def completed(self, now_ms):
-        return self.closed and self.close_time < now_ms
 
 
 @dataclass(frozen=True)
@@ -90,63 +57,6 @@ class IndicatorSeries:
     ema144: Sequence[Optional[float]]
     supertrend: Sequence[Optional[float]]
     direction: Sequence[Optional[str]]
-
-
-class _SupertrendState:
-    """Web 图表 Supertrend 的单根推进；批量与实时共用此状态机。"""
-
-    def __init__(self, period=SUPERTREND_PERIOD, multiplier=SUPERTREND_MULTIPLIER):
-        self.period, self.multiplier = period, multiplier
-        self.trs = []
-        self.atr = self.upper = self.lower = self.previous_close = None
-        self.direction = "up"
-
-    def feed(self, candle):
-        previous_close = self.previous_close if self.previous_close is not None else candle.close
-        self.previous_close = candle.close
-        tr = max(candle.high - candle.low, abs(candle.high - previous_close), abs(candle.low - previous_close))
-        if self.atr is None:
-            self.trs.append(tr)
-            if len(self.trs) < self.period:
-                return None, None
-            self.atr = sum(self.trs) / self.period
-            self.trs = []
-        else:
-            self.atr = (self.atr * (self.period - 1) + tr) / self.period
-        mid = (candle.high + candle.low) / 2
-        basic_upper = mid + self.multiplier * self.atr
-        basic_lower = mid - self.multiplier * self.atr
-        previous_upper, previous_lower = self.upper, self.lower
-        self.upper = basic_upper if self.upper is None or basic_upper < self.upper or previous_close > self.upper else self.upper
-        self.lower = basic_lower if self.lower is None or basic_lower > self.lower or previous_close < self.lower else self.lower
-        if previous_upper is not None and candle.close > previous_upper:
-            self.direction = "up"
-        elif previous_lower is not None and candle.close < previous_lower:
-            self.direction = "down"
-        value = self.lower if self.direction == "up" else self.upper
-        if not all(_finite(number) for number in (self.atr, self.upper, self.lower, value)):
-            return None, None
-        return value, self.direction
-
-    def to_state(self):
-        return {**self.__dict__, "trs": list(self.trs)}
-
-    @classmethod
-    def from_state(cls, state):
-        result = cls()
-        result.__dict__.update(state)
-        return result
-
-
-def supertrend(candles, period=SUPERTREND_PERIOD, multiplier=SUPERTREND_MULTIPLIER):
-    """逐点复用 Web 图表现行 Supertrend 算法，输出显式多空语义。"""
-    calculator = _SupertrendState(period, multiplier)
-    values, directions = [], []
-    for candle in candles:
-        value, direction = calculator.feed(candle)
-        values.append(value)
-        directions.append(direction)
-    return values, directions
 
 
 def build_indicators(candles):
@@ -191,21 +101,21 @@ def candidate_at(symbol, interval, candles, index, indicators, *, now_ms=None, p
     if any(len(array) <= index for array in arrays):
         return None
     if (indicators.direction[index] != "up" or indicators.direction[index - 1] == "down"
-            or not _finite(indicators.supertrend[index])):
+            or not finite(indicators.supertrend[index])):
         return None
     flip = None
     for position in range(index - 1, max(0, index - params.supertrendLookback) - 1, -1):
         if position < 1:
             break
         if indicators.direction[position] == "up" and indicators.direction[position - 1] == "down":
-            if _finite(indicators.supertrend[position]) and _finite(indicators.supertrend[position - 1]):
+            if finite(indicators.supertrend[position]) and finite(indicators.supertrend[position - 1]):
                 flip = position
             break
     if flip is None:
         return None
     # Full crossover window including its immediately preceding EMA values.
     cross_start = index - params.emaCrossLookback + 1
-    if any(not _finite(series[position]) for series in (indicators.ema21, indicators.ema55)
+    if any(not finite(series[position]) for series in (indicators.ema21, indicators.ema55)
            for position in range(cross_start - 1, index + 1)):
         return None
     crossed = any(
@@ -217,14 +127,14 @@ def candidate_at(symbol, interval, candles, index, indicators, *, now_ms=None, p
         return None
     e21, e55, e144 = (series[index] for series in (indicators.ema21, indicators.ema55, indicators.ema144))
     slope21, slope55 = (series[index - params.emaSlopeLookback] for series in (indicators.ema21, indicators.ema55))
-    if not all(_finite(value) for value in (e21, e55, e144, slope21, slope55)):
+    if not all(finite(value) for value in (e21, e55, e144, slope21, slope55)):
         return None
     if not (e21 > slope21 and e55 > slope55 and e21 > e55 and e21 >= e144):
         return None
     amplitude = candle.high - candle.low
     lower_wick = min(candle.open, candle.close) - candle.low
     spread = max(e21, e55, e144) - min(e21, e55, e144)
-    if not all(_finite(value) for value in (amplitude, lower_wick, spread)) or amplitude <= 0:
+    if not all(finite(value) for value in (amplitude, lower_wick, spread)) or amplitude <= 0:
         return None
     if spread > amplitude * params.maxEmaSpreadRangeRatio:
         return None
@@ -249,34 +159,6 @@ def candidate_at(symbol, interval, candles, index, indicators, *, now_ms=None, p
     }
 
 
-class _EMAState:
-    def __init__(self, period):
-        self.period = period
-        self.seed = []
-        self.value = None
-
-    def feed(self, close):
-        if self.value is None:
-            self.seed.append(close)
-            if len(self.seed) == self.period:
-                # The original implementation owns both the SMA seed and the
-                # recurrence used below, rather than a second EMA formula.
-                self.value = ema(self.seed, self.period)[0]
-                self.seed = []
-        else:
-            self.value = ema_next(self.value, close, self.period)
-        return self.value
-
-    def to_state(self):
-        return {"period": self.period, "seed": list(self.seed), "value": self.value}
-
-    @classmethod
-    def from_state(cls, state):
-        result = cls(state["period"])
-        result.seed, result.value = list(state["seed"]), state["value"]
-        return result
-
-
 class WickDetector:
     """可持久化的同币同周期增量检测器；feed 与批量扫描没有分叉计算逻辑。"""
 
@@ -290,8 +172,8 @@ class WickDetector:
         self._restart()
 
     def _restart(self):
-        self._emas = [_EMAState(period) for period in (FAST, MID, SLOW)]
-        self._st = _SupertrendState()
+        self._emas = [EMAState(period) for period in (FAST, MID, SLOW)]
+        self._st = SupertrendState()
         self.candles = []
         self.indicators = IndicatorSeries([], [], [], [], [])
         self._sample_count = 0
@@ -308,7 +190,7 @@ class WickDetector:
             return None
         if not candle.valid(self.duration):
             self._restart()
-            if _finite(candle.open_time):
+            if finite(candle.open_time):
                 self.last_open_time = candle.open_time
             return None
         if self.last_open_time is not None and candle.open_time != self.last_open_time + self.duration:
@@ -317,7 +199,7 @@ class WickDetector:
         self._sample_count += 1
         ema_values = [calculator.feed(candle.close) for calculator in self._emas]
         st_value, direction = self._st.feed(candle)
-        if (any(value is not None and not _finite(value) for value in ema_values)
+        if (any(value is not None and not finite(value) for value in ema_values)
                 or (self._st.atr is not None and st_value is None)):
             # Finite OHLC can still overflow an intermediate indicator value.
             # Do not persist NaN/Infinity or carry that seed into later bars.
@@ -380,8 +262,8 @@ class WickDetector:
         result._last_flip_index = state["last_flip_index"]
         result._consumed_flip_time = state["consumed_flip_time"]
         result._previous_direction = state["previous_direction"]
-        result._emas = [_EMAState.from_state(item) for item in state["emas"]]
-        result._st = _SupertrendState.from_state(state["supertrend"])
+        result._emas = [EMAState.from_state(item) for item in state["emas"]]
+        result._st = SupertrendState.from_state(state["supertrend"])
         result.candles = [Candle(**item) for item in state["candles"]]
         result.indicators = IndicatorSeries(**{name: list(values) for name, values in state["indicators"].items()})
         return result

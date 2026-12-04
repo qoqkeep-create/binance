@@ -15,7 +15,7 @@ from django.db import transaction
 from market_stream.models import MarketCandle
 from signal_engine import ema
 from signal_engine.models import PatternScanState, PatternSignal
-from signal_engine.st_ema_wick import RULE_VERSION, SIGNAL_TYPE, WickDetector
+from signal_engine.first_touch import FirstTouchDetector, RULE_VERSION, SIGNAL_TYPE
 
 ROW_FIELDS = ("open_time", "open_price", "high_price", "low_price", "close_price", "close_time")
 CHUNK_SIZE = 1000
@@ -48,7 +48,7 @@ def scan_symbol(symbol, interval, *, now_ms=None):
     with transaction.atomic():
         checkpoint = PatternScanState.objects.select_for_update().get(pk=checkpoint.pk)
         replay = checkpoint.dirty_from is not None
-        detector = WickDetector.from_state(checkpoint.state) if checkpoint.state and not replay else WickDetector(symbol, interval)
+        detector = FirstTouchDetector.from_state(checkpoint.state) if checkpoint.state and not replay else FirstTouchDetector(symbol, interval)
         if detector.symbol != symbol or detector.interval != interval:
             raise ValueError("形态检查点的币种或周期与扫描请求不一致")
         query = MarketCandle.objects.filter(symbol=symbol, interval=interval, close_time__lt=now_ms,
@@ -99,7 +99,9 @@ def candles_changed(rows):
             groups[(row["symbol"], row["interval"])].append(row["openTime"])
     for (symbol, interval), times in groups.items():
         with transaction.atomic():
-            states = PatternScanState.objects.select_for_update().filter(symbol=symbol, interval=interval)
+            states = PatternScanState.objects.select_for_update().filter(
+                symbol=symbol, interval=interval, signal_type=SIGNAL_TYPE, rule_version=RULE_VERSION,
+            )
             for checkpoint in states:
                 if checkpoint.anchor_open_time is None or checkpoint.last_open_time is None:
                     continue

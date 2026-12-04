@@ -27,7 +27,7 @@ export function useSignalNotifier({ enabled, markets, watchlistSymbols, configs,
     const open = (value: unknown) => {
       try {
         const row = validateSignalRows([value], (value as SignalRow).interval)[0];
-        onOpenRef.current(row);
+        if (row) onOpenRef.current(row);
       } catch { /* Ignore malformed notification data. */ }
     };
     if (location.hash.startsWith("#signal=")) {

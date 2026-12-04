@@ -16,7 +16,8 @@ interface LegacySignalDetectionConfig {
 /** Persisted input includes the prior single-group format; consumers use the getter. */
 export type SignalConfigurations = Record<string, SignalDetectionConfig | LegacySignalDetectionConfig>;
 
-const signalTypes = new Set(SIGNAL_TYPES.map(({ id }) => id));
+// Account preferences may still contain selections from retired rules.
+const signalTypes = new Set(["ema-pullback", "st-ema-wick-pullback", "st-macd-reversal", ...SIGNAL_TYPES.map(({ id }) => id)]);
 const targetGroups = new Set<unknown>(["watchlist", "top20", "gainers", "losers"]);
 const supportedIntervals = new Set<unknown>(SIGNAL_INTERVALS);
 

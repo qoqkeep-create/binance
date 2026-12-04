@@ -50,7 +50,7 @@ import MarketWatchlistDialog from "./MarketWatchlistDialog";
 import { useMarketWatchlist } from "./useMarketWatchlist";
 import { isUsdtMarketSymbol } from "./lib/marketSymbol";
 import { MARKET_GROUPS, isMarketGroup, rankNearDailyExtreme, type DailyRanges, type MarketGroup, type RankedMarketRow } from "./lib/marketGroups";
-import { signalRowToMarker, type SignalRow } from "./lib/signals";
+import { FIRST_TOUCH_DESCRIPTION, signalRowToMarker, type SignalRow } from "./lib/signals";
 
 type NavItem = "行情" | "历史" | "账户" | "信号" | "引擎" | "记事";
 
@@ -90,7 +90,7 @@ function TerminalApp() {
   const notifyEnabled = useSyncExternalStore(subscribeNotifyEnabled, readNotifyEnabled);
   const [notifyPending, setNotifyPending] = useState(false);
   const [notifyMessage, setNotifyMessage] = useState("");
-  const gradeDialog = useRef<HTMLDialogElement>(null);
+  const signalRuleDialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (!notifyMessage) return;
     const timer = window.setTimeout(() => setNotifyMessage(""), 8000);
@@ -184,7 +184,7 @@ function TerminalApp() {
   }
   const notificationActions = {
     enabled: notifyEnabled, pending: notifyPending,
-    toggle: toggleSignalNotifications, showGrades: () => gradeDialog.current?.showModal(),
+    toggle: toggleSignalNotifications, showRule: () => signalRuleDialog.current?.showModal(),
   };
 
   function toggleTheme() {
@@ -416,14 +416,13 @@ function TerminalApp() {
         </div>
       </header>
 
-      <dialog ref={gradeDialog} className="signal-grade-dialog" aria-labelledby="signal-grade-title" onClick={(event) => {
-        if (event.target === gradeDialog.current) gradeDialog.current?.close();
+      <dialog ref={signalRuleDialog} className="signal-grade-dialog" aria-labelledby="signal-rule-title" onClick={(event) => {
+        if (event.target === signalRuleDialog.current) signalRuleDialog.current?.close();
       }}>
         <section>
-          <header><h2 id="signal-grade-title">翻多 MACD 反转评级</h2><form method="dialog"><button type="submit" className="icon-btn" aria-label="关闭评级说明"><X size={16} /></button></form></header>
-          <p>检查触发 K 线及前一根 K 线。任一根的最高价到最低价覆盖该根对应的均线即算触及，包含影线和刚好相等。</p>
-          <dl><dt><span className="signal-grade signal-grade-excellent">优</span></dt><dd>触及 EMA155。同时触及 EMA55 时只显示「优」。</dd>
-            <dt><span className="signal-grade signal-grade-good">良</span></dt><dd>仅触及 EMA55。</dd></dl>
+          <header><h2 id="signal-rule-title">翻多首触 EMA144</h2><form method="dialog"><button type="submit" className="icon-btn" aria-label="关闭规则说明"><X size={16} /></button></form></header>
+          <p>{FIRST_TOUCH_DESCRIPTION}</p>
+          <p>翻多当根不计。EMA21 尚未高于 EMA144 时的触及不会用掉这次机会，每轮翻多最多记录一次。</p>
         </section>
       </dialog>
       {(notifyMessage || notifyError) && <div className="signal-notify-feedback" role="status">{notifyMessage || notifyError}</div>}

@@ -6,7 +6,6 @@
 import json
 import unicodedata
 
-from django.core.cache import cache
 from django.conf import settings
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
@@ -29,23 +28,11 @@ def signal_list(request):
     if interval not in ema.INTERVALS:
         return _json_fail("周期参数不正确，可选：15m/1h/4h/1d")
     scope = ema.load_config()["scope"]
-    signals = cache.get(f"{ema.LIST_CACHE_KEY}:{interval}")
-    items = ema.recent_signals(signals or [])
-    allowed = ema._scope_symbols(scope)
-    if allowed is not None:
-        items = [hit for hit in items if hit["symbol"] in allowed]
+    items = []
     if settings.SIGNAL_MODULE_ONLY:
-        from signal_engine import ema144_touch, macd_reversal, patterns
-
-        # Older snapshots can contain both rules during a rolling deployment.
-        items = [hit for hit in items if hit.get("signal_type") not in {
-            patterns.SIGNAL_TYPE, macd_reversal.SIGNAL_TYPE, ema144_touch.SIGNAL_TYPE,
-        }]
-        items.extend(patterns.recent_records(interval, scope))
-        items.extend(macd_reversal.recent_records(interval, scope))
-        items.extend(ema144_touch.recent_records(interval, scope))
-        items.sort(key=lambda hit: hit["trigger_time"], reverse=True)
-    return _json_ok({"interval": interval, "items": items, "emaPending": signals is None})
+        from signal_engine.patterns import recent_records
+        items = recent_records(interval, scope)
+    return _json_ok({"interval": interval, "items": items})
 
 
 @require_GET
@@ -58,15 +45,10 @@ def signal_history(request):
         return _json_fail("币种参数不正确，需为 USDT 合约（如 BTCUSDT）")
     if interval not in ema.INTERVALS:
         return _json_fail("周期参数不正确，可选：15m/1h/4h/1d")
-    items = ema.history_scan(symbol, interval)
+    items = []
     if settings.SIGNAL_MODULE_ONLY:
-        from signal_engine import ema144_touch
-        from signal_engine import macd_reversal
         from signal_engine.patterns import history_scan
-        items.extend(history_scan(symbol, interval))
-        items.extend(macd_reversal.history_scan(symbol, interval))
-        items.extend(ema144_touch.history_scan(symbol, interval))
-        items.sort(key=lambda item: item["trigger_time"], reverse=True)
+        items = history_scan(symbol, interval)
     return _json_ok({"symbol": symbol, "interval": interval, "window_days": ema.HISTORY_DAYS, "items": items})
 
 
