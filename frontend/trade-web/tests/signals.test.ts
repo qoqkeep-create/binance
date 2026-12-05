@@ -23,7 +23,7 @@ const intervalOf = (input: RequestInfo | URL) => new URL(String(input), "https:/
   equal(signalsWithinRetentionWindow(signals, now + 1), signals.slice(0, 1), "cached rows expire even with no successful refresh");
   equal(signalAge(now - 59_999, now), "刚刚", "sub-minute signals show as just now");
   equal(signalAge(now - 3_599_999, now), "59 分钟前", "relative time does not round up to an hour");
-  equal(signalAge(now - 3_600_000, now), "1 小时前", "one hour uses the hour label");
+  equal(signalAge(now - 3_600_000, now), "1 时前", "one hour uses the hour label");
 }
 async function withFetch(implementation: typeof fetch, test: () => Promise<void>) {
   const original = globalThis.fetch;
