@@ -64,6 +64,9 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
   const legacyLong = { ...current, rule_version: "5", touch_levels: undefined };
   const legacyShort = { ...short, rule_version: "5", touch_levels: undefined };
   equal(signalIdentity(current), signalIdentity(legacyLong), "the same long candle retains stars and notification receipts after the upgrade");
+  for (const hit of [current, short, combined, later]) {
+    equal(signalIdentity({ ...hit, rule_version: "7" }), signalIdentity(hit), "unchanged candles retain their stars and receipts under the relaxed rule");
+  }
   equal(signalIdentity(short), signalIdentity(legacyShort), "the same short EMA55 candle retains receipts");
   equal(signalIdentity(combined), signalIdentity(legacyShort), "a combined EMA55/144 candle retains the old EMA55 receipt");
   assert(signalIdentity(later) !== signalIdentity(short), "a later EMA144 candle has a new receipt");

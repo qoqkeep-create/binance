@@ -43,13 +43,13 @@ class FirstTouchTests(TestCase):
         self.assertEqual([h["bars_since_flip"] for h in hits], [4])
         # High == EMA144 from below also counts; no close-above condition.
         self.assertEqual(len(self.stream([down, flip, ("up", 101, 98, 100)])), 1)
-        self.assertEqual(self.stream([flip, touch, down, down]), [])
+        self.assertEqual(self.stream([flip, touch, down, ("down", 120, 95, 121)]), [])
         self.assertEqual([h["bars_since_flip"] for h in self.stream([down, flip, miss, down, flip, touch])], [1])
 
     def test_bearish_window_for_each_target(self):
         up = ("up", 110, 95, 111)
         down = ("down", 99, 110, 120)
-        filtered = ("down", 100, 95, 121)
+        filtered = ("down", 120, 95, 121)
         for n in (1, 8, 30, 31):
             for level, touch in [(55, down), (144, ("down", 99, 100, 110))]:
                 with self.subTest(n=n, level=level):
@@ -93,7 +93,7 @@ class FirstTouchTests(TestCase):
                 for i in range(flip + 1, min(flip + 31, next_flip)):
                     if series.ema144[i] is None:
                         continue
-                    aligned = series.ema21[i] > series.ema144[i] if bullish else series.ema21[i] < series.ema144[i]
+                    aligned = series.ema21[i] > series.ema144[i] if bullish else series.ema21[i] < series.ema55[i]
                     if aligned and candles[i].low <= values[i] <= candles[i].high:
                         levels_at.setdefault(i, []).append(level)
                         break
@@ -110,3 +110,19 @@ class FirstTouchTests(TestCase):
             if i % 17 == 0:
                 detector = FirstTouchDetector.from_state(json.loads(json.dumps(detector.to_state())))
         self.assertEqual(actual, expected)
+
+    def test_eth_daily_first_ema55_touch_accepts_fast_above_ema144(self):
+        path = Path(__file__).with_name("fixtures") / "japan-ethusdt-1d-20261104.json.gz"
+        fixture = json.loads(gzip.decompress(path.read_bytes()))
+        detector = FirstTouchDetector(fixture["symbol"], fixture["interval"])
+        hits = []
+        for row in fixture["rows"]:
+            candle = Candle.from_row(row)
+            hit = detector.feed(candle, now_ms=candle.close_time + 1)
+            if hit:
+                hits.append(hit)
+        hit = next(h for h in hits if h["trigger_open_time"] == 1793750400000)
+        self.assertEqual((hit["direction"], hit["bars_since_flip"]), ("short", 5))
+        self.assertEqual(hit["touch_levels"], [55])
+        self.assertLess(hit["ema21"], hit["ema55"])
+        self.assertGreater(hit["ema21"], hit["ema144"])

@@ -39,7 +39,7 @@ export const EMA144_TOUCH_TYPE = "st-ema144-touch";
 export const EMA144_TOUCH_VERSION = "6";
 export const FIRST_TOUCH_NAME = "趋势翻转首次回踩";
 export const SIGNAL_TYPES = [{ id: EMA144_TOUCH_TYPE, name: FIRST_TOUCH_NAME }];
-export const FIRST_TOUCH_DESCRIPTION = "Supertrend 翻转后的第 1～30 根已收盘 K 线中，翻多时 EMA21 > EMA144，首次触及 EMA144 提醒一次。翻空时 EMA21 < EMA144，EMA55 和 EMA144 各自首次触及时提醒一次。同一根 K 线首次触及两条均线时合并提醒。影线或实体触及均有效。";
+export const FIRST_TOUCH_DESCRIPTION = "Supertrend 翻转后的第 1～30 根已收盘 K 线中，翻多时 EMA21 > EMA144，首次触及 EMA144 提醒一次。翻空时 EMA21 < EMA55，EMA55 和 EMA144 各自首次触及时提醒一次。同一根 K 线首次触及两条均线时合并提醒。影线或实体触及均有效。";
 export const SIGNAL_INTERVALS = ["15m", "1h", "4h", "1d"] as const;
 export const SIGNAL_INTERVAL_LABEL: Record<string, string> = { "15m": "15 分钟", "1h": "1 小时", "4h": "4 小时", "1d": "1 日" };
 // 信号列表保留窗口：与后端一致，条目自触发起保留 3 天。
@@ -159,9 +159,12 @@ export function signalIdentity(row: SignalRow) {
   let { rule_version: version, level } = row;
   // Preserve stored stars and delivery receipts for the original long/144 and short/55 candle,
   // including a short/55 candle now carrying a simultaneous first touch of EMA144.
-  if (row.signal_type === EMA144_TOUCH_TYPE && row.rule_version === "6" && (row.direction === "long" || row.touch_levels?.includes(55))) {
-    version = "5";
-    level = row.direction === "long" ? 144 : 55;
+  if (row.signal_type === EMA144_TOUCH_TYPE && (version === "6" || version === "7")) {
+    version = "6";
+    if (row.direction === "long" || row.touch_levels?.includes(55)) {
+      version = "5";
+      level = row.direction === "long" ? 144 : 55;
+    }
   }
   const type = version ? `${row.signal_type}@${version}` : row.signal_type;
   return `${row.symbol}|${row.interval}|${type}|${row.direction}|${level}|${row.trigger_time}`;
