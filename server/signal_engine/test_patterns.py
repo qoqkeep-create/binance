@@ -145,7 +145,7 @@ class PersistentPatternTests(TestCase):
         with patch("signal_engine.patterns.time.time", return_value=810 * DURATION / 1000):
             expected = history_scan("BTCUSDT", "15m")
         live = list(PatternSignal.objects.order_by("-trigger_time").values_list("payload", flat=True))
-        self.assertEqual(len(live), 3)
+        self.assertEqual(len(live), 5)
         self.assertEqual(live, expected)
 
     def test_each_bar_persisted_replay_matches_batch(self):

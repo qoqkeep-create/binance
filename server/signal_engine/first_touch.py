@@ -4,7 +4,7 @@ from signal_engine.ema import FAST, INTERVAL_MS, MID, SLOW
 from signal_engine.indicators import Candle, EMAState, SupertrendState, SUPERTREND_MULTIPLIER, SUPERTREND_PERIOD, finite
 
 SIGNAL_TYPE = "st-ema144-touch"
-RULE_VERSION = "7"
+RULE_VERSION = "8"
 LOOKBACK = 30
 
 
@@ -56,10 +56,12 @@ class FirstTouchDetector:
         if bars == 0 or fast is None or mid is None or slow is None:
             return None
         bullish = direction == "up"
-        aligned = fast > slow if bullish else fast < mid
+        aligned = fast > mid if bullish else fast < mid
         if not aligned:
             return None
-        targets = ((SLOW, slow),) if bullish else ((MID, mid), (SLOW, slow))
+        targets = [(MID, mid)]
+        if (fast > slow if bullish else fast < slow):
+            targets.append((SLOW, slow))
         touch_levels = [level for level, value in targets
                         if level not in self.triggered_levels and candle.low <= value <= candle.high]
         if not touch_levels:

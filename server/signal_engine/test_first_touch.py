@@ -12,14 +12,14 @@ from signal_engine.st_ema_wick import build_indicators
 class FirstTouchTests(TestCase):
     duration = 900_000
 
-    def stream(self, bars):
+    def stream(self, bars, *, mid=120):
         detector = FirstTouchDetector("BTCUSDT", "15m")
         detector.supertrend = Mock(atr=1)
         detector.emas = [Mock(), Mock(), Mock()]
         hits = []
         for i, (direction, fast, low, high) in enumerate(bars):
             detector.supertrend.feed.return_value = (90, direction)
-            for calculator, value in zip(detector.emas, (fast, 120, 100)):
+            for calculator, value in zip(detector.emas, (fast, mid, 100)):
                 calculator.feed.return_value = value
             # Bearish body strictly above the moving average when only the wick touches.
             close = high - .1
@@ -35,16 +35,19 @@ class FirstTouchTests(TestCase):
         miss = ("up", 110, 101, 111)
         equal_ema = ("up", 100, 95, 111)
         touch = ("up", 101, 100, 111)
+        def stream(bars):
+            return self.stream(bars, mid=90)
+
         for n in (1, 8, 30, 31):
             with self.subTest(n=n):
-                hits = self.stream([down, flip] + [equal_ema]*(n-1) + [touch, touch])
+                hits = stream([down, flip] + [equal_ema]*(n-1) + [touch, touch])
                 self.assertEqual([h["bars_since_flip"] for h in hits], [n] if n <= 30 else [])
-        hits = self.stream([down, flip, ("up", 99, 94, 111), miss, ("up", 101, 94, 99), ("up", 101, 95, 111)])
+        hits = stream([down, flip, ("up", 99, 94, 111), miss, ("up", 101, 94, 99), ("up", 101, 95, 111)])
         self.assertEqual([h["bars_since_flip"] for h in hits], [4])
         # High == EMA144 from below also counts; no close-above condition.
-        self.assertEqual(len(self.stream([down, flip, ("up", 101, 98, 100)])), 1)
-        self.assertEqual(self.stream([flip, touch, down, ("down", 120, 95, 121)]), [])
-        self.assertEqual([h["bars_since_flip"] for h in self.stream([down, flip, miss, down, flip, touch])], [1])
+        self.assertEqual(len(stream([down, flip, ("up", 101, 98, 100)])), 1)
+        self.assertEqual(stream([flip, touch, down, ("down", 90, 95, 121)]), [])
+        self.assertEqual([h["bars_since_flip"] for h in stream([down, flip, miss, down, flip, touch])], [1])
 
     def test_bearish_window_for_each_target(self):
         up = ("up", 110, 95, 111)
@@ -74,7 +77,8 @@ class FirstTouchTests(TestCase):
                 for hit in hits:
                     self.assertEqual(hit["direction"], "short")
                     self.assertEqual(hit["name"], "翻空首触 " + "、".join(f"EMA{level}" for level in hit["touch_levels"]))
-        hits = self.stream([up, both, touch55, up, up, both, both])
+        long_touch = ("up", 121, 95, 119)
+        hits = self.stream([up, both, touch55, long_touch, long_touch, both, both])
         self.assertEqual([(h["direction"], h["touch_levels"]) for h in hits],
                          [("short", [55]), ("long", [144]), ("short", [55, 144])])
 
@@ -88,12 +92,13 @@ class FirstTouchTests(TestCase):
         for flip, next_flip in zip(flips, flips[1:] + [len(candles)]):
             bullish = series.direction[flip] == "up"
             levels_at = {}
-            targets = [(144, series.ema144)] if bullish else [(55, series.ema55), (144, series.ema144)]
+            targets = [(55, series.ema55), (144, series.ema144)]
             for level, values in targets:
                 for i in range(flip + 1, min(flip + 31, next_flip)):
                     if series.ema144[i] is None:
                         continue
-                    aligned = series.ema21[i] > series.ema144[i] if bullish else series.ema21[i] < series.ema55[i]
+                    fast = series.ema21[i]
+                    aligned = fast > series.ema55[i] and fast > values[i] if bullish else fast < series.ema55[i] and fast < values[i]
                     if aligned and candles[i].low <= values[i] <= candles[i].high:
                         levels_at.setdefault(i, []).append(level)
                         break
@@ -124,5 +129,22 @@ class FirstTouchTests(TestCase):
         hit = next(h for h in hits if h["trigger_open_time"] == 1793750400000)
         self.assertEqual((hit["direction"], hit["bars_since_flip"]), ("short", 5))
         self.assertEqual(hit["touch_levels"], [55])
+        self.assertFalse(any(144 in h["touch_levels"] for h in hits if h["supertrend_flip_time"] == hit["supertrend_flip_time"]))
         self.assertLess(hit["ema21"], hit["ema55"])
         self.assertGreater(hit["ema21"], hit["ema144"])
+
+    def test_both_directions_wait_for_ema144_alignment_without_consuming_the_touch(self):
+        for direction, prior, mid, first_fast, aligned_fast in [
+            ("up", "down", 90, 95, 101),
+            ("down", "up", 110, 105, 99),
+        ]:
+            with self.subTest(direction=direction):
+                flip = (direction, first_fast, 89, 111)
+                hits = self.stream([
+                    (prior, first_fast, 89, 111), flip, flip,
+                    (direction, 100, 89, 111),
+                    (direction, aligned_fast, 89, 111),
+                    (direction, aligned_fast, 89, 111),
+                ], mid=mid)
+                self.assertEqual([(h["bars_since_flip"], h["touch_levels"]) for h in hits],
+                                 [(1, [55]), (3, [144])])

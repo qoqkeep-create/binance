@@ -36,10 +36,10 @@ export interface SignalRow {
 export const ST_EMA_WICK_TYPE = "st-ema-wick-pullback";
 export const MACD_REVERSAL_TYPE = "st-macd-reversal";
 export const EMA144_TOUCH_TYPE = "st-ema144-touch";
-export const EMA144_TOUCH_VERSION = "7";
+export const EMA144_TOUCH_VERSION = "8";
 export const FIRST_TOUCH_NAME = "趋势翻转首次回踩";
 export const SIGNAL_TYPES = [{ id: EMA144_TOUCH_TYPE, name: FIRST_TOUCH_NAME }];
-export const FIRST_TOUCH_DESCRIPTION = "Supertrend 翻转后的第 1～30 根已收盘 K 线中，翻多时 EMA21 > EMA144，首次触及 EMA144 提醒一次。翻空时 EMA21 < EMA55，EMA55 和 EMA144 各自首次触及时提醒一次。同一根 K 线首次触及两条均线时合并提醒。影线或实体触及均有效。";
+export const FIRST_TOUCH_DESCRIPTION = "Supertrend 翻转后的第 1～30 根已收盘 K 线中，翻多要求 EMA21 > EMA55，翻空要求 EMA21 < EMA55。EMA55 首次触及可提醒。EMA144 首次触及还要求翻多时 EMA21 > EMA144、翻空时 EMA21 < EMA144。两条均线各自取首次有效触及，同根双触合并提醒，影线或实体触及均有效。";
 export const SIGNAL_INTERVALS = ["15m", "1h", "4h", "1d"] as const;
 export const SIGNAL_INTERVAL_LABEL: Record<string, string> = { "15m": "15 分钟", "1h": "1 小时", "4h": "4 小时", "1d": "1 日" };
 // 信号列表保留窗口：与后端一致，条目自触发起保留 3 天。
@@ -51,10 +51,10 @@ const finiteNumber = (value: unknown): value is number => typeof value === "numb
 const aborted = () => new DOMException("请求已取消", "AbortError");
 const invalidResponse = () => new Error("信号数据返回异常，请重试。");
 
-function validTouchLevels(levels: unknown, direction: SignalRow["direction"], level: number): levels is Array<55 | 144> {
+function validTouchLevels(levels: unknown, level: number): levels is Array<55 | 144> {
   if (!Array.isArray(levels)) return false;
-  if (levels.length === 1 && levels[0] === level) return level === 144 || (direction === "short" && level === 55);
-  return direction === "short" && level === 144 && levels.length === 2 && levels[0] === 55 && levels[1] === 144;
+  if (levels.length === 1 && levels[0] === level) return level === 144 || level === 55;
+  return level === 144 && levels.length === 2 && levels[0] === 55 && levels[1] === 144;
 }
 
 function validateRow(value: unknown, interval: string): SignalRow {
@@ -73,7 +73,7 @@ function validateRow(value: unknown, interval: string): SignalRow {
     const ohlc = row.ohlc as Record<string, unknown> | null;
     const parameters = row.parameters as Record<string, unknown> | null;
     const parameterKeys = ["emaFast", "emaSlow", "supertrendPeriod", "supertrendMultiplier", "supertrendLookback"];
-    if (row.rule_version !== EMA144_TOUCH_VERSION || !validTouchLevels(row.touch_levels, row.direction, row.level)
+    if (row.rule_version !== EMA144_TOUCH_VERSION || !validTouchLevels(row.touch_levels, row.level)
         || !finiteNumber(row.bars_since_flip) || !Number.isInteger(row.bars_since_flip) || row.bars_since_flip < 1 || row.bars_since_flip > 30
         || !finiteNumber(row.supertrend_flip_time) || !Number.isSafeInteger(row.supertrend_flip_time) || row.supertrend_flip_time <= 0
         || !finiteNumber(row.trigger_open_time) || !Number.isSafeInteger(row.trigger_open_time) || row.trigger_open_time <= row.supertrend_flip_time || row.trigger_open_time > row.trigger_time
@@ -106,7 +106,7 @@ export function readNotificationSignal(value: unknown): SignalRow | undefined {
   if (typeof row.interval !== "string") return;
   const legacy = row.signal_type === EMA144_TOUCH_TYPE && row.rule_version === "5" && row.level === (row.direction === "long" ? 144 : 55);
   const data = legacy ? { ...row, rule_version: EMA144_TOUCH_VERSION, touch_levels: [row.level] } : row;
-  const current = data.signal_type === EMA144_TOUCH_TYPE && data.rule_version === "6"
+  const current = data.signal_type === EMA144_TOUCH_TYPE && (data.rule_version === "6" || data.rule_version === "7")
     ? { ...data, rule_version: EMA144_TOUCH_VERSION } : data;
   return validateSignalRows([current], row.interval)[0];
 }
@@ -161,7 +161,7 @@ export function signalIdentity(row: SignalRow) {
   let { rule_version: version, level } = row;
   // Preserve stored stars and delivery receipts for the original long/144 and short/55 candle,
   // including a short/55 candle now carrying a simultaneous first touch of EMA144.
-  if (row.signal_type === EMA144_TOUCH_TYPE && (version === "6" || version === "7")) {
+  if (row.signal_type === EMA144_TOUCH_TYPE && (version === "6" || version === "7" || (version === "8" && (row.direction === "short" || level === 144)))) {
     version = "6";
     if (row.direction === "long" || row.touch_levels?.includes(55)) {
       version = "5";

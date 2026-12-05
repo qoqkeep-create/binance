@@ -220,7 +220,7 @@ class HistoricalReplayTests(TestCase):
         self.activate()
         self.clock.return_value = self.boundary / 1000
         expected = patterns.history_scan("BTCUSDT", "1h")
-        self.assertEqual(len(expected), 16)
+        self.assertEqual(len(expected), 18)
         self.assertEqual({r["direction"] for r in expected}, {"long", "short"})
         with patch.object(history_jobs, "PAGE_BARS", 97):
             self.finish()
