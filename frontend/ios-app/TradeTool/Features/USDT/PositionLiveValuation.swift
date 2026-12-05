@@ -12,13 +12,14 @@ struct PositionLiveValuation: Equatable {
   let price: Decimal
   let profit: Decimal
 
-  init?(row: JSONValue, quote: PositionMarketQuote?) {
-    guard let quote, quote.price > 0, !quote.price.isNaN,
+  init?(row: JSONValue, quote: PositionMarketQuote?, snapshotPrice: Decimal? = nil) {
+    let marketPrice = quote?.price ?? snapshotPrice
+    guard let marketPrice, !marketPrice.isNaN, marketPrice > 0,
       ["0", "1"].contains(row.value("side")),
       let entry = row["open_price"]?.decimal, !entry.isNaN, entry > 0,
       let quantity = (row["exchange_size"] ?? row["size"])?.decimal,
       !quantity.isNaN, quantity > 0 else { return nil }
-    price = quote.price
+    price = marketPrice
     profit = (row.value("side") == "0" ? price - entry : entry - price) * quantity
   }
 }

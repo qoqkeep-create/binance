@@ -74,6 +74,18 @@ final class PositionLiveValuationTests: XCTestCase {
     XCTAssertNil(PositionLiveValuation(row: .object(fields), quote: quote("110")))
   }
 
+  func testManualPositionUsesSnapshotPriceUntilTheFirstTicker() throws {
+    var fields = row().fields
+    fields["position_origin"] = .string("exchange_external")
+    fields["side"] = .string("1")
+    fields["current_price"] = .string("97")
+    let position = JSONValue.object(fields)
+    let snapshotPrice = position["current_price"]?.decimal
+    XCTAssertEqual(try XCTUnwrap(PositionLiveValuation(row: position, quote: nil, snapshotPrice: snapshotPrice)).profit, Decimal(6))
+    XCTAssertEqual(try XCTUnwrap(PositionLiveValuation(row: position, quote: quote("101"), snapshotPrice: snapshotPrice)).profit, Decimal(-2))
+    XCTAssertNil(PositionLiveValuation(row: position, quote: nil, snapshotPrice: 0))
+  }
+
   func testLegacyQuantityFallbackAndInvalidDirection() throws {
     var fields = row().fields
     fields.removeValue(forKey: "exchange_size")

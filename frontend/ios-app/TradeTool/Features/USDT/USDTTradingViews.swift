@@ -1362,7 +1362,7 @@ struct USDTPositionsView: View {
           closeQueue = []
         }
       }
-      .task(id: "\(store.scope):\(segment):\(filter):\(store.isBound):\(isVisible):\(scenePhase)") {
+      .task(id: "\(store.scope):\(segment):\(filter):\(store.isBound):\(isVisible):\(scenePhase):\(chart)") {
         if modelScope != store.scope {
           limitsModel.reset(); historyModel.reset(); modelScope = store.scope; notice = ""
         }
@@ -1377,6 +1377,12 @@ struct USDTPositionsView: View {
           guard scope == store.scope, requestedSegment == segment, requestedFilter == filter else { return }
           await reload(page: requestedSegment, reuseIfLoaded: true)
         }.value
+        guard requestedSegment == "positions" else { return }
+        while !Task.isCancelled, scope == store.scope {
+          do { try await Task.sleep(for: .seconds(5)) } catch { return }
+          guard !Task.isCancelled, scope == store.scope, segment == requestedSegment else { return }
+          await store.refreshPositions()
+        }
       }
       .onChange(of: store.positionDataRevision) { _, _ in
         if isVisible, scenePhase == .active, !chart {
@@ -1764,7 +1770,8 @@ struct USDTPositionsView: View {
       ).frame(maxWidth: expands ? .infinity : nil, alignment: .leading)
   }
   private func liveValuation(_ row: JSONValue) -> PositionLiveValuation? {
-    PositionLiveValuation(row: row, quote: liveQuotes.quotes[row.value("symbol").uppercased()])
+    PositionLiveValuation(row: row, quote: liveQuotes.quotes[row.value("symbol").uppercased()],
+      snapshotPrice: row["current_price"]?.decimal)
   }
   private func openChart(_ row: JSONValue, valuation: PositionLiveValuation?) {
     if let onOpenChart { onOpenChart(row.value("symbol"), "1h"); return }
