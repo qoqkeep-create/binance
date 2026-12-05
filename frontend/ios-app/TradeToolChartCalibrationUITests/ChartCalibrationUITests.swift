@@ -2956,6 +2956,51 @@ final class WebParityUITests: XCTestCase {
     XCTAssertFalse(app.staticTexts["85分"].exists)
   }
 
+  func testExternalSignalOpensChartAndKeepsUnknownTextReadOnly() {
+    launch("signals", ["--fixture-trend-signals"])
+    let external = app.buttons["signals.tabs.external"]
+    XCTAssertTrue(external.waitForExistence(timeout: 8))
+    external.tap()
+    let card = app.buttons["signals.external.91"]
+    XCTAssertTrue(card.waitForExistence(timeout: 8))
+    XCTAssertTrue(app.staticTexts["BINANCE:ETHUSDT.P\n突破提醒"].exists)
+    XCTAssertFalse(app.buttons["signals.external.92"].isEnabled)
+    XCTAssertFalse(app.buttons["signals.period.all"].exists)
+    app.buttons["signals.tabs.internal"].tap()
+    XCTAssertTrue(app.buttons["signals.period.all"].waitForExistence(timeout: 5))
+    external.tap()
+    XCTAssertTrue(card.waitForExistence(timeout: 5))
+    card.tap()
+    XCTAssertTrue(app.buttons["chart-interval.1h"].waitForExistence(timeout: 10))
+  }
+
+  func testSignalPeriodsShowCountsAndFilterCurrentAndExistingCards() {
+    for options in [["--fixture-trend-signals"], ["--fixture-trend-signals", "--fixture-dark"]] {
+      launch("signals", options)
+      let expected = [("all", 5), ("15m", 2), ("1h", 1), ("4h", 1), ("1d", 1)]
+      let all = app.buttons["signals.period.all"]
+      let countsReady = expectation(for: NSPredicate(format: "value == %@", "5 条信号"), evaluatedWith: all)
+      wait(for: [countsReady], timeout: 8)
+      for (key, count) in expected {
+        let option = app.buttons["signals.period." + key]
+        XCTAssertEqual(option.value as? String, "\(count) 条信号")
+        XCTAssertGreaterThanOrEqual(option.frame.height, 44)
+      }
+      let daily = app.buttons["signals.period.1d"]
+      daily.tap()
+      XCTAssertTrue(daily.isSelected)
+      XCTAssertTrue(app.staticTexts["ZEC"].waitForExistence(timeout: 5))
+      XCTAssertTrue(app.staticTexts["翻空首触 EMA55"].exists)
+      XCTAssertFalse(app.buttons["signals.card.1"].exists)
+      app.buttons["signals.period.1h"].tap()
+      XCTAssertTrue(app.buttons["signals.card.1"].waitForExistence(timeout: 5))
+      XCTAssertFalse(app.staticTexts["ZEC"].exists)
+      all.tap()
+      XCTAssertTrue(all.isSelected)
+      capture(options.contains("--fixture-dark") ? "signal-periods-dark" : "signal-periods-light")
+    }
+  }
+
   func testSignalListKeepsSnapshotAndScrollPositionAcrossTabsAndBackground() {
     launch("signals", ["--fixture-page-state"])
     let first = app.buttons["signals.card.1"]

@@ -434,7 +434,7 @@ function TerminalApp() {
               <button type="button" aria-pressed={railMode === "signals"} onClick={() => setRailMode("signals")}><Radio size={14} aria-hidden="true" />信号</button>
             </div>
           </div>
-          {railMode === "signals" ? <SignalMarketRail notificationActions={notificationActions} markets={markets} watchlistSymbols={watchlist.symbols} active={activeNav === "行情"} selectedSymbol={selectedSymbol} selectedInterval={chartPreference.interval} onOpenSignal={openSignal} onOpenArchive={() => { setSignalView("archive"); setActiveNav("信号"); }} /> : <>
+          {railMode === "signals" ? <SignalMarketRail notificationActions={notificationActions} markets={markets} watchlistSymbols={watchlist.symbols} active={activeNav === "行情"} selectedSymbol={selectedSymbol} selectedInterval={chartPreference.interval} onOpenSignal={openSignal} onOpenExternal={(symbol) => { setSignalTarget(null); setSelectedSymbol(symbol); setShowAssistant(false); }} onOpenArchive={() => { setSignalView("archive"); setActiveNav("信号"); }} /> : <>
           <div className="market-tabs" role="group" aria-label="行情分类">
             {MARKET_GROUPS.map(([key, label]) => (
               <button key={key} type="button" className={group === key ? "active" : ""} aria-pressed={group === key} onClick={() => setGroup(key)}>{label}</button>

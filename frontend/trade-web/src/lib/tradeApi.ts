@@ -128,3 +128,15 @@ export const tradeApi = {
     return { status: "UNKNOWN" as const };
   },
 };
+
+export interface ExternalSignal {
+  id: number;
+  symbol: string;
+  received_at: string;
+  raw_text: string;
+  comment: string;
+  title: string;
+}
+
+export const fetchExternalSignals = (signal: AbortSignal) =>
+  get<ExternalSignal[]>("/trade/tradingview/signals?source=external", signal);

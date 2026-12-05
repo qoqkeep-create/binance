@@ -4,6 +4,7 @@ from trading.capital_wallet_views import CapitalWalletView
 from trading.leverage_views import LeverageBracketsView
 from trading.order_views import OrderListView
 
+from trading.tradingview_webhook import TradingViewWebhook
 from trading.views import (
     SymbolInfoView,
     SymbolListView,
@@ -50,6 +51,7 @@ urlpatterns = [
     path("limit-order/list", LimitOrderListView.as_view()),
     path("limit-order/cancel", LimitOrderCancelView.as_view()),
     path("limit-order/chase", LimitOrderChaseView.as_view()),
+    path("tradingview/webhook", TradingViewWebhook.as_view()),
     path("tradingview/messages/ingest", TradingViewMessageIngestView.as_view()),
     path("tradingview/messages/pending", TradingViewPendingMessagesView.as_view()),
     path("tradingview/messages/ack", TradingViewAckMessagesView.as_view()),

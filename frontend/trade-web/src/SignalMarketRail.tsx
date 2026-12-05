@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Activity, Archive, Check, ChevronRight, RefreshCw, Star } from "lucide-react";
+import { Activity, Archive, Check, ChevronRight, Inbox, RefreshCw, Star } from "lucide-react";
 import { fetchRecentSignals, filterRecentSignals, signalAge, signalsWithinRetentionWindow, signalIdentity, SIGNAL_INTERVAL_LABEL, SIGNAL_TYPES, type SignalRow } from "./lib/signals";
 import SignalNotificationButtons, { type SignalNotificationActions } from "./SignalNotificationButtons";
 import SignalContractLabel from "./SignalContractLabel";
@@ -8,13 +8,15 @@ import { useSignalConfigurations } from "./useSignalDetection";
 import { getSignalDetectionConfig, selectConfiguredSignalTargets } from "./lib/signalConfig";
 import { usePreference } from "./AccountProvider";
 import type { MarketRow } from "./lib/binance";
+import { ExternalSignals, useExternalSignals } from "./ExternalSignals";
 import "./signal-market-rail.css";
 
+const EXTERNAL_TYPE = "__external__";
 const WATCH_TYPE = "__watch__";
 const WATCH_INTERVALS = ["15m", "1h", "4h", "1d"];
 const isWatchlist = (value: unknown): value is string[] => Array.isArray(value) && value.every((entry) => typeof entry === "string");
 
-export default function SignalMarketRail({ notificationActions, active, selectedSymbol, selectedInterval, markets, watchlistSymbols, onOpenSignal, onOpenArchive }: {
+export default function SignalMarketRail({ notificationActions, active, selectedSymbol, selectedInterval, markets, watchlistSymbols, onOpenSignal, onOpenExternal, onOpenArchive }: {
   notificationActions: SignalNotificationActions;
   active: boolean;
   selectedSymbol: string;
@@ -22,6 +24,7 @@ export default function SignalMarketRail({ notificationActions, active, selected
   markets: { all: MarketRow[]; top20: MarketRow[] };
   watchlistSymbols: readonly string[];
   onOpenSignal: (row: SignalRow) => void;
+  onOpenExternal: (symbol: string) => void;
   onOpenArchive: () => void;
 }) {
   const [type, setType] = useState<string>(SIGNAL_TYPES[0].id);
@@ -33,6 +36,8 @@ export default function SignalMarketRail({ notificationActions, active, selected
   const [attempt, setAttempt] = useState(0);
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   const [visible, setVisible] = useState(!document.hidden);
+  const isExternal = type === EXTERNAL_TYPE;
+  const external = useExternalSignals(active && visible && isExternal, attempt);
   const clock = useSignalClock(active && visible);
   const now = Math.max(clock, updatedAt ?? 0);
   const [configs] = useSignalConfigurations();
@@ -99,6 +104,7 @@ export default function SignalMarketRail({ notificationActions, active, selected
   const watchCount = useMemo(() => recent.filter((row) => watched.has(signalIdentity(row))).length, [recent, watched]);
   const categories = [
     { id: WATCH_TYPE, name: "观察列表", count: watchCount, Icon: Star },
+    { id: EXTERNAL_TYPE, name: "外部信号", count: external.items?.length ?? "—", Icon: Inbox },
     ...SIGNAL_TYPES.map(({ id, name }) => ({ id, name, count: counts.get(id) ?? 0, Icon: Activity })),
   ];
   const scanActive = isWatchMode ? scopes.some((scope) => scope.config.targetGroups.length > 0) : configured;
@@ -110,7 +116,7 @@ export default function SignalMarketRail({ notificationActions, active, selected
   return <section className="signal-market-rail" aria-label="最近信号">
     <div className="signal-market-heading"><h2>实时信号</h2><span className="signal-market-heading-tools">
       <SignalNotificationButtons {...notificationActions} />
-      <button type="button" className="signal-market-refresh" aria-label="刷新最近信号" title="刷新最近信号" disabled={refreshing || !scanActive} onClick={() => setAttempt((value) => value + 1)}><RefreshCw size={13} className={refreshing ? "spin" : ""} /></button>
+      <button type="button" className="signal-market-refresh" aria-label="刷新最近信号" title="刷新最近信号" disabled={isExternal ? external.refreshing : refreshing || !scanActive} onClick={() => setAttempt((value) => value + 1)}><RefreshCw size={13} className={(isExternal ? external.refreshing : refreshing) ? "spin" : ""} /></button>
     </span></div>
     <button type="button" className="signal-archive-shortcut" onClick={onOpenArchive}><Archive size={14} aria-hidden="true" />全市场历史<ChevronRight size={14} aria-hidden="true" /></button>
     <div className="signal-market-types" role="group" aria-label="信号类型">
@@ -122,10 +128,11 @@ export default function SignalMarketRail({ notificationActions, active, selected
             {name}
             {type === id && <Check className="signal-market-type-check" size={12} strokeWidth={2.2} aria-hidden="true" />}
           </span>
-          <span className="signal-market-count">{loaded ? count : "—"}</span>
+          <span className="signal-market-count">{id === EXTERNAL_TYPE || loaded ? count : "—"}</span>
         </button>
       ))}
     </div>
+    {isExternal ? <ExternalSignals feed={external} selected={selectedSymbol} markets={markets.all} onOpen={onOpenExternal} /> : <>
     <div className="signal-market-periods" role="group" aria-label="信号周期" style={{ gridTemplateColumns: `repeat(${activeIntervals.length + 1}, 1fr)` }}>
       {["all", ...activeIntervals].map((candidate) => <button type="button" key={candidate} className={(activeIntervals.includes(interval) ? interval : "all") === candidate ? "active" : ""} aria-pressed={(activeIntervals.includes(interval) ? interval : "all") === candidate} onClick={() => setInterval(candidate)} title={SIGNAL_INTERVAL_LABEL[candidate]}>{candidate === "all" ? "全部" : candidate === "1d" ? "1D" : candidate}</button>)}
     </div>
@@ -156,5 +163,6 @@ export default function SignalMarketRail({ notificationActions, active, selected
       })}
     </div>
     <div className="signal-market-footer"><span><span className={`status-light ${scanActive && loaded && !error ? "is-live" : ""}`} />{scanActive && updatedAt ? `${signalAge(updatedAt, now)}更新` : scanActive ? "等待同步" : "等待配置"}</span><span>{loaded ? `${rows.length} 条信号` : "—"}</span></div>
+    </>}
   </section>;
 }

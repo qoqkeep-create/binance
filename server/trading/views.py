@@ -4410,6 +4410,9 @@ class TradingViewSignalListView(APIView):
                     "comment": normalized.get("comment") or "",
                     "signal_time": normalized.get("time") or "",
                     "received_at": row.received_at,
+                    "raw_text": (row.raw_payload or {}).get("text", "")
+                    if row.source == TradingViewMessage.SOURCE_EXTERNAL and normalized.get("format") == "tv_raw"
+                    else "",
                     # 自有扫描附加字段
                     "score": normalized.get("score"),
                     "final_action": normalized.get("final_action") or "",

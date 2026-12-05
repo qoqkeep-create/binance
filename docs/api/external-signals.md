@@ -1,6 +1,19 @@
 # 外部信号接口对接文档
 
-2026-11-03 当前状态：整合版已默认暂停整个 HTTP 信号接收入口（`EXTERNAL_SIGNAL_INGEST_ENABLED=false`），鉴权后返回 503，包括自报 `source=internal` 的请求；不入库、不生成通知，历史数据保留。自有扫描直接入库，不受此开关影响。下方保留 `8de868a` 来源合作方协议作为恢复接入时的参考；其中旧 Web／企微转发不是当前 iOS 的运行能力。当前链路以 [信号与通知](../signals-and-notifications.md#本地未读红点与外部接收暂停2026-11-03) 为准。
+## TradingView 通知（2026-12-05）
+
+在 TradingView 警报的「通知」中勾选 Webhook URL，粘贴单独交付的完整 HTTPS 地址。格式为 `https://ba.wow211.com/integrated/webhook/tradingview?key=<专用写入密钥>`。请勿复制占位符或公开完整地址。需要开启 TradingView 双重验证，详见[官方说明](https://www.tradingview.com/support/solutions/43000529348-how-to-configure-webhook-alerts/)。
+
+「消息」可沿用原文。建议包含 `{{ticker}}`，例如 `{{exchange}}:{{ticker}} {{interval}} 收盘价 {{close}}`。纯文本与 JSON 均按 UTF-8 原文展示，最多 64 KiB。登录用户共享此列表，请勿发送账户、策略密钥或其他隐私信息。
+
+- 优先读取 JSON 的 ticker、symbol 或 pair，否则从原文提取唯一交易对。支持 BINANCE:BTCUSDT.P、ETH/USDT 等。没有对应的 USDT 图表时仍保留原文。
+- 固定归类 external，忽略正文自报来源。无编号时每次触发单独记录，可用唯一 event_id 或 eventId 在保留期内去重。成功返回 HTTP 200 和 data.id、data.duplicate。
+- 使用独立配置 TRADINGVIEW_WEBHOOK_KEY，留空关闭。47.80.22.243（首尔服务器）的 Nginx 对此路径关闭访问日志，剥离查询串后仅向应用传专用鉴权头。轮换时更新受限 server.env 并重建 API 容器，同步更新各警报地址。
+- 登录后读取 `/integrated/v1/trade/tradingview/signals?source=external` 的 raw_text。最近 3 天最多 500 条，按接收时间倒序。无交易、转发或待处理任务。
+
+## 历史合作方协议（已暂停，以下地址不用于 TradingView）
+
+2026-11-03 当前状态：整合版已默认暂停旧 HTTP 信号接收入口（`EXTERNAL_SIGNAL_INGEST_ENABLED=false`），鉴权后返回 503，包括自报 `source=internal` 的请求；不入库、不生成通知，历史数据保留。自有扫描直接入库，不受此开关影响。下方保留 `8de868a` 来源合作方协议作为恢复接入时的参考；其中旧 Web／企微转发不是当前 iOS 的运行能力。当前链路以 [信号与通知](../signals-and-notifications.md#本地未读红点与外部接收暂停2026-11-03) 为准。
 
 协议核对：2026-09-06，代码基线 `8de868a`。此文档用于“合作方发给 TradeTools”；反方向的五类仓位事件见 [交易通知推送](trade-notifications.md)。
 

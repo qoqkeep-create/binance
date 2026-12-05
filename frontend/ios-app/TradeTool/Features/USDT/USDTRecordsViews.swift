@@ -4,49 +4,85 @@ struct USDTSignalsView: View {
   var isVisible = true
   @EnvironmentObject private var store: USDTStore
   @StateObject private var model = USDTPageModel()
+  @StateObject private var trendSignals = USDTTrendSignalFeed()
+  @State private var source = "internal"
+  @State private var period = "all"
   @State private var rules = false
   @State private var modelScope = ""
   @State private var nextRefreshAt = Date.distantPast
   @Environment(\.scenePhase) private var scenePhase
   let openChart: (String, String) -> Void
+
+  private var cards: [JSONValue] {
+    guard modelScope == store.scope, store.mode == "ordinary" else { return [] }
+    return (model.items + trendSignals.items).sorted { left, right in
+      let leftDate = left.signalDate
+      let rightDate = right.signalDate
+      return leftDate == rightDate ? left.signalIdentity < right.signalIdentity : leftDate > rightDate
+    }
+  }
+
   var body: some View {
+    let cards = cards
+    let counts = Dictionary(grouping: cards) { $0.value("interval").lowercased() }.mapValues(\.count)
+    let visibleCards = period == "all" ? cards : cards.filter { $0.value("interval").lowercased() == period }
     VStack(spacing: 0) {
-      WebPageHeader("信号", back: false, centered: true, height: WebTheme.rootHeaderHeight, trailing: {
-        Button {
-          rules = true
-        } label: {
-          Color.clear.frame(width: 44, height: 44).overlay {
+      HStack(spacing: 4) {
+        WebTabs(tabs: [("internal", "内部"), ("external", "外部")], selection: $source,
+                compact: true, identifier: "signals.tabs")
+          .frame(maxWidth: 150).padding(.leading, 12)
+        Spacer(minLength: 0)
+        if source == "internal" {
+          Button { rules = true } label: {
             WebIcon("info.circle", size: 18).foregroundStyle(WebTheme.muted)
-          }.contentShape(Rectangle())
-        }.buttonStyle(.plain).padding(.trailing, 8).zIndex(1).accessibilityLabel("内部信号规则")
-      }).accessibilityElement(children: .contain).accessibilityIdentifier("signals.header")
-      WebRefreshScrollView(isActive: isVisible && scenePhase == .active) {
-        VStack(spacing: 10) {
-          ForEach(model.items, id: \.signalIdentity) { row in
-            Button {
-              openChart(row.value("symbol"), row.value("interval"))
-            } label: {
-              signalCard(row)
-            }.buttonStyle(.plain).accessibilityIdentifier("signals.card.\(row.signalIdentity)")
-          }
-          if model.items.isEmpty {
-            Text(
-              model.loading
-                ? "加载中..."
-                : store.mode != "ordinary" ? "带单模式暂不支持信号"
-                : model.error.isEmpty ? "暂无内部信号" : model.error
-            ).font(.system(size: 14)).foregroundStyle(WebTheme.muted).frame(maxWidth: .infinity)
-              .padding(.top, 64)
-          }
-        }.padding(16).frame(maxWidth: 448).frame(maxWidth: .infinity)
-      }.scrollIndicators(.hidden).accessibilityIdentifier("signals.list")
-        .webRefreshable { await load() }
-    }.usdtPage("信号").task(id: "\(store.scope):\(scenePhase):\(isVisible)") {
+              .frame(width: 44, height: 44).contentShape(Rectangle())
+          }.buttonStyle(.plain).accessibilityLabel("内部信号规则")
+        }
+      }.padding(.horizontal, 8).frame(height: WebTheme.rootHeaderHeight)
+        .background(WebTheme.surface).overlay(alignment: .bottom) {
+          Rectangle().fill(WebTheme.border).frame(height: 1)
+        }.accessibilityElement(children: .contain).accessibilityIdentifier("signals.header")
+      if source == "external" {
+        ExternalSignalList(isVisible: isVisible, openChart: openChart).id(store.scope)
+      } else {
+        if store.mode == "ordinary" {
+          periodPicker(total: cards.count, counts: counts)
+            .padding(.horizontal, 16).padding(.top, 8).frame(maxWidth: 448)
+            .frame(maxWidth: .infinity)
+        }
+        WebRefreshScrollView(isActive: isVisible && scenePhase == .active) {
+          LazyVStack(spacing: 10) {
+            if trendSignals.hasError, modelScope == store.scope {
+              Text("部分信号同步失败，下拉可重试").font(.footnote)
+                .foregroundStyle(WebTheme.muted).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            ForEach(visibleCards, id: \.signalIdentity) { row in
+              Button {
+                openChart(row.value("symbol"), row.value("interval"))
+              } label: {
+                signalCard(row)
+              }.buttonStyle(.plain).accessibilityIdentifier("signals.card.\(row.signalIdentity)")
+            }
+            if visibleCards.isEmpty {
+              Text(
+                model.loading || trendSignals.loading
+                  ? "加载中..."
+                  : store.mode != "ordinary" ? "带单模式暂不支持信号"
+                  : model.error.isEmpty ? "暂无内部信号" : model.error
+              ).font(.system(size: 14)).foregroundStyle(WebTheme.muted).frame(maxWidth: .infinity)
+                .padding(.top, 64)
+            }
+          }.padding(16).frame(maxWidth: 448).frame(maxWidth: .infinity)
+        }.scrollIndicators(.hidden).accessibilityIdentifier("signals.list")
+          .webRefreshable { await load() }
+      }
+    }.usdtPage("信号").task(id: "\(store.scope):\(scenePhase):\(isVisible):\(source)") {
       if modelScope != store.scope {
-        model.reset(); modelScope = store.scope; nextRefreshAt = .distantPast
+        model.reset(); trendSignals.reset(); period = "all"
+        modelScope = store.scope; nextRefreshAt = .distantPast
       }
       guard store.mode == "ordinary" else { model.reset(); return }
-      guard isVisible, scenePhase == .active else { return }
+      guard source == "internal", isVisible, scenePhase == .active else { return }
       while !Task.isCancelled {
         let delay = nextRefreshAt.timeIntervalSinceNow
         if delay > 0 {
@@ -79,6 +115,46 @@ struct USDTSignalsView: View {
         }
       }
   }
+  private func periodPicker(total: Int, counts: [String: Int]) -> some View {
+    let periods = ["all"] + USDTTrendSignalFeed.periods
+    return HStack(spacing: 0) {
+      ForEach(periods, id: \.self) { option in
+        let active = period == option
+        let title = option == "all" ? "全部" : option == "1d" ? "1D" : option
+        let count = option == "all" ? total : counts[option, default: 0]
+        let available = modelScope == store.scope && trendSignals.hasSnapshot(for: option)
+        let countLabel = available ? String(count) : "—"
+        Button { period = option } label: {
+          ViewThatFits(in: .horizontal) {
+            HStack(spacing: 4) { periodTitle(title, count: countLabel, active: active) }
+            VStack(spacing: 2) { periodTitle(title, count: countLabel, active: active) }
+          }
+          .lineLimit(1)
+          .padding(.horizontal, 3)
+          .frame(maxWidth: .infinity, minHeight: 44)
+          .background(active ? BinanceTheme.positive.opacity(0.13) : .clear,
+                      in: RoundedRectangle(cornerRadius: 7))
+          .contentShape(Rectangle())
+        }.buttonStyle(.plain)
+          .accessibilityLabel(title)
+          .accessibilityValue(available ? "\(count) 条信号" : "数量待同步")
+          .accessibilityAddTraits(active ? .isSelected : [])
+          .accessibilityIdentifier("signals.period." + option)
+      }
+    }
+    .padding(3)
+    .background(WebTheme.surface, in: RoundedRectangle(cornerRadius: 10))
+    .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(WebTheme.border).allowsHitTesting(false) }
+  }
+
+  @ViewBuilder
+  private func periodTitle(_ title: String, count: String, active: Bool) -> some View {
+    Text(title).font(.subheadline.weight(active ? .semibold : .medium))
+      .foregroundStyle(active ? BinanceTheme.positive : WebTheme.text)
+    Text(count).font(.caption.monospacedDigit())
+      .foregroundStyle(active ? BinanceTheme.positive : WebTheme.muted)
+  }
+
   private func signalCard(_ row: JSONValue) -> some View {
     USDTCard(radius: 10, padding: 14, spacing: 8) {
       HStack(spacing: 8) {
@@ -122,8 +198,10 @@ struct USDTSignalsView: View {
   private func load() async {
     guard store.mode == "ordinary" else { model.reset(); return }
     let scope = store.scope
-    await model.load(
+    async let current: Void = trendSignals.refresh(store)
+    async let legacy: Void = model.load(
       store, path: "/v1/trade/tradingview/signals", query: [.init(name: "source", value: "internal")])
+    _ = await (current, legacy)
     guard !Task.isCancelled, scope == store.scope else { return }
     if model.error.isEmpty {
       store.recordSignalSnapshot(model.items, markRead: isVisible && scenePhase == .active)
@@ -132,9 +210,146 @@ struct USDTSignalsView: View {
   }
 }
 
+private struct ExternalSignalList: View {
+  let isVisible: Bool
+  let openChart: (String, String) -> Void
+  @EnvironmentObject private var store: USDTStore
+  @Environment(\.scenePhase) private var scenePhase
+  @StateObject private var model = USDTPageModel()
+
+  var body: some View {
+    WebRefreshScrollView(isActive: isVisible && scenePhase == .active) {
+      LazyVStack(spacing: 10) {
+        if store.mode != "ordinary" {
+          Text("带单模式暂不支持信号")
+        } else {
+          if !model.error.isEmpty { Text(model.error) }
+          if model.items.isEmpty && model.error.isEmpty {
+            Text(model.loading ? "加载中..." : "最近 3 天暂无外部信号")
+          }
+          ForEach(model.items, id: \.signalIdentity) { row in
+            let symbol = row.value("symbol")
+            let canOpen = symbol.range(of: "^[A-Z0-9]+USDT$", options: .regularExpression) != nil
+            let raw = row.value("raw_text", fallback: "")
+            let comment = row.value("comment", fallback: "")
+            Button { openChart(symbol, "1h") } label: {
+              USDTCard(radius: 10, padding: 14, spacing: 8) {
+                HStack {
+                  Text(canOpen ? symbol : "暂无对应 K 线").font(.headline)
+                  Spacer()
+                  Text(WebFormat.time(row.value("received_at"))).font(.caption)
+                  if canOpen { Image(systemName: "chevron.right").font(.caption) }
+                }
+                Text(verbatim: raw.isEmpty ? (comment.isEmpty ? row.value("title") : comment) : raw)
+                  .font(.body).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+              }.contentShape(Rectangle())
+            }.buttonStyle(.plain).disabled(!canOpen)
+              .accessibilityIdentifier("signals.external." + row.signalIdentity)
+          }
+        }
+      }.padding(16).frame(maxWidth: 448).frame(maxWidth: .infinity)
+    }.accessibilityIdentifier("signals.external.list")
+      .webRefreshable { await load() }
+      .task(id: "\(scenePhase):\(isVisible)") {
+        guard isVisible, scenePhase == .active else { return }
+        while !Task.isCancelled {
+          await load()
+          do { try await Task.sleep(for: .seconds(30)) } catch { return }
+        }
+      }
+  }
+
+  private func load() async {
+    guard store.mode == "ordinary" else { return }
+    await model.load(store, path: "/v1/trade/tradingview/signals",
+                     query: [.init(name: "source", value: "external")])
+  }
+}
+
 private extension JSONValue {
   var signalIdentity: String {
     value("id", fallback: value("symbol") + ":" + value("interval") + ":" + value("signal_time"))
+  }
+  var signalDate: Date {
+    WebFormat.date(value("signal_time", fallback: value("received_at"))) ?? .distantPast
+  }
+}
+
+@MainActor
+final class USDTTrendSignalFeed: ObservableObject {
+  static let periods = ["15m", "1h", "4h", "1d"]
+  @Published private(set) var loading = false
+  @Published private(set) var hasError = false
+  @Published private var perPeriod: [String: [JSONValue]] = [:]
+  private var requestID: UUID?
+
+  var items: [JSONValue] {
+    let cutoff = Date.now.addingTimeInterval(-3 * 24 * 60 * 60)
+    return perPeriod.values.flatMap { $0 }.filter { $0.signalDate >= cutoff }
+  }
+
+  func hasSnapshot(for period: String) -> Bool {
+    period == "all" ? perPeriod.count == Self.periods.count : perPeriod[period] != nil
+  }
+
+  func reset() {
+    requestID = nil
+    loading = false
+    hasError = false
+    perPeriod = [:]
+  }
+
+  func refresh(_ store: USDTStore) async {
+    guard requestID == nil, !Task.isCancelled else { return }
+    let scope = store.scope
+    let id = UUID()
+    requestID = id
+    loading = true
+    defer {
+      if requestID == id { requestID = nil; loading = false }
+    }
+    let results = await withTaskGroup(of: (String, [JSONValue]?).self) { group in
+      for period in Self.periods {
+        group.addTask {
+          do {
+            let response = try await store.get("/v1/signal/list", query: [
+              .init(name: "interval", value: period), .init(name: "include_history", value: "1"),
+            ])
+            guard response.value("interval") == period, case let .array(rows)? = response["items"] else {
+              throw APIError.invalidResponse
+            }
+            return (period, Self.cards(from: rows, period: period))
+          } catch { return (period, nil) }
+        }
+      }
+      var results: [(String, [JSONValue]?)] = []
+      for await result in group { results.append(result) }
+      return results
+    }
+    guard !Task.isCancelled, requestID == id, store.scope == scope else { return }
+    var updated = perPeriod
+    for (period, rows) in results {
+      if let rows { updated[period] = rows }
+    }
+    perPeriod = updated
+    hasError = results.contains { $0.1 == nil }
+  }
+
+  private nonisolated static func cards(from rows: [JSONValue], period: String) -> [JSONValue] {
+    var ids = Set<String>()
+    return rows.compactMap { row in
+      let symbol = row.value("symbol", fallback: "")
+      let direction = row.value("direction")
+      let name = row.value("name", fallback: "")
+      let time = row.value("trigger_time")
+      guard row.value("signal_type") == "st-ema144-touch", row.value("interval") == period,
+        symbol.hasSuffix("USDT"), symbol.count > 4, ["long", "short"].contains(direction),
+        !name.isEmpty, let timestamp = Int64(time), timestamp > 0 else { return nil }
+      let id = "trend:\(symbol):\(period):\(direction):\(time)"
+      guard ids.insert(id).inserted else { return nil }
+      return .object(["id": .string(id), "symbol": .string(symbol), "direction": .string(direction),
+        "interval": .string(period), "strategy": .string(name), "signal_time": .string(time)])
+    }
   }
 }
 
@@ -353,27 +568,22 @@ private let signalRuleGroups: [(String, [String])] = [
   (
     "监控范围",
     [
-      "币种池：DOGE / BTC / ETH / XAU / SOL / XRP / ADA / BCH / SUI / XLM / HBAR / ALGO / TAO / ZEC（USDT 永续合约，共 14 个）",
-      "周期：15 分钟、1 小时、4 小时、1 天", "仅在「已收盘确认」的K线上判定，每分钟轮询一次，同一信号只提醒一次",
+      "趋势翻转首次回踩覆盖 15 分钟、1 小时、4 小时和日线，仅使用已收盘 K 线。",
+      "列表展示该规则最近 3 天的实时与回算信号。",
     ]
   ),
   (
-    "趋势判定（SuperTrend）",
+    "趋势翻转",
     [
-      "使用 SuperTrend 指标：ATR 系数 6、ATR 长度 10（Wilder 平滑），源价取 (最高+最低)/2",
-      "趋势切换做多：SuperTrend 方向由空翻多 → 静默进入等待做多状态，不发送提醒", "趋势切换做空：SuperTrend 方向由多翻空 → 静默进入等待做空状态，不发送提醒",
-      "每次趋势切换会清空反向的等待状态",
+      "Supertrend 周期为 10、倍数为 6。日线另用周期 10、倍数 3 并行计算。",
+      "在空翻多或多翻空后的第 1～30 根 K 线中查找首次有效触及。",
     ]
   ),
   (
-    "入场信号（EMA55 / EMA144）",
+    "EMA55 与 EMA144 首触",
     [
-      "多头过滤：EMA21 在 EMA55 之上；15 分钟周期放宽为 EMA55 在 EMA144 之上亦可",
-      "空头过滤：EMA55 在 EMA144 之下；15 分钟周期放宽为 EMA21 在 EMA55 之下亦可",
-      "做多入场：等待做多期间，出现阳线且整根K线（含影线）触碰/穿过 EMA55 或 EMA144 → 触发「做多入场EMA55/144」，对应等待随即消耗",
-      "做空入场：等待做空期间，出现阴线且整根K线（含影线）触碰/穿过 EMA55 或 EMA144 → 触发「做空入场EMA55/144」，对应等待随即消耗",
-      "趋势切换当根K线不允许触发入场；等待消耗后需等待下一次趋势切换才会重新等待",
+      "翻多要求 EMA21 高于 EMA55，翻空要求 EMA21 低于 EMA55。触及 EMA144 时，翻多还要求 EMA21 高于 EMA144，翻空还要求 EMA21 低于 EMA144。",
+      "实体或影线触及均有效，两条均线各取首次有效触及。同一根 K 线的信号合并显示。",
     ]
   ),
-  ("提醒出口", ["触发后同步推送到企业微信群，并展示在本页信号列表", "信号由自有服务器基于币安公开行情计算，不依赖任何第三方平台"]),
 ]

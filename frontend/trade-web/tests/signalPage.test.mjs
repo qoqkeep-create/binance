@@ -38,4 +38,11 @@ const displayedVersion = signalReader.match(/^export const EMA144_TOUCH_VERSION 
 assert(emittedVersion !== undefined && emittedVersion === displayedVersion,
   "The Web validator must accept the current rule version emitted by the signal API");
 
+const external = readFileSync(new URL("../src/ExternalSignals.tsx", import.meta.url), "utf8");
+assert(/name: "观察列表"[^\n]*\n\s*\{ id: EXTERNAL_TYPE, name: "外部信号"/.test(rail),
+  "external signals belong directly below the watchlist");
+assert(external.includes("row.raw_text") && !external.includes("dangerouslySetInnerHTML") &&
+  external.includes("onOpen(row.symbol)") && external.includes("markets.some") && !external.includes("toggleWatch"),
+  "external messages stay plain text and open only a catalog chart");
+
 console.log("signal page: scoped structure and unified visual contract passed");

@@ -91,6 +91,7 @@ SMTP 的 `EMAIL_*`、通知的 `EXTERNAL_TRADE_SIGNAL_*` / `MARKET_ANALYSIS_ALER
 | --- | --- |
 | `APNS_ENABLED` | 内部信号及普通仓位通知生成 App APNs 投递，默认 false；仓位另受总开关控制 |
 | `LIVE_ACTIVITIES_ENABLED` | ActivityKit 持仓卡片注册与独立调度，源码及模板默认 false；另需 `APNS_ENABLED=true`，不控制普通信号或浮盈通知 |
+| `TRADINGVIEW_WEBHOOK_KEY` | [TradingView 专用写入凭证](api/external-signals.md)，留空关闭，独立于旧接口 |
 | `EXTERNAL_SIGNAL_INGEST_ENABLED` | 旧 HTTP 信号入站总开关，默认 false；暂停所有自报来源，内部扫描直接入库不受影响 |
 | `APNS_TEAM_ID` / `APNS_KEY_ID` | 原 Apple 团队及 APNs 签名 Key 标识 |
 | `APNS_KEY_PATH` | scheduler 内的受限 p8 路径，模板 `/run/tradetools-secrets/AuthKey.p8` |

@@ -273,6 +273,7 @@ struct WebTabs: View {
   let tabs: [(String, String)]
   @Binding var selection: String
   var compact = false
+  var identifier = "positions.tabs"
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   var body: some View {
     GeometryReader { geometry in
@@ -302,7 +303,7 @@ struct WebTabs: View {
       }
     }
       .frame(height: 44)
-      .accessibilityElement(children: .contain).accessibilityIdentifier("positions.tabs")
+      .accessibilityElement(children: .contain).accessibilityIdentifier(identifier)
   }
 
   private func tabStrip(widths: [CGFloat], lineWidth: CGFloat) -> some View {
@@ -320,7 +321,7 @@ struct WebTabs: View {
             .transaction { $0.animation = nil }
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: selected)
             .frame(width: widths[index], height: 44).contentShape(Rectangle())
-        }.buttonStyle(.plain).id(key).accessibilityIdentifier("positions.tabs." + key)
+        }.buttonStyle(.plain).id(key).accessibilityIdentifier(identifier + "." + key)
           .accessibilityAddTraits(selected ? .isSelected : [])
       }
     }.overlay(alignment: .topLeading) {

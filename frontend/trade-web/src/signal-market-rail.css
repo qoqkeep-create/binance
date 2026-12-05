@@ -179,3 +179,14 @@
 .signal-market-footer .status-light { width: 5px; height: 5px; margin-right: 6px; }
 @media (max-width: 700px) { .market-rail-top { padding-block: 8px; }.market-rail-switch button { min-height: 30px; }.signal-market-heading { padding-bottom: 2px; }.signal-market-list-label { display: none; }.signal-market-footer { padding-block: 6px; } }
 @media (prefers-reduced-motion: reduce) { .market-rail-switch::before, .market-rail-switch button { transition: none; } }
+
+.external-signals { margin-top: 10px; }
+.external-signal {
+  display: block; width: 100%; padding: 12px; text-align: left;
+  border: 0; border-bottom: 1px solid var(--line); border-radius: 0;
+  background: transparent; color: var(--text);
+}
+button.external-signal:hover, .external-signal[aria-current="true"] { background: var(--panel-hover); }
+.external-signal-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; color: var(--muted); font: 11px var(--font-ui); }
+.external-signal-meta strong { margin-right: auto; color: var(--text); font-size: 13px; }
+.external-signal-text { display: block; margin-top: 7px; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.55 var(--font-ui); }

@@ -821,6 +821,28 @@ private struct ChartCalibrationFixtureAPIClient: APIClient {
           return .object(fields)
         })
       }
+      if request.path == "/v1/trade/tradingview/signals",
+        request.queryItems.contains(where: { $0.name == "source" && $0.value == "external" }) {
+        value = .array([
+          .object(["id": .number(91), "symbol": .string("ETHUSDT"),
+                   "raw_text": .string("BINANCE:ETHUSDT.P\n突破提醒"),
+                   "received_at": .string("2026-12-05T03:00:00Z")]),
+          .object(["id": .number(92), "symbol": .string("Unknown"), "raw_text": .string("仅展示原文")])
+        ])
+      }
+      if request.path == "/v1/signal/list",
+        let period = request.queryItems.first(where: { $0.name == "interval" })?.value {
+        let symbols = ProcessInfo.processInfo.arguments.contains("--fixture-trend-signals")
+          ? (["15m": ["ETHUSDT", "SOLUSDT"], "4h": ["ETHUSDT"], "1d": ["ZECUSDT"]][period] ?? []) : []
+        let items: [JSONValue] = symbols.enumerated().map { index, symbol in
+          .object([
+            "symbol": .string(symbol), "interval": .string(period), "direction": .string("short"),
+            "name": .string("翻空首触 EMA55"), "signal_type": .string("st-ema144-touch"),
+            "trigger_time": .number((Date.now.timeIntervalSince1970 * 1000).rounded(.down) - Double(index * 60_000)),
+          ])
+        }
+        value = .object(["interval": .string(period), "items": .array(items)])
+      }
       if Self.empty
         && [
           "/v1/position/list", "/v1/position/history", "/v1/trade/limit-order/list", "/v1/trade/order/list",
