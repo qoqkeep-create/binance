@@ -7,7 +7,7 @@ function equal(actual: unknown, expected: unknown, message: string) {
 }
 function row(symbol: string, interval: string, time: number, type = EMA144_TOUCH_TYPE): SignalRow {
   return { symbol, interval, trigger_time: time, signal_type: type, direction: "long", name: "翻多首触 EMA144",
-    rule_version: "8", level: 144, touch_levels: [144], price: 100, score: 100, bars_since_flip: 1,
+    rule_version: "9", level: 144, touch_levels: [144], price: 100, score: 100, bars_since_flip: 1,
     supertrend_flip_time: time - 2, trigger_open_time: time - 1,
     ohlc: { open: 100, high: 101, low: 98, close: 100 }, ema21: 101, ema55: 102, ema144: 99, ema_spread: 3,
     parameters: { emaFast: 21, emaMid: 55, emaSlow: 144, supertrendPeriod: 10, supertrendMultiplier: 6, supertrendLookback: 30 } };
@@ -66,6 +66,7 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
   await withFetch(async () => response("1h", [long55, longBoth]), async () => {
     equal((await fetchSignalList("1h")).map((hit) => hit.touch_levels), [[55], [55, 144]], "the Web accepts long EMA55 and combined hits");
   });
+  equal(signalIdentity({ ...long55, rule_version: "8" }), signalIdentity(long55), "day rule upgrade retains long EMA55 stars");
   assert(signalIdentity(long55) !== signalIdentity(current), "a new long EMA55 hit has its own identity");
   const legacyLong = { ...current, rule_version: "5", touch_levels: undefined };
   const legacyShort = { ...short, rule_version: "5", touch_levels: undefined };
@@ -233,7 +234,7 @@ console.log("signals: four-period merge, identity, sorting, filters, response va
     assert(failed, "malformed symbol cannot start an archive request");
   }
   const items = [row("BTCUSDT", "1d", 1000), row("ETHUSDT", "15m", 500)];
-  const progress = { status: "running", rule_version: "8", total_series: 4, completed_series: 2, matched_signals: 2, processed_bars: 40,
+  const progress = { status: "running", rule_version: "9", total_series: 4, completed_series: 2, matched_signals: 2, processed_bars: 40,
     window_from_ms: null, window_to_ms: null, covered_from_ms: null, covered_to_ms: null };
   const urls: URL[] = [];
   await withFetch(async (input, init) => {

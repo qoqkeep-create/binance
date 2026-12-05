@@ -148,3 +148,30 @@ class FirstTouchTests(TestCase):
                 ], mid=mid)
                 self.assertEqual([(h["bars_since_flip"], h["touch_levels"]) for h in hits],
                                  [(1, [55]), (3, [144])])
+
+    def test_daily_alternate_supertrend_adds_hits_and_survives_checkpoint(self):
+        path = Path(__file__).with_name("fixtures") / "japan-ethusdt-1d-20261104.json.gz"
+        fixture = json.loads(gzip.decompress(path.read_bytes()))
+        combined = FirstTouchDetector("ETHUSDT", "1d")
+        primary = FirstTouchDetector("ETHUSDT", "1d")
+        alternate = FirstTouchDetector("ETHUSDT", "1d", multiplier=3)
+        found = set()
+        for index, row in enumerate(fixture["rows"]):
+            candle = Candle.from_row(row)
+            now = candle.close_time + 1
+            matches = {factor: hit for factor, hit in (
+                (6, primary._feed(candle, now_ms=now)), (3, alternate.feed(candle, now_ms=now))
+            ) if hit}
+            result = combined.feed(candle, now_ms=now)
+            if matches:
+                self.assertEqual(result["touch_levels"],
+                                 sorted({level for h in matches.values() for level in h["touch_levels"]}))
+                self.assertEqual({m["multiplier"]: m["flip_open_time"] for m in result["supertrend_matches"]},
+                                 {factor: hit["supertrend_flip_time"] for factor, hit in matches.items()})
+                found.add(tuple(matches))
+            else:
+                self.assertIsNone(result)
+            if index % 17 == 0:
+                combined = FirstTouchDetector.from_state(json.loads(json.dumps(combined.to_state())))
+        self.assertIn((3,), found)
+        self.assertIn((6, 3), found)

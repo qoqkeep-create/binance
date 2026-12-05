@@ -36,10 +36,10 @@ export interface SignalRow {
 export const ST_EMA_WICK_TYPE = "st-ema-wick-pullback";
 export const MACD_REVERSAL_TYPE = "st-macd-reversal";
 export const EMA144_TOUCH_TYPE = "st-ema144-touch";
-export const EMA144_TOUCH_VERSION = "8";
+export const EMA144_TOUCH_VERSION = "9";
 export const FIRST_TOUCH_NAME = "趋势翻转首次回踩";
 export const SIGNAL_TYPES = [{ id: EMA144_TOUCH_TYPE, name: FIRST_TOUCH_NAME }];
-export const FIRST_TOUCH_DESCRIPTION = "Supertrend 翻转后的第 1～30 根已收盘 K 线中，翻多要求 EMA21 > EMA55，翻空要求 EMA21 < EMA55。EMA55 首次触及可提醒。EMA144 首次触及还要求翻多时 EMA21 > EMA144、翻空时 EMA21 < EMA144。两条均线各自取首次有效触及，同根双触合并提醒，影线或实体触及均有效。";
+export const FIRST_TOUCH_DESCRIPTION = "Supertrend 翻转后的第 1～30 根已收盘 K 线中，翻多要求 EMA21 > EMA55，翻空要求 EMA21 < EMA55。EMA55 首次触及可提醒。EMA144 首次触及还要求翻多时 EMA21 > EMA144、翻空时 EMA21 < EMA144。两条均线各自取首次有效触及，同根双触合并提醒，影线或实体触及均有效。日线同时检查周期 10、倍数 6 和 3，同根命中合并。";
 export const SIGNAL_INTERVALS = ["15m", "1h", "4h", "1d"] as const;
 export const SIGNAL_INTERVAL_LABEL: Record<string, string> = { "15m": "15 分钟", "1h": "1 小时", "4h": "4 小时", "1d": "1 日" };
 // 信号列表保留窗口：与后端一致，条目自触发起保留 3 天。
@@ -106,7 +106,7 @@ export function readNotificationSignal(value: unknown): SignalRow | undefined {
   if (typeof row.interval !== "string") return;
   const legacy = row.signal_type === EMA144_TOUCH_TYPE && row.rule_version === "5" && row.level === (row.direction === "long" ? 144 : 55);
   const data = legacy ? { ...row, rule_version: EMA144_TOUCH_VERSION, touch_levels: [row.level] } : row;
-  const current = data.signal_type === EMA144_TOUCH_TYPE && (data.rule_version === "6" || data.rule_version === "7")
+  const current = data.signal_type === EMA144_TOUCH_TYPE && (data.rule_version === "6" || data.rule_version === "7" || data.rule_version === "8")
     ? { ...data, rule_version: EMA144_TOUCH_VERSION } : data;
   return validateSignalRows([current], row.interval)[0];
 }
@@ -161,6 +161,7 @@ export async function fetchSignalList(interval: string, signal?: AbortSignal, { 
 
 export function signalIdentity(row: SignalRow) {
   let { rule_version: version, level } = row;
+  if (row.signal_type === EMA144_TOUCH_TYPE && version === "9") version = "8";
   // Preserve stored stars and delivery receipts for the original long/144 and short/55 candle,
   // including a short/55 candle now carrying a simultaneous first touch of EMA144.
   if (row.signal_type === EMA144_TOUCH_TYPE && (version === "6" || version === "7" || (version === "8" && (row.direction === "short" || level === 144)))) {

@@ -4,27 +4,56 @@ from signal_engine.ema import FAST, INTERVAL_MS, MID, SLOW
 from signal_engine.indicators import Candle, EMAState, SupertrendState, SUPERTREND_MULTIPLIER, SUPERTREND_PERIOD, finite
 
 SIGNAL_TYPE = "st-ema144-touch"
-RULE_VERSION = "8"
+RULE_VERSION = "9"
 LOOKBACK = 30
+DAILY_SECOND_MULTIPLIER = 3
 
 
 class FirstTouchDetector:
-    def __init__(self, symbol, interval):
+    def __init__(self, symbol, interval, *, multiplier=SUPERTREND_MULTIPLIER):
         self.symbol = symbol
         self.interval = interval
         self.duration = INTERVAL_MS[interval]
+        self.multiplier = multiplier
         self.last_open_time = None
         self.reset()
+        self.alternate = (
+            FirstTouchDetector(symbol, interval, multiplier=DAILY_SECOND_MULTIPLIER)
+            if interval == "1d" and multiplier == SUPERTREND_MULTIPLIER else None
+        )
 
     def reset(self):
         self.emas = [EMAState(period) for period in (FAST, MID, SLOW)]
-        self.supertrend = SupertrendState()
+        self.supertrend = SupertrendState(multiplier=self.multiplier)
         self.previous_direction = None
         self.flip_time = None
         self.triggered_levels = []
 
     def feed(self, row, *, now_ms):
         candle = Candle.from_row(row)
+        primary = self._feed(candle, now_ms=now_ms)
+        if self.alternate is None:
+            return primary
+        secondary = self.alternate._feed(candle, now_ms=now_ms)
+        matches = [hit for hit in (primary, secondary) if hit is not None]
+        if not matches:
+            return None
+        # Both branches on the same candle use the same EMA direction filter.
+        # Retain each flip and its targets even though the candle has one marker.
+        hit = dict(matches[0])
+        hit["supertrend_matches"] = [
+            {"multiplier": match["parameters"]["supertrendMultiplier"],
+             "flip_open_time": match["supertrend_flip_time"],
+             "bars_since_flip": match["bars_since_flip"], "touch_levels": match["touch_levels"]}
+            for match in matches
+        ]
+        levels = sorted({level for match in matches for level in match["touch_levels"]})
+        hit["level"] = levels[-1]
+        hit["touch_levels"] = levels
+        hit["name"] = hit["name"].split(" ", 1)[0] + " " + "、".join(f"EMA{level}" for level in levels)
+        return hit
+
+    def _feed(self, candle, *, now_ms):
         if not candle.completed(now_ms) or (self.last_open_time is not None and candle.open_time <= self.last_open_time):
             return None
         if self.last_open_time is not None and candle.open_time != self.last_open_time + self.duration:
@@ -79,27 +108,32 @@ class FirstTouchDetector:
             "ohlc": {"open": candle.open, "high": candle.high, "low": candle.low, "close": candle.close},
             "ema21": fast, "ema55": mid, "ema144": slow, "ema_spread": max(fast, mid, slow) - min(fast, mid, slow),
             "parameters": {"emaFast": FAST, "emaMid": MID, "emaSlow": SLOW, "supertrendLookback": LOOKBACK,
-                           "supertrendPeriod": SUPERTREND_PERIOD, "supertrendMultiplier": SUPERTREND_MULTIPLIER},
+                           "supertrendPeriod": SUPERTREND_PERIOD, "supertrendMultiplier": self.multiplier},
         }
 
     def to_state(self):
-        return {
+        state = {
             "rule_version": RULE_VERSION, "symbol": self.symbol, "interval": self.interval,
             "last_open_time": self.last_open_time, "previous_direction": self.previous_direction,
             "flip_time": self.flip_time, "emas": [item.to_state() for item in self.emas],
             "triggered_levels": list(self.triggered_levels),
             "supertrend": self.supertrend.to_state(),
         }
+        if self.alternate is not None:
+            state["alternate"] = self.alternate.to_state()
+        return state
 
     @classmethod
-    def from_state(cls, state):
+    def from_state(cls, state, *, multiplier=SUPERTREND_MULTIPLIER):
         if state["rule_version"] != RULE_VERSION:
             raise ValueError("首触规则版本不匹配，须从原始行情重放")
-        detector = cls(state["symbol"], state["interval"])
+        detector = cls(state["symbol"], state["interval"], multiplier=multiplier)
         detector.last_open_time = state["last_open_time"]
         detector.previous_direction = state["previous_direction"]
         detector.flip_time = state["flip_time"]
         detector.triggered_levels = list(state["triggered_levels"])
         detector.emas = [EMAState.from_state(item) for item in state["emas"]]
         detector.supertrend = SupertrendState.from_state(state["supertrend"])
+        if detector.alternate is not None:
+            detector.alternate = cls.from_state(state["alternate"], multiplier=DAILY_SECOND_MULTIPLIER)
         return detector
