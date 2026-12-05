@@ -1,10 +1,12 @@
 import io
 import json
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from unittest.mock import patch
 
 from django.core.cache import cache
-from django.test import TestCase, override_settings
+from django.db import OperationalError, connections, transaction
+from django.test import TestCase, TransactionTestCase, override_settings, skipUnlessDBFeature
 from django.utils import timezone
 
 from market_stream import catalog, repair, service
@@ -92,3 +94,38 @@ class WeeklyUniverseTests(TestCase):
         repair.seed(catalog.published_universe(), intervals=INTERVAL_MS)
         self.assertEqual(set(MarketHistoryTask.objects.filter(symbol="SOLUSDT").values_list("interval", flat=True)),
                          set(INTERVAL_MS))
+
+
+@skipUnlessDBFeature("has_select_for_update_nowait")
+class UniverseWriteLockTests(TransactionTestCase):
+    def test_candle_writers_share_the_ranking_lock_but_publication_needs_exclusive_access(self):
+        publish_fixture_universe("BTCUSDT", "ETHUSDT")
+
+        def candle(symbol, opened=0):
+            return rest_candle(symbol, "1m", [opened, "1", "2", "1", "1.5", "3", opened + 59999, "4.5"], 120000)
+
+        def write_eth():
+            try:
+                service.persist([candle("ETHUSDT")])
+            finally:
+                connections.close_all()
+
+        def lock_publication():
+            try:
+                with transaction.atomic():
+                    MarketCapitalization.objects.select_for_update(nowait=True).get(pk="coingecko")
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with transaction.atomic():
+                service.persist([candle("BTCUSDT")])
+                pool.submit(write_eth).result(timeout=8)
+                with self.assertRaises(OperationalError) as blocked:
+                    pool.submit(lock_publication).result(timeout=8)
+                self.assertEqual(blocked.exception.args[0], 3572)
+            pool.submit(lock_publication).result(timeout=8)
+
+        publish_fixture_universe("BTCUSDT", "SOLUSDT")
+        service.persist([candle("ETHUSDT", 60000)])
+        self.assertEqual(MarketCandle.objects.filter(symbol="ETHUSDT").count(), 1)

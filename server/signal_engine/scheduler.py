@@ -46,11 +46,11 @@ def _scheduler_heartbeat_job():
 
 @_with_database_connections
 def _purge_retention_job():
-    """每日按保留窗口清理行情数据，控制数据库增长与 IO 压力。"""
+    """每日按保留窗口清理业务日志与认证记录。"""
     try:
-        from market_stream.retention import purge_all
+        from market_stream.retention import purge_business_logs
 
-        counts = purge_all()
+        counts = purge_business_logs()
         logger.info("每日保留窗口清理完成: %s", counts)
     except Exception as e:
         logger.error("每日保留窗口清理失败: %s", safe_error_summary(e))

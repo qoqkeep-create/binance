@@ -251,11 +251,13 @@ class MarketHistoryTests(TestCase):
         self.assertEqual(MarketCandle.objects.filter(interval="1m").count(), 1002)
 
     def test_retention_removes_only_expired_candles(self):
+        from market_stream.retention import purge_old_candles
+
         day = 86400000
         rows = self.rows(2)
         service.persist([rest_candle("BTCUSDT", "1m", row, 10*day) for row in rows])
         service.persist([rest_candle("BTCUSDT", "1h", rows[0], 10*day)])
-        service.prune_history(now=10*day, batch_size=1)
+        purge_old_candles(now=10*day, batch_size=1)
         self.assertFalse(MarketCandle.objects.filter(interval="1m").exists())
         self.assertTrue(MarketCandle.objects.filter(interval="1h").exists())
 

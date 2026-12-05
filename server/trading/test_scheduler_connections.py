@@ -43,7 +43,7 @@ class SchedulerConnectionTests(SimpleTestCase):
         ("_balance_cap_cycle_job", "trading.balance_cap.run_capital_reminder_cycle"),
         ("_sync_transfer_history_job", "accounts.transfer_history.sync_all_transfer_histories"),
         ("_dispatch_margin_alerts_job", "positions.margin_alerts.dispatch_margin_alerts"),
-        ("_purge_retention_job", "market_stream.retention.purge_all"),
+        ("_purge_retention_job", "market_stream.retention.purge_business_logs"),
     )
 
     def test_every_business_job_discards_stale_connections_before_and_after_work(self):

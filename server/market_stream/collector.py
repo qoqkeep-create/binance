@@ -13,7 +13,7 @@ from websockets.asyncio.client import connect
 from market_stream import repair, service, upstream
 from market_stream.catalog import published_universe, refresh_market_caps
 from market_stream.core import INTERVAL_MS, PREWARM_INTERVALS, normalize_kline
-from market_stream.retention import purge_outside_universe
+from market_stream.retention import purge_old_candles, purge_outside_universe
 
 log = logging.getLogger(__name__)
 MAX_PENDING_CLOSED = 10000
@@ -218,14 +218,15 @@ class MarketCollector:
             await asyncio.sleep(5)
 
     async def daily_ranges(self):
-        from market_stream.daily_ranges import REFRESH_SECONDS, refresh_daily_ranges
+        from market_stream.daily_ranges import DailyRanges, POLL_SECONDS
 
+        daily_ranges = DailyRanges()
         while True:
             try:
-                await asyncio.to_thread(refresh_daily_ranges, self.symbols)
+                await asyncio.to_thread(daily_ranges.refresh, self.symbols)
             except Exception as exc:
                 log.warning("Daily market ranges refresh deferred (%s)", type(exc).__name__)
-            await asyncio.sleep(REFRESH_SECONDS)
+            await asyncio.sleep(POLL_SECONDS)
 
     async def refresh_universe(self):
         while True:
@@ -250,7 +251,7 @@ class MarketCollector:
     async def retention(self):
         while True:
             try:
-                await asyncio.to_thread(service.prune_history)
+                await asyncio.to_thread(purge_old_candles)
             except Exception as exc:
                 log.warning("Market retention deferred (%s)", type(exc).__name__)
             try:

@@ -10,8 +10,8 @@ from common.binance import BinanceCredentials, BinanceFuturesClient
 from market_stream import bus, history_cache
 from market_stream.core import (INTERVAL_MS, PRICE_FIELDS, aggregate_bucket, aggregate_complete, bucket_open_time,
                                 candle_retention_cutoff, rest_candle, wire_candle)
-from market_stream.catalog import is_measure_symbol
-from market_stream.models import MarketCandle, MarketCapitalization, MarketSymbol
+from market_stream.catalog import is_measure_symbol, published_universe_for_write
+from market_stream.models import MarketCandle, MarketSymbol
 
 log = logging.getLogger(__name__)
 FIELD_MAP = dict(zip(PRICE_FIELDS, ("open_price", "high_price", "low_price", "close_price", "volume", "quote_volume")))
@@ -120,13 +120,15 @@ def persist(rows):
     closed = [row for row in rows if row["closed"]]
     if not closed:
         return
-    universe = MarketCapitalization.objects.select_for_update().values_list("universe", flat=True).filter(pk="coingecko").first()
+    universe = published_universe_for_write()
     if universe:
         allowed = set(universe)
         closed = [row for row in closed if row["symbol"] in allowed]
         if not closed:
             return
     # Duplicate close events and REST repair share the same database identity.
+    # Concurrent upserts acquire the affected candle locks in the same order.
+    closed.sort(key=lambda row: (row["symbol"], row["interval"], row["openTime"]))
     objects = [MarketCandle(symbol=row["symbol"], interval=row["interval"],
                             open_time=row["openTime"], close_time=row["closeTime"],
                             **{field: row[wire] for wire, field in FIELD_MAP.items()}) for row in closed]
@@ -146,7 +148,7 @@ def persist(rows):
 
 def warm_history(symbol, interval, before=None, *, prewarm=False):
     """A shared, limit-independent hot window, also populated at startup."""
-    revision_key = f"market:revision:{symbol}:{interval}"
+    revision_key = history_cache.revision_key(symbol, interval)
     revision = cache.get(revision_key, "initial")
     key = f"market:history:v4:{symbol}:{interval}:{before or 'latest'}:{revision}"
     def read_window():
@@ -367,22 +369,6 @@ def repair_recent_minute_gaps(symbol, *, now=None):
                     reaggregate_parent_buckets(symbol, start, end + 1, now=now)
                     return len(rows)
         return 0
-    finally:
-        close_old_connections()
-
-
-def prune_history(*, now=None, batch_size=2000):
-    now = int(time.time()*1000) if now is None else now
-    close_old_connections()
-    try:
-        for interval, days in RETENTION_DAYS.items():
-            cutoff = candle_retention_cutoff(now, interval, days)
-            for _ in range(100):
-                ids = list(MarketCandle.objects.filter(interval=interval, open_time__lt=cutoff)
-                    .order_by("open_time").values_list("id", flat=True)[:batch_size])
-                if not ids:
-                    break
-                MarketCandle.objects.filter(id__in=ids).delete()
     finally:
         close_old_connections()
 

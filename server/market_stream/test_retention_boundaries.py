@@ -31,18 +31,19 @@ class CandleRetentionBoundaryTests(TestCase):
             expected.update(((interval, cutoff), (interval, cutoff + width)))
         return expected
 
-    def test_collector_keeps_the_intersecting_bar_for_all_configured_intervals(self):
+    def test_candle_cleanup_uses_repair_retention_and_keeps_the_intersecting_bar(self):
         expected = self.seed_boundaries(service.RETENTION_DAYS)
-        service.prune_history(now=int(self.now.timestamp() * 1000), batch_size=1)
+        removed = retention.purge_old_candles(now=int(self.now.timestamp() * 1000), batch_size=1)
+        self.assertEqual(removed, len(service.RETENTION_DAYS))
         self.assertSetEqual(set(MarketCandle.objects.values_list("interval", "open_time")), expected)
 
-    def test_daily_purge_uses_its_own_retention_days_and_keeps_the_intersecting_bar(self):
-        expected = self.seed_boundaries(retention.CANDLE_RETENTION_DAYS)
-        with patch.object(retention.timezone, "now", return_value=self.now):
-            self.assertEqual(retention.purge_old_candles(), len(retention.CANDLE_RETENTION_DAYS))
-        self.assertSetEqual(set(MarketCandle.objects.values_list("interval", "open_time")), expected)
+    def test_daily_business_cleanup_does_not_purge_candles(self):
+        self.seed_boundaries(service.RETENTION_DAYS)
+        before = MarketCandle.objects.count()
+        self.assertSetEqual(set(retention.purge_business_logs()), {"diagnostics", "account_flows", "auth_artifacts"})
+        self.assertEqual(MarketCandle.objects.count(), before)
 
-    def test_repair_accepts_the_same_oldest_minute_retained_by_both_cleanup_jobs(self):
+    def test_repair_accepts_the_same_oldest_minute_retained_by_cleanup(self):
         interval = "1m"
         now_ms = int(self.now.timestamp() * 1000)
         oldest = now_ms - 7 * 86_400_000 - 30_000

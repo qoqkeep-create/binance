@@ -10,7 +10,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from django.conf import settings
-from django.db import transaction
+from django.db import connection, transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
@@ -102,6 +102,19 @@ def catalog_response(available):
 
 def published_universe():
     return MarketCapitalization.objects.filter(pk="coingecko").values_list("universe", flat=True).first() or []
+
+
+def published_universe_for_write():
+    """Keep publication behind this transaction without serializing candle writers."""
+    if not connection.in_atomic_block:
+        raise transaction.TransactionManagementError("Market universe write checks require a transaction")
+    if connection.vendor != "mysql":
+        return published_universe()
+    table = connection.ops.quote_name(MarketCapitalization._meta.db_table)
+    with connection.cursor() as cursor:
+        cursor.execute(f"SELECT `universe` FROM {table} WHERE `key` = %s LOCK IN SHARE MODE", ["coingecko"])
+        row = cursor.fetchone()
+    return json.loads(row[0]) if row else []
 
 
 def universe_payload():

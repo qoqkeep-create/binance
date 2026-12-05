@@ -85,9 +85,13 @@ def has_latest_reader(symbol, interval):
         return False
 
 
+def revision_key(symbol, interval):
+    return f"market:revision:{symbol}:{interval}"
+
+
 def invalidate(symbol, interval):
     """Called after SQL commit; replace revision and reclaim bounded old windows."""
-    key = f"market:revision:{symbol}:{interval}"
+    key = revision_key(symbol, interval)
     revision = uuid4().hex
     if settings.USE_REDIS_CACHE:
         redis_client().eval(INVALIDATE, 2, cache.make_key(key), cache.make_key(INDEX),
@@ -100,7 +104,7 @@ def invalidate(symbol, interval):
 def purge_symbols(symbols, intervals):
     if not symbols:
         return
-    revisions = {f"market:revision:{symbol}:{interval}": uuid4().hex
+    revisions = {revision_key(symbol, interval): uuid4().hex
                  for symbol in symbols for interval in intervals}
     cache.set_many(revisions, 86400)
     if not settings.USE_REDIS_CACHE:

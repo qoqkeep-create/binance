@@ -1,8 +1,8 @@
 """行情与业务数据的保留窗口清理。
 
 清理只针对可再生的历史/诊断/投递日志，绝不触碰交易订单、持仓、
-资金账本与通知事件主表。scheduler 每日调用 purge_all()，也可用
-manage.py purge_retention 手动执行首次清理。
+资金账本与通知事件主表。采集器清理 K 线，调度器清理业务日志及认证记录。
+manage.py purge_retention 可手动执行整套策略。
 """
 
 from datetime import timedelta
@@ -11,7 +11,7 @@ import time
 
 from django.conf import settings
 from django.core.cache import cache
-from django.db import connection, transaction
+from django.db import close_old_connections, connection, transaction
 from django.utils import timezone
 
 from market_stream.core import candle_retention_cutoff
@@ -24,26 +24,6 @@ if "mobile" in settings.INSTALLED_APPS:
 else:
     AccountInbox = AccountOutbox = None
 
-# 采集器按 service.RETENTION_DAYS 清理 1d/3d/1w 等周期。
-CANDLE_RETENTION_DAYS = {
-    "1m": 7,
-    "3m": 30,
-    "5m": 30,
-    "15m": 90,
-    "30m": 90,
-    "1h": 180,
-    "2h": 365,
-    "4h": 365,
-    "8h": 365,
-    "12h": 365,
-    "16h": 365,
-}
-
-# 信号模块（日本探测机）需要滚动保留 1 年数据供历史溯源筛查，
-# 覆盖信号周期保留窗口为 365 天；首尔看盘不受影响。
-if getattr(settings, "SIGNAL_MODULE_ONLY", False):
-    CANDLE_RETENTION_DAYS = {**CANDLE_RETENTION_DAYS, "15m": 365, "1h": 365, "4h": 365}
-
 # 已完成的历史任务由 market_stream.repair 每日清理（保留 1 天），此处不再重复。
 CHART_REPORT_RETENTION_DAYS = 7
 
@@ -53,21 +33,30 @@ CANDLE_BATCH_SIZE = 900
 log = logging.getLogger(__name__)
 
 
-def purge_old_candles() -> int:
-    """按周期窗口分批删除过期 K 线，返回删除行数。"""
+def purge_old_candles(*, now=None, batch_size=2000) -> int:
+    """Use the same retention windows as history repair and bound each pass."""
+    from market_stream.service import RETENTION_DAYS
+
+    now = int(time.time() * 1000) if now is None else now
     total = 0
-    now = int(timezone.now().timestamp() * 1000)
-    for interval, days in CANDLE_RETENTION_DAYS.items():
-        cutoff = candle_retention_cutoff(now, interval, days)
-        while True:
-            qs = MarketCandle.objects.filter(interval=interval, open_time__lt=cutoff)
-            batch = list(qs.values_list("id", flat=True)[:CANDLE_BATCH_SIZE])
-            if not batch:
-                break
-            deleted, _ = MarketCandle.objects.filter(id__in=batch).delete()
-            total += deleted
-            if len(batch) < CANDLE_BATCH_SIZE:
-                break
+    recycle_connection = not connection.in_atomic_block
+    if recycle_connection:
+        close_old_connections()
+    try:
+        for interval, days in RETENTION_DAYS.items():
+            cutoff = candle_retention_cutoff(now, interval, days)
+            expired = MarketCandle.objects.filter(interval=interval, open_time__lt=cutoff)
+            for _ in range(100):
+                ids = list(expired.order_by("open_time").values_list("id", flat=True)[:batch_size])
+                if not ids:
+                    break
+                deleted, _ = MarketCandle.objects.filter(id__in=ids).delete()
+                total += deleted
+                if len(ids) < batch_size:
+                    break
+    finally:
+        if recycle_connection:
+            close_old_connections()
     return total
 
 
@@ -135,9 +124,9 @@ def purge_measure_symbols() -> int:
 def purge_outside_universe(universe) -> int:
     """Delete only reproducible candles and their repair/cache state."""
     from market_stream import history_cache
-    from market_stream.catalog import BUSINESS_UNIVERSE_LIMIT, published_universe
+    from market_stream.catalog import BUSINESS_UNIVERSE_LIMIT, published_universe, published_universe_for_write
     from market_stream.core import INTERVAL_MS
-    from market_stream.models import MarketCapitalization, MarketHistoryTask, MarketSymbol
+    from market_stream.models import MarketHistoryTask, MarketSymbol
 
     selected = set(universe)
     if len(selected) != BUSINESS_UNIVERSE_LIMIT or published_universe() != universe:
@@ -149,8 +138,7 @@ def purge_outside_universe(universe) -> int:
     for index, symbol in enumerate(sorted(stored - selected), 1):
         while True:
             with transaction.atomic():
-                current = MarketCapitalization.objects.select_for_update().values_list("universe", flat=True).get(pk="coingecko")
-                if current != universe:
+                if published_universe_for_write() != universe:
                     return total
                 ids = list(MarketCandle.objects.filter(symbol=symbol).order_by("interval", "open_time")
                            .values_list("id", flat=True)[:CANDLE_BATCH_SIZE])
@@ -163,8 +151,7 @@ def purge_outside_universe(universe) -> int:
         if index % 25 == 0:
             log.info("Market universe cleanup progress symbols=%s rows=%s", index, total)
     with transaction.atomic():
-        current = MarketCapitalization.objects.select_for_update().values_list("universe", flat=True).get(pk="coingecko")
-        if current != universe:
+        if published_universe_for_write() != universe:
             return total
         MarketHistoryTask.objects.exclude(symbol__in=selected).delete()
     history_cache.purge_symbols(targets, INTERVAL_MS)
@@ -177,12 +164,17 @@ def purge_outside_universe(universe) -> int:
     return total
 
 
-def purge_all() -> dict:
-    counts = {
-        "candles": purge_old_candles(),
+def purge_business_logs() -> dict:
+    return {
         "diagnostics": purge_old_diagnostics(),
         "account_flows": purge_old_account_flows(),
         "auth_artifacts": purge_old_auth_artifacts(),
+    }
+
+
+def purge_all() -> dict:
+    return {
+        "candles": purge_old_candles(),
+        **purge_business_logs(),
         "measure_symbols": purge_measure_symbols(),
     }
-    return counts
