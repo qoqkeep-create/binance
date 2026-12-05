@@ -7,7 +7,7 @@ function equal(actual: unknown, expected: unknown, message: string) {
 }
 function row(symbol: string, interval: string, time: number, type = EMA144_TOUCH_TYPE): SignalRow {
   return { symbol, interval, trigger_time: time, signal_type: type, direction: "long", name: "翻多首触 EMA144",
-    rule_version: "6", level: 144, touch_levels: [144], price: 100, score: 100, bars_since_flip: 1,
+    rule_version: "7", level: 144, touch_levels: [144], price: 100, score: 100, bars_since_flip: 1,
     supertrend_flip_time: time - 2, trigger_open_time: time - 1,
     ohlc: { open: 100, high: 101, low: 98, close: 100 }, ema21: 101, ema55: 102, ema144: 99, ema_spread: 3,
     parameters: { emaFast: 21, emaMid: 55, emaSlow: 144, supertrendPeriod: 10, supertrendMultiplier: 6, supertrendLookback: 30 } };
@@ -65,7 +65,7 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
   const legacyShort = { ...short, rule_version: "5", touch_levels: undefined };
   equal(signalIdentity(current), signalIdentity(legacyLong), "the same long candle retains stars and notification receipts after the upgrade");
   for (const hit of [current, short, combined, later]) {
-    equal(signalIdentity({ ...hit, rule_version: "7" }), signalIdentity(hit), "unchanged candles retain their stars and receipts under the relaxed rule");
+    equal(signalIdentity({ ...hit, rule_version: "6" }), signalIdentity(hit), "unchanged candles retain their stars and receipts under the relaxed rule");
   }
   equal(signalIdentity(short), signalIdentity(legacyShort), "the same short EMA55 candle retains receipts");
   equal(signalIdentity(combined), signalIdentity(legacyShort), "a combined EMA55/144 candle retains the old EMA55 receipt");
@@ -215,7 +215,7 @@ console.log("signals: four-period merge, identity, sorting, filters, response va
     assert(failed, "malformed symbol cannot start an archive request");
   }
   const items = [row("BTCUSDT", "1d", 1000), row("ETHUSDT", "15m", 500)];
-  const progress = { status: "running", rule_version: "6", total_series: 4, completed_series: 2, matched_signals: 2, processed_bars: 40,
+  const progress = { status: "running", rule_version: "7", total_series: 4, completed_series: 2, matched_signals: 2, processed_bars: 40,
     window_from_ms: null, window_to_ms: null, covered_from_ms: null, covered_to_ms: null };
   const urls: URL[] = [];
   await withFetch(async (input, init) => {

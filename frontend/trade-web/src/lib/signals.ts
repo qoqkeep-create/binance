@@ -36,7 +36,7 @@ export interface SignalRow {
 export const ST_EMA_WICK_TYPE = "st-ema-wick-pullback";
 export const MACD_REVERSAL_TYPE = "st-macd-reversal";
 export const EMA144_TOUCH_TYPE = "st-ema144-touch";
-export const EMA144_TOUCH_VERSION = "6";
+export const EMA144_TOUCH_VERSION = "7";
 export const FIRST_TOUCH_NAME = "趋势翻转首次回踩";
 export const SIGNAL_TYPES = [{ id: EMA144_TOUCH_TYPE, name: FIRST_TOUCH_NAME }];
 export const FIRST_TOUCH_DESCRIPTION = "Supertrend 翻转后的第 1～30 根已收盘 K 线中，翻多时 EMA21 > EMA144，首次触及 EMA144 提醒一次。翻空时 EMA21 < EMA55，EMA55 和 EMA144 各自首次触及时提醒一次。同一根 K 线首次触及两条均线时合并提醒。影线或实体触及均有效。";
@@ -106,7 +106,9 @@ export function readNotificationSignal(value: unknown): SignalRow | undefined {
   if (typeof row.interval !== "string") return;
   const legacy = row.signal_type === EMA144_TOUCH_TYPE && row.rule_version === "5" && row.level === (row.direction === "long" ? 144 : 55);
   const data = legacy ? { ...row, rule_version: EMA144_TOUCH_VERSION, touch_levels: [row.level] } : row;
-  return validateSignalRows([data], row.interval)[0];
+  const current = data.signal_type === EMA144_TOUCH_TYPE && data.rule_version === "6"
+    ? { ...data, rule_version: EMA144_TOUCH_VERSION } : data;
+  return validateSignalRows([current], row.interval)[0];
 }
 
 /** New-rule markers use the recorded candle extreme and exact open time; legacy markers retain their price placement. */

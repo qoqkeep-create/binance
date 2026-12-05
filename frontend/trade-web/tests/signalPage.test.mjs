@@ -31,4 +31,11 @@ assert(rail.includes("onClick={onOpenArchive}") && app.includes('setSignalView("
 assert(!/usePreference|useSignalNotifier|tradeApi|fetchRecentSignals|signalWatchlist/.test(archive) && !notifier.includes("fetchSignalArchive"),
   "archive results cannot enter live alerts, watchlists, or trade actions");
 
+const detector = readFileSync(new URL("../../../server/signal_engine/first_touch.py", import.meta.url), "utf8");
+const signalReader = readFileSync(new URL("../src/lib/signals.ts", import.meta.url), "utf8");
+const emittedVersion = detector.match(/^RULE_VERSION = "(\d+)"$/m)?.[1];
+const displayedVersion = signalReader.match(/^export const EMA144_TOUCH_VERSION = "(\d+)";$/m)?.[1];
+assert(emittedVersion !== undefined && emittedVersion === displayedVersion,
+  "The Web validator must accept the current rule version emitted by the signal API");
+
 console.log("signal page: scoped structure and unified visual contract passed");
