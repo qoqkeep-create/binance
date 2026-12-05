@@ -176,6 +176,21 @@ class LiveCloseTests(TestCase):
             worker.step()
         self.assertNotIn(add, worker.starts)
 
+    def test_retired_symbol_is_dropped_even_with_a_stale_scope_and_retry(self):
+        retired = ("OTHERUSDT", "15m")
+        worker = LiveScanner()
+        worker.starts = {self.key[0]: 0, retired[0]: 0}
+        worker.live_since = 0
+        worker.failures[retired] = (100, 1)
+        worker.next_check, worker.last_check, worker.config_check = 10_000, 100, 10_000
+        live_queue.enqueue([retired, self.key])
+        with patch.object(patterns, "advance_symbol", return_value=(0, None)) as advance, \
+                patch("signal_engine.scan.time.monotonic", return_value=102):
+            self.assertTrue(worker.step())
+
+        self.assertEqual([call.args for call in advance.call_args_list], [self.key])
+        self.assertNotIn(retired, worker.failures)
+
     def test_burst_is_bounded_and_one_failed_series_does_not_block_others(self):
         worker = LiveScanner()
         symbols = [f"COIN{n}USDT" for n in range(40)]
