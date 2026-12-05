@@ -1,3 +1,12 @@
+## 每周市值前 100 发布（2026-12-05，北京时间）
+
+源码 `97c3305878dd256650142d4ddf63cdd0264ea9a0`。47.80.22.243（首尔服务器）18:45:15 启用 `integrated-quick-97c3305`，8.216.45.0（日本服务器）18:51:43 启用 `integrated-signal-97c3305`。两地均应用 `market_stream.0010_marketcapitalization_universe`，MySQL 和 Redis 容器保持原实例。切换后两地数据库、迁移及调度健康检查通过。
+
+- 47.80.22.243（首尔服务器）迁移前备份为 `/opt/trade-tools-integrated/backups/integrated-quick-97c3305/database.sql.gz`，557,433,890 字节，SHA-256 `3a7d08e9967bb95263794e70df36f2a7dd6acf5ee6577b73db16bbca5636211c`。
+- 8.216.45.0（日本服务器）迁移前备份为 `/opt/trade-tools-integrated/backups/integrated-signal-97c3305/database.sql.gz`，1,179,873,252 字节，SHA-256 `db12929e6b792723fa7492bb88faf6c888d3c3755696889dd3e604228185a086`。
+
+47.80.22.243（首尔服务器）的域名和 IP 入口发布相同的有序名单。8.216.45.0（日本服务器）已从该入口同步，名单 SHA-256 均为 `a6a0e2e4c4d0c2864d8bdc6c01ca19aca86d6c762b6dd13a9d4783324a440dec`。两台采集器均订阅榜内 100 个活跃 USDT 永续合约，100 个合约均有已存 K 线和维护补线任务，榜外补线任务均为零。两台独立数据库按批清理榜外历史，首尔验收时已有部分币种的榜外历史清空，清理仍在后台进行。
+
 ## 收线事件、历史归档与生产复核（2026-12-05，北京时间）
 
 8.216.45.0（日本服务器）已切换到 `integrated-signal-b2e956d`，47.80.22.243（首尔服务器）的 Web 已切换到与当前工作区同源的 `trade-web-20261205-signal-period-hit-8acac5e`。首尔交易服务仍运行 `integrated-quick-70426e9`，切换 Web 未重启交易容器。两台基础设施容器均未替换。
