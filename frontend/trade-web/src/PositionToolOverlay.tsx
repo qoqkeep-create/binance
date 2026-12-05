@@ -184,6 +184,7 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
   const [dragHandle, setDragHandle] = useState<{ id: string; handle: ResizeHandle } | null>(null);
   const [moveDrag, setMoveDrag] = useState<MoveDrag | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [hoveredPositionId, setHoveredPositionId] = useState<string | null>(null);
   const [selectedLineId, setSelectedLineId] = useState<string | null>(null);
   const [lineMenu, setLineMenu] = useState<{ id: string; kind: "width" | "lineStyle" | "color" } | null>(null);
   const [lineDefaults, setLineDefaults] = useState<LineDefaults>(readLineDefaults);
@@ -279,6 +280,7 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
     setToolState((state) => ({ ...state, positions: [] }));
     setChartLines([]);
     setSelectedId(null);
+    setHoveredPositionId(null);
     setSelectedLineId(null);
     setLineMenu(null);
     setDraft(null);
@@ -316,6 +318,23 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
     const p = yToPrice(point.y);
     if (t === null || p === null) return null;
     return { t, p };
+  }
+  function positionAtPointer(event: MouseEvent, padding = 0) {
+    const point = pixelPoint(event);
+    if (!point) return undefined;
+    // Later drawings paint above earlier ones.
+    const positions = liveRef.current.positions;
+    for (let index = positions.length - 1; index >= 0; index -= 1) {
+      const position = positions[index];
+      const x1 = timeToX(position.startTime);
+      const x2 = timeToX(position.endTime);
+      const yTop = priceToY(Math.max(position.entryPrice, position.targetPrice, position.stopPrice));
+      const yBottom = priceToY(Math.min(position.entryPrice, position.targetPrice, position.stopPrice));
+      if (x1 === null || x2 === null || yTop === null || yBottom === null) continue;
+      if (point.x >= x1 - padding && point.x <= Math.max(x2, x1 + 8) + padding
+          && point.y >= yTop - padding && point.y <= yBottom + padding) return position;
+    }
+    return undefined;
   }
   useEffect(() => {
     const down = (event: MouseEvent) => {
@@ -363,14 +382,7 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
         return;
       }
       if (live.readOnly) return;
-      const hit = live.positions.find((pos) => {
-        const x1 = timeToX(pos.startTime); const x2 = timeToX(pos.endTime);
-        const yTop = priceToY(Math.max(pos.entryPrice, pos.targetPrice, pos.stopPrice));
-        const yBottom = priceToY(Math.min(pos.entryPrice, pos.targetPrice, pos.stopPrice));
-        const px = pixelPoint(event);
-        if (x1 === null || x2 === null || yTop === null || yBottom === null || !px) return false;
-        return px.x >= x1 && px.x <= Math.max(x2, x1 + 8) && px.y >= yTop && px.y <= yBottom;
-      });
+      const hit = positionAtPointer(event);
       if (hit) {
         event.preventDefault();
         setSelectedId(hit.id);
@@ -385,12 +397,36 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
     const stopDown = listenChartPointer("down", down);
     const stopMove = listenChartPointer("move", handlePointerMove);
     const stopUp = listenChartPointer("up", handlePointerUp);
-    return () => { stopDown(); stopMove(); stopUp(); };
+    const clearHover = () => setHoveredPositionId(null);
+    const leaveWindow = (event: PointerEvent) => {
+      if (!event.relatedTarget) clearHover();
+    };
+    window.addEventListener("blur", clearHover);
+    window.addEventListener("pointerout", leaveWindow);
+    return () => {
+      stopDown();
+      stopMove();
+      stopUp();
+      window.removeEventListener("blur", clearHover);
+      window.removeEventListener("pointerout", leaveWindow);
+    };
   }, []);
 
-  function handlePointerMove(event: { clientX: number; clientY: number }) {
+  function handlePointerMove(event: MouseEvent) {
     const live = liveRef.current;
-    if (!live.dragHandle && !live.moveDrag && !live.lineDrag && !live.draft) return;
+    if (!live.dragHandle && !live.moveDrag && !live.lineDrag && !live.draft) {
+      const touch = "pointerType" in event && event.pointerType === "touch";
+      const target = event.target;
+      const stage = surfaceRef.current?.closest(".kline-stage");
+      const canHover = !touch && !live.activeTool && !live.activeLineTool
+        && target instanceof Element && stage?.contains(target) && inSurface(event)
+        && !target.closest(".position-tool-detail, .chart-line-editor, .kline-click-menu, .pane-hide-indicator");
+      // The handles and edge hit areas extend six pixels outside the box.
+      const hovered = canHover ? positionAtPointer(event, 6) : undefined;
+      setHoveredPositionId(hovered?.id ?? null);
+      return;
+    }
+    setHoveredPositionId(null);
     const point = dataPoint(event);
     if (live.dragHandle) {
       if (!point) return;
@@ -523,20 +559,20 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
         const bottomHandle: "targetY" | "stopY" = topHandle === "targetY" ? "stopY" : "targetY";
         const topHandleY = Math.min(yTarget, yStop);
         const bottomHandleY = Math.max(yTarget, yStop);
-        const interactive = selected;
+        const showDetails = selected || (!activeTool && !activeLineTool && position.id === hoveredPositionId);
         return <div key={position.id} className={`position-tool-drawing ${position.direction} ${selected ? "is-selected" : ""}`} style={{ left, width }}>
           <div className="position-tool-zone target" style={{ top: targetTop, height: targetHeight }} /><div className="position-tool-zone stop" style={{ top: stopTop, height: stopHeight }} />
           <div className="position-tool-edge left-edge" style={{ top: boxTop, height: boxHeight }} {...toolPress((event) => beginHandle(event, position.id, "leftX"))} />
           <div className="position-tool-edge right-edge" style={{ top: boxTop, height: boxHeight }} {...toolPress((event) => beginHandle(event, position.id, "rightX"))} />
           <div className="position-tool-line entry" style={{ top: `${yEntry}px` }} {...toolPress((event) => beginHandle(event, position.id, "entryY"))} />
           <div className={`position-tool-line target-line ${topHandle === "targetY" ? "label-above" : "label-below"}`} style={{ top: `${yTarget}px` }} {...toolPress((event) => beginHandle(event, position.id, "targetY"))}>
-            {interactive && <span>止盈 {formatPrice(metrics.targetPrice)}</span>}
+            {showDetails && <span>止盈 {formatPrice(metrics.targetPrice)}</span>}
           </div>
           <div className={`position-tool-line stop-line ${topHandle === "stopY" ? "label-above" : "label-below"}`} style={{ top: `${yStop}px` }} {...toolPress((event) => beginHandle(event, position.id, "stopY"))}>
-            {interactive && <span>止损 {formatPrice(metrics.stopPrice)}</span>}
+            {showDetails && <span>止损 {formatPrice(metrics.stopPrice)}</span>}
           </div>
-          <div className="position-tool-stats" style={{ top: `${yEntry}px` }}>入场 {formatPrice(metrics.entryPrice)} · RR {metrics.riskReward.toFixed(2)} · {formatMoney(metrics.openPnl)}</div>
-          {selected && !previewPosition && <div className="position-tool-handles">
+          {(showDetails || position === previewPosition) && <div className="position-tool-stats" style={{ top: `${yEntry}px` }}>入场 {formatPrice(metrics.entryPrice)} · RR {metrics.riskReward.toFixed(2)} · {formatMoney(metrics.openPnl)}</div>}
+          {showDetails && !readOnly && !previewPosition && <div className="position-tool-handles">
             <button type="button" className="position-tool-resize-handle top-left" style={{ top: `${topHandleY}px` }} aria-label="调整上方高度" {...toolPress((event) => beginHandle(event, position.id, topHandle))} />
             <button type="button" className="position-tool-resize-handle bottom-left" style={{ top: `${bottomHandleY}px` }} aria-label="调整下方高度" {...toolPress((event) => beginHandle(event, position.id, bottomHandle))} />
             <button type="button" className="position-tool-resize-handle middle-left" style={{ top: `${yEntry}px` }} aria-label="自由移动左点" {...toolPress((event) => beginHandle(event, position.id, "leftFree"))} />
