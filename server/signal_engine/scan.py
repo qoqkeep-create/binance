@@ -67,6 +67,7 @@ class LiveScanner:
 
     def step(self):
         from itertools import islice
+        from market_stream.catalog import published_universe
         from signal_engine import live_queue, patterns, ema
         from redis.exceptions import RedisError
         now_ms = int(time.time() * 1000)
@@ -102,10 +103,12 @@ class LiveScanner:
                 self.ready.setdefault(key, None)
         deadline = time.monotonic() + self.STEP_SECONDS
         worked = False
-        for key in list(islice(self.ready, self.BATCH)):
+        batch = list(islice(self.ready, self.BATCH))
+        allowed = set(published_universe()) if batch else set()
+        for key in batch:
             del self.ready[key]
             symbol, interval = key
-            if symbol not in self.starts or interval not in ema.INTERVALS:
+            if symbol not in allowed or symbol not in self.starts or interval not in ema.INTERVALS:
                 self.failures.pop(key, None)
                 continue
             retry_at, attempts = self.failures.get(key, (0, 0))

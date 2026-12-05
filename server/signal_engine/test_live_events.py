@@ -179,6 +179,7 @@ class LiveCloseTests(TestCase):
     def test_burst_is_bounded_and_one_failed_series_does_not_block_others(self):
         worker = LiveScanner()
         symbols = [f"COIN{n}USDT" for n in range(40)]
+        publish_fixture_universe(*symbols)
         worker.starts = dict.fromkeys(symbols, 0)
         worker.scope = "all"
         worker.live_since = 0

@@ -47,6 +47,9 @@ def run_history_step():
         return _start_run(monitor) if monitor else False
     if run["completed_series"] == run["total_series"]:
         return False
+    symbols = ema._scope_symbols("all")
+    if not symbols:
+        return False
     now_ms = int(time.time() * 1000)
     with transaction.atomic():
         # Lock only the archive; live checkpoints and candle writers are independent.
@@ -55,8 +58,9 @@ def run_history_step():
         ).first()
         if run is None:
             return False
-        series = PatternHistorySeries.objects.filter(run=run, done=False, retry_after_ms__lte=now_ms).order_by(
-            "pages", "id").first()
+        series = PatternHistorySeries.objects.filter(
+            run=run, symbol__in=symbols, done=False, retry_after_ms__lte=now_ms,
+        ).order_by("pages", "id").first()
         if series is None:
             return False
         previous_failures = series.failures

@@ -56,7 +56,6 @@ class HistoricalReplayTests(TestCase):
         self.activate()
         with patch.object(history_jobs, "PAGE_BARS", 75), patch.object(ema, "HISTORY_DAYS", 1):
             self.assertTrue(history_jobs.run_history_step())
-            self.symbols.return_value = ["NEWUSDT"]
             self.assertTrue(history_jobs.run_history_step())
             self.assertFalse(history_jobs.run_history_step())  # shared minimum interval, even across workers
             series = PatternHistorySeries.objects.get(symbol="BTCUSDT", interval="15m")
@@ -79,6 +78,16 @@ class HistoricalReplayTests(TestCase):
         self.assertFalse(PatternSignal.objects.exists())
         self.assertFalse(PatternScanState.objects.exists())
         self.assertFalse(PatternHistorySeries.objects.exclude(state={}).exists())
+
+    def test_existing_archive_skips_retired_symbols_and_keeps_their_cursor(self):
+        self.activate()
+        self.assertTrue(history_jobs.run_history_step())
+        self.symbols.return_value = ["空USDT"]
+        with patch.object(history_jobs, "_replay_page", wraps=history_jobs._replay_page) as replay:
+            self.finish()
+        self.assertEqual(replay.call_count, len(ema.INTERVALS))
+        self.assertTrue(all(call.args[1].symbol == "空USDT" for call in replay.call_args_list))
+        self.assertFalse(PatternHistorySeries.objects.filter(symbol="BTCUSDT", pages__gt=0).exists())
 
     def test_close_on_activation_boundary_is_only_a_live_observation(self):
         self.store()
