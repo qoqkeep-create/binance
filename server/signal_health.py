@@ -111,7 +111,10 @@ def check_api(*, host=None, port=None):
 
 
 def main(argv=None):
-    component = (sys.argv if argv is None else argv)[1]
+    args = sys.argv[1:] if argv is None else argv
+    if len(args) != 1 or args[0] not in ("market", "scheduler", "api"):
+        return 2
+    component = args[0]
     try:
         healthy = check_api() if component == "api" else check_worker(component)
     except Exception:

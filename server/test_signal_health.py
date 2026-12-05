@@ -61,3 +61,10 @@ class SignalHealthTests(unittest.TestCase):
         factory.assert_called_once_with("127.0.0.1", 8787, timeout=0.5)
         factory.return_value.request.assert_called_once_with(
             "GET", "/v1/health/api", headers={"Host": "localhost"})
+
+    @patch("signal_health.http.client.HTTPConnection")
+    def test_api_probe_fails_closed_on_http_unready_or_timeout(self, factory):
+        factory.return_value.getresponse.return_value.status = 503
+        self.assertFalse(signal_health.check_api())
+        factory.return_value.request.side_effect = TimeoutError()
+        self.assertEqual(signal_health.main(["api"]), 1)
