@@ -48,6 +48,38 @@ class HistoricalReplayTests(TestCase):
         self.assertEqual(response.status_code, 200)
         return response.json()["data"]
 
+    def test_recent_list_opt_in_merges_current_archive_without_replaying_notifications(self):
+        monitor = self.activate()
+        now = int(self.clock.return_value * 1000)
+        cutoff = now - ema.RECENT_SIGNAL_WINDOW_MS
+        run = PatternHistoryRun.objects.create(monitor=monitor, window_from_ms=0,
+                                               window_to_ms=self.boundary, total_series=8)
+
+        def archive(stamp, *, symbol="BTCUSDT", interval="15m"):
+            PatternHistorySignal.objects.create(run=run, symbol=symbol, interval=interval,
+                                                direction="short", trigger_time=stamp,
+                                                payload={"trigger_time": stamp})
+
+        archive(cutoff - 1)
+        archive(cutoff)
+        archive(self.boundary - 1)
+        archive(self.boundary)
+        archive(self.boundary - 2, symbol="OFFLISTUSDT")
+        archive(self.boundary - 3, interval="1h")
+        PatternSignal.objects.create(symbol="BTCUSDT", interval="15m", signal_type=SIGNAL_TYPE,
+                                     rule_version=RULE_VERSION, flip_open_time=self.boundary - DURATION,
+                                     trigger_open_time=self.boundary, trigger_time=now, live_since=self.boundary,
+                                     payload={"trigger_time": now})
+
+        def recent(**params):
+            response = self.client.get("/v1/signal/list", {"interval": "15m", **params})
+            self.assertEqual(response.status_code, 200)
+            return [row["trigger_time"] for row in response.json()["data"]["items"]]
+
+        self.assertEqual(recent(), [now])
+        with patch.object(patterns, "history_scan", side_effect=AssertionError("display must not rescan candles")):
+            self.assertEqual(recent(include_history="1"), [now, self.boundary - 1, cutoff])
+
     def test_only_scheduler_starts_fixed_one_time_universe_and_restart_resumes_bounded_pages(self):
         self.store()
         self.assertEqual(self.api()["progress"]["status"], "pending")

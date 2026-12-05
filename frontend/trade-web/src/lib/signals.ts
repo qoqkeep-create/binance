@@ -123,7 +123,7 @@ export function signalRowToMarker(row: SignalRow): SignalMarker {
 }
 
 /** The public signal service accepts one interval; every request has a bounded lifetime. */
-export async function fetchSignalList(interval: string, signal?: AbortSignal): Promise<SignalRow[]> {
+export async function fetchSignalList(interval: string, signal?: AbortSignal, { includeHistory = false } = {}): Promise<SignalRow[]> {
   if (!validInterval(interval)) throw new Error("信号周期不正确。");
   if (signal?.aborted) throw aborted();
   const controller = new AbortController();
@@ -132,7 +132,9 @@ export async function fetchSignalList(interval: string, signal?: AbortSignal): P
   let timedOut = false;
   const timer = setTimeout(() => { timedOut = true; controller.abort(); }, REQUEST_TIMEOUT_MS);
   try {
-    const response = await fetch(`${v1Path("/signal/list")}?interval=${encodeURIComponent(interval)}`, {
+    const query = new URLSearchParams({ interval });
+    if (includeHistory) query.set("include_history", "1");
+    const response = await fetch(`${v1Path("/signal/list")}?${query}`, {
       signal: controller.signal, headers: { accept: "application/json" },
     });
     const payload: unknown = await response.json().catch(() => null);
@@ -176,8 +178,8 @@ function identity(row: SignalRow) {
   return signalIdentity(row);
 }
 
-/** Latest hit per symbol/interval from all four scans, ordered globally before any UI limit. */
-export async function fetchRecentSignals(signal?: AbortSignal, intervals: readonly string[] = SIGNAL_INTERVALS): Promise<SignalRow[]> {
+/** Recent hits across the selected intervals, ordered globally before any UI limit. */
+export async function fetchRecentSignals(signal?: AbortSignal, intervals: readonly string[] = SIGNAL_INTERVALS, options?: { includeHistory?: boolean }): Promise<SignalRow[]> {
   if (signal?.aborted) throw aborted();
   const requested = [...new Set(intervals)];
   if (!requested.length || !requested.every(validInterval)) throw new Error("信号周期不正确。");
@@ -185,7 +187,7 @@ export async function fetchRecentSignals(signal?: AbortSignal, intervals: readon
   const abort = () => controller.abort();
   signal?.addEventListener("abort", abort, { once: true });
   try {
-    const groups = await Promise.all(requested.map((interval) => fetchSignalList(interval, controller.signal)));
+    const groups = await Promise.all(requested.map((interval) => fetchSignalList(interval, controller.signal, options)));
     if (signal?.aborted) throw aborted();
     const unique = new Map<string, SignalRow>();
     groups.flat().forEach((row) => { if (!unique.has(identity(row))) unique.set(identity(row), row); });

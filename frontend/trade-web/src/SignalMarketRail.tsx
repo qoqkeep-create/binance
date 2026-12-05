@@ -71,7 +71,7 @@ export default function SignalMarketRail({ notificationActions, active, selected
     const refresh = async () => {
       setRefreshing(true);
       try {
-        const rows = await fetchRecentSignals(controller.signal, intervalKey.split(","));
+        const rows = await fetchRecentSignals(controller.signal, intervalKey.split(","), { includeHistory: true });
         if (controller.signal.aborted) return;
         setItems(rows);
         setLoaded(true);

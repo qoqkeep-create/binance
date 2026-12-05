@@ -36,7 +36,7 @@ def signal_list(request):
     items = []
     if settings.SIGNAL_MODULE_ONLY:
         from signal_engine.patterns import recent_records
-        items = recent_records(interval, scope)
+        items = recent_records(interval, scope, include_history=request.GET.get("include_history") == "1")
     return _json_ok({"interval": interval, "items": items})
 
 

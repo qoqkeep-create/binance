@@ -89,6 +89,18 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
 }
 
 {
+  const modes: Array<string | null> = [];
+  await withFetch(async (input) => {
+    modes.push(new URL(String(input), "https://example.invalid").searchParams.get("include_history"));
+    return response("1h", []);
+  }, async () => {
+    await fetchRecentSignals(undefined, ["1h"]);
+    await fetchRecentSignals(undefined, ["1h"], { includeHistory: true });
+  });
+  equal(modes, [null, "1"], "archive hits require an explicit display opt-in");
+}
+
+{
   const calls: string[] = [];
   const groups: Record<string, SignalRow[]> = {
     "15m": [row("BTCUSDT", "15m", 1000), row("哈基米USDT", "15m", 4000)],

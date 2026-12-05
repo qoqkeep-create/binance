@@ -15,7 +15,7 @@ from django.db.models import OuterRef, Q, Subquery
 from market_stream.models import MarketCandle, MarketSymbol
 from signal_engine import ema
 from signal_engine.constants import WARMUP_BARS
-from signal_engine.models import PatternMonitoringStart, PatternScanState, PatternSignal
+from signal_engine.models import PatternHistorySignal, PatternMonitoringStart, PatternScanState, PatternSignal
 from signal_engine.first_touch import FirstTouchDetector, RULE_VERSION, SIGNAL_TYPE
 
 ROW_FIELDS = ("open_time", "open_price", "high_price", "low_price", "close_price", "close_time")
@@ -322,7 +322,7 @@ def pending_series(interval, live_since, symbol_starts, now_ms):
     return ready
 
 
-def recent_records(interval, scope="all", *, now_ms=None, live_since=None):
+def recent_records(interval, scope="all", *, now_ms=None, live_since=None, include_history=False):
     _japan_only()
     if live_since is None:
         monitors = PatternMonitoringStart.objects.filter(signal_type=SIGNAL_TYPE, rule_version=RULE_VERSION)
@@ -330,13 +330,25 @@ def recent_records(interval, scope="all", *, now_ms=None, live_since=None):
     if live_since is None:
         return []
     now_ms = int(time.time() * 1000) if now_ms is None else now_ms
+    cutoff = now_ms - ema.RECENT_SIGNAL_WINDOW_MS
     query = PatternSignal.objects.filter(interval=interval, signal_type=SIGNAL_TYPE, rule_version=RULE_VERSION,
                                          live_since=live_since, trigger_time__lte=now_ms,
-                                         trigger_time__gte=max(live_since, now_ms - ema.RECENT_SIGNAL_WINDOW_MS))
+                                         trigger_time__gte=max(live_since, cutoff))
     allowed = ema._scope_symbols(scope)
     if allowed is not None:
         query = query.filter(symbol__in=allowed)
-    return list(query.order_by("-trigger_time", "symbol").values_list("payload", flat=True))
+    items = list(query.order_by("-trigger_time", "symbol").values_list("payload", flat=True))
+    if include_history and cutoff < live_since:
+        historical = PatternHistorySignal.objects.filter(
+            run__monitor__signal_type=SIGNAL_TYPE, run__monitor__rule_version=RULE_VERSION,
+            run__monitor__started_at_ms=live_since, interval=interval,
+            trigger_time__gte=cutoff, trigger_time__lt=live_since, trigger_time__lte=now_ms,
+        )
+        if allowed is not None:
+            historical = historical.filter(symbol__in=allowed)
+        # The two time ranges do not overlap. The archive can be appended in order.
+        items.extend(historical.order_by("-trigger_time", "symbol").values_list("payload", flat=True))
+    return items
 
 
 def _closed_candles(symbol, interval, now_ms):
