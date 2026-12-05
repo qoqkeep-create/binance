@@ -1178,7 +1178,7 @@ final class MarketFastPathTests: XCTestCase {
         await api.closeGate()
         model.selectInterval(.oneHour)
         await model.receive(liveKline(sequence: 900, close: 106))
-        XCTAssertEqual(model.chartDataFrame?.candles.liveTail?.closePrice, 106)
+        try await waitUntil { model.chartDataFrame?.candles.liveTail?.closePrice == 106 }
         var reads = await api.reads
         XCTAssertEqual(reads, 3, "Skipped inactive events only need the small tail check")
         await model.receive(liveKline(sequence: 902, close: 107))
@@ -1218,10 +1218,11 @@ final class MarketFastPathTests: XCTestCase {
         await api.closeGate()
         model.selectInterval(.oneHour)
         await model.receive(ack(symbol: "BTCUSDT", interval: "1h"))
-        XCTAssertEqual(model.chartDataFrame?.candles.liveTail?.closePrice, 200)
+        // Forming updates publish on the next display interval.
+        try await waitUntil { model.chartDataFrame?.candles.liveTail?.closePrice == 200 }
         let history = try XCTUnwrap(model.chartDataFrame?.candles.history)
         await model.receive(liveKline(sequence: 900, close: 106))
-        XCTAssertEqual(model.chartDataFrame?.candles.liveTail?.highPrice, 110)
+        try await waitUntil { model.chartDataFrame?.candles.liveTail?.highPrice == 110 }
         XCTAssertEqual(model.chartDataFrame?.candles.liveTail?.lowPrice, 99)
         XCTAssertTrue(model.chartDataFrame?.candles.history === history,
             "Refreshing a provisional price must not rewrite closed bars")

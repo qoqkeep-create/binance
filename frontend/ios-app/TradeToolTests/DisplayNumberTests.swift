@@ -108,11 +108,16 @@ final class WebRefreshScrollViewTests: XCTestCase {
   private final class LayoutProbe {
     var measurements = 0
     var updates = 0
+    weak var view: UIView?
   }
 
   private struct ContentProbe: UIViewRepresentable {
     let probe: LayoutProbe
-    func makeUIView(context: Context) -> UIView { UIView() }
+    func makeUIView(context: Context) -> UIView {
+      let view = UIView()
+      probe.view = view
+      return view
+    }
     func updateUIView(_ uiView: UIView, context: Context) { probe.updates += 1 }
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UIView, context: Context) -> CGSize? {
       probe.measurements += 1
@@ -124,6 +129,15 @@ final class WebRefreshScrollViewTests: XCTestCase {
     ((view as? T).map { [$0] } ?? []) + view.subviews.flatMap { descendants($0, type) }
   }
 
+  private func mount(_ host: UIViewController) throws -> UIWindow {
+    let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let window = UIWindow(windowScene: scene)
+    window.frame = CGRect(x: 0, y: 0, width: 390, height: 700)
+    window.rootViewController = host
+    window.makeKeyAndVisible()
+    return window
+  }
+
   private func settle(_ window: UIWindow) async {
     for _ in 0..<3 {
       window.layoutIfNeeded()
@@ -131,8 +145,19 @@ final class WebRefreshScrollViewTests: XCTestCase {
     }
   }
 
+  private func waitForLayout(in window: UIWindow, until condition: () -> Bool) async throws -> Bool {
+    let clock = ContinuousClock()
+    let deadline = clock.now + .seconds(3)
+    repeat {
+      window.layoutIfNeeded()
+      if condition() { return true }
+      try await Task.sleep(for: .milliseconds(20))
+    } while clock.now < deadline
+    return condition()
+  }
+
   private func releasePull(_ scroll: UIScrollView, distance: CGFloat, in host: UIView) {
-    scroll.contentOffset.y = -distance
+    scroll.contentOffset.y = -scroll.adjustedContentInset.top - distance
     let pan = scroll.panGestureRecognizer
     let action = Selector(("panChanged:"))
     pan.state = .ended
@@ -141,15 +166,18 @@ final class WebRefreshScrollViewTests: XCTestCase {
     }
   }
 
+  private func restingContentTop(_ content: UIView, in scroll: UIScrollView) -> CGFloat {
+    // Measure the actual SwiftUI content relative to the resting viewport.
+    content.convert(CGPoint.zero, to: scroll).y + scroll.adjustedContentInset.top
+  }
+
   func testOrdinaryScrollingKeepsContentLayoutAndNeverReads() async throws {
     let probe = LayoutProbe()
     var reads = 0
     let root = WebRefreshScrollView { ContentProbe(probe: probe) }.webRefreshable { reads += 1 }
     let host = UIHostingController(rootView: root)
-    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 700))
-    window.rootViewController = host
-    window.makeKeyAndVisible()
-    defer { window.isHidden = true }
+    let window = try mount(host)
+    defer { window.isHidden = true; window.rootViewController = nil }
     await settle(window)
     let scroll = try XCTUnwrap(descendants(host.view, UIScrollView.self).first)
     XCTAssertNil(scroll.refreshControl, "The custom component owns pull geometry, not a native control")
@@ -163,39 +191,42 @@ final class WebRefreshScrollViewTests: XCTestCase {
     XCTAssertEqual(reads, 0, "Scrolling a list must never submit a refresh")
   }
 
-  func testAccessibilityRefreshReadsOnceRetainsMarginThenReturns() async throws {
+  func testReleasedPullReadsOnceRetainsMarginThenReturns() async throws {
+    let probe = LayoutProbe()
     var reads = 0
     var finish: CheckedContinuation<Void, Never>?
     let action: @MainActor () async -> Void = {
       reads += 1
       await withCheckedContinuation { finish = $0 }
     }
-    let root = WebRefreshScrollView { Text("Snapshot").frame(height: 1800) }.webRefreshable(action)
+    let root = WebRefreshScrollView { ContentProbe(probe: probe) }.webRefreshable(action)
     let host = UIHostingController(rootView: root)
-    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 700))
-    window.rootViewController = host
-    window.makeKeyAndVisible()
-    defer { window.isHidden = true }
+    let window = try mount(host)
+    defer { finish?.resume(); window.isHidden = true; window.rootViewController = nil }
     await settle(window)
     let scroll = try XCTUnwrap(descendants(host.view, UIScrollView.self).first)
-    let originalInset = scroll.contentInset.top
+    let content = try XCTUnwrap(probe.view)
+    let originalTop = restingContentTop(content, in: scroll)
     releasePull(scroll, distance: 120, in: host.view)
-    await settle(window)
+    let retained = try await waitForLayout(in: window) {
+      let displacement = restingContentTop(content, in: scroll) - originalTop
+      return reads == 1 && abs(displacement - WebRefreshInteraction.retainedHeight) < 1
+    }
+    XCTAssertTrue(retained, "Expected a retained margin while reading, got \(restingContentTop(content, in: scroll) - originalTop) with \(reads) read(s) and scroll size \(scroll.contentSize)")
     XCTAssertEqual(reads, 1)
-    XCTAssertGreaterThan(scroll.contentInset.top, originalInset + 30,
-      "The content margin must stay open while the read runs")
     releasePull(scroll, distance: 120, in: host.view)
     await settle(window)
     XCTAssertEqual(reads, 1, "A duplicate trigger during the read must be rejected")
     finish?.resume()
-    let returned = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-      abs(scroll.contentInset.top - originalInset) < 1
-    }, object: nil)
-    XCTAssertEqual(XCTWaiter.wait(for: [returned], timeout: 3), .completed,
-      "After the fade and hold the margin must collapse to its original value")
+    finish = nil
+    let returned = try await waitForLayout(in: window) {
+      abs(restingContentTop(content, in: scroll) - originalTop) < 1
+    }
+    XCTAssertTrue(returned, "After the fade and hold the margin must collapse to its original value")
   }
 
   func testDeactivationCancelsInFlightRefreshAndIgnoresLateCompletion() async throws {
+    let probe = LayoutProbe()
     var reads = 0
     var finish: CheckedContinuation<Void, Never>?
     let action: @MainActor () async -> Void = {
@@ -203,28 +234,33 @@ final class WebRefreshScrollViewTests: XCTestCase {
       await withCheckedContinuation { finish = $0 }
     }
     func root(_ active: Bool) -> AnyView {
-      AnyView(WebRefreshScrollView(isActive: active) { Text("Content").frame(height: 1800) }
+      AnyView(WebRefreshScrollView(isActive: active) { ContentProbe(probe: probe) }
         .webRefreshable(action))
     }
     let host = UIHostingController(rootView: root(true))
-    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 700))
-    window.rootViewController = host
-    window.makeKeyAndVisible()
-    defer { window.isHidden = true }
+    let window = try mount(host)
+    defer { finish?.resume(); window.isHidden = true; window.rootViewController = nil }
     await settle(window)
     let scroll = try XCTUnwrap(descendants(host.view, UIScrollView.self).first)
-    let originalInset = scroll.contentInset.top
+    let content = try XCTUnwrap(probe.view)
+    let originalTop = restingContentTop(content, in: scroll)
     releasePull(scroll, distance: 120, in: host.view)
-    await settle(window)
+    let retained = try await waitForLayout(in: window) {
+      let displacement = restingContentTop(content, in: scroll) - originalTop
+      return reads == 1 && abs(displacement - WebRefreshInteraction.retainedHeight) < 1
+    }
+    XCTAssertTrue(retained, "Expected a retained margin before deactivating, got \(restingContentTop(content, in: scroll) - originalTop) with \(reads) read(s) and scroll size \(scroll.contentSize)")
     XCTAssertEqual(reads, 1)
     host.rootView = root(false)
     await settle(window)
-    XCTAssertEqual(scroll.contentInset.top, originalInset, accuracy: 1,
+    let deactivatedContent = try XCTUnwrap(probe.view)
+    XCTAssertEqual(restingContentTop(deactivatedContent, in: scroll), originalTop, accuracy: 1,
       "Deactivation must collapse the retained margin immediately")
     finish?.resume()
+    finish = nil
     await settle(window)
     XCTAssertEqual(reads, 1, "A late completion after deactivation must not start another read")
-    XCTAssertEqual(scroll.contentInset.top, originalInset, accuracy: 1)
+    XCTAssertEqual(restingContentTop(deactivatedContent, in: scroll), originalTop, accuracy: 1)
   }
 }
 

@@ -19,7 +19,7 @@ struct MarketRealtimeStoreHealth: Sendable, Equatable {
 /// ignored. Closed K-lines are never replaced by a later forming value.
 actor MarketRealtimeStore {
     private let symbol: String
-    private var latestKlines: [String: RealtimeKlineEventPayload] = [:]
+    private var latestKlines: [String: MarketRealtimeKlineUpdate] = [:]
     private var latestTickers: [String: MarketTickerPayload] = [:]
     private var discardedKlines = 0
     private var discardedTickers = 0
@@ -43,32 +43,31 @@ actor MarketRealtimeStore {
 
         let key = payload.interval
         if let previous = latestKlines[key] {
-            guard payload.eventTime >= previous.eventTime else {
-                discardedKlines += 1
-                return nil
-            }
-            if payload.eventTime == previous.eventTime,
-               payload.closed == previous.closed,
-               payload.openTime == previous.openTime {
+            // Exchange timestamps have millisecond precision. Distinct
+            // messages can share one, including across a sequence gap.
+            guard payload.eventTime > previous.payload.eventTime
+                    || (payload.eventTime == previous.payload.eventTime
+                        && sequence > previous.sequence) else {
                 discardedKlines += 1
                 return nil
             }
             // A closed candle is authoritative for its bucket. A stale
             // forming packet must not reopen it after a reconnect.
-            if previous.closed,
-               payload.openTime == previous.openTime,
+            if previous.payload.closed,
+               payload.openTime == previous.payload.openTime,
                !payload.closed {
                 discardedKlines += 1
                 return nil
             }
         }
 
-        latestKlines[key] = payload
-        return MarketRealtimeKlineUpdate(
+        let update = MarketRealtimeKlineUpdate(
             payload: payload,
             sequence: sequence,
             closedSequence: closedSequence
         )
+        latestKlines[key] = update
+        return update
     }
 
     func ingestTicker(_ payload: MarketTickerPayload) -> MarketTickerPayload? {

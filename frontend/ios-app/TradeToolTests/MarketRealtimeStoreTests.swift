@@ -12,6 +12,11 @@ final class MarketRealtimeStoreTests: XCTestCase {
         )
         let first = await store.ingestKline(forming, sequence: 10, closedSequence: nil)
         XCTAssertNotNil(first)
+        let duplicate = await store.ingestKline(forming, sequence: 10, closedSequence: nil)
+        XCTAssertNil(duplicate)
+        // Even unchanged prices must reach ingress when the sequence advances.
+        let sameMillisecond = await store.ingestKline(forming, sequence: 12, closedSequence: nil)
+        XCTAssertEqual(sameMillisecond?.sequence, 12)
 
         let stale = RealtimeKlineEventPayload(
             symbol: "BTCUSDT", contractType: "PERPETUAL", interval: "1h",

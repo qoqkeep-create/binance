@@ -1,5 +1,9 @@
 # 原生 iOS 的 TestFlight 发布与手机测试
 
+## Xcode Cloud Build 81 测试阻塞（2026-12-05）
+
+Build 81 的截图显示，iPhone 18 Pro 上的 iOS 27.1 `test-without-building` 返回 65。第三次尝试报告 487 项测试，其中 477 项通过，失败涉及行情缓存与序号缺口、持仓分页触控和下拉刷新。另有一条保存 `.xcresult` 的平台内部错误。此次修复留在本地，Cloud 测试、归档和 TestFlight 分发待新源码进入工作流后验证。参见[开发验证](development.md#ios-build-81)。
+
 ## 持仓刷新手感与资金提示（2026-11-26）
 
 提交 **`918eb6c5a877a8a612c657f81a832c374ec9dd5c`** 已推送 `codex/integrated-ios`，GitHub check-runs 确认自动触发 Xcode Cloud `Archive - iOS`／`Test - iOS`（交付时均 in_progress，尚无最终结论）。本包包含持仓下拉刷新 56 pt 短阈值／停留 0.2 s 回位、划转页"合约资金上限 5000 USDT"、开仓超限明确文案。本地 Debug 模拟器编译与 build-for-testing 通过；模拟器 XCTest 执行因 CoreSimulator 设备目录／testmanagerd 环境故障多次未能启动（与历史多轮一致），不代表代码断言失败，待环境可用重跑。准确 Build Number、TestFlight 处理／内部组分发与手机安装尚未核实；真机下拉手感需安装新包验收。后端与 Web 发布见 [运维](operations.md)。
