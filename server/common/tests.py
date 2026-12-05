@@ -435,6 +435,13 @@ class DeepHealthTests(TestCase):
         self.assertEqual(response.status_code, 503)
         self.assertFalse(response.json()["checks"]["scheduler"])
 
+    @patch("common.health._migrations_ready", return_value=True)
+    @patch("common.health._database_ready", return_value=True)
+    def test_api_health_is_ready_without_scheduler_lease(self, _database, _migrations):
+        response = self.client.get("/v1/health/api")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["checks"], {"database": True, "migrations": True})
+
     @patch("common.health.cache.get", side_effect=ConnectionError("redis unavailable"))
     @patch("common.health._migrations_ready", return_value=True)
     @patch("common.health._database_ready", return_value=True)

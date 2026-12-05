@@ -50,7 +50,7 @@ services:
     command: [python, manage.py, market_stream]
     mem_limit: 192m
     healthcheck:
-      test: [CMD, python, manage.py, integration_health, market]
+      test: [CMD, python, /app/signal_health.py, market]
       interval: 30s
       timeout: 8s
       start_period: 120s
@@ -62,7 +62,7 @@ services:
     command: [python, manage.py, run_signal_scheduler]
     mem_limit: 192m
     healthcheck:
-      test: [CMD, python, manage.py, integration_health, scheduler]
+      test: [CMD, python, /app/signal_health.py, scheduler]
       interval: 30s
       timeout: 8s
       start_period: 60s
@@ -73,7 +73,7 @@ services:
     mem_limit: 256m
     ports: ["8000:8787"]
     healthcheck:
-      test: [CMD, python, manage.py, integration_health, api]
+      test: [CMD, python, /app/signal_health.py, api]
       interval: 30s
       timeout: 8s
       start_period: 90s

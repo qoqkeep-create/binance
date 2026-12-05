@@ -60,3 +60,14 @@ def deep_health(request):  # noqa: ARG001
         },
         status=200 if ready else 503,
     )
+
+
+@require_GET
+def api_health(request):  # noqa: ARG001
+    """API readiness independent of the signal scheduler lease."""
+    checks = {"database": _database_ready(), "migrations": _migrations_ready()}
+    ready = all(checks.values())
+    return JsonResponse(
+        {"status": "ok" if ready else "unavailable", "checks": checks},
+        status=200 if ready else 503,
+    )
