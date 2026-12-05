@@ -63,6 +63,7 @@ class LiveFastPathTests(SimpleTestCase):
     @override_settings(SIGNAL_MODULE_ONLY=True)
     async def test_signal_collector_keeps_closes_without_writing_display_frames(self):
         collector = MarketCollector()
+        collector.symbol_set = {"BTCUSDT"}
         kline = {"i": "1m", "t": 0, "T": 59999, "o": "1", "h": "2", "l": "1",
                  "c": "1.5", "v": "3", "q": "4.5"}
 

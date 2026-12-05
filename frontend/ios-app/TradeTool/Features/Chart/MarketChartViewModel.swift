@@ -339,8 +339,9 @@ final class MarketChartViewModel: ObservableObject {
         latestPriceEventTime = nil
         latestPriceMovement = .unchanged
         realtimeClient.unsubscribe(
-            channels: ["market.kline", "market.ticker", "market.history"]
+            channels: ["market.kline", "market.history"]
         )
+        realtimeClient.trackChartTickerSymbol(nil)
     }
 
     func suspendForBackground() {
@@ -759,9 +760,9 @@ final class MarketChartViewModel: ObservableObject {
                 intervals: MarketChartRealtimeFeedPolicy
                     .subscriptionIntervals(for: interval)
             ),
-            .marketTicker(symbols: [market.symbol]),
             .marketHistory(symbols: [market.symbol], intervals: [interval.rawValue]),
         ])
+        realtimeClient.trackChartTickerSymbol(market.symbol)
     }
 
     private func loadHistory(

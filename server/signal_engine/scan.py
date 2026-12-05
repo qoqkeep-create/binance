@@ -37,8 +37,6 @@ class LiveScanner:
     def refresh(self, now_ms, *, reconcile=True):
         from django.conf import settings
         from redis.exceptions import RedisError
-        from market_stream.catalog import business_universe
-        from market_stream.models import MarketSymbol
         from signal_engine import ema, live_queue, patterns
         scope = self.scope
         if not self.redis_down:
@@ -46,15 +44,14 @@ class LiveScanner:
                 scope = ema.load_config(read=live_queue.read_cache)["scope"]
             except RedisError:
                 scope = None
-        available = MarketSymbol.objects.filter(active=True, quote_asset=settings.MARKET_QUOTE_ASSET)
         if scope is None:
             # During an outage preserve the last committed scope across restarts.
             starts = patterns._monitor(now_ms).symbol_starts
-            symbols = tuple(starts) if starts is not None else business_universe(available.values_list("symbol", flat=True))
-        elif scope == "pinned":
-            symbols = available.filter(symbol__in=ema._scope_symbols(scope)).values_list("symbol", flat=True)
+            symbols = ema._scope_symbols("all")
+            if starts is not None:
+                symbols = [symbol for symbol in symbols if symbol in starts]
         else:
-            symbols = business_universe(available.values_list("symbol", flat=True))
+            symbols = ema._scope_symbols(scope)
         self.scope = scope
         previous = self.starts
         self.live_since, self.starts = patterns.monitored_symbols(symbols, now_ms)

@@ -25,6 +25,7 @@ class MarketCapitalization(models.Model):
     """Last complete public market-cap snapshot, independent of trading wallets."""
     key = models.CharField(max_length=16, primary_key=True, default="coingecko")
     coins = models.JSONField(default=dict)
+    universe = models.JSONField(default=list)
     refreshed_at = models.DateTimeField(null=True)
     attempted_at = models.DateTimeField(null=True)
 

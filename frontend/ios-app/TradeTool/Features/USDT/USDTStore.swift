@@ -79,6 +79,7 @@ final class USDTStore: ObservableObject {
     private var refreshCompletion: SharedReadCompletion?
     private var strategyReadRevision = 0
     private var eventRefresh: Task<Void, Never>?
+    private var positionChangePending = false
     var scope: String { "\(userID):\(mode):\(revision)" }
     var isBound: Bool { if case .null = binding { return false }; return !binding.fields.isEmpty }
     var riskAmount: String { account.value("stop_loss_amount", fallback: "") }
@@ -177,18 +178,30 @@ final class USDTStore: ObservableObject {
         account = .object([:]); profile = .object([:]); binding = .null; strategies = []; notice = ""
     }
 
-    func stopRealtime() { eventRefresh?.cancel(); eventRefresh = nil }
+    func stopRealtime() {
+        eventRefresh?.cancel()
+        eventRefresh = nil
+        positionChangePending = false
+    }
 
     func receive(_ event: RealtimeServerMessage) {
-        guard event.type == "ready" || (event.type == "event" && event.channel?.hasPrefix("trading.") == true) else { return }
+        if event.confirmsPositionSubscription {
+            // Redis routes are installed at acknowledgement. Catch fills missed while offline.
+            positionDataChanged()
+            return
+        }
+        guard event.type == "ready" || event.isTradingEvent else { return }
+        positionChangePending = positionChangePending || event.isTradingEvent
         guard eventRefresh == nil else { return }
         let eventScope = scope
         eventRefresh = Task { [weak self] in
             do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
             guard let self, eventScope == self.scope else { return }
             self.eventRefresh = nil
-            // Position/risk reads must not wait for profile and strategy requests.
-            self.positionDataRevision += 1
+            if self.positionChangePending {
+                self.positionChangePending = false
+                self.positionDataChanged()
+            }
             await self.refresh(includeAccount: false)
             guard eventScope == self.scope, !Task.isCancelled else { return }
             self.liveRevision += 1
@@ -199,6 +212,13 @@ final class USDTStore: ObservableObject {
         guard isBound else { return }
         if positionSnapshots.scope != scope { positionSnapshots.reset(scope: scope) }
         await positionSnapshots.refresh(self)
+    }
+
+    private func positionDataChanged(confirmedEntry: Bool = false) {
+        positionDataRevision += 1
+        guard isBound, confirmedEntry || positionSnapshots.hasLoaded || positionSnapshots.loading else { return }
+        if positionSnapshots.scope != scope { positionSnapshots.reset(scope: scope) }
+        positionSnapshots.requestRefresh(self)
     }
 
     func get(_ path: String, query: [URLQueryItem] = []) async throws -> JSONValue {
@@ -280,6 +300,13 @@ final class USDTStore: ObservableObject {
             if ["SUCCEEDED", "FAILED", "UNKNOWN"].contains(state) { break }
             try await Task.sleep(for: .milliseconds(500))
             result = try await get("/api/commands/\(id)")
+        }
+        guard requestScope == scope else { throw CancellationError() }
+        if result.value("status") == "SUCCEEDED",
+           ["open", "entry-status", "maker-status", "maker-fallback", "limit-chase"].contains(action),
+           let data = result["result"]?["data"],
+           Int64(data.value("position_id")).map({ $0 > 0 }) == true {
+            positionDataChanged(confirmedEntry: true)
         }
         // The command response is the first durable acknowledgement that an
         // order may now exist in the local order projection. Do not depend on

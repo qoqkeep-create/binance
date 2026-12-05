@@ -6,9 +6,12 @@ manage.py purge_retention 手动执行首次清理。
 """
 
 from datetime import timedelta
+import logging
+import time
 
 from django.conf import settings
-from django.db import connection
+from django.core.cache import cache
+from django.db import connection, transaction
 from django.utils import timezone
 
 from market_stream.core import candle_retention_cutoff
@@ -47,6 +50,7 @@ CHART_REPORT_RETENTION_DAYS = 7
 ACCOUNT_FLOW_RETENTION_DAYS = 90
 
 CANDLE_BATCH_SIZE = 900
+log = logging.getLogger(__name__)
 
 
 def purge_old_candles() -> int:
@@ -126,6 +130,51 @@ def purge_measure_symbols() -> int:
             watchlist.save(update_fields=["symbols"])
     MarketSymbol.objects.filter(symbol__in=targets).delete()
     return len(targets)
+
+
+def purge_outside_universe(universe) -> int:
+    """Delete only reproducible candles and their repair/cache state."""
+    from market_stream import history_cache
+    from market_stream.catalog import BUSINESS_UNIVERSE_LIMIT, published_universe
+    from market_stream.core import INTERVAL_MS
+    from market_stream.models import MarketCapitalization, MarketHistoryTask, MarketSymbol
+
+    selected = set(universe)
+    if len(selected) != BUSINESS_UNIVERSE_LIMIT or published_universe() != universe:
+        return 0
+    stored = set(MarketCandle.objects.order_by("symbol").values_list("symbol", flat=True).distinct())
+    directory = set(MarketSymbol.objects.values_list("symbol", flat=True))
+    targets = sorted((stored | directory) - selected)
+    total = 0
+    for index, symbol in enumerate(sorted(stored - selected), 1):
+        while True:
+            with transaction.atomic():
+                current = MarketCapitalization.objects.select_for_update().values_list("universe", flat=True).get(pk="coingecko")
+                if current != universe:
+                    return total
+                ids = list(MarketCandle.objects.filter(symbol=symbol).order_by("interval", "open_time")
+                           .values_list("id", flat=True)[:CANDLE_BATCH_SIZE])
+                if not ids:
+                    break
+                deleted, _ = MarketCandle.objects.filter(id__in=ids).delete()
+                total += deleted
+            # Share disk time with foreground market and trading reads.
+            time.sleep(0.02)
+        if index % 25 == 0:
+            log.info("Market universe cleanup progress symbols=%s rows=%s", index, total)
+    with transaction.atomic():
+        current = MarketCapitalization.objects.select_for_update().values_list("universe", flat=True).get(pk="coingecko")
+        if current != universe:
+            return total
+        MarketHistoryTask.objects.exclude(symbol__in=selected).delete()
+    history_cache.purge_symbols(targets, INTERVAL_MS)
+    cache.delete_many([f"market:{series}:{symbol}:{interval}{suffix}"
+                       for symbol in targets for interval in INTERVAL_MS for series, suffix in (
+                           ("live", ""), ("verified-span:v2", ""), ("verified-span:v2", ":warm"),
+                           ("verified-span:v2", ":deep"), ("syncfill", ""),
+                       )])
+    log.info("Market universe cleanup complete symbols=%s rows=%s", len(stored - selected), total)
+    return total
 
 
 def purge_all() -> dict:

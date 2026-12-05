@@ -48,7 +48,9 @@ class MarketDailyRangeTests(TestCase):
 
         request = APIRequestFactory().get("/api/market/daily-ranges")
         force_authenticate(request, user=type("User", (), {"is_authenticated": True})())
-        with self.assertNumQueries(0):
+        from market_stream.test_fixtures import publish_fixture_universe
+        publish_fixture_universe("BTCUSDT", "NEWUSDT")
+        with self.assertNumQueries(2):
             self.assertEqual(DailyRangesView.as_view()(request).data["data"], snapshot)
 
         service.prune_history(now=TODAY + DAY // 2)

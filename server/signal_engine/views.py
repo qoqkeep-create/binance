@@ -50,7 +50,7 @@ def signal_history(request):
     if interval not in ema.INTERVALS:
         return _json_fail("周期参数不正确，可选：15m/1h/4h/1d")
     items = []
-    if settings.SIGNAL_MODULE_ONLY:
+    if settings.SIGNAL_MODULE_ONLY and symbol in ema._scope_symbols("all"):
         from signal_engine.patterns import history_scan
         items = history_scan(symbol, interval)
     return _json_ok({"symbol": symbol, "interval": interval, "window_days": ema.HISTORY_DAYS, "items": items})

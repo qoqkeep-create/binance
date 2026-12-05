@@ -12,6 +12,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand
 
 from market_stream import repair, service
+from market_stream.catalog import business_universe
 from signal_engine import ema
 
 logger = logging.getLogger(__name__)
@@ -24,9 +25,7 @@ class Command(BaseCommand):
         if not getattr(settings, "SIGNAL_MODULE_ONLY", False):
             self.stdout.write(self.style.WARNING("非信号模式，跳过回填（本命令仅用于日本信号模块）"))
             return
-        symbols = sorted(service.symbols(cached_only=True))
-        if not symbols:
-            symbols = sorted(service.symbols())
+        symbols = business_universe(service.symbols(cached_only=True))
         queued = 0
         for symbol in symbols:
             for interval in ema.INTERVALS:

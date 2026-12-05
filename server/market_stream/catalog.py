@@ -12,6 +12,7 @@ from urllib.request import Request, urlopen
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 
 from market_stream.models import MarketCapitalization, MarketSymbol
 
@@ -30,7 +31,7 @@ def _amount(value):
         return Decimal(0)
 
 
-BUSINESS_UNIVERSE_LIMIT = 400
+BUSINESS_UNIVERSE_LIMIT = 100
 
 # 以 USD 锚定的稳定币（含脱锚/算法稳定币）本身是衡量尺度，不是投资标的：
 # 不入目录、不入池、不入库，存量由 retention.purge_measure_symbols 清理。
@@ -40,43 +41,109 @@ MEASURE_BASES = frozenset({
     "SUSD", "MIM", "DOLA", "USDX", "USD0", "USR", "DEUSD",
 })
 
+# Fiat references and additional fiat-pegged tokens excluded from the ranking.
+REFERENCE_BASES = MEASURE_BASES | frozenset({
+    "USD", "EUR", "GBP", "JPY", "CHF", "CNY", "CNH", "HKD", "SGD", "AUD", "CAD",
+    "NZD", "KRW", "INR", "BRL", "MXN", "TRY", "RUB", "PLN", "IDR", "PHP", "VND",
+    "NGN", "ZAR", "AED", "SAR", "NOK", "SEK",
+    "USDT", "USDS", "USDG", "RLUSD", "USDL", "USDM", "SUSDE", "SUSDS",
+    "EURC", "EUROC", "EURT", "EURI", "EURS", "EURCV", "AEUR", "CNHT", "XSGD",
+    "GYEN", "XIDR", "IDRT", "IDRX",
+})
+
 
 def is_measure_symbol(symbol):
     return coin_symbol(symbol) in MEASURE_BASES
 
 
-def _cap_snapshot(available):
-    snapshot = MarketCapitalization.objects.filter(pk="coingecko").first()
-    coins = snapshot.coins if snapshot else {}
-    caps = {symbol: str(coins.get(coin_symbol(symbol), {}).get("market_cap", "0")) for symbol in available}
-    return snapshot, caps
+def is_rank_excluded(symbol):
+    base = coin_symbol(symbol)
+    return base == settings.MARKET_QUOTE_ASSET or base in REFERENCE_BASES
 
 
-def _ranked(available, caps):
-    return sorted(available, key=lambda symbol: (-_amount(caps[symbol]), symbol))
+def _caps(symbols, coins):
+    return {symbol: str(coins.get(coin_symbol(symbol), {}).get("market_cap", "0")) for symbol in symbols}
 
 
-def _pool(ranked, caps):
-    # Only coins with a real cap enter the business pool; missing cap never backfills.
-    ranked = [symbol for symbol in ranked if not is_measure_symbol(symbol)]
-    capped = [symbol for symbol in ranked if _amount(caps[symbol]) > 0]
-    return capped[:BUSINESS_UNIVERSE_LIMIT] if capped else ranked
+def rank_universe(available, coins):
+    caps = _caps(available, coins)
+    eligible = [symbol for symbol, cap in caps.items() if not is_rank_excluded(symbol) and _amount(cap) > 0]
+    return sorted(eligible, key=lambda symbol: (-_amount(caps[symbol]), symbol))[:BUSINESS_UNIVERSE_LIMIT]
+
+
+def _active_symbols():
+    return list(MarketSymbol.objects.filter(active=True, quote_asset=settings.MARKET_QUOTE_ASSET)
+                .values_list("symbol", flat=True))
+
+
+def _publication(snapshot, available):
+    if not snapshot or not snapshot.refreshed_at:
+        return []
+    return [symbol for symbol in snapshot.universe if symbol in available]
 
 
 def business_universe(available):
-    """业务标的池：真实市值降序前 200。无市值快照时退回全目录，不猜测排名。"""
-    _snapshot, caps = _cap_snapshot(available)
-    return _pool(_ranked(available, caps), caps)
+    selected = published_universe()
+    if not selected:
+        return []
+    available = set(available)
+    return [symbol for symbol in selected if symbol in available]
 
 
 def catalog_response(available):
-    snapshot, caps = _cap_snapshot(available)
-    universe = _pool(_ranked(available, caps), caps)
+    snapshot = MarketCapitalization.objects.filter(pk="coingecko").first()
+    universe = _publication(snapshot, set(available))
     return {
         "availableSymbols": universe,
-        "marketCaps": {symbol: caps[symbol] for symbol in universe},
+        "marketCaps": _caps(universe, snapshot.coins) if snapshot else {},
         "marketCapsUpdatedAt": snapshot.refreshed_at.isoformat() if snapshot and snapshot.refreshed_at else None,
     }
+
+
+def published_universe():
+    return MarketCapitalization.objects.filter(pk="coingecko").values_list("universe", flat=True).first() or []
+
+
+def universe_payload():
+    snapshot = MarketCapitalization.objects.filter(pk="coingecko").first()
+    if not snapshot or len(snapshot.universe) != BUSINESS_UNIVERSE_LIMIT or not snapshot.refreshed_at:
+        return None
+    return {"quoteAsset": settings.MARKET_QUOTE_ASSET, "symbols": snapshot.universe,
+            "marketCaps": _caps(snapshot.universe, snapshot.coins), "updatedAt": snapshot.refreshed_at.isoformat()}
+
+
+def _notify_scope_change():
+    if settings.SIGNAL_MODULE_ONLY:
+        from signal_engine import live_queue
+        transaction.on_commit(lambda: live_queue.enqueue([live_queue.SCOPE_CHANGED]))
+
+
+def _sync_universe(source):
+    from market_stream.core import symbol_name
+
+    with urlopen(Request(source, headers={"Accept": "application/json"}), timeout=10) as response:
+        data = json.loads(response.read(128_000))["data"]
+    symbols, caps = data["symbols"], data["marketCaps"]
+    updated_at = parse_datetime(data["updatedAt"])
+    quote_asset = settings.MARKET_QUOTE_ASSET
+    if (data["quoteAsset"] != quote_asset or not isinstance(symbols, list)
+            or len(symbols) != BUSINESS_UNIVERSE_LIMIT or len(set(symbols)) != BUSINESS_UNIVERSE_LIMIT
+            or not updated_at or timezone.is_naive(updated_at) or updated_at > timezone.now() + timedelta(minutes=5)
+            or any(symbol_name(symbol, quote_asset) != symbol or is_rank_excluded(symbol)
+                   or _amount(caps.get(symbol)) <= 0 for symbol in symbols)):
+        raise ValueError("Invalid weekly market universe")
+    coins = {coin_symbol(symbol): {"market_cap": caps[symbol]} for symbol in symbols}
+    if rank_universe(symbols, coins) != symbols:
+        raise ValueError("Invalid weekly market universe order")
+    with transaction.atomic():
+        MarketCapitalization.objects.get_or_create(pk="coingecko")
+        snapshot = MarketCapitalization.objects.select_for_update().get(pk="coingecko")
+        if snapshot.universe and snapshot.refreshed_at and updated_at <= snapshot.refreshed_at:
+            return False
+        snapshot.coins, snapshot.universe, snapshot.refreshed_at = coins, symbols, updated_at
+        snapshot.save(update_fields=["coins", "universe", "refreshed_at"])
+        _notify_scope_change()
+    return True
 
 
 def _fetch_coins(symbols):
@@ -114,16 +181,24 @@ def _fetch_coins(symbols):
 
 def refresh_market_caps():
     """Weekly on success; bounded retry after failures. Never touches trading state."""
+    if settings.MARKET_UNIVERSE_SOURCE_URL:
+        return _sync_universe(settings.MARKET_UNIVERSE_SOURCE_URL)
     now = timezone.now()
-    available = list(MarketSymbol.objects.filter(active=True, quote_asset=settings.MARKET_QUOTE_ASSET)
-                     .values_list("symbol", flat=True))
+    available = _active_symbols()
     if not available:
         return False
     with transaction.atomic():
         MarketCapitalization.objects.get_or_create(pk="coingecko")
         snapshot = MarketCapitalization.objects.select_for_update().get(pk="coingecko")
         if snapshot.refreshed_at and now - snapshot.refreshed_at < timedelta(days=7):
-            return False
+            if snapshot.universe:
+                return False
+            universe = rank_universe(available, snapshot.coins)
+            if len(universe) == BUSINESS_UNIVERSE_LIMIT:
+                snapshot.universe = universe
+                snapshot.save(update_fields=["universe"])
+                _notify_scope_change()
+                return True
         if snapshot.attempted_at and now - snapshot.attempted_at < timedelta(hours=6):
             return False
         snapshot.attempted_at = now
@@ -141,11 +216,13 @@ def refresh_market_caps():
             amount = _amount(item.get("market_cap"))
             if base in bases and amount > _amount(coins.get(base, {}).get("market_cap")):
                 coins[base] = {"id": str(item.get("id", "")), "market_cap": str(amount)}
-    if not coins:
-        raise ValueError("Empty market capitalization snapshot")
+    universe = rank_universe(_active_symbols(), coins)
+    if len(universe) != BUSINESS_UNIVERSE_LIMIT:
+        raise ValueError("Incomplete weekly market universe")
     # Commit only after every page succeeded. A timeout preserves the last good snapshot.
-    MarketCapitalization.objects.filter(pk="coingecko").update(coins=coins, refreshed_at=now)
-    if settings.SIGNAL_MODULE_ONLY:
-        from signal_engine import live_queue
-        transaction.on_commit(lambda: live_queue.enqueue([live_queue.SCOPE_CHANGED]))
-    return True
+    with transaction.atomic():
+        updated = MarketCapitalization.objects.filter(pk="coingecko", attempted_at=now).update(
+            coins=coins, universe=universe, refreshed_at=now)
+        if updated:
+            _notify_scope_change()
+    return bool(updated)

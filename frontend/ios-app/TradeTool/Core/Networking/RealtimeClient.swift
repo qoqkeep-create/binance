@@ -224,6 +224,8 @@ enum RealtimeEventFilter: Sendable {
     case chartControl(symbol: String)
     case chartKline(symbol: String)
     case chartTicker(symbol: String)
+    case positionTickers(symbols: Set<String>)
+    case tradingUpdates
 
     func accepts(_ message: RealtimeServerMessage) -> Bool {
         switch self {
@@ -241,9 +243,11 @@ enum RealtimeEventFilter: Sendable {
                 && message.channel == "market.kline"
                 && matchesSymbol(message, symbol: symbol)
         case .chartTicker(let symbol):
-            return message.type == "event"
-                && message.channel == "market.ticker"
-                && matchesSymbol(message, symbol: symbol)
+            return message.tickerSymbol == symbol.uppercased()
+        case .positionTickers(let symbols):
+            return message.tickerSymbol.map { symbols.contains($0) } ?? false
+        case .tradingUpdates:
+            return message.type == "ready" || message.isTradingEvent || message.confirmsPositionSubscription
         }
     }
 
@@ -254,6 +258,24 @@ enum RealtimeEventFilter: Sendable {
         guard let key = message.key, !key.isEmpty else { return true }
         let keySymbol = key.split(separator: ":", maxSplits: 1).first.map(String.init) ?? key
         return keySymbol.caseInsensitiveCompare(symbol) == .orderedSame
+    }
+}
+
+extension RealtimeServerMessage {
+    var tickerSymbol: String? {
+        // Expanded ticker batches retain the original envelope key ("all").
+        guard type == "event", channel == "market.ticker",
+              case let .string(symbol) = data?["symbol"] else { return nil }
+        return symbol.uppercased()
+    }
+
+    var isTradingEvent: Bool {
+        type == "event" && channel?.hasPrefix("trading.") == true
+    }
+
+    var confirmsPositionSubscription: Bool {
+        guard type == "ack", case let .array(items) = data?["subscriptions"] else { return false }
+        return items.contains { $0["channel"] == .string("trading.position") }
     }
 }
 
@@ -428,6 +450,9 @@ final class RealtimeClient: ObservableObject {
     private var connectionWatchdog: Task<Void, Never>?
     private var reconnectTask: Task<Void, Never>?
     private var subscriptions: [String: RealtimeSubscription] = [:]
+    private var dashboardTickerSymbols: [String] = []
+    private var positionTickerSymbols: [String] = []
+    private var chartTickerSymbol: String?
     private var observers: [
         UUID: RealtimeEventObserver
     ] = [:]
@@ -653,6 +678,28 @@ final class RealtimeClient: ObservableObject {
             return
         }
         enqueueSubscriptionChange(type: "subscribe", subscriptions: changed)
+    }
+
+    func trackDashboardTickerSymbols(_ symbols: [String], positions: [String] = []) {
+        dashboardTickerSymbols = symbols
+        positionTickerSymbols = positions
+        updateTickerSubscription()
+    }
+
+    func trackChartTickerSymbol(_ symbol: String?) {
+        chartTickerSymbol = symbol
+        updateTickerSubscription()
+    }
+
+    private func updateTickerSubscription() {
+        let symbols = chartTickerSymbol.map { positionTickerSymbols + [$0] } ?? dashboardTickerSymbols
+        var seen = Set<String>()
+        let uniqueSymbols = symbols.filter { seen.insert($0).inserted }
+        if uniqueSymbols.isEmpty {
+            unsubscribe(channels: ["market.ticker"])
+        } else {
+            subscribe([.marketTicker(symbols: uniqueSymbols)])
+        }
     }
 
     func unsubscribe(channels: [String]) {

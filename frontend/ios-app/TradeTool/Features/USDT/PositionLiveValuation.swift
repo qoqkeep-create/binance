@@ -60,6 +60,17 @@ final class PositionLiveQuotes: ObservableObject {
     clear()
   }
 
+  func seed(_ initialQuotes: [String: PositionMarketQuote], session: UUID, now: Date = .now) {
+    guard let subscription = subscriptions[session] else { return }
+    var updated = quotes
+    for (rawSymbol, quote) in initialQuotes {
+      let symbol = rawSymbol.uppercased()
+      guard subscription.symbols.contains(symbol), canAccept(quote, for: symbol, now: now) else { continue }
+      updated[symbol] = quote
+    }
+    if updated != quotes { quotes = updated }
+  }
+
   private func clear() {
     if !quotes.isEmpty { quotes = [:] }
   }
@@ -69,12 +80,16 @@ final class PositionLiveQuotes: ObservableObject {
     guard message.type == "event", message.channel == "market.ticker",
       let data = message.data,
       let symbol = data["symbol"]?.text.uppercased(), subscription.symbols.contains(symbol),
-      let price = data["lastPrice"]?.decimal, !price.isNaN, price > 0,
-      let time = data["eventTime"].flatMap({ Int64($0.text) }), time > 0 else { return }
+      let price = data["lastPrice"]?.decimal,
+      let time = data["eventTime"].flatMap({ Int64($0.text) }) else { return }
     let quote = PositionMarketQuote(price: price, eventTime: time)
-    let age = now.timeIntervalSince1970 - Double(time) / 1_000
-    guard age >= -5, age <= 30,
-      quotes[symbol].map({ $0.eventTime < time }) ?? true else { return }
+    guard canAccept(quote, for: symbol, now: now) else { return }
     quotes[symbol] = quote
+  }
+
+  private func canAccept(_ quote: PositionMarketQuote, for symbol: String, now: Date) -> Bool {
+    let age = now.timeIntervalSince1970 - Double(quote.eventTime) / 1_000
+    return !quote.price.isNaN && quote.price > 0 && quote.eventTime > 0 && age >= -5 && age <= 30
+      && (quotes[symbol].map { $0.eventTime < quote.eventTime } ?? true)
   }
 }

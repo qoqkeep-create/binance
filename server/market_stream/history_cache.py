@@ -97,6 +97,27 @@ def invalidate(symbol, interval):
         cache.set(key, revision, 86400)
 
 
+def purge_symbols(symbols, intervals):
+    if not symbols:
+        return
+    revisions = {f"market:revision:{symbol}:{interval}": uuid4().hex
+                 for symbol in symbols for interval in intervals}
+    cache.set_many(revisions, 86400)
+    if not settings.USE_REDIS_CACHE:
+        return
+    client = redis_client()
+    index = cache.make_key(INDEX)
+    prefix = cache.make_key("market:history:v4:").encode()
+    excluded = {symbol.encode() for symbol in symbols}
+    keys = [key for key in client.zrange(index, 0, -1)
+            if key.startswith(prefix) and key[len(prefix):].split(b":", 1)[0] in excluded]
+    if keys:
+        with client.pipeline() as pipe:
+            pipe.delete(*keys)
+            pipe.zrem(index, *keys)
+            pipe.execute()
+
+
 def get(key):
     if settings.USE_REDIS_CACHE:
         raw = redis_client().eval(READ, 2, cache.make_key(key), cache.make_key(INDEX), time.time(), TTL)

@@ -47,6 +47,7 @@ services:
     <<: *python
     environment:
       BACKGROUND_DB_CONNECTION_SECONDS: "60"
+      MARKET_UNIVERSE_SOURCE_URL: ${MARKET_UNIVERSE_SOURCE_URL:-https://ba.wow211.com/integrated/api/market/universe}
     command: [python, manage.py, market_stream]
     mem_limit: 192m
     healthcheck:

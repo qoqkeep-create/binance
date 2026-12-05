@@ -3,12 +3,13 @@ import logging
 
 from django.conf import settings
 from rest_framework import serializers
+from rest_framework.permissions import AllowAny
 from rest_framework.views import APIView
 from common.response import fail, ok
 from market_stream.core import INTERVAL_MS, symbol_name
 from market_stream import service, trading_data
 from market_stream.daily_ranges import daily_ranges_snapshot
-from market_stream.catalog import business_universe, catalog_response
+from market_stream.catalog import business_universe, catalog_response, universe_payload
 from market_stream.models import MarketWatchlist
 from market_stream.diagnostics import correlation
 
@@ -19,8 +20,7 @@ class TickersView(APIView):
     def get(self, request, kind="all"):
         rows = service.tickers()
         universe = set(business_universe(service.symbols(cached_only=True)))
-        if universe:
-            rows = [row for row in rows if row["symbol"] in universe]
+        rows = [row for row in rows if row["symbol"] in universe]
         query = request.query_params.get("query", "").strip().upper()
         if query:
             rows = [row for row in rows if query in row["symbol"]]
@@ -43,33 +43,49 @@ class TickersView(APIView):
 class SymbolsView(APIView):
     def get(self, request):
         available = service.symbols(cached_only=True)
-        if not available:
-            return fail("交易对目录正在准备，请稍后重试", code=503, status=503)
         payload = catalog_response(available)
+        if not payload["availableSymbols"]:
+            return fail("市值榜正在准备，请稍后重试", code=503, status=503)
         return ok({"quoteAsset": settings.MARKET_QUOTE_ASSET, "symbols": payload["availableSymbols"],
                    "marketCaps": payload["marketCaps"], "marketCapsUpdatedAt": payload["marketCapsUpdatedAt"]})
 
 
+class UniverseView(APIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        payload = universe_payload()
+        if payload is None:
+            return fail("市值榜正在准备，请稍后重试", code=503, status=503)
+        return ok(payload)
+
+
 class DailyRangesView(APIView):
     def get(self, request):
-        return ok(daily_ranges_snapshot())
+        snapshot = daily_ranges_snapshot()
+        universe = set(business_universe(service.symbols(cached_only=True)))
+        return ok({**snapshot, "ranges": {symbol: value for symbol, value in snapshot["ranges"].items()
+                                          if symbol in universe}})
 
 
 class WatchlistView(APIView):
     def get(self, request):
         available = service.symbols(cached_only=True)
-        if not available:
-            return fail("交易对目录正在准备，请稍后重试", code=503, status=503)
+        payload = catalog_response(available)
+        eligible = set(payload["availableSymbols"])
+        if not eligible:
+            return fail("市值榜正在准备，请稍后重试", code=503, status=503)
         saved = MarketWatchlist.objects.filter(user=request.user, quote_asset=settings.MARKET_QUOTE_ASSET).first()
         preferred = saved.symbols if saved is not None else [f"{base}{settings.MARKET_QUOTE_ASSET}" for base in ("BTC", "ETH", "SOL", "BNB", "XRP", "DOGE")]
-        return ok({**catalog_response(available), "quoteAsset": settings.MARKET_QUOTE_ASSET,
-                   "symbols": [symbol for symbol in preferred if symbol in available], "isCustomized": saved is not None})
+        return ok({**payload, "quoteAsset": settings.MARKET_QUOTE_ASSET,
+                   "symbols": [symbol for symbol in preferred if symbol in eligible], "isCustomized": saved is not None})
 
     def post(self, request):
         serializer = WatchlistInput(data=request.data)
         if not serializer.is_valid():
             return fail("自选交易对格式不正确")
-        available = service.symbols(cached_only=True)
+        available = business_universe(service.symbols(cached_only=True))
         if not available:
             return fail("交易对目录正在准备，请稍后重试", code=503, status=503)
         symbols = list(dict.fromkeys(item.strip().upper() for item in serializer.validated_data["symbols"]))
@@ -102,7 +118,7 @@ class KlinesView(APIView):
             before = int(before) if before is not None else None
             if interval not in INTERVAL_MS or not 1 <= limit <= 1500 or (before is not None and before <= 0):
                 raise ValueError("K线参数不正确")
-            available = service.symbols(cached_only=True)
+            available = business_universe(service.symbols(cached_only=True))
             if not available:
                 return fail("行情目录正在准备，请稍后重试", code=503, status=503)
             if symbol not in available:

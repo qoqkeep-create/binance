@@ -14,6 +14,7 @@ from redis.exceptions import ConnectionError
 from market_stream import service
 from market_stream.models import MarketCandle, MarketSymbol
 from market_stream.test_fast_path import IsolatedMarketRedisMixin
+from market_stream.test_fixtures import publish_fixture_universe
 from signal_engine import ema, live_queue, patterns
 from signal_engine.first_touch import RULE_VERSION, SIGNAL_TYPE
 from signal_engine.models import PatternMonitoringStart, PatternScanState, PatternSignal
@@ -29,7 +30,7 @@ class LiveCloseTests(TestCase):
         live_queue._offline_until = 0
         self.rows = real_rows()
         self.key = ("BTCUSDT", "15m")
-        MarketSymbol.objects.create(symbol=self.key[0], quote_asset="USDT")
+        publish_fixture_universe(self.key[0])
         PatternMonitoringStart.objects.create(signal_type=SIGNAL_TYPE, rule_version=RULE_VERSION,
                                              started_at_ms=0, symbol_starts={self.key[0]: 0})
 
@@ -166,7 +167,7 @@ class LiveCloseTests(TestCase):
 
     def test_scope_changes_wake_without_full_cursor_reconciliation(self):
         add = "OTHERUSDT"
-        MarketSymbol.objects.create(symbol=add, quote_asset="USDT")
+        publish_fixture_universe(self.key[0], add)
         worker = LiveScanner()
         worker.step()
         self.assertIn(add, worker.starts)

@@ -11,6 +11,7 @@ import logging
 import time
 from collections import defaultdict
 
+from django.conf import settings
 from django.core.cache import cache
 from django.db import close_old_connections
 from django.utils import timezone
@@ -198,14 +199,16 @@ def pullback_scan(symbol, interval, rows):
 
 
 def _scope_symbols(scope):
+    from market_stream.catalog import business_universe
+    from market_stream.models import MarketSymbol
+
+    available = MarketSymbol.objects.filter(active=True, quote_asset=settings.MARKET_QUOTE_ASSET)
+    symbols = business_universe(available.values_list("symbol", flat=True))
     if scope == "pinned":
         from signal_engine.constants import SIGNAL_PINNED_SYMBOLS
 
-        return SIGNAL_PINNED_SYMBOLS
-    from market_stream import service
-    from market_stream.catalog import business_universe
-
-    return business_universe(service.symbols(cached_only=True)) or None
+        return [symbol for symbol in symbols if symbol in SIGNAL_PINNED_SYMBOLS]
+    return symbols
 
 
 def scan_interval(interval, scope="all"):

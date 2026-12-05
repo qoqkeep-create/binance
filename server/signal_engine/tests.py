@@ -253,6 +253,10 @@ class SignalHistoryApiTests(TestCase):
 class ScanIntervalTests(TestCase):
     def setUp(self):
         import time
+        from market_stream.test_fixtures import publish_fixture_universe
+
+        cache.clear()
+        publish_fixture_universe("BTCUSDT")
 
         rows = pullback_at(trend_rows(260, 0.01), ema.MID, 0.001)
         base_open = int(time.time() * 1000) - 260 * 900_000
@@ -320,8 +324,9 @@ class ScanPoolUniverseTests(TestCase):
 
         MarketSymbol.objects.create(symbol="BTCUSDT", quote_asset="USDT")
         MarketSymbol.objects.create(symbol="OUTUSDT", quote_asset="USDT")
+        cache.clear()
         MarketCapitalization.objects.create(coins={"BTC": {"market_cap": "1000000"}},
-                                            refreshed_at=timezone.now())
+                                            refreshed_at=timezone.now(), universe=["BTCUSDT"])
         rows = pullback_at(trend_rows(260, 0.01), ema.MID, 0.001)
         base_open = int(time.time() * 1000) - 260 * 900_000
         candles = []
@@ -343,12 +348,12 @@ class ScanPoolUniverseTests(TestCase):
         self.assertTrue(signals)
         self.assertEqual({s["symbol"] for s in signals}, {"BTCUSDT"})
 
-    def test_all_scope_without_directory_keeps_unfiltered_scan(self):
+    def test_all_scope_without_directory_leaves_scanning_paused(self):
         from market_stream.models import MarketSymbol
         MarketSymbol.objects.all().delete()
-        self.assertIsNone(ema._scope_symbols("all"))
+        self.assertEqual(ema._scope_symbols("all"), [])
         symbols = {s["symbol"] for s in scan_interval("15m")}
-        self.assertEqual(symbols, {"BTCUSDT", "OUTUSDT"})
+        self.assertFalse(symbols)
 
 
 class SignalApiTests(TestCase):

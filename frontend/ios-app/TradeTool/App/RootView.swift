@@ -146,7 +146,8 @@ private struct MainAppView: View {
             }
         }
         .task(id: store.scope) {
-            for await event in container.realtimeClient.events(bufferingPolicy: .bufferingNewest(64)) {
+            for await event in container.realtimeClient.events(bufferingPolicy: .bufferingNewest(64),
+                filter: .tradingUpdates) {
                 guard !Task.isCancelled else { break }
                 store.receive(event)
             }

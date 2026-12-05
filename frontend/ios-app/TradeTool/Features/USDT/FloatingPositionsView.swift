@@ -100,11 +100,13 @@ final class FloatingPositionsModel: ObservableObject {
   @Published private(set) var updatedAt: Date?
   private var requestID: UUID?
   private var refreshTask: Task<Void, Never>?
+  private var requestedRevision = 0
 
   func reset(scope: String) {
     refreshTask?.cancel()
     refreshTask = nil
     requestID = nil
+    requestedRevision = 0
     self.scope = scope
     rows = []
     loading = false
@@ -114,9 +116,15 @@ final class FloatingPositionsModel: ObservableObject {
   }
 
   func refresh(_ store: USDTStore) async {
+    await requestRefresh(store)?.value
+  }
+
+  @discardableResult
+  func requestRefresh(_ store: USDTStore) -> Task<Void, Never>? {
     let scope = store.scope
-    guard self.scope == scope else { return }
-    if let refreshTask { await refreshTask.value; return }
+    guard self.scope == scope else { return nil }
+    requestedRevision = store.positionDataRevision
+    if let refreshTask { return refreshTask }
     let id = UUID()
     requestID = id
     loading = true
@@ -124,21 +132,28 @@ final class FloatingPositionsModel: ObservableObject {
     // Cancelling an overlay/page task must not cancel another consumer's pending read.
     let task = Task { [weak self] in
       guard let self else { return }
-      await self.read(store, scope: scope, requestID: id)
+      defer {
+        if self.requestID == id {
+          self.requestID = nil; self.refreshTask = nil; self.loading = false
+        }
+      }
+      while self.requestID == id, scope == store.scope, !Task.isCancelled {
+        let revision = self.requestedRevision
+        await self.read(store, scope: scope, requestID: id, revision: revision)
+        // A fill or reconnect during the read requires one read after that change.
+        if self.requestedRevision == revision { break }
+      }
     }
     refreshTask = task
-    await task.value
+    return task
   }
 
-  private func read(_ store: USDTStore, scope: String, requestID id: UUID) async {
-    guard self.scope == scope, store.scope == scope, requestID == id else { return }
-    defer {
-      if requestID == id { requestID = nil; refreshTask = nil; loading = false }
-    }
+  private func read(_ store: USDTStore, scope: String, requestID id: UUID, revision: Int) async {
     do {
       let response = try await store.get("/v1/position/list")
       guard case .array = response else { throw APIError.invalidResponse }
-      guard !Task.isCancelled, self.scope == scope, store.scope == scope, requestID == id else {
+      guard !Task.isCancelled, self.scope == scope, store.scope == scope,
+            requestID == id, revision == requestedRevision else {
         return
       }
       rows = response.rows
@@ -146,7 +161,8 @@ final class FloatingPositionsModel: ObservableObject {
       failed = false
       updatedAt = Date()
     } catch {
-      guard !Task.isCancelled, self.scope == scope, store.scope == scope, requestID == id else {
+      guard !Task.isCancelled, self.scope == scope, store.scope == scope,
+            requestID == id, revision == requestedRevision else {
         return
       }
       // A failed read does not mean a position closed. Keep the shared last-known rows.
@@ -218,19 +234,18 @@ private struct FloatingPositionsOverlay: ViewModifier {
     .task(id: "floating-quotes:\(store.scope):\(tickerSymbols.joined(separator: ","))") {
       let symbols = tickerSymbols
       let session = store.positionQuotes.begin(scope: store.scope, symbols: symbols, owner: "floating")
+      store.positionQuotes.seed(dashboard.cachedPositionQuotes(for: symbols), session: session)
       dashboard.trackPositionTickerSymbols(symbols, owner: "floating")
       defer {
         if store.positionQuotes.end(session) { dashboard.trackPositionTickerSymbols([], owner: "floating") }
       }
       guard !symbols.isEmpty else { return }
-      for await event in container.realtimeClient.events(bufferingPolicy: .bufferingNewest(256)) {
+      let events = container.realtimeClient.events(bufferingPolicy: .bufferingNewest(256),
+        filter: .positionTickers(symbols: Set(symbols)))
+      for await event in events {
         guard !Task.isCancelled else { break }
         if container.realtimeClient.state == .connected { store.positionQuotes.receive(event, session: session) }
       }
-    }
-    .onChange(of: store.liveRevision) { _, _ in
-      guard refreshing else { return }
-      Task { await store.refreshPositions() }
     }
     .onChange(of: snapshot) { _, value in if enabled { pip.update(value) } }
     .onChange(of: enabled) { _, value in

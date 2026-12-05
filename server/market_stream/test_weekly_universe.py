@@ -1,0 +1,94 @@
+import io
+import json
+from datetime import timedelta
+from unittest.mock import patch
+
+from django.core.cache import cache
+from django.test import TestCase, override_settings
+from django.utils import timezone
+
+from market_stream import catalog, repair, service
+from market_stream.core import INTERVAL_MS, rest_candle
+from market_stream.models import MarketCandle, MarketCapitalization, MarketHistoryTask, MarketSymbol
+from market_stream.retention import purge_outside_universe
+from market_stream.test_fixtures import publish_fixture_universe
+
+
+@override_settings(MARKET_QUOTE_ASSET="USDT", MARKET_UNIVERSE_SOURCE_URL="")
+@patch("market_stream.catalog.BUSINESS_UNIVERSE_LIMIT", 2)
+class WeeklyUniverseTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        publish_fixture_universe("BTCUSDT", "ETHUSDT")
+        MarketSymbol.objects.create(symbol="SOLUSDT", quote_asset="USDT")
+
+    def test_fiat_and_stablecoins_are_excluded_before_the_rank_cutoff(self):
+        caps = {base: {"market_cap": str(cap)} for base, cap in (
+            ("USDT", 900), ("USDC", 800), ("EUR", 700), ("EURC", 600),
+            ("BTC", 300), ("STABLE", 200), ("SOL", 100),
+        )}
+        self.assertEqual(catalog.rank_universe([base + "USDT" for base in caps], caps),
+                         ["BTCUSDT", "STABLEUSDT"])
+
+    @patch("market_stream.catalog._fetch_coins")
+    def test_weekly_rotation_keeps_previous_list_until_complete(self, provider):
+        self.assertFalse(catalog.refresh_market_caps())
+        provider.assert_not_called()
+        MarketCapitalization.objects.update(refreshed_at=timezone.now() - timedelta(days=7))
+        provider.return_value = [{"symbol": "SOL", "market_cap": "50"}]
+        with self.assertRaisesRegex(ValueError, "Incomplete"):
+            catalog.refresh_market_caps()
+        self.assertEqual(catalog.published_universe(), ["BTCUSDT", "ETHUSDT"])
+        MarketCapitalization.objects.update(attempted_at=timezone.now() - timedelta(hours=6))
+        provider.return_value += [{"symbol": "BTC", "market_cap": "100"}, {"symbol": "ETH", "market_cap": "25"}]
+        self.assertTrue(catalog.refresh_market_caps())
+        self.assertEqual(catalog.published_universe(), ["BTCUSDT", "SOLUSDT"])
+        self.assertFalse(catalog.refresh_market_caps())
+
+    @override_settings(MARKET_UNIVERSE_SOURCE_URL="https://example.invalid/api/market/universe")
+    @patch("market_stream.catalog.urlopen")
+    def test_replica_adopts_only_newer_complete_publication(self, upstream):
+        updated_at = timezone.now()
+        MarketCapitalization.objects.update(refreshed_at=updated_at - timedelta(days=7))
+        data = {"symbols": ["SOLUSDT", "BTCUSDT"], "marketCaps": {"SOLUSDT": "200", "BTCUSDT": "100"},
+                "quoteAsset": "USDT", "updatedAt": updated_at.isoformat()}
+
+        def snapshot():
+            return io.BytesIO(json.dumps({"data": data}).encode())
+
+        upstream.side_effect = lambda *args, **kwargs: snapshot()
+        self.assertTrue(catalog.refresh_market_caps())
+        self.assertEqual(catalog.published_universe(), ["SOLUSDT", "BTCUSDT"])
+        data["updatedAt"] = (updated_at - timedelta(days=1)).isoformat()
+        data["symbols"], data["marketCaps"] = ["ETHUSDT", "BTCUSDT"], {"ETHUSDT": "200", "BTCUSDT": "100"}
+        self.assertFalse(catalog.refresh_market_caps())
+        data["symbols"] = ["ETHUSDT"]
+        with self.assertRaises(ValueError):
+            catalog.refresh_market_caps()
+        self.assertEqual(catalog.published_universe(), ["SOLUSDT", "BTCUSDT"])
+
+    @patch("market_stream.service.public_request")
+    def test_rotation_purges_old_candles_and_queues_new_symbol_in_every_period(self, request):
+        def candle(symbol):
+            return rest_candle(symbol, "1m", [0, "1", "2", "1", "1.5", "3", 59999, "4.5"], 60000)
+
+        service.persist([candle("BTCUSDT"), candle("ETHUSDT")])
+        repair.seed(["BTCUSDT", "ETHUSDT"], intervals=INTERVAL_MS)
+        cache.set("market:live:ETHUSDT:1m", candle("ETHUSDT"))
+
+        publish_fixture_universe("BTCUSDT", "SOLUSDT")
+        self.assertEqual(purge_outside_universe(["BTCUSDT", "ETHUSDT"]), 0)
+        self.assertEqual(purge_outside_universe(["BTCUSDT", "SOLUSDT"]), 1)
+        self.assertFalse(MarketHistoryTask.objects.filter(symbol="ETHUSDT").exists())
+        self.assertIsNone(cache.get("market:live:ETHUSDT:1m"))
+        self.assertTrue(MarketSymbol.objects.filter(symbol="ETHUSDT", active=True).exists())
+        self.assertTrue(MarketCandle.objects.filter(symbol="BTCUSDT").exists())
+        service.persist([candle("ETHUSDT")])
+        self.assertFalse(MarketCandle.objects.filter(symbol="ETHUSDT").exists())
+        self.assertEqual(repair.fetch_page("ETHUSDT", "1m"), [])
+        request.assert_not_called()
+
+        repair.seed(catalog.published_universe(), intervals=INTERVAL_MS)
+        self.assertEqual(set(MarketHistoryTask.objects.filter(symbol="SOLUSDT").values_list("interval", flat=True)),
+                         set(INTERVAL_MS))

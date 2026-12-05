@@ -1339,12 +1339,15 @@ struct USDTPositionsView: View {
         }
         let symbols = positionSymbols
         let session = liveQuotes.begin(scope: store.scope, symbols: symbols, owner: "positions")
+        liveQuotes.seed(dashboard.cachedPositionQuotes(for: symbols), session: session)
         dashboard.trackPositionTickerSymbols(symbols, owner: "positions")
         defer {
           if liveQuotes.end(session) { dashboard.trackPositionTickerSymbols([], owner: "positions") }
         }
         guard !symbols.isEmpty else { return }
-        for await event in container.realtimeClient.events(bufferingPolicy: .bufferingNewest(256)) {
+        let events = container.realtimeClient.events(bufferingPolicy: .bufferingNewest(256),
+          filter: .positionTickers(symbols: Set(symbols)))
+        for await event in events {
           guard !Task.isCancelled else { break }
           if container.realtimeClient.state == .connected { liveQuotes.receive(event, session: session) }
         }
@@ -1377,11 +1380,7 @@ struct USDTPositionsView: View {
       }
       .onChange(of: store.positionDataRevision) { _, _ in
         if isVisible, scenePhase == .active, !chart {
-          Task {
-            async let marginRefresh: Void = margin.refresh(store, afterChange: true)
-            await store.refreshPositions()
-            await marginRefresh
-          }
+          Task { await margin.refresh(store, afterChange: true) }
         }
       }
       .onChange(of: store.liveRevision) { _, _ in
@@ -1641,7 +1640,7 @@ struct USDTPositionsView: View {
       return
     }
     if page == "positions" {
-      if reuseIfLoaded, snapshots.scope == store.scope, snapshots.hasLoaded, !snapshots.failed,
+      if reuseIfLoaded, snapshots.scope == store.scope, snapshots.hasLoaded, !snapshots.loading, !snapshots.failed,
         let date = snapshots.updatedAt, Date().timeIntervalSince(date) < 3 { return }
       await store.refreshPositions()
       return

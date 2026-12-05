@@ -98,6 +98,35 @@ final class AppearanceTests: XCTestCase {
         model.trackTradeTickerSymbol("NEXTUSDT")
         await fulfillment(of: [next], timeout: 5)
         XCTAssertEqual(peer.tickerSymbols, ["HOLDUSDT", "NEXTUSDT"])
+        XCTAssertEqual(model.cachedPositionQuotes(for: ["NEXTUSDT"])["NEXTUSDT"]?.price, Decimal(string: "234.56"))
+
+        let chartQuote = expectation(description: "Chart subscribes alongside the position")
+        let chartEvents = client.events(filter: .chartTicker(symbol: "SELECTEDUSDT"))
+        let chartTask = Task {
+            for await _ in chartEvents {
+                chartQuote.fulfill()
+                return
+            }
+        }
+        defer { chartTask.cancel() }
+        client.trackChartTickerSymbol("SELECTEDUSDT")
+        await fulfillment(of: [chartQuote], timeout: 5)
+        XCTAssertEqual(peer.tickerSymbols, ["HOLDUSDT", "SELECTEDUSDT"])
+
+        let recovered = expectation(description: "Position subscription receives a quote after reconnect")
+        let events = client.events(filter: .positionTickers(symbols: ["HOLDUSDT"]))
+        let recovery = Task {
+            for await _ in events {
+                if peer.connectionCount == 2 {
+                    recovered.fulfill()
+                    return
+                }
+            }
+        }
+        defer { recovery.cancel() }
+        client.reconnect()
+        await fulfillment(of: [recovered], timeout: 5)
+        XCTAssertEqual(peer.tickerSymbols, ["HOLDUSDT", "SELECTEDUSDT"])
     }
 
     @MainActor
@@ -596,10 +625,10 @@ private final class LatencySocketPeer: @unchecked Sendable {
         for subscription in subscriptions where subscription["channel"] as? String == "market.ticker" {
           let filters = subscription["filters"] as? [String: Any]
           self.lastTickerSymbols = filters?["symbols"] as? [String] ?? []
-          for symbol in self.lastTickerSymbols where symbol == "SELECTEDUSDT" || symbol == "NEXTUSDT" {
+          for symbol in self.lastTickerSymbols where ["HOLDUSDT", "SELECTEDUSDT", "NEXTUSDT"].contains(symbol) {
             self.send(["version": 1, "type": "event", "channel": "market.ticker", "event": "updated",
-              "timestamp": 0, "data": ["symbol": symbol, "lastPrice": symbol == "SELECTEDUSDT" ? 123.45 : 234.56,
-                "quoteVolume24h": 1, "priceChangePercent24h": 1, "eventTime": 2_000_000_000_000]], to: connection)
+              "key": "all", "timestamp": 0, "data": ["symbol": symbol, "lastPrice": symbol == "SELECTEDUSDT" ? 123.45 : 234.56,
+                "quoteVolume24h": 1, "priceChangePercent24h": 1, "eventTime": Int64(Date().timeIntervalSince1970 * 1_000)]], to: connection)
           }
         }
       }

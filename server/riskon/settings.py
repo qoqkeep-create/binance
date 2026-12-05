@@ -37,6 +37,7 @@ if DB_ENGINE == "mysql" and not DEBUG:
         raise ImproperlyConfigured("生产环境 ALLOWED_HOSTS 不得包含通配符")
 
 SIGNAL_MODULE_ONLY = os.getenv("SIGNAL_MODULE_ONLY", "false").lower() == "true"
+MARKET_UNIVERSE_SOURCE_URL = os.getenv("MARKET_UNIVERSE_SOURCE_URL", "").strip()
 # 信号配置写入共享密钥；首尔 nginx 反代 /v1/signal/config 时注入该头。
 SIGNAL_API_KEY = os.getenv("SIGNAL_API_KEY", "").strip()
 

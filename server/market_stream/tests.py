@@ -616,6 +616,8 @@ class BackgroundRepairTests(TestCase):
     @patch("market_stream.service.symbols", return_value=["BTCUSDT"])
     def test_prewarm_majors_skips_symbols_outside_the_market_universe(self, symbols):
         from market_stream.models import MarketHistoryTask
+        from market_stream.test_fixtures import publish_fixture_universe
+        publish_fixture_universe("BTCUSDT")
         repair.prewarm_majors(["BTCUSDT", "XAUUSDT", "NVDAUSDT"])
         self.assertEqual(set(MarketHistoryTask.objects.values_list("symbol", flat=True)), {"BTCUSDT"})
         self.assertEqual(MarketHistoryTask.objects.count(), 7)
@@ -707,9 +709,10 @@ class FastHistoryApiTests(TestCase):
     @patch("market_stream.service.load_history")
     def test_catalogued_unicode_contract_opens_history_and_subscribes_to_live_chart(self, history):
         from market_stream.bus import subscription_topics
+        from market_stream.test_fixtures import publish_fixture_universe
         from market_stream.websocket import validate_subscription
         symbol = "哈基米USDT"
-        cache.set("market:universe", [symbol])
+        publish_fixture_universe(symbol)
         history.return_value = {"symbol": symbol, "interval": "15m", "items": []}
         result = self.client.get("/api/market/klines", {"symbol": symbol, "interval": "15m"})
         self.assertEqual(result.status_code, 200)
@@ -723,7 +726,8 @@ class FastHistoryApiTests(TestCase):
 
     @patch("market_stream.service.load_history")
     def test_unicode_contract_still_requires_market_catalog_membership(self, history):
-        cache.set("market:universe", ["BTCUSDT"])
+        from market_stream.test_fixtures import publish_fixture_universe
+        publish_fixture_universe("BTCUSDT")
         result = self.client.get("/api/market/klines", {"symbol": "哈基米USDT", "interval": "15m"})
         self.assertEqual(result.status_code, 400)
         self.assertEqual(result.data["message"], "交易对不存在或已下架")
@@ -732,7 +736,8 @@ class FastHistoryApiTests(TestCase):
     @patch("market_stream.service.load_history")
     def test_history_response_leaves_wire_compression_to_the_proxy(self, history):
         from market_stream.core import wire_candle
-        cache.set("market:universe", ["BTCUSDT"])
+        from market_stream.test_fixtures import publish_fixture_universe
+        publish_fixture_universe("BTCUSDT")
         rows = [wire_candle(rest_candle("BTCUSDT", "1h", [
             i * 3600000, "77793.50", "78000.10", "77000.20", str(77700 + i / 100),
             "1234.56789", (i + 1) * 3600000 - 1, "96000000.12345",
@@ -750,7 +755,8 @@ class FastHistoryApiTests(TestCase):
 
     @patch("market_stream.service.public_request", side_effect=TimeoutError("exchange unavailable"))
     def test_api_degrades_to_pending_history_and_reports_timing(self, request):
-        cache.set("market:universe", ["BTCUSDT"])
+        from market_stream.test_fixtures import publish_fixture_universe
+        publish_fixture_universe("BTCUSDT")
         response = self.client.get("/api/market/klines", {"symbol": "BTCUSDT", "interval": "1h", "limit": 1500})
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.data["data"]["historyPending"])

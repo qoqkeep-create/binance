@@ -11,7 +11,9 @@ from redis.exceptions import RedisError
 from websockets.asyncio.client import connect
 
 from market_stream import repair, service, upstream
-from market_stream.core import PREWARM_INTERVALS, normalize_kline
+from market_stream.catalog import published_universe, refresh_market_caps
+from market_stream.core import INTERVAL_MS, PREWARM_INTERVALS, normalize_kline
+from market_stream.retention import purge_outside_universe
 
 log = logging.getLogger(__name__)
 MAX_PENDING_CLOSED = 10000
@@ -28,6 +30,7 @@ class MarketCollector:
         self.tickers_ready = asyncio.Event()
         self.warm_ready = asyncio.Event()
         self.symbols = []
+        self.symbol_set = set()
         self.last_seen_written = 0
 
     def accept(self, candle):
@@ -94,7 +97,9 @@ class MarketCollector:
                     # The signal-only API consumes completed database bars.
                     # Its upstream connection still updates last_message above.
                     if not settings.SIGNAL_MODULE_ONLY or data["k"]["x"]:
-                        self.accept(normalize_kline(data))
+                        candle = normalize_kline(data)
+                        if candle["symbol"] in self.symbol_set:
+                            self.accept(candle)
             except (ValueError, TypeError, KeyError, AttributeError):
                 log.warning("Market stream invalid public event skipped")
 
@@ -137,7 +142,7 @@ class MarketCollector:
     async def backfill(self, lane="history"):
         while True:
             try:
-                worked = await asyncio.to_thread(repair.run_next, lane=lane)
+                worked = await asyncio.to_thread(repair.run_next, lane=lane, symbols=self.symbols)
             except Exception as exc:
                 worked = False
                 log.warning("Market repair worker deferred (%s)", type(exc).__name__)
@@ -213,27 +218,37 @@ class MarketCollector:
             await asyncio.sleep(5)
 
     async def daily_ranges(self):
-        from market_stream.catalog import business_universe
         from market_stream.daily_ranges import REFRESH_SECONDS, refresh_daily_ranges
 
         while True:
             try:
-                def refresh():
-                    # 市值快照查询必须在线程里，直接放异步上下文会触发 SynchronousOnlyOperation
-                    return refresh_daily_ranges(business_universe(self.symbols))
-
-                await asyncio.to_thread(refresh)
+                await asyncio.to_thread(refresh_daily_ranges, self.symbols)
             except Exception as exc:
                 log.warning("Daily market ranges refresh deferred (%s)", type(exc).__name__)
             await asyncio.sleep(REFRESH_SECONDS)
 
-    async def retention(self):
+    async def refresh_universe(self):
         while True:
             try:
-                from market_stream.catalog import refresh_market_caps
                 await asyncio.to_thread(refresh_market_caps)
             except Exception as exc:
                 log.warning("Market capitalization refresh deferred (%s)", type(exc).__name__)
+            await asyncio.sleep(300)
+
+    async def prune_universe(self):
+        cleaned = None
+        while True:
+            try:
+                universe = await asyncio.to_thread(published_universe)
+                if universe and universe != cleaned:
+                    await asyncio.to_thread(purge_outside_universe, universe)
+                    cleaned = universe
+            except Exception as exc:
+                log.warning("Market universe cleanup deferred (%s)", type(exc).__name__)
+            await asyncio.sleep(60)
+
+    async def retention(self):
+        while True:
             try:
                 await asyncio.to_thread(service.prune_history)
             except Exception as exc:
@@ -251,38 +266,54 @@ class MarketCollector:
             await asyncio.sleep(3600)
 
     async def run(self):
-        tasks = []
+        streams = []
+        tasks = [asyncio.create_task(worker()) for worker in (
+            self.store_closed, self.backfill, self.heartbeat, self.retention,
+            self.minute_gap_sweep, self.refresh_universe, self.prune_universe,
+        )]
+        if settings.SIGNAL_MODULE_ONLY:
+            from signal_engine.ema import INTERVALS
+            intervals = ("1m", *INTERVALS)
+        else:
+            intervals = INTERVAL_MS
+            tasks.extend([asyncio.create_task(self.consume(["!ticker@arr"])),
+                          asyncio.create_task(self.flush()), asyncio.create_task(self.flush_tickers())])
+            tasks.extend(asyncio.create_task(self.backfill("statistics")) for _ in range(6))
+            tasks.extend([asyncio.create_task(self.warm()), asyncio.create_task(self.daily_ranges())])
+        next_discovery = next_seed = 0
         try:
             while True:
                 try:
-                    discovered = await asyncio.to_thread(service.symbols, True)
+                    now = time.monotonic()
+                    if now >= next_discovery:
+                        next_discovery = now + 300
+                        await asyncio.to_thread(service.symbols, True)
+                    available = set(await asyncio.to_thread(service.symbols, cached_only=True))
+                    ranked = await asyncio.to_thread(published_universe)
+                    selected = sorted(available.intersection(ranked))
+                    if selected != self.symbols:
+                        for task in streams:
+                            task.cancel()
+                        await asyncio.gather(*streams, return_exceptions=True)
+                        self.symbols = selected
+                        self.symbol_set = set(selected)
+                        self.pending = {key: row for key, row in self.pending.items() if key[0] in self.symbol_set}
+                        self.closed_pending = {
+                            key: row for key, row in self.closed_pending.items() if key[0] in self.symbol_set
+                        }
+                        channels = [f"{symbol.lower()}_perpetual@continuousKline_1m" for symbol in selected]
+                        streams = [asyncio.create_task(self.consume(channels[i:i+80]))
+                                   for i in range(0, len(channels), 80)]
+                        next_seed = 0
+                        log.info("Market collector subscribed to %s %s contracts", len(selected), settings.MARKET_QUOTE_ASSET)
+                    if ranked and available and now >= next_seed:
+                        await asyncio.to_thread(repair.seed, selected, intervals=intervals)
+                        next_seed = now + 300
+                        self.warm_ready.set()
                 except Exception as exc:
                     log.warning("Market universe unavailable (%s)", type(exc).__name__)
-                    await asyncio.sleep(10)
-                    continue
-                await asyncio.to_thread(repair.seed, discovered)
-                if discovered != self.symbols:
-                    for task in tasks:
-                        task.cancel()
-                    await asyncio.gather(*tasks, return_exceptions=True)
-                    self.symbols = discovered
-                    streams = [f"{symbol.lower()}_perpetual@continuousKline_1m" for symbol in discovered]
-                    tasks = [asyncio.create_task(self.consume(streams[i:i+80])) for i in range(0, len(streams), 80)]
-                    tasks += [asyncio.create_task(self.store_closed()), asyncio.create_task(self.backfill()),
-                              asyncio.create_task(self.heartbeat()),
-                              asyncio.create_task(self.retention()),
-                              asyncio.create_task(self.minute_gap_sweep())]
-                    if not settings.SIGNAL_MODULE_ONLY:
-                        tasks.extend([asyncio.create_task(self.consume(["!ticker@arr"])),
-                                      asyncio.create_task(self.flush()), asyncio.create_task(self.flush_tickers())])
-                        tasks.extend(asyncio.create_task(self.backfill("statistics")) for _ in range(6))
-                        tasks.append(asyncio.create_task(self.warm()))
-                        tasks.append(asyncio.create_task(self.daily_ranges()))
-                    log.info("Market collector subscribed to %s %s contracts", len(discovered), settings.MARKET_QUOTE_ASSET)
-                if not settings.SIGNAL_MODULE_ONLY:
-                    self.warm_ready.set()
-                await asyncio.sleep(300)
+                await asyncio.sleep(15)
         finally:
-            for task in tasks:
+            for task in tasks + streams:
                 task.cancel()
-            await asyncio.gather(*tasks, return_exceptions=True)
+            await asyncio.gather(*tasks, *streams, return_exceptions=True)

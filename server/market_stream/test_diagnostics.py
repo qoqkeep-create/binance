@@ -102,6 +102,8 @@ class ChartLoadReportTests(TestCase):
 
     def test_kline_headers_correlate_without_writing_report_rows(self):
         from market_stream.models import ChartLoadReport
+        from market_stream.test_fixtures import publish_fixture_universe
+        publish_fixture_universe("BTCUSDT")
         trace, child = str(uuid4()), str(uuid4())
         with patch('market_stream.views.service.symbols', return_value=['BTCUSDT']), \
              patch('market_stream.views.service.load_history', return_value={'items': []}), \

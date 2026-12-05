@@ -6,6 +6,7 @@ from rest_framework.test import APIRequestFactory, force_authenticate
 
 from market_stream import service
 from market_stream.models import MarketSymbol
+from market_stream.test_fixtures import publish_fixture_universe
 from market_stream.views import SymbolsView, TickersView, WatchlistView
 
 
@@ -23,6 +24,7 @@ class SymbolCatalogTests(TestCase):
 
     @patch("market_stream.service.tickers")
     def test_search_returns_the_pagination_contract_decoded_by_ios(self, tickers):
+        publish_fixture_universe("BTCUSDT", "ETHUSDT")
         tickers.return_value = [{"symbol": "BTCUSDT"}, {"symbol": "ETHUSDT"}]
         response = self.request(TickersView, "/api/market/tickers/search?query=USDT&size=1&page=0", kind="search")
         data = response.data["data"]
@@ -37,6 +39,7 @@ class SymbolCatalogTests(TestCase):
         MarketSymbol.objects.create(symbol="BTCUSDT", quote_asset="USDT")
         MarketSymbol.objects.create(symbol="OLDUSDT", quote_asset="USDT", active=False)
         MarketSymbol.objects.create(symbol="BTCUSDC", quote_asset="USDC")
+        publish_fixture_universe("BTCUSDT", "ETHUSDT")
         for view in (SymbolsView, WatchlistView):
             response = self.request(view, "/api/market/symbols")
             self.assertEqual(response.status_code, 200)
@@ -82,7 +85,8 @@ class SavedCatalogTests(TestCase):
             MarketSymbol.objects.create(symbol=symbol, quote_asset="USDT")
         MarketCapitalization.objects.create(coins={"BTC": {"market_cap": "1000000"},
             "ETH": {"market_cap": "500000"}, "ADA": {"market_cap": "10000"},
-            "SHIB": {"market_cap": "20000"}}, refreshed_at=timezone.now())
+            "SHIB": {"market_cap": "20000"}}, refreshed_at=timezone.now(),
+            universe=["BTCUSDT", "ETHUSDT", "1000SHIBUSDT", "ADAUSDT"])
 
     def call(self, method="get", data=None, user=None):
         request = getattr(APIRequestFactory(), method)("/api/market/watchlist", data or {}, format="json")
@@ -115,26 +119,28 @@ class SavedCatalogTests(TestCase):
         self.assertNotIn("NEWUSDT", result["marketCaps"])
         self.assertIsNotNone(result["marketCapsUpdatedAt"])
 
-    def test_business_pool_truncates_to_cap_top_400(self):
+    def test_business_pool_freezes_the_cap_top_100(self):
         from django.utils import timezone
-        from market_stream.catalog import business_universe
+        from market_stream.catalog import business_universe, refresh_market_caps
         from market_stream.models import MarketCapitalization
         symbols = [f"COIN{i:03d}USDT" for i in range(450)]
         MarketSymbol.objects.bulk_create([MarketSymbol(symbol=s, quote_asset="USDT") for s in symbols])
         coins = {f"COIN{i:03d}": {"market_cap": str(1000000 - i)} for i in range(450)}
-        MarketCapitalization.objects.update(coins=coins, refreshed_at=timezone.now())
+        MarketCapitalization.objects.update(coins=coins, refreshed_at=timezone.now(), universe=[])
+        self.assertTrue(refresh_market_caps())
         pool = business_universe([s for s in symbols])
-        self.assertEqual(len(pool), 400)
+        self.assertEqual(len(pool), 100)
         self.assertEqual(pool[0], "COIN000USDT")
-        self.assertEqual(pool[-1], "COIN399USDT")
-        self.assertNotIn("COIN400USDT", pool)
+        self.assertEqual(pool[-1], "COIN099USDT")
+        self.assertNotIn("COIN100USDT", pool)
+        self.assertNotIn("COIN100USDT", business_universe(symbols[1:]))
 
-    def test_business_pool_falls_back_to_full_directory_without_cap_snapshot(self):
+    def test_business_pool_stays_empty_without_cap_snapshot(self):
         from market_stream.catalog import business_universe
         from market_stream.models import MarketCapitalization
         MarketCapitalization.objects.all().delete()
         pool = business_universe(["BTCUSDT", "ETHUSDT", "ADAUSDT", "1000SHIBUSDT", "NEWUSDT"])
-        self.assertEqual(pool, ["1000SHIBUSDT", "ADAUSDT", "BTCUSDT", "ETHUSDT", "NEWUSDT"])
+        self.assertEqual(pool, [])
 
     @patch("market_stream.service.tickers")
     def test_tickers_search_is_confined_to_business_pool(self, tickers):
@@ -143,7 +149,7 @@ class SavedCatalogTests(TestCase):
         MarketSymbol.objects.create(symbol="OUTUSDT", quote_asset="USDT")
         MarketCapitalization.objects.update(coins={"BTC": {"market_cap": "1000000"},
                                                    "ETH": {"market_cap": "500000"}},
-                                            refreshed_at=timezone.now())
+                                            refreshed_at=timezone.now(), universe=["BTCUSDT", "ETHUSDT"])
         tickers.return_value = [{"symbol": "BTCUSDT"}, {"symbol": "ETHUSDT"}, {"symbol": "OUTUSDT"}]
         request = APIRequestFactory().get("/api/market/tickers?query=USDT")
         force_authenticate(request, user=self.user)
@@ -157,6 +163,7 @@ class SavedCatalogTests(TestCase):
         self.assertFalse(refresh_market_caps())
         upstream.assert_not_called()
 
+    @patch("market_stream.catalog.BUSINESS_UNIVERSE_LIMIT", 1)
     @patch("market_stream.catalog._fetch_coins")
     def test_due_refresh_persists_decimal_amounts_and_skips_next_week(self, upstream):
         from datetime import timedelta
@@ -256,14 +263,11 @@ class MeasureExclusionTests(TestCase):
 
     def test_business_pool_excludes_measure_even_with_larger_cap(self):
         from django.utils import timezone
-        from market_stream.catalog import business_universe
-        from market_stream.models import MarketCapitalization
+        from market_stream.catalog import rank_universe
         MarketSymbol.objects.create(symbol="BTCUSDT", quote_asset="USDT")
         MarketSymbol.objects.create(symbol="USDCUSDT", quote_asset="USDT")
-        MarketCapitalization.objects.create(coins={"USDC": {"market_cap": "9000000"},
-                                                   "BTC": {"market_cap": "1000000"}},
-                                            refreshed_at=timezone.now())
-        self.assertEqual(business_universe(["BTCUSDT", "USDCUSDT"]), ["BTCUSDT"])
+        coins = {"USDC": {"market_cap": "9000000"}, "BTC": {"market_cap": "1000000"}}
+        self.assertEqual(rank_universe(["BTCUSDT", "USDCUSDT"], coins), ["BTCUSDT"])
 
     def test_purge_measure_symbols_removes_existing_market_rows(self):
         from market_stream.models import MarketCandle, MarketWatchlist

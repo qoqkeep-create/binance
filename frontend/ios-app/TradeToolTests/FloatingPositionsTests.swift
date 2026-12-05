@@ -362,6 +362,42 @@ final class FloatingPositionsTests: XCTestCase {
   }
 
   @MainActor
+  func testConfirmedEntryRefreshesAnOlderReadWithoutWaitingForPrivateEvents() async throws {
+    let requested = expectation(description: "Position read started before the fill")
+    let api = FloatingFixtureAPI(responses: [.array([row()])], gate: requested)
+    let store = USDTStore(api: api)
+    store.binding = .object(["id": .string("fixture")])
+    let olderRead = Task { await store.refreshPositions() }
+    await fulfillment(of: [requested], timeout: 2)
+
+    _ = try await store.command("open", payload: [:], key: "fixture")
+    await api.release(.array([]))
+    await olderRead.value
+
+    XCTAssertEqual(store.positionSnapshots.rows.first?.value("symbol"), "BTCUSDT")
+    let paths = await api.paths
+    XCTAssertEqual(paths, ["/v1/position/list", "/api/commands", "/v1/position/list"])
+  }
+
+  @MainActor
+  func testPositionSubscriptionAcknowledgementRecoversMissedChanges() async {
+    let api = FloatingFixtureAPI(responses: [.array([row()]), .array([])])
+    let store = USDTStore(api: api)
+    store.binding = .object(["id": .string("fixture")])
+    await store.refreshPositions()
+    let ack = RealtimeServerMessage(version: 1, type: "ack", requestId: "subscribe", channel: nil,
+      event: nil, key: nil, sequence: nil, timestamp: 0,
+      data: .object(["subscriptions": .array([.object(["channel": .string("trading.position")])])]), error: nil)
+    store.receive(ack)
+    XCTAssertTrue(store.positionSnapshots.loading)
+    await store.refreshPositions()
+
+    XCTAssertTrue(store.positionSnapshots.rows.isEmpty)
+    let paths = await api.paths
+    XCTAssertEqual(paths, ["/v1/position/list", "/v1/position/list"])
+  }
+
+  @MainActor
   func testClosingOverlayCannotCancelAReadNeededByThePositionsPage() async {
     let requested = expectation(description: "Overlay read requested")
     let pageJoined = expectation(description: "Positions page joined shared read")
@@ -486,7 +522,10 @@ private actor FloatingFixtureAPI: APIClient {
   func send<Response: Decodable>(_ request: APIRequest<Response>) async throws -> Response {
     paths.append(request.path)
     let value: JSONValue
-    if let gate {
+    if request.path == "/api/commands" {
+      value = .object(["id": .string("fixture"), "status": .string("SUCCEEDED"),
+        "result": .object(["data": .object(["position_id": .number(1)])])])
+    } else if let gate {
       self.gate = nil
       value = await withCheckedContinuation { continuation in
         self.continuation = continuation

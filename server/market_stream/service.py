@@ -11,7 +11,7 @@ from market_stream import bus, history_cache
 from market_stream.core import (INTERVAL_MS, PRICE_FIELDS, aggregate_bucket, aggregate_complete, bucket_open_time,
                                 candle_retention_cutoff, rest_candle, wire_candle)
 from market_stream.catalog import is_measure_symbol
-from market_stream.models import MarketCandle, MarketSymbol
+from market_stream.models import MarketCandle, MarketCapitalization, MarketSymbol
 
 log = logging.getLogger(__name__)
 FIELD_MAP = dict(zip(PRICE_FIELDS, ("open_price", "high_price", "low_price", "close_price", "volume", "quote_volume")))
@@ -115,10 +115,17 @@ def from_model(row):
             "eventTime": row.close_time, **{wire: str(getattr(row, field)) for wire, field in FIELD_MAP.items()}}
 
 
+@transaction.atomic
 def persist(rows):
     closed = [row for row in rows if row["closed"]]
     if not closed:
         return
+    universe = MarketCapitalization.objects.select_for_update().values_list("universe", flat=True).filter(pk="coingecko").first()
+    if universe:
+        allowed = set(universe)
+        closed = [row for row in closed if row["symbol"] in allowed]
+        if not closed:
+            return
     # Duplicate close events and REST repair share the same database identity.
     objects = [MarketCandle(symbol=row["symbol"], interval=row["interval"],
                             open_time=row["openTime"], close_time=row["closeTime"],
@@ -288,6 +295,11 @@ def repair_minute_gaps(symbol, *, now=None):
 
 
 def _fetch_minutes(symbol, start, end, now):
+    from market_stream.catalog import published_universe
+
+    universe = published_universe()
+    if universe and symbol not in universe:
+        return []
     raw = public_request("/fapi/v1/continuousKlines", {"pair": symbol, "contractType": "PERPETUAL",
         "interval": "1m", "startTime": start, "endTime": end, "limit": 1000})
     rows = [rest_candle(symbol, "1m", row, now) for row in raw if start <= row[0] <= end]

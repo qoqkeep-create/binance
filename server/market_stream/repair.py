@@ -79,22 +79,22 @@ def schedule(symbol, interval, *, before=None, kind="history", priority=1):
     return task
 
 
-def seed(symbols):
+def seed(symbols, *, intervals=PREWARM_INTERVALS):
     MarketHistoryTask.objects.exclude(symbol__in=symbols).delete()
     MarketHistoryTask.objects.exclude(kind="maintenance").filter(completed_at__gt=0, completed_at__lt=time.time()-86400).delete()
     active_daily_keys = [task_key(symbol, "1d", 0, "maintenance") for symbol in symbols]
     MarketHistoryTask.objects.filter(interval="1d", kind="maintenance").exclude(key__in=active_daily_keys).delete()
-    _ensure_maintenance_tasks(symbols)
+    _ensure_maintenance_tasks(symbols, intervals=intervals)
 
 
-def _ensure_maintenance_tasks(symbols):
+def _ensure_maintenance_tasks(symbols, *, intervals=PREWARM_INTERVALS):
     # Completed maintenance jobs already schedule their own next pass. Keeping
     # their due times also preserves retry backoff, leases and queue order.
     existing = set(MarketHistoryTask.objects.filter(kind="maintenance", before=0, symbol__in=symbols)
                    .values_list("key", flat=True))
     missing = []
     for symbol in symbols:
-        for interval in PREWARM_INTERVALS:
+        for interval in intervals:
             key = task_key(symbol, interval, 0, "maintenance")
             if key not in existing:
                 missing.append(MarketHistoryTask(key=key, symbol=symbol, interval=interval, kind="maintenance"))
@@ -105,13 +105,18 @@ def _ensure_maintenance_tasks(symbols):
 def prewarm_majors(symbols):
     """Unlike seed, never deletes other symbols' tasks; only tops up maintenance warm tasks."""
     from market_stream import service
-    universe = set(service.symbols(cached_only=True))
+    from market_stream.catalog import business_universe
+    universe = set(business_universe(service.symbols(cached_only=True)))
     _ensure_maintenance_tasks([symbol for symbol in symbols if symbol in universe])
 
 
 def fetch_page(symbol, interval, *, start=None, end=None, source_limit=MAX_PAGE_ROWS, budget_priority="background", timeout=None):
     """One bounded 1500-row exchange page, normalized and retention-filtered."""
     from market_stream import service
+    from market_stream.catalog import published_universe
+    universe = published_universe()
+    if universe and symbol not in universe:
+        return []
     now = int(time.time() * 1000)
     source_interval = "8h" if interval == "16h" else interval
     params = {"pair": symbol, "contractType": "PERPETUAL", "interval": source_interval, "limit": source_limit}
@@ -308,8 +313,10 @@ def notify_ready(task):
         log.warning("Market readiness notice deferred (%s)", type(exc).__name__)
 
 
-def run_next(lane="history"):
+def run_next(lane="history", *, symbols=None):
     """One bounded task per pass. Failed/abandoned leases become retryable."""
+    if symbols is not None and not symbols:
+        return False
     close_old_connections()
     now = time.time()
     from common.binance import rate_limit_cooldown_remaining
@@ -318,6 +325,8 @@ def run_next(lane="history"):
         return False
     try:
         eligible = MarketHistoryTask.objects.filter(due_at__lte=now, lease_until__lte=now)
+        if symbols is not None:
+            eligible = eligible.filter(symbol__in=symbols)
         if lane == "statistics":
             # On MySQL the plain LIKE can seek the kind index; LIKE BINARY
             # alone scans the queue. Retain the exact-case lane boundary too.
@@ -333,6 +342,8 @@ def run_next(lane="history"):
             if head is not None and (task is None or task.pk != head):
                 pending = MarketHistoryTask.objects.filter(pk=head, kind="maintenance", attempts=0,
                                                           lease_until__lte=now)
+                if symbols is not None:
+                    pending = pending.filter(symbol__in=symbols)
                 preferred = pending.first()
                 if preferred is None:
                     deep_budget.cancel_id(head)

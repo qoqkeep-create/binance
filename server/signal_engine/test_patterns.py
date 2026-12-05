@@ -22,11 +22,12 @@ from signal_engine.test_st_ema_wick import DURATION, real_rows
 @override_settings(SIGNAL_MODULE_ONLY=True, ROOT_URLCONF="riskon.urls_signal")
 class PersistentPatternTests(TestCase):
     def setUp(self):
+        from market_stream.test_fixtures import publish_fixture_universe
         self.rows = real_rows()
         self.now = len(self.rows) * DURATION + 1
         cache.clear()
         PatternMonitoringStart.objects.create(signal_type=SIGNAL_TYPE, rule_version=RULE_VERSION, started_at_ms=0)
-        MarketSymbol.objects.create(symbol="BTCUSDT", quote_asset="USDT")
+        publish_fixture_universe("BTCUSDT")
 
     def store(self, rows, interval="15m"):
         MarketCandle.objects.bulk_create([
@@ -329,11 +330,12 @@ class PersistentPatternTests(TestCase):
     def test_four_current_intervals_skip_market_history_and_event_payloads(self):
         from django.db import connection
         from django.test.utils import CaptureQueriesContext
+        from market_stream.test_fixtures import publish_fixture_universe
         from signal_engine import ema
         from signal_engine.scan import run_pattern_scan
         now = self.now
-        symbols = ["BTCUSDT", *(f"COIN{n}USDT" for n in range(399))]
-        MarketSymbol.objects.bulk_create([MarketSymbol(symbol=s, quote_asset="USDT") for s in symbols[1:]])
+        symbols = ["BTCUSDT", *(f"COIN{n}USDT" for n in range(99))]
+        publish_fixture_universe(*symbols)
         PatternMonitoringStart.objects.update(symbol_starts={s: 0 for s in symbols})
         PatternScanState.objects.bulk_create([
             PatternScanState(symbol=s, interval=i, signal_type=SIGNAL_TYPE, rule_version=RULE_VERSION,

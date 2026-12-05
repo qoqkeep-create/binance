@@ -33,6 +33,7 @@ final class DashboardViewModel: ObservableObject {
     private var tickerFlushTask: Task<Void, Never>?
     private var pendingTickerUpdates: [String: MarketTickerPayload] = [:]
     private var latestTickerBySymbol: [String: MarketTickerPayload] = [:]
+    private var latestWebSocketTickers: [String: MarketTickerPayload] = [:]
     private var searchTickerSymbols: Set<String> = []
     private var activeUserID: String?
     private var activeQuoteAsset: String?
@@ -110,15 +111,15 @@ final class DashboardViewModel: ObservableObject {
         isRefreshing = false
         realtimeEventsTask?.cancel()
         realtimeEventsTask = nil
-        realtimeClient?.unsubscribe(
-            channels: ["market.ticker", "strategy.signal"]
-        )
+        realtimeClient?.trackDashboardTickerSymbols([])
+        realtimeClient?.unsubscribe(channels: ["strategy.signal"])
         tickerSnapshotTask?.cancel()
         tickerSnapshotTask = nil
         tickerFlushTask?.cancel()
         tickerFlushTask = nil
         pendingTickerUpdates.removeAll()
         latestTickerBySymbol.removeAll()
+        latestWebSocketTickers.removeAll()
         searchTickerSymbols.removeAll()
         tradeTickerSymbol = nil
         positionTickerSymbols.removeAll()
@@ -270,6 +271,17 @@ final class DashboardViewModel: ObservableObject {
         let price = latestTickerBySymbol[symbol]?.lastPrice
             ?? markets.first(where: { $0.symbol == symbol })?.price ?? 0
         return price > 0 ? NSDecimalNumber(value: price).stringValue : ""
+    }
+
+    func cachedPositionQuotes(for symbols: [String]) -> [String: PositionMarketQuote] {
+        var quotes: [String: PositionMarketQuote] = [:]
+        for symbol in symbols {
+            guard let ticker = latestWebSocketTickers[symbol],
+                  let price = Decimal(string: String(ticker.lastPrice), locale: Locale(identifier: "en_US_POSIX"))
+            else { continue }
+            quotes[symbol] = PositionMarketQuote(price: price, eventTime: ticker.eventTime)
+        }
+        return quotes
     }
 
     func trackPositionTickerSymbols(_ symbols: [String], owner: String = "positions") {
@@ -862,21 +874,15 @@ final class DashboardViewModel: ObservableObject {
             .filter(\.isVisible)
             .map(\.symbol)
             .sorted()
-        let candidates = Set(positionTickerSymbols.values.flatMap { $0 }).sorted() + [tradeTickerSymbol].compactMap { $0 }
+        let heldSymbols = Set(positionTickerSymbols.values.flatMap { $0 }).sorted()
+        let candidates = heldSymbols + [tradeTickerSymbol].compactMap { $0 }
             + searchTickerSymbols.sorted() + visibleSymbols
         var seen = Set<String>()
         let subscribedSymbols = Array(candidates.filter { seen.insert($0).inserted }
             .prefix(Self.maxRealtimeTickerSymbols))
 
-        if subscribedSymbols.isEmpty {
-            realtimeClient.unsubscribe(
-                channels: ["market.ticker"]
-            )
-        } else {
-            realtimeClient.subscribe([
-                .marketTicker(symbols: subscribedSymbols),
-            ])
-        }
+        realtimeClient.trackDashboardTickerSymbols(subscribedSymbols,
+            positions: Array(heldSymbols.prefix(Self.maxRealtimeTickerSymbols)))
         realtimeClient.subscribe([
             .strategySignal(),
         ])
@@ -957,6 +963,11 @@ final class DashboardViewModel: ObservableObject {
     private func enqueueTickerUpdate(
         _ payload: MarketTickerPayload
     ) {
+        let symbol = payload.symbol.uppercased()
+        if payload.lastPrice.isFinite, payload.lastPrice > 0, payload.eventTime > 0,
+           latestWebSocketTickers[symbol].map({ $0.eventTime < payload.eventTime }) ?? true {
+            latestWebSocketTickers[symbol] = payload
+        }
         if let pending = pendingTickerUpdates[payload.symbol],
            pending.eventTime > payload.eventTime {
             return

@@ -18,6 +18,21 @@ final class PositionLiveValuationTests: XCTestCase {
     XCTAssertEqual(second.profit, Decimal(-2))
   }
 
+  func testSeededPublicQuoteMakesValuationAvailableBeforeNextTicker() throws {
+    let quotes = PositionLiveQuotes()
+    let session = quotes.begin(scope: "account", symbols: ["BTCUSDT"])
+    quotes.seed(["BTCUSDT": quote("107")], session: session, now: now)
+    let value = try XCTUnwrap(PositionLiveValuation(row: row(), quote: quotes.quotes["BTCUSDT"]))
+    XCTAssertEqual(value.price, Decimal(107))
+    XCTAssertEqual(value.profit, Decimal(14))
+    quotes.receive(ticker("109", time: 1_000_001), session: session, now: now)
+    quotes.seed(["BTCUSDT": quote("107")], session: session, now: now)
+    XCTAssertEqual(quotes.quotes["BTCUSDT"]?.price, Decimal(109))
+    let expired = quotes.begin(scope: "account", symbols: ["ETHUSDT"])
+    quotes.seed(["ETHUSDT": quote("107")], session: expired, now: now.addingTimeInterval(31))
+    XCTAssertNil(quotes.quotes["ETHUSDT"])
+  }
+
   func testRemainingQuantityAndUpdatedAverageReplaceInitialOrderSize() throws {
     var position = row()
     var fields = position.fields
