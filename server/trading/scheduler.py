@@ -164,6 +164,16 @@ def _dispatch_mobile_notifications_job():
 
 
 @_with_database_connections
+def _sync_signal_notifications_job():
+    from mobile.signal_notifications import sync_signal_notifications
+
+    try:
+        sync_signal_notifications()
+    except Exception as exc:
+        logger.warning("signal notification sync failed error_type=%s", type(exc).__name__)
+
+
+@_with_database_connections
 def _converge_external_history_job():
     """每小时收敛手动仓历史核对，不依赖用户打开历史页面。"""
     try:
@@ -477,6 +487,12 @@ def start_scheduler():
         id='dispatch_mobile_notifications', name='iOS信号与浮盈通知', replace_existing=True,
         next_run_time=now + timedelta(seconds=8), max_instances=1, coalesce=True,
     )
+    if settings.SIGNAL_NOTIFICATION_SOURCE_URL:
+        _scheduler.add_job(
+            _sync_signal_notifications_job, trigger=IntervalTrigger(seconds=15),
+            id='sync_signal_notifications', name='同步日本实时信号通知', replace_existing=True,
+            next_run_time=now + timedelta(seconds=5), max_instances=1, coalesce=True,
+        )
     _scheduler.add_job(
         _dispatch_margin_alerts_job, trigger=IntervalTrigger(seconds=10),
         id='dispatch_margin_alerts', name='保证金风险通知', replace_existing=True,

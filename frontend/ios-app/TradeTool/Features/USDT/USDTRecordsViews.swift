@@ -1,11 +1,34 @@
 import SwiftUI
 
+private enum InternalSignalFilter: String, CaseIterable {
+  case all
+  case firstTouch = "st-ema144-touch"
+  case multiframe = "st-15m-3m-reversal"
+
+  var title: String {
+    switch self {
+    case .all: "全部类型"
+    case .firstTouch: "趋势翻转首次回踩"
+    case .multiframe: "双周期逆势回踩"
+    }
+  }
+
+  var periods: [String] {
+    switch self {
+    case .all: USDTTrendSignalFeed.periods
+    case .firstTouch: USDTTrendSignalFeed.periods.filter { $0 != "3m" }
+    case .multiframe: ["3m"]
+    }
+  }
+}
+
 struct USDTSignalsView: View {
   var isVisible = true
   @EnvironmentObject private var store: USDTStore
   @StateObject private var model = USDTPageModel()
   @StateObject private var trendSignals = USDTTrendSignalFeed()
   @State private var source = "internal"
+  @State private var signalType = InternalSignalFilter.all
   @State private var period = "all"
   @State private var rules = false
   @State private var modelScope = ""
@@ -15,7 +38,9 @@ struct USDTSignalsView: View {
 
   private var cards: [JSONValue] {
     guard modelScope == store.scope, store.mode == "ordinary" else { return [] }
-    return (model.items + trendSignals.items).sorted { left, right in
+    let matches = signalType == .all ? model.items + trendSignals.items
+      : trendSignals.items.filter { $0.value("signal_type") == signalType.rawValue }
+    return matches.sorted { left, right in
       let leftDate = left.signalDate
       let rightDate = right.signalDate
       return leftDate == rightDate ? left.signalIdentity < right.signalIdentity : leftDate > rightDate
@@ -37,6 +62,7 @@ struct USDTSignalsView: View {
             WebIcon("info.circle", size: 18).foregroundStyle(WebTheme.muted)
               .frame(width: 44, height: 44).contentShape(Rectangle())
           }.buttonStyle(.plain).accessibilityLabel("内部信号规则")
+          if store.mode == "ordinary" { signalTypePicker }
         }
       }.padding(.horizontal, 8).frame(height: WebTheme.rootHeaderHeight)
         .background(WebTheme.surface).overlay(alignment: .bottom) {
@@ -80,7 +106,7 @@ struct USDTSignalsView: View {
       }
     }.usdtPage("信号").task(id: "\(store.scope):\(scenePhase):\(isVisible):\(source)") {
       if modelScope != store.scope {
-        model.reset(); trendSignals.reset(); period = "all"
+        model.reset(); trendSignals.reset(); period = "all"; signalType = .all
         modelScope = store.scope; nextRefreshAt = .distantPast
       }
       guard store.mode == "ordinary" else { model.reset(); return }
@@ -117,14 +143,42 @@ struct USDTSignalsView: View {
         }
       }
   }
+
+  private var signalTypePicker: some View {
+    Menu {
+      Picker("信号类型", selection: $signalType) {
+        ForEach(InternalSignalFilter.allCases, id: \.self) { option in
+          Text(option.title).tag(option)
+        }
+      }
+    } label: {
+      HStack(spacing: 5) {
+        Text(signalType.title).font(.footnote.weight(.medium)).lineLimit(1)
+        WebIcon("chevron.down", size: 10).foregroundStyle(WebTheme.muted)
+      }
+      .foregroundStyle(WebTheme.text)
+      .padding(.horizontal, 9).frame(height: 30)
+      .background(WebTheme.surface, in: RoundedRectangle(cornerRadius: 8))
+      .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(WebTheme.border).allowsHitTesting(false) }
+      .frame(minHeight: 44).contentShape(Rectangle())
+    }
+    .accessibilityLabel("信号类型")
+    .accessibilityValue(signalType.title)
+    .accessibilityIdentifier("signals.type")
+    .onChange(of: signalType) { _, _ in period = "all" }
+  }
+
   private func periodPicker(total: Int, counts: [String: Int]) -> some View {
-    let periods = ["all"] + USDTTrendSignalFeed.periods
+    let periods = ["all"] + signalType.periods
     return HStack(spacing: 0) {
       ForEach(periods, id: \.self) { option in
         let active = period == option
         let title = option == "all" ? "全部" : option == "1d" ? "1D" : option
         let count = option == "all" ? total : counts[option, default: 0]
-        let available = modelScope == store.scope && trendSignals.hasSnapshot(for: option)
+        let available = modelScope == store.scope && (
+          option == "all" ? signalType.periods.allSatisfy { trendSignals.hasSnapshot(for: $0) }
+            : trendSignals.hasSnapshot(for: option)
+        )
         let countLabel = available ? String(count) : "—"
         Button { period = option } label: {
           ViewThatFits(in: .horizontal) {
@@ -288,7 +342,7 @@ private extension JSONValue {
 
 @MainActor
 final class USDTTrendSignalFeed: ObservableObject {
-  static let periods = ["3m", "5m", "15m", "1h", "4h", "1d"]
+  nonisolated static let periods = ["3m", "5m", "15m", "1h", "4h", "1d"]
   @Published private(set) var loading = false
   @Published private(set) var hasError = false
   @Published private var perPeriod: [String: [JSONValue]] = [:]
@@ -300,7 +354,7 @@ final class USDTTrendSignalFeed: ObservableObject {
   }
 
   func hasSnapshot(for period: String) -> Bool {
-    period == "all" ? perPeriod.count == Self.periods.count : perPeriod[period] != nil
+    perPeriod[period] != nil
   }
 
   func reset() {
@@ -367,7 +421,7 @@ final class USDTTrendSignalFeed: ObservableObject {
       let periodTitle = period == "1d" ? "1D" : period
       let periodLabel = isMultiframe ? "3m·ST6" : tags.isEmpty ? periodTitle : periodTitle + "·" + tags.joined(separator: "/")
       return .object(["id": .string(id), "symbol": .string(symbol), "direction": .string(direction),
-        "interval": .string(period), "period_label": .string(periodLabel), "strategy": .string(name),
+        "interval": .string(period), "signal_type": .string(type), "period_label": .string(periodLabel), "strategy": .string(name),
         "signal_time": .string(time), "trigger_open_time": row["trigger_open_time"] ?? .null])
     }
   }

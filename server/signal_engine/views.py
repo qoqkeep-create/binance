@@ -4,6 +4,7 @@
 """
 
 import json
+import time
 import unicodedata
 
 from django.conf import settings
@@ -12,7 +13,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET
 
 from signal_engine import ema
-from signal_engine.constants import FIRST_TOUCH_TYPE, REVERSAL_TYPE, TRIGGER_INTERVALS
+from signal_engine.constants import FIRST_TOUCH_TYPE, NOTIFICATION_WINDOW_MS, REVERSAL_TYPE, TRIGGER_INTERVALS
 
 SIGNAL_INTERVAL_ERROR = "周期参数不正确，可选：" + "/".join(TRIGGER_INTERVALS)
 
@@ -41,6 +42,20 @@ def signal_list(request):
         from signal_engine.patterns import recent_records
         items = recent_records(interval, scope, include_history=request.GET.get("include_history") == "1")
     return _json_ok({"interval": interval, "items": items})
+
+
+@require_GET
+def signal_notification_candidates(request):
+    from signal_engine.patterns import recent_records
+
+    now = int(time.time() * 1000)
+    items = [
+        row for interval in TRIGGER_INTERVALS
+        for row in recent_records(interval, now_ms=now, window_ms=NOTIFICATION_WINDOW_MS)
+    ]
+    response = _json_ok({"items": items})
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 @require_GET

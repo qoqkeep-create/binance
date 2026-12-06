@@ -43,7 +43,11 @@ def _recipient_id():
 
 
 def _channel_url():
-    url = str(getattr(settings, 'POSITION_PROFIT_CALL_URL', '') or '').strip()
+    return validate_echobell_url(getattr(settings, 'POSITION_PROFIT_CALL_URL', ''))
+
+
+def validate_echobell_url(value):
+    url = str(value or '').strip()
     parsed = urlsplit(url)
     if (parsed.scheme != 'https' or parsed.netloc != 'hook.echobell.one'
             or not re.fullmatch(r'/t/[A-Za-z0-9_-]+', parsed.path)
@@ -216,8 +220,8 @@ class _NoRedirect(request.HTTPRedirectHandler):
         return None
 
 
-def send_echobell(payload):
-    url = _channel_url()
+def send_echobell(payload, *, channel_url=None):
+    url = _channel_url() if channel_url is None else validate_echobell_url(channel_url)
     body = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode('utf-8')
     req = request.Request(url, data=body, headers={'Content-Type': 'application/json'}, method='POST')
     opener = request.build_opener(_NoRedirect())

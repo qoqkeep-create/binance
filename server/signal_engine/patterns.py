@@ -368,7 +368,8 @@ def pending_series(interval, live_since, symbol_starts, now_ms):
     return ready
 
 
-def recent_records(interval, scope="all", *, now_ms=None, live_since=None, include_history=False):
+def recent_records(interval, scope="all", *, now_ms=None, live_since=None, include_history=False,
+                   window_ms=ema.RECENT_SIGNAL_WINDOW_MS):
     _japan_only()
     signal_type, version, _ = rule_for_interval(interval)
     if live_since is None:
@@ -377,7 +378,7 @@ def recent_records(interval, scope="all", *, now_ms=None, live_since=None, inclu
     if live_since is None:
         return []
     now_ms = int(time.time() * 1000) if now_ms is None else now_ms
-    cutoff = now_ms - ema.RECENT_SIGNAL_WINDOW_MS
+    cutoff = now_ms - window_ms
     query = PatternSignal.objects.filter(interval=interval, signal_type=signal_type, rule_version=version,
                                          live_since=live_since, trigger_time__lte=now_ms,
                                          trigger_time__gte=max(live_since, cutoff))

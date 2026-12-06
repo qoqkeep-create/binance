@@ -15,6 +15,14 @@ from rest_framework.views import APIView
 
 from common.response import ok
 from mobile.models import NotificationDelivery, NotificationEvent, PushDevice
+from signal_engine.constants import ECHOBELL_INTERVALS, NOTIFICATION_WINDOW_MS
+
+MARKET_SIGNAL_PREFIX = 'market-signal:'
+MARKET_SIGNAL_ECHO_TARGET = 'echobell:market-signals'
+
+
+def is_fresh_signal(trigger_ms, now):
+    return type(trigger_ms) is int and 0 <= int(now.timestamp() * 1000) - trigger_ms <= NOTIFICATION_WINDOW_MS
 
 
 class DeviceSerializer(serializers.Serializer):
@@ -74,13 +82,15 @@ def enqueue_signal(message):
     return event
 
 
-def enqueue_app_notification(*, event_key, payload, user_id):
+def enqueue_app_notification(*, event_key, payload, user_id, snapshot_devices=False):
     """Persist owner-scoped App delivery, without performing network I/O."""
     if not settings.APNS_ENABLED:
         raise RuntimeError('App notifications are disabled')
     with transaction.atomic():
-        event, _ = NotificationEvent.objects.get_or_create(
+        event, created = NotificationEvent.objects.get_or_create(
             event_key=event_key, defaults={'payload': payload})
+        if snapshot_devices and not created:
+            return event
         for device in PushDevice.objects.filter(user_id=user_id, active=True,
                 user__is_active=True, bundle_id=settings.APNS_BUNDLE_ID).iterator():
             NotificationDelivery.objects.get_or_create(event=event, target=f'apns:{device.pk}',
@@ -103,9 +113,14 @@ def send_apns(device, payload, event_id):
     token = _provider_token(settings.APNS_TEAM_ID, settings.APNS_KEY_ID, settings.APNS_KEY_PATH,
         Path(settings.APNS_KEY_PATH).stat().st_mtime_ns, int(time.time()) // 1200)
     host = 'api.push.apple.com' if device.environment == 'production' else 'api.sandbox.push.apple.com'
+    expiration = int(time.time()) + 3600
+    if event_id.startswith(MARKET_SIGNAL_PREFIX):
+        expiration = (payload['triggerTimeMs'] + NOTIFICATION_WINDOW_MS) // 1000
     headers = {'authorization': f'bearer {token}', 'apns-topic': device.bundle_id,
-        'apns-push-type': 'alert', 'apns-priority': '10', 'apns-expiration': str(int(time.time()) + 3600),
+        'apns-push-type': 'alert', 'apns-priority': '10', 'apns-expiration': str(expiration),
         'apns-id': str(uuid.uuid5(uuid.NAMESPACE_URL, f'{event_id}:{device.pk}'))}
+    if event_id.startswith(MARKET_SIGNAL_PREFIX):
+        headers['apns-collapse-id'] = payload['id']
     with httpx.Client(http2=True, timeout=10, follow_redirects=False, trust_env=False) as client:
         response = client.post(f'https://{host}/3/device/{device.token}', json=payload, headers=headers)
     if response.status_code == 200:
@@ -124,12 +139,21 @@ def _claim(delivery_id, now):
         expired = item.status == 'sending' and item.lease_until and item.lease_until <= now
         if not (due or expired):
             return None
-        # Ordinary signals belong to the App. Retire queued legacy Echo records
-        # even if an older environment still enables SIGNAL_ECHOBELL_ENABLED.
         payload = item.event.payload or {}
+        market_signal = item.event.event_key.startswith(MARKET_SIGNAL_PREFIX)
+        market_echo = (market_signal and item.target == MARKET_SIGNAL_ECHO_TARGET
+                       and payload.get('interval') in ECHOBELL_INTERVALS)
+        apns = item.target.startswith('apns:')
         external_source = str(payload.get('source') or '').strip().lower() in {'external', 'tradingview', 'tv'}
-        if (not item.target.startswith('apns:')
-                or payload.get('route') == 'reference.trade.notification' or external_source):
+        if market_echo and expired:
+            # A timed-out webhook may already have reached the channel.
+            item.status = 'unknown'
+            item.lease_until = None
+            item.last_error = 'interrupted_delivery'
+            item.save(update_fields=['status', 'lease_until', 'last_error'])
+            return None
+        if (not (apns or market_echo) or payload.get('route') == 'reference.trade.notification' or external_source
+                or (market_signal and not is_fresh_signal(payload.get('triggerTimeMs'), now))):
             item.status = 'cancelled'
             item.lease_until = None
             item.save(update_fields=['status', 'lease_until'])
@@ -144,10 +168,12 @@ def _claim(delivery_id, now):
             return None
         if item.event.created_at < now - timedelta(hours=1):
             item.status = 'cancelled'; item.save(update_fields=['status']); return None
-        if item.target.startswith('apns:'):
+        if market_echo and not settings.SIGNAL_NOTIFICATION_ECHOBELL_URL:
+            return None
+        if apns:
             if not settings.APNS_ENABLED:
                 return None
-            if not item.device.active or item.device.user_id != item.user_id_snapshot:
+            if item.device is None or not item.device.active or item.device.user_id != item.user_id_snapshot:
                 item.status = 'cancelled'; item.save(update_fields=['status']); return None
         item.attempts += 1
         item.status = 'sending'; item.lease_until = now + timedelta(seconds=60)
@@ -162,20 +188,33 @@ def dispatch_notifications(limit=100):
     if not getattr(settings, 'TRADE_NOTIFICATION_ENABLED', True):
         # Paused trade entries must not fill the batch and starve live signals.
         due &= ~Q(event__payload__route='trade.notification') | Q(event__payload__route__isnull=True)
+    if not settings.SIGNAL_NOTIFICATION_ECHOBELL_URL:
+        due &= ~Q(target=MARKET_SIGNAL_ECHO_TARGET)
     ids = list(NotificationDelivery.objects.filter(due & (Q(attempts__lt=8) | Q(status="sending"))).order_by('id').values_list('id', flat=True)[:limit])
     sent = 0
     for delivery_id in ids:
+        now = timezone.now()
         item = _claim(delivery_id, now)
         if item is None:
             continue
         status, error = 'sent', ''
-        try:
-            send_apns(item.device, item.event.payload, item.event.event_key)
-        except PermanentPushError:
-            status, error = 'cancelled', 'invalid_device'
-        except Exception as exc:
-            status = 'failed' if item.attempts < 8 else 'exhausted'
-            error = type(exc).__name__[:80]  # Never persist URLs, credentials or raw error bodies.
+        if item.target == MARKET_SIGNAL_ECHO_TARGET:
+            from positions.profit_alerts import EchobellRejected, send_echobell
+
+            try:
+                send_echobell(item.event.payload['webhook'], channel_url=settings.SIGNAL_NOTIFICATION_ECHOBELL_URL)
+            except (EchobellRejected, ValueError):
+                status, error = 'exhausted', 'echobell_rejected'
+            except Exception as exc:
+                status, error = 'unknown', type(exc).__name__[:80]
+        else:
+            try:
+                send_apns(item.device, item.event.payload, item.event.event_key)
+            except PermanentPushError:
+                status, error = 'cancelled', 'invalid_device'
+            except Exception as exc:
+                status = 'failed' if item.attempts < 8 else 'exhausted'
+                error = type(exc).__name__[:80]
         NotificationDelivery.objects.filter(pk=item.pk, status='sending', attempts=item.attempts).update(
             status=status, last_error=error, lease_until=None,
             retry_at=now + timedelta(seconds=min(3600, 5 * 2**item.attempts)) if status == 'failed' else None)

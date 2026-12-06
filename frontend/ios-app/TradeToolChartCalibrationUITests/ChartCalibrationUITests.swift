@@ -3012,6 +3012,39 @@ final class WebParityUITests: XCTestCase {
     }
   }
 
+  func testSignalTypeMenuFiltersCardsAndPeriodCounts() {
+    launch("signals", ["--fixture-trend-signals"])
+    let menu = app.buttons["signals.type"]
+    let all = app.buttons["signals.period.all"]
+    let initial = expectation(for: NSPredicate(format: "value == %@", "7 条信号"), evaluatedWith: all)
+    wait(for: [initial], timeout: 8)
+
+    app.buttons["signals.period.4h"].tap()
+    menu.tap()
+    app.buttons["双周期逆势回踩"].tap()
+    XCTAssertEqual(menu.value as? String, "双周期逆势回踩")
+    XCTAssertTrue(all.isSelected)
+    XCTAssertEqual(all.value as? String, "1 条信号")
+    XCTAssertEqual(app.buttons["signals.period.3m"].value as? String, "1 条信号")
+    XCTAssertFalse(app.buttons["signals.period.4h"].exists)
+    XCTAssertTrue(app.staticTexts["3m·ST6"].waitForExistence(timeout: 5))
+    XCTAssertFalse(app.staticTexts["4h·ST3"].exists)
+    capture("signal-type-multiframe")
+
+    menu.tap()
+    app.buttons["趋势翻转首次回踩"].tap()
+    XCTAssertEqual(all.value as? String, "5 条信号")
+    XCTAssertFalse(app.buttons["signals.period.3m"].exists)
+    XCTAssertFalse(app.staticTexts["3m·ST6"].exists)
+    XCTAssertEqual(app.buttons["signals.period.4h"].value as? String, "1 条信号")
+
+    menu.tap()
+    app.buttons["全部类型"].tap()
+    XCTAssertEqual(all.value as? String, "7 条信号")
+    app.buttons["signals.tabs.external"].tap()
+    XCTAssertFalse(menu.exists)
+  }
+
   func testSignalListKeepsSnapshotAndScrollPositionAcrossTabsAndBackground() {
     launch("signals", ["--fixture-page-state"])
     let first = app.buttons["signals.card.1"]

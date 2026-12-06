@@ -10,6 +10,7 @@ from django.test import TestCase, override_settings
 
 from market_stream.models import MarketCandle
 from signal_engine import ema, history_jobs, patterns
+from signal_engine.constants import NOTIFICATION_WINDOW_MS
 from signal_engine.first_touch import RULE_VERSION, SIGNAL_TYPE
 from signal_engine.models import (PatternHistoryRun, PatternHistorySeries, PatternHistorySignal,
                                   PatternMonitoringStart, PatternScanState, PatternSignal)
@@ -79,6 +80,24 @@ class HistoricalReplayTests(TestCase):
         self.assertEqual(recent(), [now])
         with patch.object(patterns, "history_scan", side_effect=AssertionError("display must not rescan candles")):
             self.assertEqual(recent(include_history="1"), [now, self.boundary - 1, cutoff])
+
+    def test_notification_feed_only_returns_current_live_candidates_in_ten_minutes(self):
+        now = int(self.clock.return_value * 1000)
+        cutoff = now - NOTIFICATION_WINDOW_MS
+        monitor = self.activate(cutoff - 20)
+        run = PatternHistoryRun.objects.create(monitor=monitor, window_from_ms=0,
+                                               window_to_ms=monitor.started_at_ms, total_series=1)
+        PatternHistorySignal.objects.create(run=run, symbol="BTCUSDT", interval="4h", direction="short",
+                                            trigger_time=now - 1, payload={"trigger_time": now - 1})
+        for stamp in (cutoff - 1, cutoff, now, now + 1):
+            PatternSignal.objects.create(symbol="BTCUSDT", interval="4h", signal_type=SIGNAL_TYPE,
+                                         rule_version=RULE_VERSION, flip_open_time=0, trigger_open_time=stamp,
+                                         trigger_time=stamp, live_since=monitor.started_at_ms,
+                                         payload={"trigger_time": stamp})
+        response = self.client.get("/v1/signal/notifications", {"include_history": "1"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Cache-Control"], "no-store")
+        self.assertEqual(response.json()["data"]["items"], [{"trigger_time": now}, {"trigger_time": cutoff}])
 
     @patch.object(patterns, "RULE_VERSION", "11")
     def test_v11_recent_list_bridges_only_unreplayed_candles_and_filters_15m_st3(self):

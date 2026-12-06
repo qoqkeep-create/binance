@@ -101,11 +101,13 @@ SMTP 的 `EMAIL_*`、通知的 `EXTERNAL_TRADE_SIGNAL_*` / `MARKET_ANALYSIS_ALER
 | `APNS_KEY_PATH` | scheduler 内的受限 p8 路径，模板 `/run/tradetools-secrets/AuthKey.p8` |
 | `APNS_SECRET_DIRECTORY` | Compose 只读挂载来源，模板 `/opt/trade-tools-integrated/secrets` |
 | `APNS_BUNDLE_ID` | 固定为整合应用 `com.waibao2025.trade.integrated`，注册及 topic 需匹配 |
+| `SIGNAL_NOTIFICATION_SOURCE_URL` | 首尔调度读取日本实时信号的 HTTPS 反代地址，生产使用 `/integrated/v1/signal/notifications`，留空关闭 |
+| `SIGNAL_NOTIFICATION_ECHOBELL_URL` | 4h 和日线的独立回声铃通道，留空关闭；真实 URL 仅保存在 47.80.22.243（首尔服务器）的受限环境文件 |
 | `POSITION_PROFIT_CALL_ENABLED` | 原 USDT 浮盈 Echobell 监控／投递，默认 false |
 | `POSITION_PROFIT_CALL_USER_ID` | 整合数据库中的接收用户，默认 0；迁移时按身份核对，不能照搬旧库主键 |
 | `POSITION_PROFIT_CALL_URL` | 既有 Echobell 通道，浮盈和保证金共享，仅存受限环境文件 |
 | `POSITION_MARGIN_CALL_ENABLED` | 独立保证金 Echobell 后台检查，默认 true；复用上述指定用户／通道，用户 0 时不工作，严格 >75% 的持仓账户触发；2026-11-06 已随完整版本配套部署 |
-| `SIGNAL_ECHOBELL_ENABLED`（已退役） | 2026-11-03 起普通信号固定只走 App APNs，旧环境即使保留 true 也不入队／发送 Echo；浮盈仍由独立开关控制 |
+| `SIGNAL_ECHOBELL_ENABLED`（已退役） | 旧普通信号 Echo 开关和旧队列已退役；4h、日线使用上面的独立通道配置 |
 
 p8 只挂载到 scheduler，不进入镜像或 Git；部署前创建来源目录，限制目录访问并确保容器 UID 10001 可读该文件，例如通过专用所有者／组和文件 0400／0440 权限。不能用向所有用户开放私钥的方式修权限。APNs 的 Key 可属于既有团队，但 topic、描述文件和客户端签名环境必须对应整合应用。
 

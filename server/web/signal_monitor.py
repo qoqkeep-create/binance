@@ -15,39 +15,56 @@ from web.models import WebSettings
 
 
 def selected_symbols(signal_type=FIRST_TOUCH_TYPE):
-    choices = set()
-    watchlist_users = []
+    selection = selected_symbols_by_user(signal_type)
+    if selection is None:
+        return None
+    universe, targets = selection
+    selected = set().union(*targets.values())
+    return [symbol for symbol in universe if symbol in selected]
+
+
+def selected_symbols_by_user(signal_type):
+    """Resolve the same configured groups for scanning and per-account delivery."""
+    groups_by_user = {}
     rows = WebSettings.objects.filter(user__is_active=True, settings__signalConfigs__has_key=signal_type)
     for user_id, preferences in rows.values_list("user_id", "settings").iterator():
         rule = preferences["signalConfigs"].get(signal_type)
         groups = rule.get("targetGroups") if isinstance(rule, dict) else None
-        if not isinstance(groups, list):
-            continue
-        choices.update(group for group in groups if isinstance(group, str))
-        if "watchlist" in groups:
-            watchlist_users.append(user_id)
-    if not choices:
-        return []
+        if isinstance(groups, list) and groups:
+            groups_by_user[user_id] = {group for group in groups if isinstance(group, str)}
+    if not groups_by_user:
+        return (), {}
 
     universe = business_universe(service.symbols(cached_only=True))
     if not universe:
         return None
-    selected = set(universe[:20]) if "top20" in choices else set()
+    allowed = set(universe)
+    groups = set().union(*groups_by_user.values())
+    sources = {"top20": set(universe[:20]), "gainers": set(), "losers": set()}
+    watchlist_users = [user_id for user_id, values in groups_by_user.items() if "watchlist" in values]
+    watchlists = {}
     if watchlist_users:
         quote_asset = settings.MARKET_QUOTE_ASSET
-        watchlists = MarketWatchlist.objects.filter(user_id__in=watchlist_users, quote_asset=quote_asset)
-        saved = dict(watchlists.values_list("user_id", "symbols"))
-        for user_id in watchlist_users:
-            selected.update(saved.get(user_id, default_watchlist(quote_asset)))
-    if choices.intersection(("gainers", "losers")):
+        saved = dict(MarketWatchlist.objects.filter(user_id__in=watchlist_users, quote_asset=quote_asset)
+                     .values_list("user_id", "symbols"))
+        watchlists = {user_id: set(saved.get(user_id, default_watchlist(quote_asset))) for user_id in watchlist_users}
+    if groups.intersection(("gainers", "losers")):
         tickers = service.tickers(cached_only=True)
         if not tickers:
             return None
         for ticker in tickers:
             change = ticker["priceChangePercent24h"]
-            if (change > 0 and "gainers" in choices) or (change < 0 and "losers" in choices):
-                selected.add(ticker["symbol"])
-    return [symbol for symbol in universe if symbol in selected]
+            if change > 0:
+                sources["gainers"].add(ticker["symbol"])
+            elif change < 0:
+                sources["losers"].add(ticker["symbol"])
+    targets = {}
+    for user_id, values in groups_by_user.items():
+        selected = watchlists.get(user_id, set()).copy()
+        for group in values:
+            selected.update(sources.get(group, ()))
+        targets[user_id] = allowed.intersection(selected)
+    return universe, targets
 
 
 @require_GET
