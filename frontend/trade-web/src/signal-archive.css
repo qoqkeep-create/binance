@@ -23,12 +23,13 @@
 .signal-archive-control { display: inline-flex; align-items: center; justify-content: center; gap: 4px; flex: none; min-height: 30px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 5px; color: var(--text); background: var(--panel); font: 500 12px var(--font-ui); }
 .signal-archive-control:hover:enabled { background: var(--panel-hover); }
 .signal-archive-control:disabled { opacity: .42; cursor: default; }
-.signal-archive-columns, .signal-archive-list button { display: grid; grid-template-columns: minmax(84px, 1.6fr) minmax(32px, .5fr) minmax(32px, .5fr) minmax(112px, 1fr); gap: 8px; align-items: center; width: 100%; padding-inline: 8px; text-align: left; }
+.signal-archive-columns, .signal-archive-list button { display: grid; grid-template-columns: minmax(62px, 1.6fr) minmax(86px, .7fr) minmax(32px, .5fr) minmax(112px, 1fr); gap: 8px; align-items: center; width: 100%; padding-inline: 8px; text-align: left; }
 .signal-archive-columns { padding-block: 10px; border-bottom: 1px solid var(--line); color: var(--muted); font: 11px var(--font-ui); }
 .signal-archive-list { flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 0; list-style: none; scrollbar-width: thin; }
 .signal-archive-list li { border-bottom: 1px solid var(--line); }
 .signal-archive-list button { min-height: 46px; padding-block: 6px; color: var(--text); background: transparent; font: 12px var(--font-ui); font-variant-numeric: tabular-nums; }
 .signal-archive-list button:hover, .signal-archive-list button:focus-visible { background: var(--panel-hover); }
+.signal-archive-list .signal-interval-badge { justify-self: start; }
 .signal-archive-contract { display: grid; min-width: 0; gap: 3px; overflow-wrap: anywhere; }
 .signal-archive-contract small { color: var(--muted); font: 10px var(--font-ui); }
 .signal-archive-list time, .signal-archive-columns span:last-child { text-align: right; }
@@ -52,5 +53,5 @@
   .signal-archive-progress dd { margin-right: 7px; }
   .signal-page[data-view="archive"] .signal-main { min-height: min(340px, 48dvh); }
   .signal-archive-results { padding: 12px 10px 8px; }
-  .signal-archive-columns, .signal-archive-list button { padding-inline: 1px; gap: 5px; }
+  .signal-archive-columns, .signal-archive-list button { grid-template-columns: minmax(52px, 1.6fr) minmax(82px, .7fr) 30px minmax(100px, 1fr); padding-inline: 1px; gap: 5px; }
 }

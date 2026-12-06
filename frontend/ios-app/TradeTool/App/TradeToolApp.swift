@@ -835,10 +835,12 @@ private struct ChartCalibrationFixtureAPIClient: APIClient {
         let symbols = ProcessInfo.processInfo.arguments.contains("--fixture-trend-signals")
           ? (["15m": ["ETHUSDT", "SOLUSDT"], "4h": ["ETHUSDT"], "1d": ["ZECUSDT"]][period] ?? []) : []
         let items: [JSONValue] = symbols.enumerated().map { index, symbol in
-          .object([
+          let multipliers: [Double] = period == "1d" ? [6, 3] : [index == 0 ? 3 : 6]
+          return .object([
             "symbol": .string(symbol), "interval": .string(period), "direction": .string("short"),
             "name": .string("翻空首触 EMA55"), "signal_type": .string("st-ema144-touch"),
             "trigger_time": .number((Date.now.timeIntervalSince1970 * 1000).rounded(.down) - Double(index * 60_000)),
+            "supertrend_matches": .array(multipliers.map { .object(["multiplier": .number($0)]) }),
           ])
         }
         value = .object(["interval": .string(period), "items": .array(items)])

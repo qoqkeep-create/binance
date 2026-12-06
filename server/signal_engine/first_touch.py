@@ -4,9 +4,9 @@ from signal_engine.ema import FAST, INTERVAL_MS, MID, SLOW
 from signal_engine.indicators import Candle, EMAState, SupertrendState, SUPERTREND_MULTIPLIER, SUPERTREND_PERIOD, finite
 
 SIGNAL_TYPE = "st-ema144-touch"
-RULE_VERSION = "9"
+RULE_VERSION = "10"
 LOOKBACK = 30
-DAILY_SECOND_MULTIPLIER = 3
+ALTERNATE_MULTIPLIER = 3
 
 
 class FirstTouchDetector:
@@ -18,8 +18,8 @@ class FirstTouchDetector:
         self.last_open_time = None
         self.reset()
         self.alternate = (
-            FirstTouchDetector(symbol, interval, multiplier=DAILY_SECOND_MULTIPLIER)
-            if interval == "1d" and multiplier == SUPERTREND_MULTIPLIER else None
+            FirstTouchDetector(symbol, interval, multiplier=ALTERNATE_MULTIPLIER)
+            if multiplier == SUPERTREND_MULTIPLIER else None
         )
 
     def reset(self):
@@ -135,5 +135,5 @@ class FirstTouchDetector:
         detector.emas = [EMAState.from_state(item) for item in state["emas"]]
         detector.supertrend = SupertrendState.from_state(state["supertrend"])
         if detector.alternate is not None:
-            detector.alternate = cls.from_state(state["alternate"], multiplier=DAILY_SECOND_MULTIPLIER)
+            detector.alternate = cls.from_state(state["alternate"], multiplier=ALTERNATE_MULTIPLIER)
         return detector

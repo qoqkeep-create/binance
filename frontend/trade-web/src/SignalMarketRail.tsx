@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Activity, Archive, Check, ChevronRight, Inbox, RefreshCw, Star } from "lucide-react";
-import { fetchRecentSignals, filterRecentSignals, signalAge, signalsWithinRetentionWindow, signalIdentity, SIGNAL_INTERVAL_LABEL, SIGNAL_TYPES, type SignalRow } from "./lib/signals";
+import { fetchRecentSignals, filterRecentSignals, signalAge, signalsWithinRetentionWindow, signalIdentity, signalPeriodLabel, SIGNAL_INTERVAL_LABEL, SIGNAL_TYPES, type SignalRow } from "./lib/signals";
 import SignalNotificationButtons, { type SignalNotificationActions } from "./SignalNotificationButtons";
 import SignalContractLabel from "./SignalContractLabel";
 import { useSignalClock } from "./useSignalClock";
@@ -148,11 +148,11 @@ export default function SignalMarketRail({ notificationActions, active, selected
         return <div className="signal-market-row" key={id}>
           <button type="button"
             className={`signal-market-item${selectedSymbol === row.symbol && selectedInterval === row.interval ? " selected" : ""}`}
-            title={row.name} aria-label={`${row.symbol} ${row.name} ${age}，查看 ${SIGNAL_INTERVAL_LABEL[row.interval] ?? row.interval} K 线`}
+            title={row.name} aria-label={`${row.symbol} ${row.name} ${signalPeriodLabel(row)} ${age}，查看 ${SIGNAL_INTERVAL_LABEL[row.interval] ?? row.interval} K 线`}
             onClick={() => onOpenSignal(row)}>
             <SignalContractLabel row={row} />
             <span className="signal-market-meta">
-              <span className={`signal-interval-badge interval-${row.interval}`}>{row.interval === "1d" ? "1D" : row.interval}</span>
+              <span className={`signal-interval-badge interval-${row.interval}`}>{signalPeriodLabel(row)}</span>
             </span>
             <time dateTime={new Date(row.trigger_time).toISOString()}>{age}</time>
           </button>

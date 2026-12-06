@@ -1,4 +1,4 @@
-import { fetchRecentSignals, fetchSignalList, filterRecentSignals, readNotificationSignal, signalAge, signalIdentity, signalRowToMarker, signalsWithinRetentionWindow, SIGNAL_INTERVALS, SIGNAL_TYPES, ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, EMA144_TOUCH_TYPE, type SignalRow } from "../src/lib/signals.js";
+import { fetchRecentSignals, fetchSignalList, filterRecentSignals, readNotificationSignal, signalAge, signalIdentity, signalPeriodLabel, signalRowToMarker, signalsWithinRetentionWindow, SIGNAL_INTERVALS, SIGNAL_TYPES, ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, EMA144_TOUCH_TYPE, EMA144_TOUCH_VERSION, type SignalRow } from "../src/lib/signals.js";
 import { allArchiveSignals, archiveSymbol, fetchSignalArchive } from "../src/lib/signalArchive.js";
 
 function assert(condition: unknown, message: string): asserts condition { if (!condition) throw new Error(message); }
@@ -78,6 +78,19 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
   equal(signalIdentity(combined), signalIdentity(legacyShort), "a combined EMA55/144 candle retains the old EMA55 receipt");
   assert(signalIdentity(later) !== signalIdentity(short), "a later EMA144 candle has a new receipt");
   equal(readNotificationSignal(legacyShort)?.trigger_open_time, open, "clicking an existing v5 notification still opens the right candle");
+  const primary = { multiplier: 6, flip_open_time: open - 3_600_000, bars_since_flip: 1, touch_levels: [55] } as const;
+  const alternate = { multiplier: 3, flip_open_time: open - 7_200_000, bars_since_flip: 2, touch_levels: [144] } as const;
+  const upgraded: SignalRow = { ...longBoth, rule_version: EMA144_TOUCH_VERSION,
+    supertrend_matches: [{ ...primary, touch_levels: [55] }, { ...alternate, touch_levels: [144] }] };
+  const alternateOnly = { ...upgraded, interval: "15m", supertrend_matches: upgraded.supertrend_matches?.slice(1) };
+  await withFetch(async () => response("1h", [upgraded]), async () => {
+    const [hit] = await fetchSignalList("1h");
+    equal(hit.supertrend_matches, upgraded.supertrend_matches, "preserve separate times, levels and factors");
+    equal(signalPeriodLabel(hit), "1h·ST6/ST3", "both factors share one badge");
+    equal(signalIdentity(hit), signalIdentity(long55), "adding ST3 to the same candle preserves its ST6 star");
+  });
+  equal(signalPeriodLabel(alternateOnly), "15m·ST3", "the matching factor controls the badge");
+  equal(signalPeriodLabel(long55), "1h·ST6", "v9 intraday records fall back to their recorded factor");
   await withFetch(async () => response("1h", [combined, combined]), async () => {
     const merged = await fetchRecentSignals(undefined, ["1h"]);
     equal(merged.map((row) => row.touch_levels), [[55, 144]], "both targets on one candle produce just one selectable marker");

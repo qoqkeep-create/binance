@@ -5,7 +5,7 @@ import { v1Path } from "./lib/runtime";
 import { getPerpetualSymbols } from "./lib/binance";
 import KlineChart from "./KlineChart";
 import type { SignalMarker } from "./lib/signalMarkerView";
-import { SIGNAL_TYPES, SIGNAL_INTERVALS as INTERVALS, SIGNAL_INTERVAL_LABEL as INTERVAL_LABEL, signalAge, signalRowToMarker as rowToMarker, validateSignalRows, type SignalRow } from "./lib/signals";
+import { SIGNAL_TYPES, SIGNAL_INTERVALS as INTERVALS, SIGNAL_INTERVAL_LABEL as INTERVAL_LABEL, signalAge, signalPeriodLabel, signalRowToMarker as rowToMarker, validateSignalRows, type SignalRow } from "./lib/signals";
 import { useSignalClock } from "./useSignalClock";
 import { getSignalDetectionConfig } from "./lib/signalConfig";
 import { useSignalConfigurations } from "./useSignalDetection";
@@ -192,7 +192,7 @@ export default function SignalPage({ onOpenSymbol, theme, view, onViewChange }: 
                         onClick={() => showPreview(row.symbol, [marker])}>
                         <SignalContractLabel row={row} />
                         <span className="signal-market-meta">
-                          <span className={`signal-interval-badge interval-${row.interval}`}>{row.interval === "1d" ? "1D" : row.interval}</span>
+                          <span className={`signal-interval-badge interval-${row.interval}`}>{signalPeriodLabel(row)}</span>
                         </span>
                         <time dateTime={new Date(row.trigger_time).toISOString()}>{signalAge(row.trigger_time, now)}</time>
                       </button>;

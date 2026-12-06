@@ -169,7 +169,7 @@ struct USDTSignalsView: View {
       }
       HStack(spacing: 6) {
         if !row.value("interval", fallback: "").isEmpty {
-          WebBadge(text: row.value("interval"), color: WebTheme.muted)
+          WebBadge(text: row.value("period_label", fallback: row.value("interval")), color: WebTheme.muted)
         }
         if row.value("strategy") != "Unknown" {
           Text(row.value("strategy", fallback: "")).font(.system(size: 14)).foregroundStyle(
@@ -347,8 +347,14 @@ final class USDTTrendSignalFeed: ObservableObject {
         !name.isEmpty, let timestamp = Int64(time), timestamp > 0 else { return nil }
       let id = "trend:\(symbol):\(period):\(direction):\(time)"
       guard ids.insert(id).inserted else { return nil }
+      let matches = row["supertrend_matches"]?.rows.map { $0.value("multiplier") } ?? []
+      let sources = matches.isEmpty ? [row["parameters"]?.value("supertrendMultiplier") ?? ""] : matches
+      let tags = ["6", "3"].filter { sources.contains($0) }.map { "ST" + $0 }
+      let periodTitle = period == "1d" ? "1D" : period
+      let periodLabel = tags.isEmpty ? periodTitle : periodTitle + "·" + tags.joined(separator: "/")
       return .object(["id": .string(id), "symbol": .string(symbol), "direction": .string(direction),
-        "interval": .string(period), "strategy": .string(name), "signal_time": .string(time)])
+        "interval": .string(period), "period_label": .string(periodLabel), "strategy": .string(name),
+        "signal_time": .string(time)])
     }
   }
 }
@@ -575,7 +581,7 @@ private let signalRuleGroups: [(String, [String])] = [
   (
     "趋势翻转",
     [
-      "Supertrend 周期为 10、倍数为 6。日线另用周期 10、倍数 3 并行计算。",
+      "四个周期均并行计算 Supertrend 周期 10、倍数 6（ST6）和 3（ST3）。",
       "在空翻多或多翻空后的第 1～30 根 K 线中查找首次有效触及。",
     ]
   ),

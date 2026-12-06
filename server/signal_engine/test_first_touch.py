@@ -1,11 +1,13 @@
 import gzip
 import json
+from dataclasses import replace
 from pathlib import Path
 from unittest import TestCase
 from unittest.mock import Mock
 
 from signal_engine.first_touch import FirstTouchDetector
-from signal_engine.indicators import Candle
+from signal_engine.ema import INTERVAL_MS
+from signal_engine.indicators import Candle, supertrend
 from signal_engine.st_ema_wick import build_indicators
 
 
@@ -87,31 +89,34 @@ class FirstTouchTests(TestCase):
         fixture = json.loads(gzip.decompress(path.read_bytes()))
         candles = [Candle.from_row(row) for row in fixture["rows"]]
         series = build_indicators(candles)
-        expected = []
-        flips = [i for i in range(1, len(candles)) if {series.direction[i], series.direction[i-1]} == {"up", "down"}]
-        for flip, next_flip in zip(flips, flips[1:] + [len(candles)]):
-            bullish = series.direction[flip] == "up"
-            levels_at = {}
-            targets = [(55, series.ema55), (144, series.ema144)]
-            for level, values in targets:
-                for i in range(flip + 1, min(flip + 31, next_flip)):
-                    if series.ema144[i] is None:
-                        continue
-                    fast = series.ema21[i]
-                    aligned = fast > series.ema55[i] and fast > values[i] if bullish else fast < series.ema55[i] and fast < values[i]
-                    if aligned and candles[i].low <= values[i] <= candles[i].high:
-                        levels_at.setdefault(i, []).append(level)
-                        break
-            for i, levels in sorted(levels_at.items()):
-                expected.append(("long" if bullish else "short", candles[flip].open_time, candles[i].open_time, levels))
-        self.assertEqual({tuple(levels) for _, _, _, levels in expected}, {(55,), (144,), (55, 144)})
+        expected = {}
+        for multiplier in (6, 3):
+            _, directions = supertrend(candles, multiplier=multiplier)
+            flips = [i for i in range(1, len(candles)) if {directions[i], directions[i-1]} == {"up", "down"}]
+            for flip, next_flip in zip(flips, flips[1:] + [len(candles)]):
+                bullish = directions[flip] == "up"
+                for level, values in [(55, series.ema55), (144, series.ema144)]:
+                    for i in range(flip + 1, min(flip + 31, next_flip)):
+                        if series.ema144[i] is None:
+                            continue
+                        fast = series.ema21[i]
+                        aligned = fast > series.ema55[i] and fast > values[i] if bullish else fast < series.ema55[i] and fast < values[i]
+                        if aligned and candles[i].low <= values[i] <= candles[i].high:
+                            key = ("long" if bullish else "short", candles[i].open_time)
+                            match = expected.setdefault(key, {}).setdefault(multiplier, (candles[flip].open_time, i - flip, []))
+                            match[2].append(level)
+                            break
         detector = FirstTouchDetector(fixture["symbol"], fixture["interval"])
-        actual = []
+        actual = {}
         for i, c in enumerate(candles):
             self.assertIsNone(detector.feed(c, now_ms=c.close_time))
             hit = detector.feed(c, now_ms=c.close_time+1)
             if hit:
-                actual.append((hit["direction"], hit["supertrend_flip_time"], hit["trigger_open_time"], hit["touch_levels"]))
+                key = (hit["direction"], hit["trigger_open_time"])
+                self.assertNotIn(key, actual)
+                actual[key] = {match["multiplier"]: (match["flip_open_time"], match["bars_since_flip"], match["touch_levels"])
+                               for match in hit["supertrend_matches"]}
+                self.assertEqual(hit["touch_levels"], sorted({level for _, _, levels in actual[key].values() for level in levels}))
             if i % 17 == 0:
                 detector = FirstTouchDetector.from_state(json.loads(json.dumps(detector.to_state())))
         self.assertEqual(actual, expected)
@@ -149,15 +154,22 @@ class FirstTouchTests(TestCase):
                 self.assertEqual([(h["bars_since_flip"], h["touch_levels"]) for h in hits],
                                  [(1, [55]), (3, [144])])
 
-    def test_daily_alternate_supertrend_adds_hits_and_survives_checkpoint(self):
+    def test_alternate_supertrend_adds_hits_and_survives_checkpoint_in_all_periods(self):
         path = Path(__file__).with_name("fixtures") / "japan-ethusdt-1d-20261104.json.gz"
         fixture = json.loads(gzip.decompress(path.read_bytes()))
-        combined = FirstTouchDetector("ETHUSDT", "1d")
-        primary = FirstTouchDetector("ETHUSDT", "1d")
-        alternate = FirstTouchDetector("ETHUSDT", "1d", multiplier=3)
+        for interval, duration in INTERVAL_MS.items():
+            with self.subTest(interval=interval):
+                self.assert_alternate_matches_standalone_detectors(fixture, interval, duration)
+
+    def assert_alternate_matches_standalone_detectors(self, fixture, interval, duration):
+        combined = FirstTouchDetector("ETHUSDT", interval)
+        primary = FirstTouchDetector("ETHUSDT", interval)
+        alternate = FirstTouchDetector("ETHUSDT", interval, multiplier=3)
         found = set()
         for index, row in enumerate(fixture["rows"]):
             candle = Candle.from_row(row)
+            stamp = (index + 1) * duration
+            candle = replace(candle, open_time=stamp, close_time=stamp + duration - 1)
             now = candle.close_time + 1
             matches = {factor: hit for factor, hit in (
                 (6, primary._feed(candle, now_ms=now)), (3, alternate.feed(candle, now_ms=now))

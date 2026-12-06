@@ -24,6 +24,7 @@ export interface SignalRow {
   ema_spread?: number;
   lower_wick_range_ratio?: number;
   parameters?: Record<string, number>;
+  supertrend_matches?: SupertrendMatch[];
   grade?: "good" | "excellent";
   grade_label?: "良" | "优";
   grade_labels?: Array<"良" | "优">;
@@ -33,13 +34,20 @@ export interface SignalRow {
   macd_histogram?: number;
 }
 
+interface SupertrendMatch {
+  multiplier: 3 | 6;
+  flip_open_time: number;
+  bars_since_flip: number;
+  touch_levels: Array<55 | 144>;
+}
+
 export const ST_EMA_WICK_TYPE = "st-ema-wick-pullback";
 export const MACD_REVERSAL_TYPE = "st-macd-reversal";
 export const EMA144_TOUCH_TYPE = "st-ema144-touch";
-export const EMA144_TOUCH_VERSION = "9";
+export const EMA144_TOUCH_VERSION = "10";
 export const FIRST_TOUCH_NAME = "趋势翻转首次回踩";
 export const SIGNAL_TYPES = [{ id: EMA144_TOUCH_TYPE, name: FIRST_TOUCH_NAME }];
-export const FIRST_TOUCH_DESCRIPTION = "Supertrend 翻转后的第 1～30 根已收盘 K 线中，翻多要求 EMA21 > EMA55，翻空要求 EMA21 < EMA55。EMA55 首次触及可提醒。EMA144 首次触及还要求翻多时 EMA21 > EMA144、翻空时 EMA21 < EMA144。两条均线各自取首次有效触及，同根双触合并提醒，影线或实体触及均有效。日线同时检查周期 10、倍数 6 和 3，同根命中合并。";
+export const FIRST_TOUCH_DESCRIPTION = "四个周期均检查 Supertrend 周期 10、倍数 6（ST6）和 3（ST3）。翻转后的第 1～30 根已收盘 K 线中，翻多要求 EMA21 > EMA55，翻空要求 EMA21 < EMA55。EMA55 首次触及可提醒。EMA144 首次触及还要求翻多时 EMA21 > EMA144、翻空时 EMA21 < EMA144。两条均线分别取首次有效触及，影线或实体触及均有效。同根双触或两套参数同时命中时合并提醒。";
 export const SIGNAL_INTERVALS = ["15m", "1h", "4h", "1d"] as const;
 export const SIGNAL_INTERVAL_LABEL: Record<string, string> = { "15m": "15 分钟", "1h": "1 小时", "4h": "4 小时", "1d": "1 日" };
 // 信号列表保留窗口：与后端一致，条目自触发起保留 3 天。
@@ -55,6 +63,27 @@ function validTouchLevels(levels: unknown, level: number): levels is Array<55 | 
   if (!Array.isArray(levels)) return false;
   if (levels.length === 1 && levels[0] === level) return level === 144 || level === 55;
   return level === 144 && levels.length === 2 && levels[0] === 55 && levels[1] === 144;
+}
+
+function validSupertrendMatch(value: unknown): value is SupertrendMatch {
+  if (!value || typeof value !== "object") return false;
+  const match = value as Record<string, unknown>;
+  return (match.multiplier === 3 || match.multiplier === 6)
+    && finiteNumber(match.flip_open_time) && Number.isSafeInteger(match.flip_open_time) && match.flip_open_time > 0
+    && finiteNumber(match.bars_since_flip) && Number.isInteger(match.bars_since_flip) && match.bars_since_flip >= 1 && match.bars_since_flip <= 30
+    && Array.isArray(match.touch_levels) && validTouchLevels(match.touch_levels, match.touch_levels[match.touch_levels.length - 1]);
+}
+
+export function signalPeriodLabel(row: SignalRow): string {
+  const period = row.interval === "1d" ? "1D" : row.interval;
+  if (row.signal_type !== EMA144_TOUCH_TYPE) return period;
+  const multipliers = new Set(row.supertrend_matches?.map(({ multiplier }) => multiplier));
+  if (!multipliers.size) {
+    const multiplier = row.parameters?.supertrendMultiplier;
+    if (multiplier === 3 || multiplier === 6) multipliers.add(multiplier);
+  }
+  const label = ([6, 3] as const).filter((multiplier) => multipliers.has(multiplier)).map((multiplier) => `ST${multiplier}`).join("/");
+  return label ? `${period}·${label}` : period;
 }
 
 function validateRow(value: unknown, interval: string): SignalRow {
@@ -73,7 +102,7 @@ function validateRow(value: unknown, interval: string): SignalRow {
     const ohlc = row.ohlc as Record<string, unknown> | null;
     const parameters = row.parameters as Record<string, unknown> | null;
     const parameterKeys = ["emaFast", "emaSlow", "supertrendPeriod", "supertrendMultiplier", "supertrendLookback"];
-    if (row.rule_version !== EMA144_TOUCH_VERSION || !validTouchLevels(row.touch_levels, row.level)
+    if (!validTouchLevels(row.touch_levels, row.level)
         || !finiteNumber(row.bars_since_flip) || !Number.isInteger(row.bars_since_flip) || row.bars_since_flip < 1 || row.bars_since_flip > 30
         || !finiteNumber(row.supertrend_flip_time) || !Number.isSafeInteger(row.supertrend_flip_time) || row.supertrend_flip_time <= 0
         || !finiteNumber(row.trigger_open_time) || !Number.isSafeInteger(row.trigger_open_time) || row.trigger_open_time <= row.supertrend_flip_time || row.trigger_open_time > row.trigger_time
@@ -86,6 +115,10 @@ function validateRow(value: unknown, interval: string): SignalRow {
       ohlc: { open: ohlc.open, high: ohlc.high, low: ohlc.low, close: ohlc.close },
       ema21: row.ema21, ema55: row.ema55, ema144: row.ema144, ema_spread: row.ema_spread, parameters: { ...parameters },
     });
+    if (row.supertrend_matches !== undefined) {
+      if (!Array.isArray(row.supertrend_matches) || !row.supertrend_matches.every(validSupertrendMatch)) throw invalidResponse();
+      result.supertrend_matches = row.supertrend_matches;
+    }
   }
   return result;
 }
@@ -94,7 +127,7 @@ export function validateSignalRows(items: unknown, interval: string): SignalRow[
   if (!validInterval(interval) || !Array.isArray(items)) throw invalidResponse();
   const active = items.filter((row) => {
     if (!row || typeof row !== "object" || typeof row.signal_type !== "string") throw invalidResponse();
-    return row.signal_type === EMA144_TOUCH_TYPE && row.rule_version === EMA144_TOUCH_VERSION;
+    return row.signal_type === EMA144_TOUCH_TYPE && (row.rule_version === EMA144_TOUCH_VERSION || row.rule_version === "9");
   });
   return active.map((row) => validateRow(row, interval));
 }
@@ -161,12 +194,22 @@ export async function fetchSignalList(interval: string, signal?: AbortSignal, { 
 
 export function signalIdentity(row: SignalRow) {
   let { rule_version: version, level } = row;
+  let levels = row.touch_levels;
+  if (row.signal_type === EMA144_TOUCH_TYPE && version === EMA144_TOUCH_VERSION) {
+    version = "9";
+    // Keep stars and notification receipts attached to existing intraday ST6 signals when ST3 adds another EMA.
+    const primary = row.interval !== "1d" && row.supertrend_matches?.find(({ multiplier }) => multiplier === 6);
+    if (primary) {
+      levels = primary.touch_levels;
+      level = Math.max(...levels);
+    }
+  }
   if (row.signal_type === EMA144_TOUCH_TYPE && version === "9") version = "8";
   // Preserve stored stars and delivery receipts for the original long/144 and short/55 candle,
   // including a short/55 candle now carrying a simultaneous first touch of EMA144.
   if (row.signal_type === EMA144_TOUCH_TYPE && (version === "6" || version === "7" || (version === "8" && (row.direction === "short" || level === 144)))) {
     version = "6";
-    if (row.direction === "long" || row.touch_levels?.includes(55)) {
+    if (row.direction === "long" || levels?.includes(55)) {
       version = "5";
       level = row.direction === "long" ? 144 : 55;
     }

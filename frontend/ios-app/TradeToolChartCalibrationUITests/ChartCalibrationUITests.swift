@@ -2991,12 +2991,15 @@ final class WebParityUITests: XCTestCase {
       XCTAssertTrue(daily.isSelected)
       XCTAssertTrue(app.staticTexts["ZEC"].waitForExistence(timeout: 5))
       XCTAssertTrue(app.staticTexts["翻空首触 EMA55"].exists)
+      XCTAssertTrue(app.staticTexts["1D·ST6/ST3"].exists)
       XCTAssertFalse(app.buttons["signals.card.1"].exists)
       app.buttons["signals.period.1h"].tap()
       XCTAssertTrue(app.buttons["signals.card.1"].waitForExistence(timeout: 5))
       XCTAssertFalse(app.staticTexts["ZEC"].exists)
       all.tap()
       XCTAssertTrue(all.isSelected)
+      XCTAssertTrue(app.staticTexts["15m·ST3"].waitForExistence(timeout: 5))
+      XCTAssertTrue(app.staticTexts["15m·ST6"].exists)
       capture(options.contains("--fixture-dark") ? "signal-periods-dark" : "signal-periods-light")
     }
   }

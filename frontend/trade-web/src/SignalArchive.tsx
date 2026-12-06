@@ -3,7 +3,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import KlineChart from "./KlineChart";
 import { isChartInterval } from "./lib/analysisIndicators";
 import { allArchiveSignals, archiveSymbol, fetchSignalArchive, type ArchiveFilters, type ArchivePage } from "./lib/signalArchive";
-import { SIGNAL_INTERVALS, SIGNAL_INTERVAL_LABEL, signalIdentity, signalRowToMarker, type SignalRow } from "./lib/signals";
+import { SIGNAL_INTERVALS, SIGNAL_INTERVAL_LABEL, signalIdentity, signalPeriodLabel, signalRowToMarker, type SignalRow } from "./lib/signals";
 import "./signal-archive.css";
 
 const statusNames = { pending: "等待扫描", running: "扫描中", completed: "扫描完成" };
@@ -119,7 +119,7 @@ export default function SignalArchive({ theme, navigation }: { theme: "light" | 
           <ul className="signal-archive-list" aria-label="历史信号列表">
             {page.items.map((row) => <li key={signalIdentity(row)}><button type="button" onClick={(event) => { lastButton.current = event.currentTarget; setSelected(row); }}>
               <span className="signal-archive-contract"><strong>{row.symbol.replace(/USDT$/, "")}<small>/USDT</small></strong><small>{row.touch_levels?.map((n) => `EMA${n}`).join(" · ")}</small></span>
-              <span>{row.interval === "1d" ? "1D" : row.interval}</span><span>{row.direction === "long" ? "多头" : "空头"}</span>
+              <span className={`signal-interval-badge interval-${row.interval}`}>{signalPeriodLabel(row)}</span><span>{row.direction === "long" ? "多头" : "空头"}</span>
               <time dateTime={new Date(row.trigger_time).toISOString()}>{datetime.format(row.trigger_time)}</time>
             </button></li>)}
           </ul>
