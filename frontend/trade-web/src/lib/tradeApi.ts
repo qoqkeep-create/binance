@@ -84,6 +84,8 @@ export const tradeApi = {
     get<HistoryPage>(`/position/history?filter=${filter}&page=${page}&page_size=${pageSize}${localSnapshot ? "&snapshot=local" : ""}`, signal),
   orders: (page: number, signal?: AbortSignal) =>
     get<{ items: OrderRow[]; pagination: { page: number; page_size: number; total: number; has_next: boolean; has_previous: boolean } }>(`/trade/order/list?page=${page}&page_size=20`, signal),
+  dockOrders: (signal: AbortSignal) =>
+    get<{ items: OrderRow[]; active_count: number }>("/trade/order/list?dock=1", signal),
   pendingLimits: (symbol: string, signal: AbortSignal) =>
     get<{ items: OrderRow[] }>(`/trade/order/list?pending_limit_symbol=${encodeURIComponent(symbol)}`, signal),
   accountInfo: (fresh: boolean, signal?: AbortSignal) => get<AccountInfo>(`/account/info${fresh ? "?fresh=1" : ""}`, signal),

@@ -88,6 +88,54 @@ class UnifiedOrderListTests(APITestCase):
         TradingCommand.objects.filter(pk=command.pk).update(updated_at=self.now + timedelta(seconds=120))
         return command
 
+    def test_dock_counts_working_orders_across_symbols_and_beyond_recent_pages(self):
+        limit = self.limit(symbol="ETHUSDT", filled_size=Decimal("0.25"))
+        maker = self.maker()
+        self.fact(maker, X="PARTIALLY_FILLED", z="0.5")
+        for _ in range(21):
+            self.limit(status=LimitOrder.STATUS_FILLED)
+        self.limit(status=LimitOrder.STATUS_EXPIRED)
+        self.limit(status=LimitOrder.STATUS_CANCELLED)
+        response = self.client.get(self.url, {"dock": 1})
+        self.assertEqual(response["Cache-Control"], "private, no-store")
+        data = response.data["data"]
+        self.assertEqual(data["active_count"], 2)
+        self.assertEqual([row["id"] for row in data["items"][:2]], [f"maker:{maker.pk}", f"limit:{limit.pk}"])
+        self.assertEqual(len(data["items"]), 6)
+        self.command(maker)
+        limit.status = LimitOrder.STATUS_FILLED
+        limit.save(update_fields=["status"])
+        data = self.client.get(self.url, {"dock": 1}).data["data"]
+        self.assertEqual(data["active_count"], 0)
+        self.assertEqual(len(data["items"]), 4)
+
+    def test_dock_counts_confirmed_maker_once_and_ignores_unknown_or_terminal_orders(self):
+        self.maker()  # submitted without evidence
+        self.limit(filled_size=Decimal("2"))
+        self.fact(self.maker(), X="REJECTED")
+        self.fact(self.maker(), X="FILLED", z="2")
+        self.fact(self.maker(status=TradeOpenRequest.STATUS_COMPLETED))
+        self.fact(self.maker(status=TradeOpenRequest.STATUS_FAILED))
+        maker = self.maker()
+        self.command(maker, action="open", result={"code": 200, "data": {
+            "state": "PENDING_MAKER", "maker_order_id": maker.binance_order_id,
+        }})
+        data = self.client.get(self.url, {"dock": 1}).data["data"]
+        self.assertEqual(data["active_count"], 1)
+        self.assertEqual(data["items"][0]["id"], f"maker:{maker.pk}")
+        self.assertEqual(len({row["id"] for row in data["items"]}), 4)
+
+    def test_dock_count_is_scoped_and_not_limited_to_four_cards(self):
+        self.limit(api_key_fingerprint="b" * 64)
+        self.limit(trading_mode="lead")
+        self.dated(self.limit(), -7200)
+        self.fact(self.maker(api_key_fingerprint="b" * 64))
+        for _ in range(6):
+            self.limit()
+        data = self.client.get(self.url, {"dock": 1}).data["data"]
+        self.assertEqual(data["active_count"], 6)
+        self.assertEqual(len(data["items"]), 6)
+
     def test_chart_pending_limit_projection_uses_saved_stop_without_an_exchange_stop_id(self):
         active = self.limit(limit_price=Decimal("63000"), stop_loss_price=Decimal("61000"),
                             size=Decimal("0.2"), stop_loss_amount=Decimal("200"), filled_size=Decimal("0.1"))

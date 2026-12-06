@@ -63,7 +63,9 @@ const nullableSignedPnl = (value: number | string | null | undefined, missing = 
   return parsed === null ? missing : `${signedPnl(parsed)} U`;
 };
 
-export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onChanged, selectedSymbol, manualTpEdit, onManualTpEditClose }: {
+export function PositionsDock({ active, tradeRevision, rows, prices, open, onToggle, onOpenSymbol, onChanged, selectedSymbol, manualTpEdit, onManualTpEditClose }: {
+  active: boolean;
+  tradeRevision: number;
   rows: PositionRow[];
   prices: Record<string, number>;
   open: boolean;
@@ -75,7 +77,9 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
   onManualTpEditClose?: () => void;
 }) {
   const [tab, setTab] = useState<DockTab>("positions");
-  const [orders, setOrders] = useState<OrderRow[]>([]);
+  const [orderSnapshot, setOrderSnapshot] = useState<{ items: OrderRow[]; active_count: number } | null>(null);
+  const [orderError, setOrderError] = useState("");
+  const activeCount = orderSnapshot?.active_count ?? 0;
   const [history, setHistory] = useState<HistoryRow[]>([]);
   const [listState, setListState] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [actionId, setActionId] = useState<string | null>(null);
@@ -200,35 +204,67 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
     }
   }, [open, rendered]);
 
-  const loadList = useCallback(async (target: DockTab, filter: HistoryFilter, signal?: AbortSignal) => {
-    if (target === "positions") return;
+  // The count is visible on every tab. Read it and the cards from one account snapshot.
+  useEffect(() => {
+    if (!open || !active) {
+      setOrderSnapshot(null);
+      setOrderError("");
+      return;
+    }
+    let timer: number | undefined;
+    let request: AbortController | undefined;
+    const stop = () => {
+      window.clearTimeout(timer);
+      request?.abort();
+    };
+    const refresh = async () => {
+      stop();
+      if (document.hidden) return;
+      const controller = new AbortController();
+      request = controller;
+      try {
+        const data = await tradeApi.dockOrders(AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]));
+        if (controller.signal.aborted) return;
+        setOrderSnapshot(data);
+        setOrderError("");
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        setOrderSnapshot(null);
+        setOrderError(error instanceof Error ? error.message : "委托加载失败");
+      } finally {
+        if (!controller.signal.aborted) timer = window.setTimeout(refresh, 5000);
+      }
+    };
+    void refresh();
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      document.removeEventListener("visibilitychange", refresh);
+      stop();
+    };
+  }, [active, open, reloadVersion, tradeRevision]);
+
+  const loadHistory = useCallback(async (filter: HistoryFilter, signal: AbortSignal) => {
     setListState("loading");
     try {
-      if (target === "orders") {
-        const data = await tradeApi.orders(1, signal);
-        setOrders(data.items.slice(0, 4));
-      } else {
-        const data = await tradeApi.history(filter, 1, signal, 10, true);
-        setHistory(data.items);
-        setHistoryPage(data.pagination.page);
-        setHistoryHasMore(data.pagination.has_next);
-        setHistoryTotal(data.pagination.total);
-        setListState("ready");
-        if (data.exchange_refresh_required) {
-          try {
-            const refreshed = await tradeApi.history(filter, 1, signal, 10, false);
-            if (signal?.aborted) return;
-            setHistory(refreshed.items);
-            setHistoryPage(refreshed.pagination.page);
-            setHistoryHasMore(refreshed.pagination.has_next);
-            setHistoryTotal(refreshed.pagination.total);
-          } catch (error) {
-            if (!signal?.aborted) setNotice(error instanceof Error ? error.message : "历史财务信息同步失败，已保留本地记录");
-          }
-        }
-        return;
-      }
+      const data = await tradeApi.history(filter, 1, signal, 10, true);
+      if (signal.aborted) return;
+      setHistory(data.items);
+      setHistoryPage(data.pagination.page);
+      setHistoryHasMore(data.pagination.has_next);
+      setHistoryTotal(data.pagination.total);
       setListState("ready");
+      if (data.exchange_refresh_required) {
+        try {
+          const refreshed = await tradeApi.history(filter, 1, signal, 10, false);
+          if (signal?.aborted) return;
+          setHistory(refreshed.items);
+          setHistoryPage(refreshed.pagination.page);
+          setHistoryHasMore(refreshed.pagination.has_next);
+          setHistoryTotal(refreshed.pagination.total);
+        } catch (error) {
+          if (!signal?.aborted) setNotice(error instanceof Error ? error.message : "历史财务信息同步失败，已保留本地记录");
+        }
+      }
     } catch (error) {
       if (signal?.aborted) return;
       setNotice(error instanceof Error ? error.message : "列表加载失败");
@@ -272,12 +308,12 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
   }, [historyFilter]);
 
   useEffect(() => {
-    if (!open || tab === "positions") return;
+    if (!open || tab !== "history") return;
     const controller = new AbortController();
     setHistoryLoadingMore(false);
-    void loadList(tab, historyFilter, controller.signal);
+    void loadHistory(historyFilter, controller.signal);
     return () => controller.abort();
-  }, [historyFilter, loadList, open, reloadVersion, tab]);
+  }, [historyFilter, loadHistory, open, tab]);
 
   async function closePositions(targetRows: PositionRow[]) {
     if (!targetRows.length) return;
@@ -347,7 +383,7 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
         : result.status === "FAILED" ? (result.result?.message ?? "委托操作失败")
         : "委托结果待确认");
       if (result.status === "SUCCEEDED") onChanged();
-      setReloadVersion((value) => value + 1);
+      else setReloadVersion((value) => value + 1);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "委托操作失败");
     } finally {
@@ -374,7 +410,7 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
     <div className="positions-dock-topbar">
       <div className="positions-dock-tabs" role="tablist" aria-label="交易信息分类">
         {(["positions", "orders", "history"] as const).map((value) => <button key={value} type="button" role="tab" aria-selected={tab === value} className={`positions-dock-tab ${tab === value ? "active" : ""}`} onClick={() => { setTab(value); setNotice(""); }}>
-          {value === "positions" ? `持仓${rows.length ? ` ${rows.length}` : ""}` : value === "orders" ? "委托" : "历史"}
+          {value === "positions" ? `持仓${rows.length ? ` ${rows.length}` : ""}` : value === "orders" ? `委托${activeCount > 0 ? ` ${activeCount}` : ""}` : "历史"}
         </button>)}
       </div>
       {tab === "positions" && <div className="positions-dock-overview" aria-label="持仓盈亏汇总">
@@ -426,10 +462,10 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
       {tab === "orders" && <>
         <div className="positions-dock-head positions-dock-card-head is-order" role="row"><span>方向/币种</span><span>状态</span><span>类型</span><span>杠杆</span><span>委托价</span><span>成交均价</span><span>委托金额</span><span>时间</span><span>操作</span></div>
         <div className="positions-dock-list positions-dock-cards">
-        {listState === "loading" && <p className="positions-dock-empty"><LoaderCircle size={14} className="spin" /> 正在加载委托…</p>}
-        {listState === "error" && <p className="positions-dock-empty">委托加载失败，请切换页签重试</p>}
-        {listState === "ready" && orders.length === 0 && <p className="positions-dock-empty">暂无委托</p>}
-        {listState === "ready" && orders.map((row) => <article key={row.id} className="positions-dock-card is-order">
+        {!orderSnapshot && !orderError && <p className="positions-dock-empty"><LoaderCircle size={14} className="spin" /> 正在加载委托…</p>}
+        {orderError && <p className="positions-dock-empty">{orderError}，正在重试</p>}
+        {orderSnapshot?.items.length === 0 && <p className="positions-dock-empty">暂无委托</p>}
+        {orderSnapshot?.items.map((row) => <article key={row.id} className="positions-dock-card is-order">
           <header><span className="pd-card-symbol"><span className={`pd-side ${isLongSide(row.side) ? "long" : "short"}`}>{isLongSide(row.side) ? "多" : "空"}</span><button type="button" className="pd-card-symbol-name" onClick={() => onOpenSymbol(row.symbol)}><strong>{row.symbol.replace(/USDT$/, "")}</strong><small>/usdt</small></button></span><span className="pg-tag">{row.status_text}</span></header>
           <div className="positions-dock-card-grid"><span><strong>{orderKind(row.order_kind)}</strong></span><span><strong>x{row.leverage}</strong></span><span><strong>{row.limit_price ? fmt(row.limit_price, 4) : "—"}</strong></span><span><strong>{row.average_price ? fmt(row.average_price, 4) : "—"}</strong></span><span><strong>{row.position_amount ? fmt(row.position_amount) : "—"} U</strong></span><span><strong>{row.created_at}</strong></span></div>
           <footer>{row.can_cancel && <button type="button" className="order-action is-danger" disabled={actionId === row.id} onClick={() => void runOrderAction(row, "cancel")}>{actionId === row.id ? "处理中…" : row.order_kind === "maker" ? "取消" : "撤单"}</button>}{row.can_chase && <button type="button" className="order-action" disabled={actionId === row.id} onClick={() => void runOrderAction(row, "chase")}>{actionId === row.id ? "处理中…" : "追单"}</button>}</footer>

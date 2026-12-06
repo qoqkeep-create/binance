@@ -1,9 +1,10 @@
 """Read-only projections of entry orders; never reconcile or submit exchange work."""
 
+from collections import defaultdict
 from datetime import datetime, timezone as dt_timezone
 from decimal import Decimal, InvalidOperation
 
-from django.db.models import CharField, Value
+from django.db.models import CharField, Q, Value
 from rest_framework.views import APIView
 
 from api_bindings.models import ApiBinding
@@ -285,6 +286,56 @@ def _maker_row(record, binding, facts, commands, positions):
     return row
 
 
+def _project_orders(user, mode, binding, limit_rows, maker_rows):
+    records = [*limit_rows, *maker_rows]
+    positions = {r.pk: r for r in _scoped(Order.objects.filter(
+        pk__in=[r.order_id for r in records if r.order_id]), user, mode, binding)}
+    facts = AccountFact.objects.filter(
+        user=user, trading_mode=mode, binding_id_snapshot=binding.pk, kind="order",
+        payload__c__in=[r.client_order_id for r in maker_rows],
+    ).order_by("-event_time", "-id") if maker_rows else []
+    commands = TradingCommand.objects.filter(
+        user=user, trading_mode=mode, binding_id_snapshot=binding.pk,
+        binding_fingerprint=binding.api_key_fingerprint or "", binding_created_at=binding.created_at,
+        status="SUCCEEDED", action__in=["open", "maker-status", "maker-fallback"],
+        payload__client_request_id__in=[r.client_request_id for r in maker_rows],
+    ).order_by("-updated_at", "-id") if maker_rows else []
+    by_client = defaultdict(list)
+    for fact in facts:
+        by_client[str(fact.payload["c"])].append(fact)
+    by_request = defaultdict(list)
+    for command in commands:
+        by_request[str(command.payload["client_request_id"])].append(command)
+    return [
+        *(_limit_row(record, positions) for record in limit_rows),
+        *(_maker_row(record, binding, by_client[record.client_order_id],
+                     by_request[record.client_request_id], positions) for record in maker_rows),
+    ]
+
+
+def _dock_orders(user, mode, binding, limits, makers, recent):
+    # Keep the four recent cards and include working orders even outside the first page.
+    recent_ids = [f"{a['order_kind']}:{a['id']}" for a in recent]
+    limit_rows = list(limits.filter(Q(status=LimitOrder.STATUS_PENDING) | Q(
+        pk__in=[a["id"] for a in recent if a["order_kind"] == "limit"])))
+    terminal = (TradeOpenRequest.STATUS_FAILED, TradeOpenRequest.STATUS_COMPLETED)
+    maker_rows = list(makers.filter(~Q(status__in=terminal) | Q(
+        pk__in=[a["id"] for a in recent if a["order_kind"] == "maker"])))
+    candidates = {f"limit:{r.pk}" for r in limit_rows
+                  if r.status == LimitOrder.STATUS_PENDING and r.filled_size < r.size}
+    candidates.update(f"maker:{r.pk}" for r in maker_rows if r.status not in terminal
+                      and not get_open_request_execution_intent(r).get("fallback_client_order_id"))
+    rows = _project_orders(user, mode, binding, limit_rows, maker_rows)
+    active = [row for row in rows if row["id"] in candidates and row["status"] == 0]
+    active.sort(key=lambda row: (row["created_at"], row["source_id"]), reverse=True)
+    active_ids = {row["id"] for row in active}
+    by_id = {row["id"]: row for row in rows if row["id"] not in active_ids}
+    items = active + [by_id[key] for key in recent_ids if key in by_id]
+    response = ok(data={"active_count": len(active), "items": items})
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
 class OrderListView(APIView):
     """One paginated local view of limit and Maker orders, including terminal records."""
 
@@ -309,30 +360,21 @@ class OrderListView(APIView):
         limits = _scoped(LimitOrder.objects.all(), request.user, mode, binding)
         makers = _scoped(TradeOpenRequest.objects.filter(
             request_payload___execution_intent__execution_mode="maker"), request.user, mode, binding)
-        total = limits.count() + makers.count()
+        dock = request.query_params.get("dock") == "1"
         anchors = limits.order_by().annotate(order_kind=Value("limit", output_field=CharField())).values(
             "id", "created_at", "order_kind").union(
                 makers.order_by().annotate(order_kind=Value("maker", output_field=CharField())).values(
                     "id", "created_at", "order_kind"), all=True,
-            ).order_by("-created_at", "-id", "order_kind")[offset:offset + page_size]
-        anchors = list(anchors)
-        limit_rows = {r.pk: r for r in limits.filter(pk__in=[r["id"] for r in anchors if r["order_kind"] == "limit"])}
-        maker_rows = {r.pk: r for r in makers.filter(pk__in=[r["id"] for r in anchors if r["order_kind"] == "maker"])}
-        records = [*limit_rows.values(), *maker_rows.values()]
-        positions = {r.pk: r for r in _scoped(Order.objects.filter(
-            pk__in=[r.order_id for r in records if r.order_id]), request.user, mode, binding)}
-        facts = list(AccountFact.objects.filter(
-            user=request.user, trading_mode=mode, binding_id_snapshot=binding.pk, kind="order",
-            payload__c__in=[r.client_order_id for r in maker_rows.values()],
-        ).order_by("-event_time", "-id")) if maker_rows else []
-        commands = list(TradingCommand.objects.filter(
-            user=request.user, trading_mode=mode, binding_id_snapshot=binding.pk,
-            binding_fingerprint=binding.api_key_fingerprint or "", binding_created_at=binding.created_at,
-            status="SUCCEEDED", action__in=["open", "maker-status", "maker-fallback"],
-            payload__client_request_id__in=[r.client_request_id for r in maker_rows.values()],
-        ).order_by("-updated_at", "-id")) if maker_rows else []
-        items = [(_limit_row(limit_rows[a["id"]], positions) if a["order_kind"] == "limit" else
-                  _maker_row(maker_rows[a["id"]], binding, facts, commands, positions)) for a in anchors]
+            ).order_by("-created_at", "-id", "order_kind")
+        if dock:
+            return _dock_orders(request.user, mode, binding, limits, makers, list(anchors[:4]))
+        total = limits.count() + makers.count()
+        anchors = list(anchors[offset:offset + page_size])
+        limit_rows = list(limits.filter(pk__in=[r["id"] for r in anchors if r["order_kind"] == "limit"]))
+        maker_rows = list(makers.filter(pk__in=[r["id"] for r in anchors if r["order_kind"] == "maker"]))
+        rows = _project_orders(request.user, mode, binding, limit_rows, maker_rows)
+        by_id = {row["id"]: row for row in rows}
+        items = [by_id[f"{a['order_kind']}:{a['id']}"] for a in anchors]
         return ok(data={"items": items, "pagination": {
             "page": page, "page_size": page_size, "total": total,
             "has_next": offset + page_size < total, "has_previous": page > 1,

@@ -9,12 +9,17 @@ const assert = (condition, message) => {
   if (!condition) throw new Error(message);
 };
 
+assert(api.includes("/trade/order/list?dock=1") && source.includes("orderSnapshot?.active_count") &&
+  source.includes('委托${activeCount > 0 ? ` ${activeCount}` : ""}') && source.includes("orderSnapshot?.items.map"),
+  "Order tab uses the account-wide working count, hides zero and renders the same snapshot");
+assert(source.includes("[active, open, reloadVersion, tradeRevision]") && source.includes("controller.signal.aborted") &&
+  source.includes("window.setTimeout(refresh, 5000)"), "Refresh orders across tabs and reject obsolete responses");
 assert(source.includes('tradeApi.history(filter, 1, signal, 10, true)'), "History drawer must use the local snapshot fast path");
 assert(source.includes('tradeApi.history(filter, nextPage, undefined, 10, true)'), "History pagination must keep using the local snapshot fast path");
 assert(source.includes("pagination.has_next"), "History drawer must follow the backend has_next pagination field");
 assert(source.includes('const HISTORY_FILTERS = [["all", "全部"], ["day", "一天内"], ["three-days", "三天"], ["week", "一周"]] as const;'), "History drawer must mirror the iOS time-period chips and backend filter keys");
 assert(source.includes('{tab === "history" && <div className="positions-dock-history-filters"'), "Time-period chips must sit on the right side of the history toolbar");
-assert(source.includes("setHistoryFilter(value)") && source.includes("historyFilterRef.current") && source.includes("[historyFilter, loadList, open, reloadVersion, tab]"), "Switching the period must refetch page one and discard stale pages from the previous period");
+assert(source.includes("setHistoryFilter(value)") && source.includes("historyFilterRef.current") && source.includes("[historyFilter, loadHistory, open, tab]"), "Switching the period must refetch page one and discard stale pages from the previous period");
 assert(source.includes("filter !== historyFilterRef.current"), "Paginated history must drop pages that finish after the period changed");
 assert(styles.includes(".positions-dock-history-filters") && styles.includes(".positions-dock-filter.active"), "History period chips must use the compact right-aligned toolbar styles");
 assert(source.includes('className="positions-dock-history-footer"') && source.includes('已加载 ${history.length}/${historyTotal} 条') && source.includes('"加载更多"'), "History drawer must pin an already-loaded/total footer with a manual load-more button");
