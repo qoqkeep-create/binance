@@ -3611,10 +3611,11 @@ final class WebParityUITests: XCTestCase {
     ticket.tap()
     XCTAssertTrue(app.staticTexts["委托确认"].waitForExistence(timeout: 5))
     app.buttons["确定"].tap() // Only the explicit in-memory limit fixture accepts this command.
-    let finished = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label IN %@", ["已挂单", "已提交"]), object: ticket)
+    let expectedTitle = confirmed ? "已挂单" : "核对开仓结果"
+    let finished = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", expectedTitle), object: ticket)
     XCTAssertEqual(XCTWaiter.wait(for: [finished], timeout: 5), .completed)
-    XCTAssertEqual(ticket.label, confirmed ? "已挂单" : "已提交")
-    XCTAssertEqual(ticket.isEnabled, confirmed)
+    XCTAssertEqual(ticket.label, expectedTitle)
+    XCTAssertTrue(ticket.isEnabled)
     let base = app.coordinate(withNormalizedOffset: .zero)
     for line in [entry, stop] {
       let start = line.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5))
