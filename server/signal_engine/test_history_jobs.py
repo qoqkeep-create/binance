@@ -85,7 +85,7 @@ class HistoricalReplayTests(TestCase):
         self.clock.return_value = self.boundary / 1000 + 300
         now = int(self.clock.return_value * 1000)
         cutoff = now - ema.RECENT_SIGNAL_WINDOW_MS
-        previous = PatternMonitoringStart.objects.create(signal_type=SIGNAL_TYPE, rule_version="9",
+        previous = PatternMonitoringStart.objects.create(signal_type=SIGNAL_TYPE, rule_version="10",
                                                          started_at_ms=cutoff + DURATION)
         prior_run = PatternHistoryRun.objects.create(monitor=previous, window_from_ms=0,
                                                       window_to_ms=previous.started_at_ms, total_series=8)
@@ -98,25 +98,46 @@ class HistoricalReplayTests(TestCase):
             repeated_signal_time = self.boundary - 2 * duration - 1
             new_match_time = self.boundary - duration - 1
             not_yet_replayed = self.boundary - 1
-            for stamp, symbol in ((old_signal_time, "BTCUSDT"), (repeated_signal_time, "BTCUSDT"),
-                                  (repeated_signal_time, "空USDT"), (repeated_signal_time, "OFFLISTUSDT"),
-                                  (not_yet_replayed, "BTCUSDT")):
+            st3_only_time = self.boundary - duration // 2
+
+            def legacy(stamp, factors):
+                matches = [{"multiplier": factor, "flip_open_time": stamp - 3 * duration + 1,
+                            "bars_since_flip": 2, "touch_levels": [55 if factor == 6 else 144]}
+                           for factor in factors]
+                return {"trigger_time": stamp, "rule_version": "10", "name": "翻多首触 EMA55、EMA144",
+                        "supertrend_matches": matches}
+
+            for stamp, symbol, factors in ((old_signal_time, "BTCUSDT", (6,)),
+                                           (repeated_signal_time, "BTCUSDT", (6,)),
+                                           (repeated_signal_time, "空USDT", (6,)),
+                                           (repeated_signal_time, "OFFLISTUSDT", (6,)),
+                                           (not_yet_replayed, "BTCUSDT", (6, 3)),
+                                           (st3_only_time, "BTCUSDT", (3,))):
                 PatternSignal.objects.create(symbol=symbol, interval=interval, signal_type=SIGNAL_TYPE,
-                                             rule_version="9", live_since=previous.started_at_ms,
+                                             rule_version="10", live_since=previous.started_at_ms,
                                              flip_open_time=stamp - 3 * duration + 1, trigger_open_time=stamp - duration + 1,
-                                             trigger_time=stamp, payload={"trigger_time": stamp, "rule_version": "9"})
+                                             trigger_time=stamp, payload=legacy(stamp, factors))
             PatternHistorySignal.objects.create(run=prior_run, symbol="BTCUSDT", interval=interval,
                                                 direction="long", trigger_time=cutoff,
-                                                payload={"trigger_time": cutoff, "rule_version": "9"})
+                                                payload=legacy(cutoff, (6,)))
 
-            def visible(include_history="1"):
+            def visible_rows(include_history="1"):
                 response = self.client.get("/v1/signal/list", {"interval": interval, "include_history": include_history})
                 self.assertEqual(response.status_code, 200)
-                return [(row["trigger_time"], row["rule_version"]) for row in response.json()["data"]["items"]]
+                return response.json()["data"]["items"]
 
+            def visible(include_history="1"):
+                return [(row["trigger_time"], row["rule_version"]) for row in visible_rows(include_history)]
+
+            st3_only = [] if interval == "15m" else [(st3_only_time, "10")]
             self.assertEqual(visible("0"), [])
-            self.assertEqual(visible(), [(not_yet_replayed, "9"), (repeated_signal_time, "9"), (repeated_signal_time, "9"),
-                                         (old_signal_time, "9"), (cutoff, "9")])
+            self.assertEqual(visible(), [(not_yet_replayed, "10"), *st3_only, (repeated_signal_time, "10"),
+                                         (repeated_signal_time, "10"), (old_signal_time, "10"), (cutoff, "10")])
+            if interval == "15m":
+                projected = visible_rows()[0]
+                self.assertEqual(projected["name"], "翻多首触 EMA55")
+                self.assertEqual(projected["touch_levels"], [55])
+                self.assertEqual([match["multiplier"] for match in projected["supertrend_matches"]], [6])
             series = PatternHistorySeries.objects.create(run=current_run, symbol="BTCUSDT", interval=interval,
                                                           last_open_ms=old_signal_time - duration + 1)
             PatternHistorySeries.objects.create(run=current_run, symbol="空USDT", interval=interval, done=True)
@@ -127,7 +148,7 @@ class HistoricalReplayTests(TestCase):
                                                 direction="short", trigger_time=new_match_time,
                                                 payload={"trigger_time": new_match_time, "rule_version": RULE_VERSION})
             # A replay commit can land after reading coverage and before reading current hits.
-            self.assertEqual(visible(), [(not_yet_replayed, "9"), (new_match_time, RULE_VERSION),
+            self.assertEqual(visible(), [(not_yet_replayed, "10"), *st3_only, (new_match_time, RULE_VERSION),
                                          (repeated_signal_time, RULE_VERSION)])
             series.done = True
             series.save(update_fields=["done"])

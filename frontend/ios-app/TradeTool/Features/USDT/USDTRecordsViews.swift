@@ -581,7 +581,7 @@ private let signalRuleGroups: [(String, [String])] = [
   (
     "趋势翻转",
     [
-      "四个周期均并行计算 Supertrend 周期 10、倍数 6（ST6）和 3（ST3）。",
+      "15 分钟只计算 Supertrend 周期 10、倍数 6（ST6）。1 小时、4 小时和日线同时计算 ST6 与倍数 3（ST3）。",
       "在空翻多或多翻空后的第 1～30 根 K 线中查找首次有效触及。",
     ]
   ),

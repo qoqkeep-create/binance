@@ -4,9 +4,10 @@ from signal_engine.ema import FAST, INTERVAL_MS, MID, SLOW
 from signal_engine.indicators import Candle, EMAState, SupertrendState, SUPERTREND_MULTIPLIER, SUPERTREND_PERIOD, finite
 
 SIGNAL_TYPE = "st-ema144-touch"
-RULE_VERSION = "10"
+RULE_VERSION = "11"
 LOOKBACK = 30
 ALTERNATE_MULTIPLIER = 3
+ALTERNATE_INTERVALS = ("1h", "4h", "1d")
 
 
 class FirstTouchDetector:
@@ -19,7 +20,7 @@ class FirstTouchDetector:
         self.reset()
         self.alternate = (
             FirstTouchDetector(symbol, interval, multiplier=ALTERNATE_MULTIPLIER)
-            if multiplier == SUPERTREND_MULTIPLIER else None
+            if interval in ALTERNATE_INTERVALS and multiplier == SUPERTREND_MULTIPLIER else None
         )
 
     def reset(self):
@@ -32,9 +33,7 @@ class FirstTouchDetector:
     def feed(self, row, *, now_ms):
         candle = Candle.from_row(row)
         primary = self._feed(candle, now_ms=now_ms)
-        if self.alternate is None:
-            return primary
-        secondary = self.alternate._feed(candle, now_ms=now_ms)
+        secondary = self.alternate._feed(candle, now_ms=now_ms) if self.alternate is not None else None
         matches = [hit for hit in (primary, secondary) if hit is not None]
         if not matches:
             return None

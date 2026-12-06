@@ -45,10 +45,10 @@ interface SupertrendMatch {
 export const ST_EMA_WICK_TYPE = "st-ema-wick-pullback";
 export const MACD_REVERSAL_TYPE = "st-macd-reversal";
 export const EMA144_TOUCH_TYPE = "st-ema144-touch";
-export const EMA144_TOUCH_VERSION = "10";
+export const EMA144_TOUCH_VERSION = "11";
 export const FIRST_TOUCH_NAME = "趋势翻转首次回踩";
 export const SIGNAL_TYPES = [{ id: EMA144_TOUCH_TYPE, name: FIRST_TOUCH_NAME }];
-export const FIRST_TOUCH_DESCRIPTION = "四个周期均检查 Supertrend 周期 10、倍数 6（ST6）和 3（ST3）。翻转后的第 1～30 根已收盘 K 线中，翻多要求 EMA21 > EMA55，翻空要求 EMA21 < EMA55。EMA55 首次触及可提醒。EMA144 首次触及还要求翻多时 EMA21 > EMA144、翻空时 EMA21 < EMA144。两条均线分别取首次有效触及，影线或实体触及均有效。同根双触或两套参数同时命中时合并提醒。";
+export const FIRST_TOUCH_DESCRIPTION = "15 分钟只检查 Supertrend 周期 10、倍数 6（ST6）。1 小时、4 小时和日线同时检查 ST6 和倍数 3（ST3）。翻转后的第 1～30 根已收盘 K 线中，翻多要求 EMA21 > EMA55，翻空要求 EMA21 < EMA55。EMA55 首次触及可提醒。EMA144 首次触及还要求翻多时 EMA21 > EMA144、翻空时 EMA21 < EMA144。两条均线分别取首次有效触及，影线或实体触及均有效。同根双触或两套参数同时命中时合并提醒。";
 export const SIGNAL_INTERVALS = ["15m", "1h", "4h", "1d"] as const;
 export const SIGNAL_INTERVAL_LABEL: Record<string, string> = { "15m": "15 分钟", "1h": "1 小时", "4h": "4 小时", "1d": "1 日" };
 // 信号列表保留窗口：与后端一致，条目自触发起保留 3 天。
@@ -132,7 +132,7 @@ export function validateSignalRows(items: unknown, interval: string): SignalRow[
   if (!validInterval(interval) || !Array.isArray(items)) throw invalidResponse();
   const active = items.filter((row) => {
     if (!row || typeof row !== "object" || typeof row.signal_type !== "string") throw invalidResponse();
-    return row.signal_type === EMA144_TOUCH_TYPE && (row.rule_version === EMA144_TOUCH_VERSION || row.rule_version === "9");
+    return row.signal_type === EMA144_TOUCH_TYPE && (row.rule_version === EMA144_TOUCH_VERSION || row.rule_version === "10" || row.rule_version === "9");
   });
   return active.map((row) => validateRow(row, interval));
 }
@@ -200,7 +200,7 @@ export async function fetchSignalList(interval: string, signal?: AbortSignal, { 
 export function signalIdentity(row: SignalRow) {
   let { rule_version: version, level } = row;
   let levels = row.touch_levels;
-  if (row.signal_type === EMA144_TOUCH_TYPE && version === EMA144_TOUCH_VERSION) {
+  if (row.signal_type === EMA144_TOUCH_TYPE && (version === EMA144_TOUCH_VERSION || version === "10")) {
     version = "9";
     // Keep stars and notification receipts attached to existing intraday ST6 signals when ST3 adds another EMA.
     const primary = row.interval !== "1d" && row.supertrend_matches?.find(({ multiplier }) => multiplier === 6);

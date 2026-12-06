@@ -82,7 +82,7 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
   const alternate = { multiplier: 3, flip_open_time: open - 7_200_000, bars_since_flip: 2, touch_levels: [144] } as const;
   const upgraded: SignalRow = { ...longBoth, rule_version: EMA144_TOUCH_VERSION,
     supertrend_matches: [{ ...primary, touch_levels: [55] }, { ...alternate, touch_levels: [144] }] };
-  const alternateOnly = { ...upgraded, interval: "15m", supertrend_matches: upgraded.supertrend_matches?.slice(1) };
+  const alternateOnly = { ...upgraded, interval: "15m", rule_version: "10", supertrend_matches: upgraded.supertrend_matches?.slice(1) };
   await withFetch(async () => response("1h", [upgraded]), async () => {
     const [hit] = await fetchSignalList("1h");
     equal(hit.supertrend_matches, upgraded.supertrend_matches, "preserve separate times, levels and factors");
@@ -90,6 +90,8 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
     equal(signalIdentity(hit), signalIdentity(long55), "adding ST3 to the same candle preserves its ST6 star");
   });
   equal(signalPeriodLabel(alternateOnly), "15m·ST3", "the matching factor controls the badge");
+  equal(readNotificationSignal(alternateOnly)?.trigger_open_time, open, "a delivered v10 ST3 notification can still open its original candle");
+  equal(signalIdentity(upgraded), signalIdentity({ ...upgraded, rule_version: "10" }), "v11 retains watch and alert identity for unchanged hits");
   equal(signalPeriodLabel(long55), "1h·ST6", "v9 intraday records fall back to their recorded factor");
   await withFetch(async () => response("1h", [combined, combined]), async () => {
     const merged = await fetchRecentSignals(undefined, ["1h"]);

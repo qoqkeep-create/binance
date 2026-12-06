@@ -17,16 +17,16 @@ from signal_engine import ema
 from signal_engine.constants import WARMUP_BARS
 from signal_engine.models import (PatternHistoryRun, PatternHistorySeries, PatternHistorySignal,
                                   PatternMonitoringStart, PatternScanState, PatternSignal)
-from signal_engine.first_touch import FirstTouchDetector, RULE_VERSION, SIGNAL_TYPE
+from signal_engine.first_touch import ALTERNATE_INTERVALS, FirstTouchDetector, RULE_VERSION, SIGNAL_TYPE
+from signal_engine.indicators import SUPERTREND_MULTIPLIER
 
 ROW_FIELDS = ("open_time", "open_price", "high_price", "low_price", "close_price", "close_time")
 CHUNK_SIZE = 1000
 REPAIR_BLOCK_BARS = 128
 CATCHUP_BARS = 256
 REORDER_GRACE_MS = 30_000
-# Version 10 adds ST3 intraday. Version 9 remains a valid display-only subset
-# until version 10 has replayed each candle, with the original source intact.
-COMPATIBLE_HISTORY_PREDECESSORS = {"10": "9"}
+# Keep compatible records visible until the current archive has replayed the candle.
+COMPATIBLE_HISTORY_PREDECESSORS = {"10": "9", "11": "10"}
 
 
 def _japan_only():
@@ -362,13 +362,33 @@ def recent_records(interval, scope="all", *, now_ms=None, live_since=None, inclu
         records = list(query.values_list(*fields)) + list(historical.values_list(*fields))
         visible = {(symbol, stamp) for symbol, stamp, _ in records}
         for symbol, stamp, payload in _predecessor_records(predecessor, interval, cutoff, live_since, now_ms, allowed):
-            if stamp > cursor.get(symbol, cutoff - 1) and (symbol, stamp) not in visible:
+            if stamp <= cursor.get(symbol, cutoff - 1) or (symbol, stamp) in visible:
+                continue
+            payload = _compatible_predecessor_payload(predecessor, interval, payload)
+            if payload is not None:
                 records.append((symbol, stamp, payload))
                 visible.add((symbol, stamp))
         records.sort(key=lambda row: (-row[1], row[0]))
         return [payload for _, _, payload in records]
 
     return list(query.values_list("payload", flat=True)) + list(historical.values_list("payload", flat=True))
+
+
+def _compatible_predecessor_payload(version, interval, payload):
+    if RULE_VERSION != "11" or version != "10" or interval in ALTERNATE_INTERVALS:
+        return payload
+    # v10 stored both matches independently, so recover the exact ST6 result.
+    matches = payload.get("supertrend_matches", ())
+    primary = next((match for match in matches if match["multiplier"] == SUPERTREND_MULTIPLIER), None)
+    if primary is None:
+        return None
+    levels = primary["touch_levels"]
+    name = payload["name"].split(" ", 1)[0] + " " + "、".join(f"EMA{level}" for level in levels)
+    flip = primary["flip_open_time"]
+    return {**payload, "name": name, "level": max(levels), "touch_levels": levels,
+            "supertrend_flip_time": flip, "supertrend_flip_close_time": flip + ema.INTERVAL_MS[interval] - 1,
+            "bars_since_flip": primary["bars_since_flip"],
+            "supertrend_matches": [primary]}
 
 
 def _recent_archive_coverage(run, interval, live_since, allowed):

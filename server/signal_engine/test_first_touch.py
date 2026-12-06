@@ -154,7 +154,7 @@ class FirstTouchTests(TestCase):
                 self.assertEqual([(h["bars_since_flip"], h["touch_levels"]) for h in hits],
                                  [(1, [55]), (3, [144])])
 
-    def test_alternate_supertrend_adds_hits_and_survives_checkpoint_in_all_periods(self):
+    def test_alternate_supertrend_is_excluded_on_15m_and_survives_checkpoint_elsewhere(self):
         path = Path(__file__).with_name("fixtures") / "japan-ethusdt-1d-20261104.json.gz"
         fixture = json.loads(gzip.decompress(path.read_bytes()))
         for interval, duration in INTERVAL_MS.items():
@@ -171,19 +171,22 @@ class FirstTouchTests(TestCase):
             stamp = (index + 1) * duration
             candle = replace(candle, open_time=stamp, close_time=stamp + duration - 1)
             now = candle.close_time + 1
-            matches = {factor: hit for factor, hit in (
+            standalone = {factor: hit for factor, hit in (
                 (6, primary._feed(candle, now_ms=now)), (3, alternate.feed(candle, now_ms=now))
             ) if hit}
+            if standalone:
+                found.add(tuple(standalone))
+            matches = {factor: hit for factor, hit in standalone.items() if interval != "15m" or factor == 6}
             result = combined.feed(candle, now_ms=now)
             if matches:
                 self.assertEqual(result["touch_levels"],
                                  sorted({level for h in matches.values() for level in h["touch_levels"]}))
                 self.assertEqual({m["multiplier"]: m["flip_open_time"] for m in result["supertrend_matches"]},
                                  {factor: hit["supertrend_flip_time"] for factor, hit in matches.items()})
-                found.add(tuple(matches))
             else:
                 self.assertIsNone(result)
             if index % 17 == 0:
+                self.assertEqual("alternate" in combined.to_state(), interval != "15m")
                 combined = FirstTouchDetector.from_state(json.loads(json.dumps(combined.to_state())))
         self.assertIn((3,), found)
         self.assertIn((6, 3), found)
