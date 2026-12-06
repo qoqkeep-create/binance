@@ -51,6 +51,22 @@ class LiveCloseTests(TestCase):
     def observe(self, when):
         return patterns.advance_symbol(*self.key, live_since=0, observing_since=0, now_ms=when)
 
+    def test_5m_close_wakes_scanner_and_records_an_st6_signal(self):
+        self.key = (self.key[0], "5m")
+        width = ema.INTERVAL_MS["5m"]
+        self.rows = [replace(row, open_time=i * width, close_time=(i + 1) * width - 1)
+                     for i, row in enumerate(self.rows)]
+        self.seed(245)
+        trigger = self.rows[246]
+        self.store([trigger])
+        with patch("signal_engine.scan.time.time", return_value=(trigger.close_time + 1) / 1000):
+            scanner = LiveScanner()
+            self.assertTrue(scanner.step())
+            self.assertFalse(scanner.step())
+        record = PatternSignal.objects.get(interval="5m")
+        self.assertEqual(record.trigger_time, trigger.close_time)
+        self.assertEqual([match["multiplier"] for match in record.payload["supertrend_matches"]], [6])
+
     def test_uncommitted_rollback_and_duplicate_closes_do_not_wake(self):
         self.seed(244)
         with self.captureOnCommitCallbacks(execute=True):

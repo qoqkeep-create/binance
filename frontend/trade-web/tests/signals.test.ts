@@ -119,6 +119,7 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
 {
   const calls: string[] = [];
   const groups: Record<string, SignalRow[]> = {
+    "5m": [{ ...row("SOLUSDT", "5m", 5000), rule_version: EMA144_TOUCH_VERSION }],
     "15m": [row("BTCUSDT", "15m", 1000), row("哈基米USDT", "15m", 4000)],
     "1h": [row("ETHUSDT", "1h", 3000), row("ETHUSDT", "1h", 3000)],
     "4h": [row("BTCUSDT", "4h", 2000)],
@@ -127,10 +128,11 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
   await withFetch(async (input) => { const interval = intervalOf(input); calls.push(interval); return response(interval, groups[interval]); }, async () => {
     const rows = await fetchRecentSignals();
     equal(calls, [...SIGNAL_INTERVALS], "all supported intervals must be requested once");
-    equal(rows.map((item) => item.trigger_time), [4000, 3000, 2000, 1000], "recent signals must be globally sorted before any display limit");
-    assert(rows.length === 4, "duplicate signal identities must be removed without dropping Unicode symbols");
+    equal(rows.map((item) => item.trigger_time), [5000, 4000, 3000, 2000, 1000], "recent signals must be globally sorted before any display limit");
+    assert(rows.length === 5, "duplicate signal identities must be removed without dropping Unicode symbols");
     assert(rows.filter((item) => item.symbol === "BTCUSDT").length === 2, "the same symbol's different intervals are distinct signals");
-    equal(filterRecentSignals(rows, EMA144_TOUCH_TYPE, "all").map((item) => item.symbol), ["哈基米USDT", "ETHUSDT", "BTCUSDT", "BTCUSDT"], "type filtering keeps global time order and the original contract symbol");
+    equal(filterRecentSignals(rows, EMA144_TOUCH_TYPE, "all").map((item) => item.symbol), ["SOLUSDT", "哈基米USDT", "ETHUSDT", "BTCUSDT", "BTCUSDT"], "type filtering keeps global time order and the original contract symbol");
+    equal(filterRecentSignals(rows, "all", "5m").map(signalPeriodLabel), ["5m·ST6"], "the new filter shows the 5m ST6 badge");
     equal(filterRecentSignals(rows, "all", "4h").map((item) => [item.symbol, item.interval, item.trigger_time]), [["BTCUSDT", "4h", 2000]], "period filtering uses each row's actual interval");
     assert(filterRecentSignals(rows, "missing", "all").length === 0, "an unmatched signal type yields no rows");
     equal(filterRecentSignals(rows), rows, "all/all retains all unique recent signals");
@@ -157,7 +159,7 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
     equal(calls, ["1h", "15m"], "account detection requests only its configured periods once each");
     equal(rows.map((item) => item.interval).sort(), ["15m", "1h"], "unconfigured periods never enter the account feed");
     await rejected(fetchRecentSignals(undefined, []), "周期");
-    await rejected(fetchRecentSignals(undefined, ["5m"]), "周期");
+    await rejected(fetchRecentSignals(undefined, ["3m"]), "周期");
     assert(calls.length === 2, "invalid configured periods cannot trigger requests");
   });
 }
@@ -172,7 +174,7 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
   }), async () => {
     const controller = new AbortController();
     const pending = fetchRecentSignals(controller.signal);
-    assert(signals.length === 4, "all four requests should share the cancellation lifetime");
+    assert(signals.length === SIGNAL_INTERVALS.length, "all period requests should share the cancellation lifetime");
     controller.abort();
     const failure = await rejected(pending);
     assert(failure instanceof DOMException && failure.name === "AbortError", "parent cancellation must retain AbortError semantics");
@@ -184,12 +186,12 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
   const signals: AbortSignal[] = [];
   await withFetch(async (input, init) => {
     assert(init?.signal instanceof AbortSignal, "request must have an abort signal");
-    signals.push(init.signal);
     if (intervalOf(input) === "15m") return new Response(JSON.stringify({ code: 503, message: "scan busy" }), { status: 503 });
+    signals.push(init.signal);
     return new Promise<Response>((_resolve, reject) => { init.signal!.addEventListener("abort", () => reject(new DOMException("cancelled", "AbortError")), { once: true }); });
   }, async () => {
     await rejected(fetchRecentSignals(), "scan busy");
-    assert(signals.slice(1).every((signal) => signal.aborted), "one failed interval must cancel its pending siblings and prevent a partial recent list");
+    assert(signals.every((signal) => signal.aborted), "one failed interval must cancel its pending siblings and prevent a partial recent list");
   });
 }
 
@@ -239,7 +241,7 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
   } finally { globalThis.setTimeout = originalTimeout; }
 }
 
-console.log("signals: four-period merge, identity, sorting, filters, response validation, failure, abort and timeout checks passed");
+console.log("signals: five-period merge, identity, sorting, filters, response validation, failure, abort and timeout checks passed");
 
 {
   equal(["", "btc", " eth/usdt ", "哈基米"].map(archiveSymbol), ["", "BTCUSDT", "ETHUSDT", "哈基米USDT"], "archive symbol filters accept full or base contracts");

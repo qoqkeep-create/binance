@@ -833,9 +833,9 @@ private struct ChartCalibrationFixtureAPIClient: APIClient {
       if request.path == "/v1/signal/list",
         let period = request.queryItems.first(where: { $0.name == "interval" })?.value {
         let symbols = ProcessInfo.processInfo.arguments.contains("--fixture-trend-signals")
-          ? (["15m": ["ETHUSDT", "SOLUSDT"], "4h": ["ETHUSDT"], "1d": ["ZECUSDT"]][period] ?? []) : []
+          ? (["5m": ["BTCUSDT"], "15m": ["ETHUSDT", "SOLUSDT"], "4h": ["ETHUSDT"], "1d": ["ZECUSDT"]][period] ?? []) : []
         let items: [JSONValue] = symbols.enumerated().map { index, symbol in
-          let multipliers: [Double] = period == "1d" ? [6, 3] : [index == 0 ? 3 : 6]
+          let multipliers: [Double] = period == "1d" ? [6, 3] : period == "4h" ? [3] : [6]
           return .object([
             "symbol": .string(symbol), "interval": .string(period), "direction": .string("short"),
             "name": .string("翻空首触 EMA55"), "signal_type": .string("st-ema144-touch"),

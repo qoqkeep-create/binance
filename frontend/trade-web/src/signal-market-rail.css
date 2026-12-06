@@ -166,6 +166,7 @@
 :root[data-theme="light"] .signal-grade-excellent { background: var(--action-bg); color: var(--action-text); }
 .signal-market-meta { display: inline-flex; align-items: center; gap: 5px; }
 .signal-interval-badge { display: inline-grid; place-items: center; min-width: 30px; height: 19px; padding: 0 6px; border-radius: 5px; font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: .02em; white-space: nowrap; }
+.signal-interval-badge.interval-5m { color: var(--green); background: color-mix(in srgb, var(--green) 16%, transparent); }
 .signal-interval-badge.interval-15m { color: #38BDF8; background: color-mix(in srgb, #38BDF8 16%, transparent); }
 .signal-interval-badge.interval-1h { color: #A78BFA; background: color-mix(in srgb, #A78BFA 16%, transparent); }
 .signal-interval-badge.interval-4h { color: #FB923C; background: color-mix(in srgb, #FB923C 16%, transparent); }

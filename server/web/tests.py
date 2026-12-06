@@ -51,11 +51,11 @@ class WebSettingsTests(TestCase):
         })
         # 多周期对 st-ema144-touch 同样有效（不再限定 15m）。
         multi = self.client.patch("/api/web/settings", {
-            "patch": {"signalConfigs": {"st-ema144-touch": {"intervals": ["1h", "4h"], "targetGroups": ["watchlist"]}}},
+            "patch": {"signalConfigs": {"st-ema144-touch": {"intervals": ["1d", "4h", "15m", "1h", "5m"], "targetGroups": ["watchlist"]}}},
             "baseVersion": 1,
         }, format="json")
         self.assertEqual(multi.status_code, 200)
-        self.assertEqual(multi.data["data"]["settings"]["signalConfigs"]["st-ema144-touch"]["intervals"], ["1h", "4h"])
+        self.assertEqual(multi.data["data"]["settings"]["signalConfigs"]["st-ema144-touch"]["intervals"], ["5m", "15m", "1h", "4h", "1d"])
 
     def test_signal_watchlist_is_persisted_and_validated(self):
         saved = self.client.patch("/api/web/settings", {
@@ -319,8 +319,8 @@ class WebSettingsTests(TestCase):
             None, [], {"unknown-signal": {}}, {"ema-pullback": None},
             {"ema-pullback": {"unexpected": True}},
             *({"ema-pullback": {"intervals": intervals}} for intervals in (
-                [], "15m", ["5m"], ["1H"], [True], [["15m"]],
-                ["15m", "1h", "4h", "1d", "15m"],
+                [], "15m", ["3m"], ["1H"], [True], [["15m"]],
+                ["5m", "15m", "1h", "4h", "1d", "15m"],
             )),
             *({"ema-pullback": {"targetGroup": group}} for group in ("alts", "all", None, [])),
             *({"ema-pullback": {"targetGroups": groups}} for groups in (

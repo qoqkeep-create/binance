@@ -277,7 +277,7 @@ private extension JSONValue {
 
 @MainActor
 final class USDTTrendSignalFeed: ObservableObject {
-  static let periods = ["15m", "1h", "4h", "1d"]
+  static let periods = ["5m", "15m", "1h", "4h", "1d"]
   @Published private(set) var loading = false
   @Published private(set) var hasError = false
   @Published private var perPeriod: [String: [JSONValue]] = [:]
@@ -574,14 +574,14 @@ private let signalRuleGroups: [(String, [String])] = [
   (
     "监控范围",
     [
-      "趋势翻转首次回踩覆盖 15 分钟、1 小时、4 小时和日线，仅使用已收盘 K 线。",
+      "趋势翻转首次回踩覆盖 5 分钟、15 分钟、1 小时、4 小时和日线，仅使用已收盘 K 线。",
       "列表展示该规则最近 3 天的实时与回算信号。",
     ]
   ),
   (
     "趋势翻转",
     [
-      "15 分钟只计算 Supertrend 周期 10、倍数 6（ST6）。1 小时、4 小时和日线同时计算 ST6 与倍数 3（ST3）。",
+      "5 分钟和 15 分钟只计算 Supertrend 周期 10、倍数 6（ST6）。1 小时、4 小时和日线同时计算 ST6 与倍数 3（ST3）。",
       "在空翻多或多翻空后的第 1～30 根 K 线中查找首次有效触及。",
     ]
   ),

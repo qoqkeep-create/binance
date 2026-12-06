@@ -126,7 +126,7 @@ def _validate_indicator_settings(value: object) -> dict:
     return result
 
 
-_SIGNAL_INTERVALS = ("15m", "1h", "4h", "1d")
+_SIGNAL_INTERVALS = ("5m", "15m", "1h", "4h", "1d")
 _SIGNAL_TARGET_GROUPS = {"watchlist", "top20", "gainers", "losers"}
 
 
@@ -140,9 +140,9 @@ def _validate_signal_configs(value: object) -> dict:
         checked = {}
         if "intervals" in config:
             intervals = config["intervals"]
-            if (not isinstance(intervals, list) or not 1 <= len(intervals) <= 4
+            if (not isinstance(intervals, list) or not 1 <= len(intervals) <= len(_SIGNAL_INTERVALS)
                     or any(not isinstance(interval, str) or interval not in _SIGNAL_INTERVALS for interval in intervals)):
-                raise SettingsValidationError("信号周期须为 15m、1h、4h 或 1d，且至少选择一个。")
+                raise SettingsValidationError("信号周期须为 5m、15m、1h、4h 或 1d，且至少选择一个。")
             checked["intervals"] = [interval for interval in _SIGNAL_INTERVALS if interval in intervals]
         if "targetGroup" in config:
             target_group = config["targetGroup"]

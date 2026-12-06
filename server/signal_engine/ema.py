@@ -21,8 +21,8 @@ logger = logging.getLogger(__name__)
 FAST, MID, SLOW = 21, 55, 144
 ALIGNMENT_BARS = 30
 SUPERTREND_LOOKBACK = 60
-INTERVALS = ("15m", "1h", "4h", "1d")
-INTERVAL_MS = {"15m": 900_000, "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000}
+INTERVALS = ("5m", "15m", "1h", "4h", "1d")
+INTERVAL_MS = {"5m": 300_000, "15m": 900_000, "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000}
 # 覆盖 EMA144 完整热身 + 排列窗口 + 回踩判断；220 根足够且留出余量。
 LOOKBACK_BARS = 220
 # 历史溯源的最小信号间隔：同一排列段内连续回踩至少隔 3 根才算新信号，

@@ -154,7 +154,7 @@ class FirstTouchTests(TestCase):
                 self.assertEqual([(h["bars_since_flip"], h["touch_levels"]) for h in hits],
                                  [(1, [55]), (3, [144])])
 
-    def test_alternate_supertrend_is_excluded_on_15m_and_survives_checkpoint_elsewhere(self):
+    def test_alternate_supertrend_is_excluded_on_short_periods_and_survives_checkpoint_elsewhere(self):
         path = Path(__file__).with_name("fixtures") / "japan-ethusdt-1d-20261104.json.gz"
         fixture = json.loads(gzip.decompress(path.read_bytes()))
         for interval, duration in INTERVAL_MS.items():
@@ -176,7 +176,7 @@ class FirstTouchTests(TestCase):
             ) if hit}
             if standalone:
                 found.add(tuple(standalone))
-            matches = {factor: hit for factor, hit in standalone.items() if interval != "15m" or factor == 6}
+            matches = {factor: hit for factor, hit in standalone.items() if interval not in ("5m", "15m") or factor == 6}
             result = combined.feed(candle, now_ms=now)
             if matches:
                 self.assertEqual(result["touch_levels"],
@@ -186,7 +186,7 @@ class FirstTouchTests(TestCase):
             else:
                 self.assertIsNone(result)
             if index % 17 == 0:
-                self.assertEqual("alternate" in combined.to_state(), interval != "15m")
+                self.assertEqual("alternate" in combined.to_state(), interval not in ("5m", "15m"))
                 combined = FirstTouchDetector.from_state(json.loads(json.dumps(combined.to_state())))
         self.assertIn((3,), found)
         self.assertIn((6, 3), found)

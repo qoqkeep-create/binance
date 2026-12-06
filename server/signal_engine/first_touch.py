@@ -4,7 +4,7 @@ from signal_engine.ema import FAST, INTERVAL_MS, MID, SLOW
 from signal_engine.indicators import Candle, EMAState, SupertrendState, SUPERTREND_MULTIPLIER, SUPERTREND_PERIOD, finite
 
 SIGNAL_TYPE = "st-ema144-touch"
-RULE_VERSION = "11"
+RULE_VERSION = "12"
 LOOKBACK = 30
 ALTERNATE_MULTIPLIER = 3
 ALTERNATE_INTERVALS = ("1h", "4h", "1d")

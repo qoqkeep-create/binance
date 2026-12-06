@@ -26,7 +26,7 @@ REPAIR_BLOCK_BARS = 128
 CATCHUP_BARS = 256
 REORDER_GRACE_MS = 30_000
 # Keep compatible records visible until the current archive has replayed the candle.
-COMPATIBLE_HISTORY_PREDECESSORS = {"10": "9", "11": "10"}
+COMPATIBLE_HISTORY_PREDECESSORS = {"10": "9", "11": "10", "12": "11"}
 
 
 def _japan_only():

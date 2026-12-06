@@ -2977,15 +2977,20 @@ final class WebParityUITests: XCTestCase {
   func testSignalPeriodsShowCountsAndFilterCurrentAndExistingCards() {
     for options in [["--fixture-trend-signals"], ["--fixture-trend-signals", "--fixture-dark"]] {
       launch("signals", options)
-      let expected = [("all", 5), ("15m", 2), ("1h", 1), ("4h", 1), ("1d", 1)]
+      let expected = [("all", 6), ("5m", 1), ("15m", 2), ("1h", 1), ("4h", 1), ("1d", 1)]
       let all = app.buttons["signals.period.all"]
-      let countsReady = expectation(for: NSPredicate(format: "value == %@", "5 条信号"), evaluatedWith: all)
+      let countsReady = expectation(for: NSPredicate(format: "value == %@", "6 条信号"), evaluatedWith: all)
       wait(for: [countsReady], timeout: 8)
       for (key, count) in expected {
         let option = app.buttons["signals.period." + key]
         XCTAssertEqual(option.value as? String, "\(count) 条信号")
         XCTAssertGreaterThanOrEqual(option.frame.height, 44)
       }
+      let fiveMinutes = app.buttons["signals.period.5m"]
+      fiveMinutes.tap()
+      XCTAssertTrue(fiveMinutes.isSelected)
+      XCTAssertTrue(app.staticTexts["5m·ST6"].waitForExistence(timeout: 5))
+      XCTAssertFalse(app.staticTexts["15m·ST6"].exists)
       let daily = app.buttons["signals.period.1d"]
       daily.tap()
       XCTAssertTrue(daily.isSelected)
@@ -2998,8 +3003,8 @@ final class WebParityUITests: XCTestCase {
       XCTAssertFalse(app.staticTexts["ZEC"].exists)
       all.tap()
       XCTAssertTrue(all.isSelected)
-      XCTAssertTrue(app.staticTexts["15m·ST3"].waitForExistence(timeout: 5))
-      XCTAssertTrue(app.staticTexts["15m·ST6"].exists)
+      XCTAssertTrue(app.staticTexts["15m·ST6"].firstMatch.waitForExistence(timeout: 5))
+      XCTAssertTrue(app.staticTexts["4h·ST3"].exists)
       capture(options.contains("--fixture-dark") ? "signal-periods-dark" : "signal-periods-light")
     }
   }

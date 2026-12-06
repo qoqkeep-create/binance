@@ -13,6 +13,8 @@ from django.views.decorators.http import require_GET
 
 from signal_engine import ema
 
+SIGNAL_INTERVAL_ERROR = "周期参数不正确，可选：" + "/".join(ema.INTERVALS)
+
 
 def _json_ok(data, message="成功"):
     return JsonResponse({"code": 200, "message": message, "data": data})
@@ -31,7 +33,7 @@ def _valid_symbol(symbol):
 def signal_list(request):
     interval = request.GET.get("interval", "1h")
     if interval not in ema.INTERVALS:
-        return _json_fail("周期参数不正确，可选：15m/1h/4h/1d")
+        return _json_fail(SIGNAL_INTERVAL_ERROR)
     scope = ema.load_config()["scope"]
     items = []
     if settings.SIGNAL_MODULE_ONLY:
@@ -48,12 +50,14 @@ def signal_history(request):
     if not _valid_symbol(symbol):
         return _json_fail("币种参数不正确，需为 USDT 合约（如 BTCUSDT）")
     if interval not in ema.INTERVALS:
-        return _json_fail("周期参数不正确，可选：15m/1h/4h/1d")
+        return _json_fail(SIGNAL_INTERVAL_ERROR)
+    from market_stream.service import RETENTION_DAYS
+    days = min(ema.HISTORY_DAYS, RETENTION_DAYS[interval])
     items = []
     if settings.SIGNAL_MODULE_ONLY and symbol in ema._scope_symbols("all"):
         from signal_engine.patterns import history_scan
-        items = history_scan(symbol, interval)
-    return _json_ok({"symbol": symbol, "interval": interval, "window_days": ema.HISTORY_DAYS, "items": items})
+        items = history_scan(symbol, interval, days)
+    return _json_ok({"symbol": symbol, "interval": interval, "window_days": days, "items": items})
 
 
 @require_GET
@@ -67,7 +71,7 @@ def signal_archive(request):
     if symbol and not _valid_symbol(symbol):
         return _json_fail("币种参数不正确，需为 USDT 合约")
     if interval and interval not in ema.INTERVALS:
-        return _json_fail("周期参数不正确，可选：15m/1h/4h/1d")
+        return _json_fail(SIGNAL_INTERVAL_ERROR)
     if direction and direction not in ("long", "short"):
         return _json_fail("方向参数不正确，可选：long/short")
     if len(cursor) > 1000:

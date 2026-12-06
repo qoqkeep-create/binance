@@ -7,8 +7,8 @@ function equal(actual: unknown, expected: unknown, message: string) {
 }
 
 equal(normalizeSignalIntervals(["1d", "15m", "4h", "1h", "4h", "15m"]), ["15m", "1h", "4h", "1d"], "periods must be deduplicated and sorted by duration");
-equal(normalizeSignalIntervals(["1d", "5m", null, 60, "1h"]), ["1h", "1d"], "only existing signal periods can be selected");
-for (const intervals of [undefined, null, [], "1h", ["5m"], {}]) {
+equal(normalizeSignalIntervals(["1d", "5m", null, 60, "1h"]), ["5m", "1h", "1d"], "the new period is sorted before hourly and daily");
+for (const intervals of [undefined, null, [], "1h", ["3m"], {}]) {
   equal(normalizeSignalIntervals(intervals), ["15m"], "normalization must retain at least one supported period");
 }
 equal(normalizeSignalTargetGroups(["losers", "watchlist", "losers", null, "all", "top20", "gainers", "watchlist"]), ["losers", "watchlist", "top20", "gainers"], "group normalization must filter unknown values and deduplicate in selected order");
@@ -30,7 +30,7 @@ const validConfig = { intervals: ["1h"], targetGroups: ["watchlist"] };
 for (const configs of [undefined, null, [], true, "settings", { unknown: validConfig }, { "ema-pullback": null }, { "ema-pullback": [] }, { "ema-pullback": {} }]) {
   assert(!isSignalConfigurations(configs), "malformed containers and unknown signal types must be rejected");
 }
-for (const intervals of [undefined, [], ["5m"], ["15m", "5m"], [null], [15], new Array(1), "15m"]) {
+for (const intervals of [undefined, [], ["3m"], ["15m", "3m"], [null], [15], new Array(1), "15m"]) {
   assert(!isSignalConfigurations({ "ema-pullback": { intervals, targetGroups: ["watchlist"] } }), "saved periods must be a nonempty supported array");
 }
 for (const targetGroups of [undefined, "watchlist", ["all"], ["volume"], [""], [null], [20], new Array(1), ["watchlist", "top20", "gainers", "losers", "watchlist"]]) {

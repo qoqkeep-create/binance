@@ -80,7 +80,8 @@ class HistoricalReplayTests(TestCase):
         with patch.object(patterns, "history_scan", side_effect=AssertionError("display must not rescan candles")):
             self.assertEqual(recent(include_history="1"), [now, self.boundary - 1, cutoff])
 
-    def test_recent_list_bridges_only_unreplayed_candles_during_rule_upgrade(self):
+    @patch.object(patterns, "RULE_VERSION", "11")
+    def test_v11_recent_list_bridges_only_unreplayed_candles_and_filters_15m_st3(self):
         self.boundary += 1_800_000_000_000
         self.clock.return_value = self.boundary / 1000 + 300
         now = int(self.clock.return_value * 1000)
@@ -89,7 +90,9 @@ class HistoricalReplayTests(TestCase):
                                                          started_at_ms=cutoff + DURATION)
         prior_run = PatternHistoryRun.objects.create(monitor=previous, window_from_ms=0,
                                                       window_to_ms=previous.started_at_ms, total_series=8)
-        current = self.activate()
+        version = "11"
+        current = PatternMonitoringStart.objects.create(signal_type=SIGNAL_TYPE, rule_version=version,
+                                                        started_at_ms=self.boundary)
         current_run = PatternHistoryRun.objects.create(monitor=current, window_from_ms=0,
                                                          window_to_ms=self.boundary, total_series=8)
         for interval in ("15m", "1h"):
@@ -143,16 +146,51 @@ class HistoricalReplayTests(TestCase):
             PatternHistorySeries.objects.create(run=current_run, symbol="空USDT", interval=interval, done=True)
             PatternHistorySignal.objects.create(run=current_run, symbol="BTCUSDT", interval=interval,
                                                 direction="long", trigger_time=repeated_signal_time,
-                                                payload={"trigger_time": repeated_signal_time, "rule_version": RULE_VERSION})
+                                                payload={"trigger_time": repeated_signal_time, "rule_version": version})
             PatternHistorySignal.objects.create(run=current_run, symbol="BTCUSDT", interval=interval,
                                                 direction="short", trigger_time=new_match_time,
-                                                payload={"trigger_time": new_match_time, "rule_version": RULE_VERSION})
+                                                payload={"trigger_time": new_match_time, "rule_version": version})
             # A replay commit can land after reading coverage and before reading current hits.
-            self.assertEqual(visible(), [(not_yet_replayed, "10"), *st3_only, (new_match_time, RULE_VERSION),
-                                         (repeated_signal_time, RULE_VERSION)])
+            self.assertEqual(visible(), [(not_yet_replayed, "10"), *st3_only, (new_match_time, version),
+                                         (repeated_signal_time, version)])
             series.done = True
             series.save(update_fields=["done"])
-            self.assertEqual(visible(), [(new_match_time, RULE_VERSION), (repeated_signal_time, RULE_VERSION)])
+            self.assertEqual(visible(), [(new_match_time, version), (repeated_signal_time, version)])
+
+    def test_5m_archive_and_list_use_only_st6_and_bridge_existing_periods(self):
+        width = ema.INTERVAL_MS["5m"]
+        self.boundary = 1_800_000_000_000 + len(self.rows) * width
+        self.clock.return_value = self.boundary / 1000 + 1
+        start = self.boundary - len(self.rows) * width
+        MarketCandle.objects.bulk_create([
+            MarketCandle(symbol="BTCUSDT", interval="5m", open_time=start + i * width, close_time=start + (i + 1) * width - 1,
+                         open_price=str(row.open), high_price=str(row.high), low_price=str(row.low), close_price=str(row.close),
+                         volume=1, quote_volume=1) for i, row in enumerate(self.rows)
+        ])
+        previous = PatternMonitoringStart.objects.create(signal_type=SIGNAL_TYPE, rule_version="11",
+                                                         started_at_ms=self.boundary - 4 * width)
+        stamp = self.boundary - 1
+        PatternSignal.objects.create(symbol="BTCUSDT", interval="15m", signal_type=SIGNAL_TYPE, rule_version="11",
+                                     live_since=previous.started_at_ms, flip_open_time=stamp - 12 * width,
+                                     trigger_open_time=stamp - 3 * width + 1, trigger_time=stamp,
+                                     payload={"rule_version": "11", "trigger_time": stamp})
+        self.activate()
+
+        def listed(interval):
+            response = self.client.get("/v1/signal/list", {"interval": interval, "include_history": "1"})
+            self.assertEqual(response.status_code, 200)
+            return response.json()["data"]["items"]
+
+        self.assertEqual(listed("15m"), [{"rule_version": "11", "trigger_time": stamp}])
+        self.assertEqual(listed("5m"), [])
+        manual = self.client.get("/v1/signal/history", {"symbol": "BTCUSDT", "interval": "5m"}).json()["data"]
+        self.assertEqual(manual["window_days"], 14)
+        self.assertEqual(len(manual["items"]), 1)
+        self.assertEqual([match["multiplier"] for match in manual["items"][0]["supertrend_matches"]], [6])
+        self.finish()
+        self.assertEqual(listed("5m"), manual["items"])
+        self.assertEqual(self.api(interval="5m")["items"], manual["items"])
+        self.assertFalse(PatternSignal.objects.filter(interval="5m").exists())
 
     def test_only_scheduler_starts_fixed_one_time_universe_and_restart_resumes_bounded_pages(self):
         self.store()
@@ -164,6 +202,8 @@ class HistoricalReplayTests(TestCase):
             self.assertTrue(history_jobs.run_history_step())
             self.assertTrue(history_jobs.run_history_step())
             self.assertFalse(history_jobs.run_history_step())  # shared minimum interval, even across workers
+            self.clock.return_value += 2
+            self.assertTrue(history_jobs.run_history_step())
             series = PatternHistorySeries.objects.get(symbol="BTCUSDT", interval="15m")
             self.assertIsNotNone(series.last_open_ms)
             self.assertTrue(series.state)
@@ -174,7 +214,8 @@ class HistoricalReplayTests(TestCase):
         self.assertEqual(data["items"], expected)
         self.assertEqual(len(expected), 1)
         progress = data["progress"]
-        self.assertEqual((progress["total_series"], progress["completed_series"], progress["data_series"]), (8, 8, 1))
+        total = 2 * len(ema.INTERVALS)
+        self.assertEqual((progress["total_series"], progress["completed_series"], progress["data_series"]), (total, total, 1))
         self.assertEqual(progress["processed_bars"], 96)
         self.assertEqual(progress["matched_signals"], 1)
         self.assertEqual(progress["window_to_ms"], self.boundary)
@@ -209,6 +250,8 @@ class HistoricalReplayTests(TestCase):
         self.store()
         self.activate()
         self.assertTrue(history_jobs.run_history_step())
+        self.assertTrue(history_jobs.run_history_step())  # The empty 5m series is first.
+        self.clock.return_value += 2
         with patch.object(PatternHistorySeries, "save", side_effect=RuntimeError("interrupted")):
             self.assertFalse(history_jobs.run_history_step())
         failed = PatternHistorySeries.objects.get(symbol="BTCUSDT", interval="15m")
@@ -217,7 +260,7 @@ class HistoricalReplayTests(TestCase):
         self.assertFalse(PatternHistorySignal.objects.exists())
         self.assertEqual(PatternHistoryRun.objects.get().processed_bars, 0)
         self.assertTrue(history_jobs.run_history_step())
-        self.assertEqual(PatternHistoryRun.objects.get().completed_series, 1)
+        self.assertEqual(PatternHistoryRun.objects.get().completed_series, 2)
         self.finish()
         self.assertEqual(PatternHistoryRun.objects.get().matched_signals, 1)
         self.assertEqual(PatternHistorySeries.objects.get(pk=failed.pk).failures, 0)
@@ -229,7 +272,7 @@ class HistoricalReplayTests(TestCase):
         self.assertFalse(PatternHistoryRun.objects.exists())
         self.symbols.return_value = ["新USDT"]
         self.finish()
-        self.assertEqual(self.api()["progress"]["total_series"], 4)
+        self.assertEqual(self.api()["progress"]["total_series"], 5)
         self.assertEqual(self.api()["progress"]["data_series"], 0)
         with override_settings(SIGNAL_MODULE_ONLY=False):
             self.assertFalse(history_jobs.run_history_step())
