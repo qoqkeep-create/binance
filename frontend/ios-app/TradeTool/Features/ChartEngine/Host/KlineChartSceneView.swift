@@ -101,6 +101,7 @@ final class KlineChartSceneController: ObservableObject {
     let timelineViewport: ChartTimelineViewport
     let priceViewport: ChartPriceViewport
     var signalFocusTime: Int64? = nil
+    var automaticPriceGuides: [Double] = []
   }
 
   private struct RenderRequest {
@@ -110,6 +111,7 @@ final class KlineChartSceneController: ObservableObject {
     let proposedTimelineViewport: ChartTimelineViewport?
     let proposedPriceViewport: ChartPriceViewport
     let signalFocus: ChartCandleMarker?
+    let automaticPriceGuides: [Double]
   }
 
   func requestRender(
@@ -117,7 +119,8 @@ final class KlineChartSceneController: ObservableObject {
     viewport: ChartSceneViewport?,
     proposedTimelineViewport: ChartTimelineViewport?,
     proposedPriceViewport: ChartPriceViewport,
-    signalFocus: ChartCandleMarker? = nil
+    signalFocus: ChartCandleMarker? = nil,
+    automaticPriceGuides: [Double] = []
   ) {
     latestRenderRequestRevision &+= 1
     pendingRenderRequest = RenderRequest(
@@ -126,7 +129,8 @@ final class KlineChartSceneController: ObservableObject {
       viewport: viewport,
       proposedTimelineViewport: proposedTimelineViewport,
       proposedPriceViewport: proposedPriceViewport,
-      signalFocus: signalFocus
+      signalFocus: signalFocus,
+      automaticPriceGuides: automaticPriceGuides
     )
     startRenderLoopIfNeeded()
   }
@@ -238,7 +242,8 @@ final class KlineChartSceneController: ObservableObject {
       ),
       viewport: viewport,
       timelineViewport: timeline,
-      priceViewport: resolvedPriceViewport
+      priceViewport: resolvedPriceViewport,
+      automaticPriceGuides: request.automaticPriceGuides
     )
     requestKey = key
     do {
@@ -248,7 +253,8 @@ final class KlineChartSceneController: ObservableObject {
         frame: frame,
         viewport: viewport,
         timelineViewport: timeline,
-        priceViewport: resolvedPriceViewport
+        priceViewport: resolvedPriceViewport,
+        automaticPriceGuides: request.automaticPriceGuides
       )
       guard !Task.isCancelled,
         request.revision == latestRenderRequestRevision,
@@ -398,6 +404,7 @@ struct KlineChartSceneView: View {
   var signalFocus: ChartCandleMarker? = nil
   var candleMarkerExclusions: [CGRect] = []
   var axisPriceLabels: [ChartAxisPriceLabel] = []
+  var automaticPriceGuides: [Double] = []
   var diagnostics: ChartLoadDiagnostics? = nil
   var onFirstFramePresented: (KlineStreamEpoch, TimeInterval) -> Void = { _, _ in }
   var onNeedsOlderHistory: () -> Void = {}
@@ -532,7 +539,8 @@ struct KlineChartSceneView: View {
           viewport: viewport,
           proposedTimelineViewport: timeline,
           proposedPriceViewport: priceViewport,
-          signalFocus: signalFocus
+          signalFocus: signalFocus,
+          automaticPriceGuides: automaticPriceGuides
         )
       }
       .onDisappear {
@@ -578,7 +586,8 @@ struct KlineChartSceneView: View {
       viewport: viewport,
       timelineViewport: timelineViewport,
       priceViewport: priceViewport,
-      signalFocusTime: signalFocus?.timestamp
+      signalFocusTime: signalFocus?.timestamp,
+      automaticPriceGuides: automaticPriceGuides
     )
   }
 

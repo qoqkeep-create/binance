@@ -121,6 +121,7 @@ function TerminalApp() {
   const [manualTpEdit, setManualTpEdit] = useState<{ row: PositionRow; price: number; at: number } | null>(null);
   const wsRef = useRef<HTMLElement | null>(null);
   const [dockPositions, setDockPositions] = useState<PositionRow[]>([]);
+  const [tradeRevision, setTradeRevision] = useState(0);
   const [diagOpen, setDiagOpen] = useState(false);
   const [tlsProbe, setTlsProbe] = useState<{ ok: boolean; ms: number } | null>(null);
   const [tickerOk, setTickerOk] = useState(false);
@@ -290,6 +291,10 @@ function TerminalApp() {
     return { text: `${ms} ms`, tone: ms < 200 ? "good" : ms < 500 ? "fair" : "bad" };
   })();
   const refreshPositions = useCallback(() => tradeApi.positions().then((rows) => { setDockPositions(rows); }).catch(() => undefined), []);
+  const refreshChartTrading = useCallback(() => {
+    setTradeRevision((revision) => revision + 1);
+    void refreshPositions();
+  }, [refreshPositions]);
   const handleOpenSuccess = useCallback((openedSymbol: string) => {
     setSelectedSymbol(openedSymbol);
     void refreshPositions();
@@ -471,7 +476,7 @@ function TerminalApp() {
           </>}
         </aside>
         <main className="chart-workspace" ref={wsRef}>
-          <div className="chart-underlay" inert={showAssistant ? true : undefined}><KlineChart symbol={selectedSymbol} markers={signalMarkers} signal={chartSignal?.row} focusTime={signalMarkers[0]?.time} focusKey={chartSignal?.key} tradeToggle={<button type="button" className={`chart-trade-toggle ${dockOpen ? "active" : ""}`} aria-label={dockOpen ? "收起交易抽屉" : "打开交易抽屉"} aria-expanded={dockOpen} title={dockOpen ? "收起交易抽屉" : "打开交易抽屉"} onClick={() => setDockOpen((open) => !open)}><ArrowLeftRight size={12} aria-hidden="true" />交易 {dockOpen ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}</button>} tradeDrawer={<PositionsDock rows={dockPositions} prices={priceMap} open={dockOpen} onToggle={() => setDockOpen((open) => !open)} onOpenSymbol={setSelectedSymbol} onChanged={() => void refreshPositions()} selectedSymbol={selectedSymbol} manualTpEdit={manualTpEdit} onManualTpEditClose={() => setManualTpEdit(null)} />} insightToggle={!showAssistant && <button className="insight-toggle" type="button" aria-label={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} title={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} aria-pressed={showInsightPanel} onClick={() => setShowInsightPanel((show) => !show)}>{showInsightPanel ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}</button>} theme={theme} onSymbolChange={setSelectedSymbol} onStopPrice={(p) => setStopPriceRequest({ value: priceScaleFormatter(p), at: Date.now() })} onEditManualTakeProfit={(row, price) => setManualTpEdit({ row, price, at: Date.now() })} markPrice={priceMap[selectedSymbol]} /></div>
+          <div className="chart-underlay" inert={showAssistant ? true : undefined}><KlineChart symbol={selectedSymbol} tradeContextVisible={activeNav === "行情"} tradeRevision={tradeRevision} markers={signalMarkers} signal={chartSignal?.row} focusTime={signalMarkers[0]?.time} focusKey={chartSignal?.key} tradeToggle={<button type="button" className={`chart-trade-toggle ${dockOpen ? "active" : ""}`} aria-label={dockOpen ? "收起交易抽屉" : "打开交易抽屉"} aria-expanded={dockOpen} title={dockOpen ? "收起交易抽屉" : "打开交易抽屉"} onClick={() => setDockOpen((open) => !open)}><ArrowLeftRight size={12} aria-hidden="true" />交易 {dockOpen ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}</button>} tradeDrawer={<PositionsDock rows={dockPositions} prices={priceMap} open={dockOpen} onToggle={() => setDockOpen((open) => !open)} onOpenSymbol={setSelectedSymbol} onChanged={refreshChartTrading} selectedSymbol={selectedSymbol} manualTpEdit={manualTpEdit} onManualTpEditClose={() => setManualTpEdit(null)} />} insightToggle={!showAssistant && <button className="insight-toggle" type="button" aria-label={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} title={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} aria-pressed={showInsightPanel} onClick={() => setShowInsightPanel((show) => !show)}>{showInsightPanel ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}</button>} theme={theme} onSymbolChange={setSelectedSymbol} onStopPrice={(p) => setStopPriceRequest({ value: priceScaleFormatter(p), at: Date.now() })} onEditManualTakeProfit={(row, price) => setManualTpEdit({ row, price, at: Date.now() })} markPrice={priceMap[selectedSymbol]} /></div>
           {showAssistant && <ContractAnalysisAssistant key={selectedSymbol} symbol={selectedSymbol} baseAsset={selected?.baseAsset ?? selectedSymbol.replace(/USDT$/, "")} structuresContainer={structuresContainer} returnFocusTo={assistantOpener.current} onClose={() => setShowAssistant(false)} />}
         </main>
         {panelVisible && <aside className="insight-panel" ref={setStructuresContainer} aria-label={showAssistant ? undefined : "盘面面板"} aria-labelledby={showAssistant ? "assistant-structures-title" : undefined}>
@@ -492,7 +497,7 @@ function TerminalApp() {
             </div>
             {watchlist.error && <div className="watchlist-error" role="alert"><span>{watchlist.error}</span><button type="button" onClick={watchlist.retry} disabled={watchlist.loading || watchlist.saving}>重试</button><button type="button" onClick={reloadWatchlist} disabled={watchlist.loading || watchlist.saving}>重新读取</button></div>}
           </div>
-          <div className="insight-card trade-card"><TradePanel symbol={selectedSymbol} price={selectedPrice} visible={activeNav === "行情"} stopPriceRequest={stopPriceRequest} onOpenSuccess={handleOpenSuccess} onViewPosition={handleViewPosition} onNavigate={(kind) => { setAccountFocus({ kind, at: Date.now() }); setActiveNav("账户"); }} /></div>
+          <div className="insight-card trade-card"><TradePanel symbol={selectedSymbol} price={selectedPrice} visible={activeNav === "行情"} stopPriceRequest={stopPriceRequest} onOpenSuccess={handleOpenSuccess} onViewPosition={handleViewPosition} onLimitSubmitted={refreshChartTrading} onNavigate={(kind) => { setAccountFocus({ kind, at: Date.now() }); setActiveNav("账户"); }} /></div>
           <div className="insight-card pulse-card">
           <div className="sentiment-card">
             <div className="sentiment-top"><span>短线情绪</span><span className="sentiment-status">偏多</span></div>

@@ -323,6 +323,7 @@ final class USDTStore: ObservableObject {
 @MainActor
 final class USDTChartPositionsModel: ObservableObject {
     @Published private(set) var rows: [JSONValue] = []
+    @Published private(set) var pendingLimitRows: [JSONValue] = []
     @Published private(set) var ready = false
     @Published private(set) var error = ""
     private var owner = ""
@@ -340,7 +341,7 @@ final class USDTChartPositionsModel: ObservableObject {
 
     func reset() {
         pause()
-        owner = ""; rows = []; ready = false; error = ""
+        owner = ""; rows = []; pendingLimitRows = []; ready = false; error = ""
     }
 
     func positions(for symbol: String, scope: String) -> [JSONValue] {
@@ -350,17 +351,25 @@ final class USDTChartPositionsModel: ObservableObject {
 
     func isReady(scope: String) -> Bool { owner == scope && ready }
 
-    func refresh(_ store: USDTStore) async {
+    func pendingLimits(scope: String) -> [JSONValue] { owner == scope ? pendingLimitRows : [] }
+
+    func refresh(_ store: USDTStore, pendingLimitSymbol: String? = nil) async {
         let scope = store.scope
         if owner != scope { reset(); owner = scope }
         guard store.isBound else {
             requestID = UUID(); loading = false
-            rows = []; ready = true; error = ""
+            rows = []; pendingLimitRows = []; ready = true; error = ""
             return
         }
         guard !loading else { return }
         let id = UUID(); requestID = id; loading = true
         defer { if requestID == id { loading = false } }
+        async let orders: Void = refreshPendingLimits(store, symbol: pendingLimitSymbol, scope: scope, id: id)
+        await refreshPositions(store, scope: scope, id: id)
+        await orders
+    }
+
+    private func refreshPositions(_ store: USDTStore, scope: String, id: UUID) async {
         do {
             let result = try await store.get("/v1/position/list")
             guard case .array = result else { throw APIError.invalidResponse }
@@ -374,14 +383,25 @@ final class USDTChartPositionsModel: ObservableObject {
         }
     }
 
-    func monitor(_ store: USDTStore) async {
+    private func refreshPendingLimits(_ store: USDTStore, symbol: String?, scope: String, id: UUID) async {
+        guard let symbol else { return }
+        do {
+            let result = try await store.get("/v1/trade/order/list",
+                query: [.init(name: "pending_limit_symbol", value: symbol)])
+            guard requestID == id, scope == store.scope, store.isBound, !Task.isCancelled,
+                  case let .array(items)? = result["items"] else { return }
+            if pendingLimitRows != items { pendingLimitRows = items }
+        } catch { /* Keep the last valid snapshot until the next read. */ }
+    }
+
+    func monitor(_ store: USDTStore, pendingLimitSymbol: String? = nil) async {
         let scope = store.scope
         if owner != scope { reset(); owner = scope }
         pause()
         let id = UUID(); monitorID = id
         defer { if monitorID == id { pause() } }
         while !Task.isCancelled && scope == store.scope && monitorID == id {
-            await refresh(store)
+            await refresh(store, pendingLimitSymbol: pendingLimitSymbol)
             guard !Task.isCancelled, scope == store.scope, monitorID == id else { return }
             do { try await Task.sleep(for: .seconds(10)) } catch { return }
         }

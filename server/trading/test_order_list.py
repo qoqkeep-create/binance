@@ -88,6 +88,31 @@ class UnifiedOrderListTests(APITestCase):
         TradingCommand.objects.filter(pk=command.pk).update(updated_at=self.now + timedelta(seconds=120))
         return command
 
+    def test_chart_pending_limit_projection_uses_saved_stop_without_an_exchange_stop_id(self):
+        active = self.limit(limit_price=Decimal("63000"), stop_loss_price=Decimal("61000"),
+                            size=Decimal("0.2"), stop_loss_amount=Decimal("200"), filled_size=Decimal("0.1"))
+        self.limit(symbol="ETHUSDT")
+        self.limit(status=LimitOrder.STATUS_FILLED)
+        self.limit(status=LimitOrder.STATUS_CANCELLED)
+        self.limit(status=LimitOrder.STATUS_EXPIRED)
+        self.limit(api_key_fingerprint="b" * 64)
+        self.limit(trading_mode="lead")
+        previous_binding = self.limit()
+        self.dated(previous_binding, -7200)
+        self.maker()
+
+        response = self.client.get(self.url, {"pending_limit_symbol": "btcusdt"})
+        self.assertEqual(response.data["code"], 200)
+        items = response.data["data"]["items"]
+        self.assertEqual([item["id"] for item in items], [f"limit:{active.pk}"])
+        self.assertEqual(items[0]["limit_price"], "63000")
+        self.assertEqual(items[0]["stop_loss_price"], "61000")
+        self.assertEqual(items[0]["stop_loss_amount"], "200")
+        self.assertEqual(items[0]["position_amount"], "12600")
+        active.status = LimitOrder.STATUS_CANCELLED
+        active.save(update_fields=["status"])
+        self.assertEqual(self.client.get(self.url, {"pending_limit_symbol": "BTCUSDT"}).data["data"]["items"], [])
+
     def test_mixed_pages_retain_filled_records_and_distinguish_same_source_ids(self):
         pending = self.limit()
         filled = self.limit(status=LimitOrder.STATUS_FILLED, filled_size=Decimal("2"))

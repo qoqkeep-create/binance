@@ -150,6 +150,7 @@ actor ChartSceneBuilder {
     let viewport: ChartSceneViewport
     let timelineViewport: ChartTimelineViewport
     let priceViewport: ChartPriceViewport
+    let automaticPriceGuides: [Double]
     let reservesLiveSlot: Bool
     let indicatorPanelIDs: [String]
   }
@@ -407,7 +408,8 @@ actor ChartSceneBuilder {
     viewport: ChartSceneViewport,
     timelineViewport requestedTimelineViewport:
       ChartTimelineViewport? = nil,
-    priceViewport: ChartPriceViewport = .automatic
+    priceViewport: ChartPriceViewport = .automatic,
+    automaticPriceGuides: [Double] = []
   ) throws -> ChartSceneBuildOutput {
     try Task.checkCancellation()
     let panelIDs = indicatorPanelIDs(frame)
@@ -471,6 +473,7 @@ actor ChartSceneBuilder {
       viewport: viewport,
       timelineViewport: timelineViewport,
       priceViewport: priceViewport,
+      automaticPriceGuides: automaticPriceGuides,
       reservesLiveSlot: reservesLiveSlot,
       indicatorPanelIDs: panelIDs
     )
@@ -502,7 +505,7 @@ actor ChartSceneBuilder {
         staticPrices(
           frame: frame,
           visibleRange: canvasVisibleRange
-        ) + dynamicPrices
+        ) + dynamicPrices + automaticPriceGuides
       // Fit the visible prices to the available plot height, including after a zoom.
       let verticalSpaceScale = 1.0
       guard let automaticDomain = makePriceDomain(values),

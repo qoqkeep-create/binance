@@ -3578,6 +3578,23 @@ final class WebParityUITests: XCTestCase {
     assertSubmittedLimit(options: ["--fixture-limit-unknown"], confirmed: false)
   }
 
+  func testChartShowsSavedPendingLimitAndStopWithoutOpenPosition() {
+    launch("market", ["--fixture-entry-ready", "--fixture-chart-saved-limit"])
+    app.buttons["搜索币种、币对或合约"].tap()
+    app.buttons["pairs.select.BTCUSDT"].tap()
+    let entry = app.descendants(matching: .any)["position-line.limit:501.entry"].firstMatch
+    let stop = app.descendants(matching: .any)["position-line.limit:501.stopLoss"].firstMatch
+    XCTAssertTrue(entry.waitForExistence(timeout: 12))
+    XCTAssertTrue(stop.waitForExistence(timeout: 5))
+    XCTAssertEqual(entry.label, "限价委托：12600 U")
+    XCTAssertEqual(entry.value as? String, "63000.00")
+    XCTAssertEqual(stop.label, "止损：-200")
+    XCTAssertEqual(stop.value as? String, "61000.00")
+    XCTAssertLessThan(entry.frame.midY, stop.frame.midY)
+    XCTAssertFalse(app.descendants(matching: .any)["chart-order-line.stopLoss"].exists)
+    capture("chart-saved-pending-limit-and-stop")
+  }
+
   private func assertSubmittedLimit(options: [String], confirmed: Bool) {
     launch("market", options + ["--fixture-entry-ready", "--fixture-limit-submit"])
     app.buttons["搜索币种、币对或合约"].tap()

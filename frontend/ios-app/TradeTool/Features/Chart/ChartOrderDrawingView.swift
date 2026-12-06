@@ -206,7 +206,11 @@ struct ChartOrderDrawingState: Equatable {
 }
 
 struct ChartPositionLine: Identifiable, Equatable {
-    enum Kind: String { case entry, stopLoss, takeProfit }
+    enum Kind: String {
+        case entry, stopLoss, takeProfit, pendingEntry, pendingStopLoss
+
+        var isPendingLimit: Bool { self == .pendingEntry || self == .pendingStopLoss }
+    }
     let id: String
     let kind: Kind
     let price: Decimal
@@ -274,14 +278,36 @@ struct ChartPositionLine: Identifiable, Equatable {
         }
     }
 
+    static func pendingLimitLines(in rows: [JSONValue], symbol: String) -> [Self] {
+        rows.flatMap { row -> [Self] in
+            guard row.value("symbol") == symbol, row.value("order_kind") == "limit",
+                  row.value("status") == "0", let identity = USDTPageModel.recordIdentity(row) else { return [] }
+            func positive(_ key: String) -> Decimal? {
+                guard let number = PositionEntryFeePresentation.finiteDecimal(row[key]), number > 0 else { return nil }
+                return number
+            }
+            var lines: [Self] = []
+            if let entry = positive("limit_price") {
+                let amount = positive("position_amount").map { DisplayNumber.amount($0, maximumFractionDigits: 2) + " U" } ?? "—"
+                lines.append(Self(id: identity + ".entry", kind: .pendingEntry, price: entry, title: "限价委托：", detail: amount))
+            }
+            if let stop = positive("stop_loss_price") {
+                let risk = positive("stop_loss_amount").map { DisplayNumber.amount(-$0, maximumFractionDigits: 2) } ?? "—"
+                lines.append(Self(id: identity + ".stopLoss", kind: .pendingStopLoss, price: stop, title: "止损：", detail: risk))
+            }
+            return lines
+        }
+    }
+
     func color(neutral: ChartColor) -> ChartColor {
         switch kind {
         case .entry:
             if let profit, profit > 0 { .rgb(0x0ECB81) }
             else if let profit, profit < 0 { .rgb(0xF6465D) }
             else { neutral }
-        case .stopLoss: .rgb(0xF6465D)
+        case .stopLoss, .pendingStopLoss: .rgb(0xF6465D)
         case .takeProfit: .rgb(0x0ECB81)
+        case .pendingEntry: .rgb(0x3179F5)
         }
     }
 }
@@ -367,7 +393,10 @@ struct ChartPositionLinesOverlay: View {
     }
 
     private static func labelLayout(for line: ChartPositionLine, projection: ChartPriceProjection) -> ChartPriceLineLabelLayout {
-        ChartPriceLineLabelLayout(projection: projection, texts: [], fixedWidth: line.kind == .entry ? 40 : 80)
+        if line.kind.isPendingLimit {
+            return ChartPriceLineLabelLayout(projection: projection, texts: [line.title + line.detail], trailing: true)
+        }
+        return ChartPriceLineLabelLayout(projection: projection, texts: [], fixedWidth: line.kind == .entry ? 40 : 80)
     }
 
     var body: some View {
@@ -381,12 +410,15 @@ struct ChartPositionLinesOverlay: View {
                         Path { path in
                             path.move(to: CGPoint(x: projection.plotLeft, y: y))
                             path.addLine(to: CGPoint(x: projection.plotRight, y: y))
-                        }.stroke(color(line), style: StrokeStyle(lineWidth: 0.5, dash: [4, 4]))
+                        }.stroke(color(line), style: StrokeStyle(lineWidth: line.kind.isPendingLimit ? 1 : 0.5,
+                            lineCap: line.kind.isPendingLimit ? .round : .butt,
+                            dash: line.kind.isPendingLimit ? [0.5, 3] : [4, 4]))
                         ChartPriceLineLabel(title: line.title, price: line.detail,
                             color: color(line), width: label.width, compact: true)
                             .position(x: label.centerX, y: y)
                             .accessibilityIdentifier("position-line." + line.id)
-                            .accessibilityLabel(line.title).accessibilityValue(DisplayNumber.text(line.price))
+                            .accessibilityLabel(line.kind.isPendingLimit ? line.title + line.detail : line.title)
+                            .accessibilityValue(DisplayNumber.text(line.price))
                     }
                 }
                 if let profitLoss,
@@ -410,8 +442,9 @@ struct ChartPositionLinesOverlay: View {
             if let profit = line.profit, profit > 0 { WebTheme.success }
             else if let profit = line.profit, profit < 0 { WebTheme.danger }
             else { WebTheme.brand }
-        case .stopLoss: WebTheme.danger
+        case .stopLoss, .pendingStopLoss: WebTheme.danger
         case .takeProfit: WebTheme.success
+        case .pendingEntry: Color(red: 49 / 255, green: 121 / 255, blue: 245 / 255)
         }
     }
 }
@@ -420,11 +453,12 @@ struct ChartPriceLineLabelLayout {
     let width: Double
     let centerX: Double
 
-    init(projection: ChartPriceProjection, texts: [String], draggable: Bool = false, fixedWidth: Double? = nil) {
+    init(projection: ChartPriceProjection, texts: [String], draggable: Bool = false, fixedWidth: Double? = nil,
+         trailing: Bool = false) {
         let plotWidth = max(1, projection.plotRight - projection.plotLeft)
         let longest = texts.map { ($0 as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 10, weight: .medium)]).width }.max() ?? 0
         width = min(fixedWidth ?? ceil(longest) + 14 + (draggable ? 16 : 0), max(1, plotWidth - 12))
-        centerX = projection.plotLeft + 6 + width / 2
+        centerX = trailing ? projection.plotRight - 6 - width / 2 : projection.plotLeft + 6 + width / 2
     }
 }
 

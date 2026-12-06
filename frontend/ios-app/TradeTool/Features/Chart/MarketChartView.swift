@@ -261,11 +261,11 @@ private struct MarketChartDetailView: View {
                 if usdt.isBound { positions.pause() } else { positions.reset() }
                 return
             }
-            await positions.monitor(usdt)
+            await positions.monitor(usdt, pendingLimitSymbol: viewModel.market.symbol)
         }
         .onChange(of: usdt.liveRevision) { _, _ in
             guard scenePhase == .active else { return }
-            Task { await positions.refresh(usdt) }
+            Task { await positions.refresh(usdt, pendingLimitSymbol: viewModel.market.symbol) }
         }
         .onDisappear {
             selectedStopPrice = nil
@@ -294,6 +294,12 @@ private struct MarketChartDetailView: View {
         }
         .onChange(of: viewModel.currentPrice, initial: true) { _, _ in initializeLimitDrawing() }
         .onChange(of: nativeOrderType) { _, _ in initializeLimitDrawing() }
+        .onChange(of: pendingLimitLines.isEmpty) { _, isEmpty in
+            if !isEmpty {
+                submittedLimitDraft = nil
+                orderDrawing = nil
+            }
+        }
         .onChange(of: usdt.scope) { _, _ in
             // The ticket is recreated per scope; its parent owns this snapshot
             // and must discard it independently when the account changes.
@@ -392,6 +398,7 @@ private struct MarketChartDetailView: View {
                 signalFocus: activeSignalMarker,
                 candleMarkerExclusions: positionMarkerExclusions,
                 axisPriceLabels: axisPriceLabels,
+                automaticPriceGuides: pendingLimitLines.map { NSDecimalNumber(decimal: $0.price).doubleValue },
                 diagnostics: viewModel.frameLoadDiagnostics,
                 onFirstFramePresented: { epoch, time in
                     viewModel.chartFirstFramePresented(epoch: epoch, at: time)
@@ -414,12 +421,13 @@ private struct MarketChartDetailView: View {
                 onCrosshairDismiss: { selectedStopPrice = nil }
             )
 
-            if viewModel.chartDataFrame != nil, let projection = chartPriceProjection, !heldPositions.isEmpty {
-                ChartPositionLinesOverlay(lines: positionLines, projection: projection, profitLoss: positionProfitLoss)
+            if viewModel.chartDataFrame != nil, let projection = chartPriceProjection,
+               !heldPositions.isEmpty || !pendingLimitLines.isEmpty {
+                ChartPositionLinesOverlay(lines: readOnlyTradeLines, projection: projection, profitLoss: positionProfitLoss)
             }
 
             if viewModel.chartDataFrame != nil, let projection = chartPriceProjection, heldPositions.isEmpty,
-               nativeOrderType == "limit", let drawing = displayedLimitDrawing {
+               pendingLimitLines.isEmpty, nativeOrderType == "limit", let drawing = displayedLimitDrawing {
                 ChartOrderDrawingOverlay(
                     drawing: Binding(
                         get: { displayedLimitDrawing ?? drawing },
@@ -439,7 +447,7 @@ private struct MarketChartDetailView: View {
 
     private var positionMarkerExclusions: [CGRect] {
         guard let projection = chartPriceProjection else { return [] }
-        return ChartPositionLinesOverlay.labelFrames(lines: positionLines, projection: projection, profitLoss: positionProfitLoss)
+        return ChartPositionLinesOverlay.labelFrames(lines: readOnlyTradeLines, projection: projection, profitLoss: positionProfitLoss)
     }
 
     private var displayedChartPrice: Decimal? {
@@ -453,14 +461,21 @@ private struct MarketChartDetailView: View {
         ChartPositionLine.lines(in: heldPositions, symbol: viewModel.market.symbol, currentPrice: displayedChartPrice)
     }
 
+    private var pendingLimitLines: [ChartPositionLine] {
+        guard usdt.isBound else { return [] }
+        return ChartPositionLine.pendingLimitLines(in: positions.pendingLimits(scope: usdt.scope), symbol: viewModel.market.symbol)
+    }
+
+    private var readOnlyTradeLines: [ChartPositionLine] { positionLines + pendingLimitLines }
+
     private var positionProfitLoss: ChartPositionProfitLoss? {
         ChartPositionProfitLoss.make(in: heldPositions, symbol: viewModel.market.symbol, currentPrice: displayedChartPrice)
     }
 
     private var axisPriceLabels: [ChartAxisPriceLabel] {
-        if !heldPositions.isEmpty {
+        if !heldPositions.isEmpty || !pendingLimitLines.isEmpty {
             let neutral = ChartColor.rgb(NativeTradingMode.current == "lead" ? 0x58B9EF : 0xF0B90B)
-            return positionLines.map { line in
+            return readOnlyTradeLines.map { line in
                     ChartAxisPriceLabel(id: line.id, price: NSDecimalNumber(decimal: line.price).doubleValue,
                         text: DisplayNumber.text(line.price), color: line.color(neutral: neutral))
                 }
@@ -545,7 +560,7 @@ private struct MarketChartDetailView: View {
     }
 
     private func initializeLimitDrawing() {
-        guard nativeOrderType == "limit", orderDrawing == nil, viewModel.currentPrice > 0 else { return }
+        guard nativeOrderType == "limit", pendingLimitLines.isEmpty, orderDrawing == nil, viewModel.currentPrice > 0 else { return }
         guard var drawing = ChartOrderDrawingState.make(side: .long, entryOrderType: .limit,
             referencePrice: viewModel.currentPrice) else { return }
         if let stop = selectedStopPrice, stop != viewModel.currentPrice {

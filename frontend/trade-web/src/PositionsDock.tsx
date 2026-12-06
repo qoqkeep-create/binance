@@ -346,6 +346,7 @@ export function PositionsDock({ rows, prices, open, onToggle, onOpenSymbol, onCh
         ? (kind === "cancel" ? "委托已取消/撤销" : "追单已确认，成交以交易所为准")
         : result.status === "FAILED" ? (result.result?.message ?? "委托操作失败")
         : "委托结果待确认");
+      if (result.status === "SUCCEEDED") onChanged();
       setReloadVersion((value) => value + 1);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "委托操作失败");

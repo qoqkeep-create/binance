@@ -49,11 +49,12 @@ function fmtQty(value: number | string | null | undefined) {
   return parsed.toLocaleString("zh-CN", { useGrouping: false, maximumFractionDigits: 8 });
 }
 
-export default function TradePanel({ symbol, price, visible, onOpenSuccess, onViewPosition, stopPriceRequest }: {
+export default function TradePanel({ symbol, price, visible, onOpenSuccess, onViewPosition, onLimitSubmitted, stopPriceRequest }: {
   symbol: string; price: number | undefined; visible: boolean;
   onNavigate: (target: "stop-loss" | "strategy") => void;
   onOpenSuccess?: (symbol: string) => void;
   onViewPosition?: (symbol: string) => void;
+  onLimitSubmitted?: () => void;
   stopPriceRequest?: { value: string; at: number } | null;
 }) {
   const [account, setAccount] = useState<AccountInfo | null>(null);
@@ -188,6 +189,7 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
         } else {
           setConfirmOpen(false);
           attemptKeyRef.current = null;
+          if (orderType === "limit") onLimitSubmitted?.();
           if (hasConfirmedPosition(data)) showOpenSuccess(symbol, data?.position_id);
         }
       } else if (result.status === "FAILED") {

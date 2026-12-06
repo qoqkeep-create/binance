@@ -965,6 +965,17 @@ private struct ChartCalibrationFixtureAPIClient: APIClient {
         plan["collection_total"] = .string("0")
         value = .object(plan)
       }
+      if request.path == "/v1/trade/order/list",
+         let symbol = request.queryItems.first(where: { $0.name == "pending_limit_symbol" })?.value {
+        let saved = ProcessInfo.processInfo.arguments.contains("--fixture-chart-saved-limit") && symbol == "BTCUSDT"
+        let order: JSONValue = .object([
+          "id": .string("limit:501"), "record_key": .string("limit:501"),
+          "order_kind": .string("limit"), "status": .number(0), "symbol": .string("BTCUSDT"),
+          "limit_price": .string("63000"), "position_amount": .string("12600"),
+          "stop_loss_price": .string("61000"), "stop_loss_amount": .string("200"),
+        ])
+        value = .object(["items": .array(saved ? [order] : [])])
+      }
       return try JSONDecoder().decode(Response.self, from: JSONEncoder().encode(value))
     }
     static let payload = #"""

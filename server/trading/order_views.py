@@ -10,6 +10,7 @@ from api_bindings.models import ApiBinding
 from api_bindings.services import scope_queryset_to_trading_account
 from common.response import fail, ok
 from common.trading_mode import TradingMode, request_trading_mode
+from market_stream.core import is_market_symbol
 from mobile.models import AccountFact, TradingCommand
 from positions.models import LimitOrder, Order
 from trading.models import TradeOpenRequest
@@ -292,6 +293,16 @@ class OrderListView(APIView):
         binding = ApiBinding.objects.filter(user=request.user, trading_mode=mode, status=1).first()
         if binding is None:
             return fail("请先绑定 Binance API")
+        pending_symbol = request.query_params.get("pending_limit_symbol")
+        if pending_symbol is not None:
+            pending_symbol = pending_symbol.strip().upper()
+            if not is_market_symbol(pending_symbol):
+                return fail("交易对格式不正确")
+            pending = _scoped(LimitOrder.objects.filter(
+                symbol=pending_symbol, status=LimitOrder.STATUS_PENDING), request.user, mode, binding)
+            response = ok(data={"items": [_limit_row(order, {}) for order in pending]})
+            response["Cache-Control"] = "private, no-store"
+            return response
         page = _positive_int(request.query_params.get("page"), 1)
         page_size = _positive_int(request.query_params.get("page_size"), 20, 100)
         offset = (page - 1) * page_size

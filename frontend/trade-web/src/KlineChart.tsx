@@ -6,7 +6,7 @@ import {
   createChart, ColorType, CrosshairMode,
   CandlestickSeries, LineSeries,
   type IChartApi, type ISeriesApi, type ISeriesPrimitive, type Logical, type Time as ChartTime,
-  type CandlestickData, type LineData, type WhitespaceData,
+  type AutoscaleInfoProvider, type CandlestickData, type LineData, type WhitespaceData,
 } from "lightweight-charts";
 import { useAccount, usePreference } from "./AccountProvider";
 import { listenChartPointer } from "./lib/chartPointer";
@@ -88,6 +88,22 @@ const MAIN_PRICE_FORMAT = { type: "custom", formatter: priceScaleFormatter, minM
 function visiblePriceScale(range: { min: number; max: number } | null) {
   return range ? { priceRange: { minValue: range.min, maxValue: range.max } } : null;
 }
+
+function pendingLimitLevels(items: OrderRow[], symbol: string) {
+  return items.flatMap((order) => {
+    if (order.order_kind !== "limit" || order.symbol !== symbol || String(order.status) !== "0") return [];
+    const entry = Number(order.limit_price);
+    const stop = Number(order.stop_loss_price);
+    const amount = Number(order.position_amount);
+    const risk = Number(order.stop_loss_amount);
+    const valid = (value: number) => Number.isFinite(value) && value > 0;
+    const fmt = (value: number) => String(Number(value.toFixed(2)));
+    return [
+      { key: `limit-entry:${order.id}`, price: entry, color: "#3179F5", text: `限价委托：${valid(amount) ? fmt(amount) + " U" : "—"}` },
+      { key: `limit-stop:${order.id}`, price: stop, color: "#F63C55", text: `止损：${valid(risk) ? "-" + fmt(risk) : "—"}` },
+    ].filter(({ price }) => valid(price));
+  });
+}
 // iOS 式自动视图：按 bar 间距定可见根数（而非固定根数），跨周期蜡烛疏密一致。
 const AUTO_BAR_SPACING = 7.6;
 const AUTO_MIN_BARS = 10;
@@ -110,12 +126,14 @@ const formatCrosshairTime = (seconds: number) => {
   return `${crosshairWeekdays[d.getDay()]} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
-export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDrawer, showTradeLevels = true, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalInterval, signal, focusTime, focusKey }: {
+export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDrawer, showTradeLevels = true, tradeContextVisible = true, tradeRevision = 0, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalInterval, signal, focusTime, focusKey }: {
   symbol: string;
   insightToggle?: ReactNode;
   tradeToggle?: ReactNode;
   tradeDrawer?: ReactNode;
   showTradeLevels?: boolean;
+  tradeContextVisible?: boolean;
+  tradeRevision?: number;
   theme?: "dark" | "light";
   onSymbolChange?: (symbol: string) => void;
   onStopPrice?: (price: number) => void;
@@ -214,6 +232,13 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   onEditManualTpRef.current = onEditManualTakeProfit;
   const tpOrdersRef = useRef<Array<{ key: string; price: number }>>([]);
   const makerOrdersRef = useRef<Array<{ key: string; price: number; long: boolean; amount: number }>>([]);
+  const pendingLimitsRef = useRef<ReturnType<typeof pendingLimitLevels>>([]);
+  const limitAutoscale = useCallback<AutoscaleInfoProvider>((base) => {
+    const info = base();
+    if (!info?.priceRange || !pendingLimitsRef.current.length) return info;
+    const prices = pendingLimitsRef.current.map(({ price }) => price);
+    return { ...info, priceRange: { minValue: Math.min(info.priceRange.minValue, ...prices), maxValue: Math.max(info.priceRange.maxValue, ...prices) } };
+  }, []);
   const tickDirRef = useRef<1 | -1>(1);
   const loadOlderRef = useRef<() => Promise<void>>(async () => {});
   // 当前 candlesRef 归属的币种；切币未加载完成前置 null，禁止新币 tick 合并进旧币尾根。
@@ -309,7 +334,9 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       if (axis) axis.style.display = hidden ? "none" : "";
       if (hidden) continue;
       if (label) {
-        label.style.left = key === "entry" || key === "stop" ? `${base}px` : key === "pnl" ? `${base + strip + 8}px` : `${leftSixth}px`;
+        const pending = key.startsWith("limit-");
+        label.style.left = pending ? "" : key === "entry" || key === "stop" ? `${base}px` : key === "pnl" ? `${base + strip + 8}px` : `${leftSixth}px`;
+        label.style.right = pending ? `${axisWidth + 8}px` : "";
         label.style.top = `${y}px`;
       }
       if (line) {
@@ -421,6 +448,9 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
         axisLabel: true,
       });
     });
+    for (const { key, ...level } of pendingLimitsRef.current) {
+      desired.set(key, { ...level, style: "dotted", axisLabel: true });
+    }
     for (const [key, el] of [...lines.entries()]) {
       if (!desired.has(key)) { el.remove(); lines.delete(key); }
     }
@@ -436,6 +466,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       if (!lineEl) {
         lineEl = document.createElement("div");
         lineEl.className = "chart-trade-line";
+        lineEl.dataset.tradeLine = key;
         layer.appendChild(lineEl);
         lines.set(key, lineEl);
       }
@@ -460,6 +491,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       if (!el) {
         el = document.createElement("div");
         el.className = key === "manual-tp" ? "pos-label is-manual-tp" : "pos-label";
+        el.dataset.tradeLabel = key;
         if (key === "manual-tp") el.title = "上下拖动调整止盈价";
         layer.appendChild(el);
         labels.set(key, el);
@@ -579,6 +611,46 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       syncPositionLines(null);
     };
   }, [symbol, showTradeLevels, syncPositionLines]);
+
+  const refreshPendingLimitsRef = useRef<() => void>(() => {});
+  useLayoutEffect(() => {
+    if (!showTradeLevels || !tradeContextVisible || !user?.id) return;
+    const controller = new AbortController();
+    let timer = 0;
+    let request: AbortController | undefined;
+    function apply(levels: ReturnType<typeof pendingLimitLevels>) {
+      if (JSON.stringify(pendingLimitsRef.current) === JSON.stringify(levels)) return;
+      pendingLimitsRef.current = levels;
+      candleRef.current?.applyOptions({ autoscaleInfoProvider: limitAutoscale });
+      const candles = candlesRef.current;
+      syncPositionLines(positionRef.current, candles[candles.length - 1]?.close);
+    }
+    const load = async () => {
+      window.clearTimeout(timer);
+      request?.abort();
+      const current = new AbortController();
+      request = current;
+      const signal = AbortSignal.any([controller.signal, current.signal, AbortSignal.timeout(10_000)]);
+      try {
+        const data = await tradeApi.pendingLimits(symbol, signal);
+        if (!signal.aborted && Array.isArray(data.items)) apply(pendingLimitLevels(data.items, symbol));
+      } catch { /* Keep the last valid snapshot until the next read. */ }
+      finally {
+        if (!controller.signal.aborted && request === current) timer = window.setTimeout(load, 5000);
+      }
+    };
+    refreshPendingLimitsRef.current = () => { void load(); };
+    void load();
+    return () => {
+      refreshPendingLimitsRef.current = () => {};
+      controller.abort();
+      window.clearTimeout(timer);
+      apply([]);
+    };
+  }, [symbol, showTradeLevels, tradeContextVisible, user?.id, limitAutoscale, syncPositionLines]);
+  useEffect(() => {
+    if (tradeRevision > 0) refreshPendingLimitsRef.current();
+  }, [tradeRevision]);
 
   // 附图图例数值：无十字线时显示最新一根，十字线移动时显示所在 K 线的指标值。
   const refreshLegends = (barIndex: number) => {
@@ -854,7 +926,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     bandRef.current = chart.addCustomSeries(bandView.view, { priceLineVisible: false, lastValueVisible: false, ...NO_CROSSHAIR_MARKER, priceFormat: MAIN_PRICE_FORMAT, autoscaleInfoProvider: () => visiblePriceScale(bandView.visiblePriceRange()) }, 0);
     candleRef.current = chart.addSeries(CandlestickSeries, {
       upColor: t.up, downColor: t.down, borderVisible: false, wickUpColor: t.up, wickDownColor: t.down, ...NO_CROSSHAIR_MARKER,
-      priceFormat: MAIN_PRICE_FORMAT,
+      priceFormat: MAIN_PRICE_FORMAT, autoscaleInfoProvider: limitAutoscale,
     });
     // 每次画布绘制都是最终价格刻度；借此同步 DOM 交易线，覆盖范围事件之外的重算。
     const tradeSyncRenderer = { draw: () => layoutPosLabelsRef.current() };
