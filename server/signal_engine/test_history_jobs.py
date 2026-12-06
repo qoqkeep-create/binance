@@ -80,6 +80,59 @@ class HistoricalReplayTests(TestCase):
         with patch.object(patterns, "history_scan", side_effect=AssertionError("display must not rescan candles")):
             self.assertEqual(recent(include_history="1"), [now, self.boundary - 1, cutoff])
 
+    def test_recent_list_bridges_only_unreplayed_candles_during_rule_upgrade(self):
+        self.boundary += 1_800_000_000_000
+        self.clock.return_value = self.boundary / 1000 + 300
+        now = int(self.clock.return_value * 1000)
+        cutoff = now - ema.RECENT_SIGNAL_WINDOW_MS
+        previous = PatternMonitoringStart.objects.create(signal_type=SIGNAL_TYPE, rule_version="9",
+                                                         started_at_ms=cutoff + DURATION)
+        prior_run = PatternHistoryRun.objects.create(monitor=previous, window_from_ms=0,
+                                                      window_to_ms=previous.started_at_ms, total_series=8)
+        current = self.activate()
+        current_run = PatternHistoryRun.objects.create(monitor=current, window_from_ms=0,
+                                                         window_to_ms=self.boundary, total_series=8)
+        for interval in ("15m", "1h"):
+            duration = ema.INTERVAL_MS[interval]
+            old_signal_time = self.boundary - 3 * duration - 1
+            repeated_signal_time = self.boundary - 2 * duration - 1
+            new_match_time = self.boundary - duration - 1
+            not_yet_replayed = self.boundary - 1
+            for stamp, symbol in ((old_signal_time, "BTCUSDT"), (repeated_signal_time, "BTCUSDT"),
+                                  (repeated_signal_time, "空USDT"), (repeated_signal_time, "OFFLISTUSDT"),
+                                  (not_yet_replayed, "BTCUSDT")):
+                PatternSignal.objects.create(symbol=symbol, interval=interval, signal_type=SIGNAL_TYPE,
+                                             rule_version="9", live_since=previous.started_at_ms,
+                                             flip_open_time=stamp - 3 * duration + 1, trigger_open_time=stamp - duration + 1,
+                                             trigger_time=stamp, payload={"trigger_time": stamp, "rule_version": "9"})
+            PatternHistorySignal.objects.create(run=prior_run, symbol="BTCUSDT", interval=interval,
+                                                direction="long", trigger_time=cutoff,
+                                                payload={"trigger_time": cutoff, "rule_version": "9"})
+
+            def visible(include_history="1"):
+                response = self.client.get("/v1/signal/list", {"interval": interval, "include_history": include_history})
+                self.assertEqual(response.status_code, 200)
+                return [(row["trigger_time"], row["rule_version"]) for row in response.json()["data"]["items"]]
+
+            self.assertEqual(visible("0"), [])
+            self.assertEqual(visible(), [(not_yet_replayed, "9"), (repeated_signal_time, "9"), (repeated_signal_time, "9"),
+                                         (old_signal_time, "9"), (cutoff, "9")])
+            series = PatternHistorySeries.objects.create(run=current_run, symbol="BTCUSDT", interval=interval,
+                                                          last_open_ms=old_signal_time - duration + 1)
+            PatternHistorySeries.objects.create(run=current_run, symbol="空USDT", interval=interval, done=True)
+            PatternHistorySignal.objects.create(run=current_run, symbol="BTCUSDT", interval=interval,
+                                                direction="long", trigger_time=repeated_signal_time,
+                                                payload={"trigger_time": repeated_signal_time, "rule_version": RULE_VERSION})
+            PatternHistorySignal.objects.create(run=current_run, symbol="BTCUSDT", interval=interval,
+                                                direction="short", trigger_time=new_match_time,
+                                                payload={"trigger_time": new_match_time, "rule_version": RULE_VERSION})
+            # A replay commit can land after reading coverage and before reading current hits.
+            self.assertEqual(visible(), [(not_yet_replayed, "9"), (new_match_time, RULE_VERSION),
+                                         (repeated_signal_time, RULE_VERSION)])
+            series.done = True
+            series.save(update_fields=["done"])
+            self.assertEqual(visible(), [(new_match_time, RULE_VERSION), (repeated_signal_time, RULE_VERSION)])
+
     def test_only_scheduler_starts_fixed_one_time_universe_and_restart_resumes_bounded_pages(self):
         self.store()
         self.assertEqual(self.api()["progress"]["status"], "pending")
