@@ -283,7 +283,7 @@ class HistoricalReplayTests(TestCase):
         previous = PatternHistoryRun.objects.get()
         next_boundary = self.boundary + DURATION
         PatternMonitoringStart.objects.create(signal_type=SIGNAL_TYPE, rule_version="next", started_at_ms=next_boundary)
-        with patch.object(history_jobs, "RULE_VERSION", "next"), patch("signal_engine.archive.RULE_VERSION", "next"):
+        with patch("signal_engine.patterns.RULE_VERSION", "next"):
             self.assertEqual(self.api()["progress"]["status"], "pending")
             self.finish()
             self.assertEqual(self.api()["progress"]["window_to_ms"], next_boundary)

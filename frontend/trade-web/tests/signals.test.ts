@@ -16,6 +16,18 @@ const response = (interval: string, items: unknown) => new Response(JSON.stringi
 const intervalOf = (input: RequestInfo | URL) => new URL(String(input), "https://example.invalid").searchParams.get("interval")!;
 
 {
+  const stamp = 1_800_000_000_000;
+  const raw = { ...row("BTCUSDT", "3m", stamp + 179_999, "st-15m-3m-reversal"),
+    trigger_open_time: stamp, rule_version: "1", reasons: ["ema_alignment", "ema55_retest"] };
+  const signal = readNotificationSignal(raw);
+  assert(signal, "dual timeframe notifications must be recognized");
+  equal(signalPeriodLabel(signal), "3m·ST6", "dual timeframe signal uses its trigger period");
+  equal(signalRowToMarker(signal), { time: stamp / 1000, price: 98, position: "below-candle", shape: "triangle-up" },
+    "dual timeframe signal marks the exact 3m candle");
+  equal(signal.reasons, ["ema_alignment", "ema55_retest"], "merged trigger reasons survive validation");
+}
+
+{
   const now = 1_800_000_000_000;
   const boundary = now - 3 * 24 * 60 * 60 * 1000;
   const signals = [row("BTCUSDT", "1h", now), row("哈基米USDT", "15m", boundary), row("ETHUSDT", "1h", boundary - 1)];
@@ -42,7 +54,7 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
   const current = row("BTCUSDT", "1h", open + 3_600_000 - 1);
   current.trigger_open_time = open;
   current.supertrend_flip_time = open - 3_600_000;
-  equal(SIGNAL_TYPES, [{ id: EMA144_TOUCH_TYPE, name: "趋势翻转首次回踩" }], "only the new rule is offered");
+  equal(SIGNAL_TYPES.map(({ id }) => id), [EMA144_TOUCH_TYPE, "st-15m-3m-reversal"], "both active rules are offered");
   const retired = ["ema-pullback", ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, EMA144_TOUCH_TYPE]
     .map((type) => ({ ...current, signal_type: type, rule_version: "3" }));
   await withFetch(async () => response("1h", [...retired, current]), async () => {
@@ -119,6 +131,7 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
 {
   const calls: string[] = [];
   const groups: Record<string, SignalRow[]> = {
+    "3m": [],
     "5m": [{ ...row("SOLUSDT", "5m", 5000), rule_version: EMA144_TOUCH_VERSION }],
     "15m": [row("BTCUSDT", "15m", 1000), row("哈基米USDT", "15m", 4000)],
     "1h": [row("ETHUSDT", "1h", 3000), row("ETHUSDT", "1h", 3000)],
@@ -159,7 +172,7 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
     equal(calls, ["1h", "15m"], "account detection requests only its configured periods once each");
     equal(rows.map((item) => item.interval).sort(), ["15m", "1h"], "unconfigured periods never enter the account feed");
     await rejected(fetchRecentSignals(undefined, []), "周期");
-    await rejected(fetchRecentSignals(undefined, ["3m"]), "周期");
+    await rejected(fetchRecentSignals(undefined, ["30m"]), "周期");
     assert(calls.length === 2, "invalid configured periods cannot trigger requests");
   });
 }

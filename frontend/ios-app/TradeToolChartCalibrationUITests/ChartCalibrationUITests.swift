@@ -2977,15 +2977,18 @@ final class WebParityUITests: XCTestCase {
   func testSignalPeriodsShowCountsAndFilterCurrentAndExistingCards() {
     for options in [["--fixture-trend-signals"], ["--fixture-trend-signals", "--fixture-dark"]] {
       launch("signals", options)
-      let expected = [("all", 6), ("5m", 1), ("15m", 2), ("1h", 1), ("4h", 1), ("1d", 1)]
+      let expected = [("all", 7), ("3m", 1), ("5m", 1), ("15m", 2), ("1h", 1), ("4h", 1), ("1d", 1)]
       let all = app.buttons["signals.period.all"]
-      let countsReady = expectation(for: NSPredicate(format: "value == %@", "6 条信号"), evaluatedWith: all)
+      let countsReady = expectation(for: NSPredicate(format: "value == %@", "7 条信号"), evaluatedWith: all)
       wait(for: [countsReady], timeout: 8)
       for (key, count) in expected {
         let option = app.buttons["signals.period." + key]
         XCTAssertEqual(option.value as? String, "\(count) 条信号")
         XCTAssertGreaterThanOrEqual(option.frame.height, 44)
       }
+      app.buttons["signals.period.3m"].tap()
+      XCTAssertTrue(app.staticTexts["3m·ST6"].waitForExistence(timeout: 5))
+      XCTAssertTrue(app.staticTexts["空头 · EMA55 首次回踩"].exists)
       let fiveMinutes = app.buttons["signals.period.5m"]
       fiveMinutes.tap()
       XCTAssertTrue(fiveMinutes.isSelected)

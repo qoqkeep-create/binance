@@ -3,6 +3,8 @@
 import logging
 import time
 
+from signal_engine.constants import REVERSAL_INTERVAL, REVERSAL_TYPE, TRIGGER_INTERVALS
+
 logger = logging.getLogger(__name__)
 
 
@@ -43,6 +45,9 @@ class LiveScanner:
         self.starts = {}
         self.next_check = 0
         self.scope = None
+        self.reversal_scope = None
+        self.reversal_starts = {}
+        self.reversal_since = None
         self.config_check = 0
         self.last_check = None
         self.redis_down = False
@@ -51,14 +56,17 @@ class LiveScanner:
         from django.conf import settings
         from redis.exceptions import RedisError
         from signal_engine import ema, monitor_targets, patterns
-        scope = None
+        scope = reversal_scope = None
         if not self.redis_down:
             try:
                 scope = monitor_targets.read_selection()
+                reversal_scope = monitor_targets.read_selection(REVERSAL_TYPE)
             except RedisError:
                 pass
         self.scope = scope
+        self.reversal_scope = reversal_scope
         previous = self.starts
+        previous_reversal = self.reversal_starts
         if scope is None:
             monitor = patterns._monitor(now_ms)
             self.live_since = monitor.started_at_ms
@@ -71,20 +79,29 @@ class LiveScanner:
             }
         else:
             self.live_since, self.starts = patterns.monitored_symbols(_eligible_symbols(scope), now_ms)
+        self.reversal_starts = {}
+        if reversal_scope is not None and settings.SIGNAL_MONITOR_SOURCE_URL:
+            from signal_engine.models import PatternMonitoringStart
+            if reversal_scope or self.reversal_since is not None or PatternMonitoringStart.objects.filter(signal_type=REVERSAL_TYPE).exists():
+                self.reversal_since, self.reversal_starts = patterns.monitored_symbols(
+                    _eligible_symbols(reversal_scope), now_ms, REVERSAL_INTERVAL)
         check = self.starts if reconcile else {s: start for s, start in self.starts.items() if previous.get(s) != start}
         if reconcile:
             self.last_check = time.monotonic()
             self.next_check = self.last_check + max(1, settings.SIGNAL_RECONCILE_SECONDS)
-        if not check:
-            return
-        for interval in ema.INTERVALS:
-            for symbol in patterns.pending_series(interval, self.live_since, check, now_ms):
+        reversal_check = self.reversal_starts if reconcile else {
+            s: start for s, start in self.reversal_starts.items() if previous_reversal.get(s) != start}
+        for interval in TRIGGER_INTERVALS:
+            starts, since = (reversal_check, self.reversal_since) if interval == REVERSAL_INTERVAL else (check, self.live_since)
+            if not starts:
+                continue
+            for symbol in patterns.pending_series(interval, since, starts, now_ms):
                 self.ready.setdefault((symbol, interval), None)
 
     def step(self):
         from itertools import islice
         from market_stream.catalog import published_universe
-        from signal_engine import live_queue, monitor_targets, patterns, ema
+        from signal_engine import live_queue, monitor_targets, patterns
         from redis.exceptions import RedisError
         now_ms = int(time.time() * 1000)
         clock = time.monotonic()
@@ -102,6 +119,7 @@ class LiveScanner:
             self.config_check = clock + 10
             try:
                 scope_changed |= self.scope != monitor_targets.read_selection()
+                scope_changed |= self.reversal_scope != monitor_targets.read_selection(REVERSAL_TYPE)
             except RedisError:
                 pass
         if reconcile or scope_changed:
@@ -125,7 +143,9 @@ class LiveScanner:
         for key in batch:
             del self.ready[key]
             symbol, interval = key
-            if symbol not in allowed or symbol not in self.starts or interval not in ema.INTERVALS:
+            starts, since = ((self.reversal_starts, self.reversal_since) if interval == REVERSAL_INTERVAL
+                             else (self.starts, self.live_since))
+            if symbol not in allowed or symbol not in starts or interval not in TRIGGER_INTERVALS:
                 self.failures.pop(key, None)
                 continue
             retry_at, attempts = self.failures.get(key, (0, 0))
@@ -134,7 +154,7 @@ class LiveScanner:
             worked = True
             try:
                 hits, retry = patterns.advance_symbol(symbol, interval, now_ms=now_ms,
-                                                     live_since=self.live_since, observing_since=self.starts[symbol])
+                                                     live_since=since, observing_since=starts[symbol])
                 self.failures.pop(key, None)
                 if retry == 0:
                     self.ready[key] = None

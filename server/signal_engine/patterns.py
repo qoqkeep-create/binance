@@ -87,7 +87,7 @@ def advance_symbol(symbol, interval, *, now_ms=None, live_since=None, observing_
     now_ms = int(time.time() * 1000) if now_ms is None else now_ms
     signal_type, version, detector_class = rule_for_interval(interval)
     if live_since is None:
-        live_since = start_monitoring(now_ms) if interval != REVERSAL_INTERVAL else start_monitoring(now_ms, interval)
+        live_since = start_monitoring(now_ms, interval)
     duration = ema.INTERVAL_MS[interval]
     if observing_since is None:
         observing_since = live_since

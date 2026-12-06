@@ -273,8 +273,8 @@ class MarketCollector:
             self.minute_gap_sweep, self.refresh_universe, self.prune_universe,
         )]
         if settings.SIGNAL_MODULE_ONLY:
-            from signal_engine.ema import INTERVALS
-            intervals = ("1m", *INTERVALS)
+            from signal_engine.constants import TRIGGER_INTERVALS
+            intervals = ("1m", *TRIGGER_INTERVALS)
         else:
             intervals = INTERVAL_MS
             tasks.extend([asyncio.create_task(self.consume(["!ticker@arr"])),

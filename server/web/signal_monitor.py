@@ -10,16 +10,16 @@ from market_stream import service
 from market_stream.catalog import business_universe
 from market_stream.core import default_watchlist
 from market_stream.models import MarketWatchlist
-from signal_engine.constants import FIRST_TOUCH_TYPE
+from signal_engine.constants import FIRST_TOUCH_TYPE, REVERSAL_TYPE
 from web.models import WebSettings
 
 
-def selected_symbols():
+def selected_symbols(signal_type=FIRST_TOUCH_TYPE):
     choices = set()
     watchlist_users = []
-    rows = WebSettings.objects.filter(user__is_active=True, settings__signalConfigs__has_key=FIRST_TOUCH_TYPE)
+    rows = WebSettings.objects.filter(user__is_active=True, settings__signalConfigs__has_key=signal_type)
     for user_id, preferences in rows.values_list("user_id", "settings").iterator():
-        rule = preferences["signalConfigs"].get(FIRST_TOUCH_TYPE)
+        rule = preferences["signalConfigs"].get(signal_type)
         groups = rule.get("targetGroups") if isinstance(rule, dict) else None
         if not isinstance(groups, list):
             continue
@@ -57,6 +57,8 @@ def signal_monitor_targets(request):
     if not expected or not compare_digest(expected.encode(), provided.encode()):
         return JsonResponse({"code": 403}, status=403, headers={"Cache-Control": "no-store"})
     symbols = selected_symbols()
-    if symbols is None:
+    reversal = selected_symbols(REVERSAL_TYPE)
+    if symbols is None or reversal is None:
         return JsonResponse({"code": 503}, status=503, headers={"Cache-Control": "no-store"})
-    return JsonResponse({"code": 200, "data": {"symbols": symbols}}, headers={"Cache-Control": "no-store"})
+    return JsonResponse({"code": 200, "data": {"symbols": symbols, "reversal_symbols": reversal}},
+                        headers={"Cache-Control": "no-store"})

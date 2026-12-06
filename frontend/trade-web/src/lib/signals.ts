@@ -33,6 +33,7 @@ export interface SignalRow {
   macd_dif?: number;
   macd_dea?: number;
   macd_histogram?: number;
+  reasons?: Array<"ema_alignment" | "ema55_retest">;
 }
 
 interface SupertrendMatch {
@@ -48,10 +49,14 @@ export const EMA144_TOUCH_TYPE = "st-ema144-touch";
 export const EMA144_TOUCH_VERSION = "12";
 const DISPLAY_RULE_VERSIONS = new Set(["9", "10", "11", EMA144_TOUCH_VERSION]);
 export const FIRST_TOUCH_NAME = "趋势翻转首次回踩";
-export const SIGNAL_TYPES = [{ id: EMA144_TOUCH_TYPE, name: FIRST_TOUCH_NAME }];
+export const MULTIFRAME_TYPE = "st-15m-3m-reversal";
+export const MULTIFRAME_NAME = "双周期逆势回踩";
+export const SIGNAL_TYPES = [{ id: EMA144_TOUCH_TYPE, name: FIRST_TOUCH_NAME }, { id: MULTIFRAME_TYPE, name: MULTIFRAME_NAME }];
 export const FIRST_TOUCH_DESCRIPTION = "5 分钟和 15 分钟只检查 Supertrend 周期 10、倍数 6（ST6）。1 小时、4 小时和日线同时检查 ST6 和倍数 3（ST3）。翻转后的第 1～30 根已收盘 K 线中，翻多要求 EMA21 > EMA55，翻空要求 EMA21 < EMA55。EMA55 首次触及可提醒。EMA144 首次触及还要求翻多时 EMA21 > EMA144、翻空时 EMA21 < EMA144。两条均线分别取首次有效触及，影线或实体触及均有效。同根双触或两套参数同时命中时合并提醒。";
-export const SIGNAL_INTERVALS = ["5m", "15m", "1h", "4h", "1d"] as const;
-export const SIGNAL_INTERVAL_LABEL: Record<string, string> = { "5m": "5 分钟", "15m": "15 分钟", "1h": "1 小时", "4h": "4 小时", "1d": "1 日" };
+export const MULTIFRAME_DESCRIPTION = "15 分钟 ST6 为空时，在 3 分钟收线上识别 EMA21 > EMA55 > EMA144 首次排列，或 ST6 翻多后首次触及 EMA55。15 分钟 ST6 为多时按相反方向判断。两种条件同根命中合为一条。";
+export const FIRST_TOUCH_INTERVALS = ["5m", "15m", "1h", "4h", "1d"] as const;
+export const SIGNAL_INTERVALS = ["3m", ...FIRST_TOUCH_INTERVALS] as const;
+export const SIGNAL_INTERVAL_LABEL: Record<string, string> = { "3m": "3 分钟", "5m": "5 分钟", "15m": "15 分钟", "1h": "1 小时", "4h": "4 小时", "1d": "1 日" };
 // 信号列表保留窗口：与后端一致，条目自触发起保留 3 天。
 export const RECENT_SIGNAL_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -77,6 +82,7 @@ function validSupertrendMatch(value: unknown): value is SupertrendMatch {
 }
 
 export function signalSupertrendFactors(row: SignalRow): SupertrendFactor[] {
+  if (row.signal_type === MULTIFRAME_TYPE) return [6];
   if (row.signal_type !== EMA144_TOUCH_TYPE) return [];
   const multipliers = new Set(row.supertrend_matches?.map(({ multiplier }) => multiplier));
   if (!multipliers.size) {
@@ -87,6 +93,7 @@ export function signalSupertrendFactors(row: SignalRow): SupertrendFactor[] {
 }
 
 export function signalPeriodLabel(row: SignalRow): string {
+  if (row.signal_type === MULTIFRAME_TYPE) return "3m·ST6";
   const period = row.interval === "1d" ? "1D" : row.interval;
   const label = signalSupertrendFactors(row).map((multiplier) => `ST${multiplier}`).join("/");
   return label ? `${period}·${label}` : period;
@@ -104,6 +111,19 @@ function validateRow(value: unknown, interval: string): SignalRow {
       || !finiteNumber(row.score) || row.score < 0 || row.score > 100) throw invalidResponse();
   const result: SignalRow = { symbol: row.symbol, interval, direction: row.direction, signal_type: row.signal_type, name: row.name,
     level: row.level, price: row.price, trigger_time: row.trigger_time, score: row.score };
+  if (row.signal_type === MULTIFRAME_TYPE) {
+    const stamp = row.trigger_open_time;
+    const ohlc = row.ohlc as Record<string, unknown> | undefined;
+    const reasons = row.reasons as SignalRow["reasons"];
+    if (interval !== "3m" || !finiteNumber(stamp) || !Number.isSafeInteger(stamp) || stamp <= 0 || stamp % 180_000 !== 0 || stamp + 179_999 !== row.trigger_time
+      || !ohlc || !finiteNumber(ohlc.open) || !finiteNumber(ohlc.high) || !finiteNumber(ohlc.low) || !finiteNumber(ohlc.close)
+      || ohlc.low <= 0 || ohlc.low > Math.min(ohlc.open, ohlc.close) || ohlc.high < Math.max(ohlc.open, ohlc.close)
+      || !Array.isArray(reasons) || !reasons.length || reasons.length > 2 || new Set(reasons).size !== reasons.length
+      || !reasons.every((reason) => reason === "ema_alignment" || reason === "ema55_retest")) throw invalidResponse();
+    return { ...result, trigger_open_time: stamp, rule_version: "1", reasons,
+      ohlc: { open: ohlc.open, high: ohlc.high, low: ohlc.low, close: ohlc.close },
+      parameters: { supertrendPeriod: 10, supertrendMultiplier: 6 } };
+  }
   if (row.signal_type === EMA144_TOUCH_TYPE) {
     const ohlc = row.ohlc as Record<string, unknown> | null;
     const parameters = row.parameters as Record<string, unknown> | null;
@@ -133,7 +153,8 @@ export function validateSignalRows(items: unknown, interval: string): SignalRow[
   if (!validInterval(interval) || !Array.isArray(items)) throw invalidResponse();
   const active = items.filter((row) => {
     if (!row || typeof row !== "object" || typeof row.signal_type !== "string") throw invalidResponse();
-    return row.signal_type === EMA144_TOUCH_TYPE && DISPLAY_RULE_VERSIONS.has(row.rule_version);
+    return (row.signal_type === EMA144_TOUCH_TYPE && DISPLAY_RULE_VERSIONS.has(row.rule_version))
+      || (row.signal_type === MULTIFRAME_TYPE && row.rule_version === "1");
   });
   return active.map((row) => validateRow(row, interval));
 }
@@ -152,7 +173,7 @@ export function readNotificationSignal(value: unknown): SignalRow | undefined {
 
 /** New-rule markers use the recorded candle extreme and exact open time; legacy markers retain their price placement. */
 export function signalRowToMarker(row: SignalRow): SignalMarker {
-  if (row.signal_type === EMA144_TOUCH_TYPE && row.trigger_open_time !== undefined && row.ohlc) {
+  if (row.trigger_open_time !== undefined && row.ohlc) {
     if (row.direction === "short") {
       return { time: row.trigger_open_time / 1000, price: row.ohlc.high, position: "above-candle", shape: "triangle-down" };
     }

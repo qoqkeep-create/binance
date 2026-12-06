@@ -1,4 +1,4 @@
-import { FIRST_TOUCH_DESCRIPTION, SIGNAL_INTERVAL_LABEL, SIGNAL_INTERVALS } from "./lib/signals";
+import { FIRST_TOUCH_DESCRIPTION, MULTIFRAME_DESCRIPTION, MULTIFRAME_TYPE, SIGNAL_INTERVAL_LABEL, SIGNAL_INTERVALS } from "./lib/signals";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { LockKeyhole, Plus, RefreshCw, X } from "lucide-react";
@@ -45,7 +45,7 @@ export default function SignalConfiguration({ signalType, onOpenSymbol }: {
           </button>
         </div>
       </div>
-      {fixed && <p className="signal-config-description">{FIRST_TOUCH_DESCRIPTION}</p>}
+      {fixed && <p className="signal-config-description">{signalType === MULTIFRAME_TYPE ? MULTIFRAME_DESCRIPTION : FIRST_TOUCH_DESCRIPTION}</p>}
     </div>
     <section className="signal-config-scan" aria-label="扫描标的">
       <div className="signal-config-scan-heading">
@@ -77,7 +77,7 @@ export default function SignalConfiguration({ signalType, onOpenSymbol }: {
         })}
       </div>
     </section>
-    {dialog === "periods" && <SignalSelectionDialog key="periods" className="signal-period-dialog" title={fixed ? "规则固定周期" : "设置检测周期"} closeLabel="关闭周期设置" options={PERIODS} selected={config.intervals} readOnly={fixed} minimumSelection={1} onConfirm={(intervals) => { updateConfig({ intervals }); setDialog(null); }} onClose={() => setDialog(null)} />}
+    {dialog === "periods" && <SignalSelectionDialog key="periods" className="signal-period-dialog" title={fixed ? "规则固定周期" : "设置检测周期"} closeLabel="关闭周期设置" options={fixed ? selectedPeriods : PERIODS.filter(({ value }) => value !== "3m")} selected={config.intervals} readOnly={fixed} minimumSelection={1} onConfirm={(intervals) => { updateConfig({ intervals }); setDialog(null); }} onClose={() => setDialog(null)} />}
     {dialog === "targets" && <SignalSelectionDialog<SignalTargetGroup> key="targets" className="signal-target-dialog" title="设置扫描标的" closeLabel="取消标的设置" options={TARGET_GROUPS} selected={config.targetGroups} onConfirm={(targetGroups) => { updateConfig({ targetGroups }); setDialog(null); }} onClose={() => setDialog(null)} />}
   </section>;
 }

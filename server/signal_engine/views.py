@@ -12,8 +12,9 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET
 
 from signal_engine import ema
+from signal_engine.constants import FIRST_TOUCH_TYPE, REVERSAL_TYPE, TRIGGER_INTERVALS
 
-SIGNAL_INTERVAL_ERROR = "周期参数不正确，可选：" + "/".join(ema.INTERVALS)
+SIGNAL_INTERVAL_ERROR = "周期参数不正确，可选：" + "/".join(TRIGGER_INTERVALS)
 
 
 def _json_ok(data, message="成功"):
@@ -32,7 +33,7 @@ def _valid_symbol(symbol):
 @require_GET
 def signal_list(request):
     interval = request.GET.get("interval", "1h")
-    if interval not in ema.INTERVALS:
+    if interval not in TRIGGER_INTERVALS:
         return _json_fail(SIGNAL_INTERVAL_ERROR)
     scope = "all" if settings.SIGNAL_MONITOR_SOURCE_URL else ema.load_config()["scope"]
     items = []
@@ -49,7 +50,7 @@ def signal_history(request):
     interval = request.GET.get("interval", "1h")
     if not _valid_symbol(symbol):
         return _json_fail("币种参数不正确，需为 USDT 合约（如 BTCUSDT）")
-    if interval not in ema.INTERVALS:
+    if interval not in TRIGGER_INTERVALS:
         return _json_fail(SIGNAL_INTERVAL_ERROR)
     from market_stream.service import RETENTION_DAYS
     days = min(ema.HISTORY_DAYS, RETENTION_DAYS[interval])
@@ -67,11 +68,14 @@ def signal_archive(request):
     symbol = request.GET.get("symbol", "").strip().upper()
     interval = request.GET.get("interval", "")
     direction = request.GET.get("direction", "")
+    signal_type = request.GET.get("signal_type", "")
     cursor = request.GET.get("cursor", "")
     if symbol and not _valid_symbol(symbol):
         return _json_fail("币种参数不正确，需为 USDT 合约")
-    if interval and interval not in ema.INTERVALS:
+    if interval and interval not in TRIGGER_INTERVALS:
         return _json_fail(SIGNAL_INTERVAL_ERROR)
+    if signal_type not in ("", FIRST_TOUCH_TYPE, REVERSAL_TYPE):
+        return _json_fail("信号类型不正确")
     if direction and direction not in ("long", "short"):
         return _json_fail("方向参数不正确，可选：long/short")
     if len(cursor) > 1000:
@@ -84,7 +88,7 @@ def signal_archive(request):
         return _json_fail("每页数量必须在 1 到 100 之间")
     try:
         return _json_ok(archive_page(symbol=symbol, interval=interval, direction=direction,
-                                     cursor=cursor, limit=limit))
+                                     cursor=cursor, limit=limit, signal_type=signal_type or None))
     except ValueError as exc:
         return _json_fail(str(exc))
 

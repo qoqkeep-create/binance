@@ -1,5 +1,5 @@
 import type { MarketRow } from "./binance.js";
-import { EMA144_TOUCH_TYPE, SIGNAL_INTERVALS, SIGNAL_TYPES } from "./signals.js";
+import { EMA144_TOUCH_TYPE, FIRST_TOUCH_INTERVALS, MULTIFRAME_TYPE, SIGNAL_INTERVALS, SIGNAL_TYPES } from "./signals.js";
 
 export type SignalTargetGroup = "watchlist" | "top20" | "gainers" | "losers";
 
@@ -47,12 +47,12 @@ function isLegacySignalDetectionConfig(value: unknown): value is LegacySignalDet
 /** Saved configurations may arrive in any interval order; scans use duration order. */
 export function normalizeSignalIntervals(intervals: unknown): string[] {
   const selected = new Set(Array.isArray(intervals) ? intervals : []);
-  const ordered = SIGNAL_INTERVALS.filter((interval) => selected.has(interval));
+  const ordered = FIRST_TOUCH_INTERVALS.filter((interval) => selected.has(interval));
   return ordered.length ? ordered : ["15m"];
 }
 
 export function fixedSignalPeriods(type: string): boolean {
-  return type === EMA144_TOUCH_TYPE;
+  return type === EMA144_TOUCH_TYPE || type === MULTIFRAME_TYPE;
 }
 
 export function normalizeSignalTargetGroups(value: unknown): SignalTargetGroup[] {
@@ -62,14 +62,16 @@ export function normalizeSignalTargetGroups(value: unknown): SignalTargetGroup[]
 
 export function isSignalConfigurations(value: unknown): value is SignalConfigurations {
   return isRecord(value) && Object.entries(value).every(([type, config]) => signalTypes.has(type)
-    && (isSignalDetectionConfig(config) || isLegacySignalDetectionConfig(config)));
+    && (isSignalDetectionConfig(config) || isLegacySignalDetectionConfig(config))
+    && (type === MULTIFRAME_TYPE || !config.intervals.includes("3m")));
 }
 
 /** Return a fresh value so drafts and account changes cannot mutate saved defaults. */
 export function getSignalDetectionConfig(configs: unknown, type: string): SignalDetectionConfig {
   const config = signalTypes.has(type) && isRecord(configs) && Object.prototype.hasOwnProperty.call(configs, type) ? configs[type] : undefined;
   if (fixedSignalPeriods(type)) {
-    return { intervals: [...SIGNAL_INTERVALS], targetGroups: isSignalDetectionConfig(config) ? normalizeSignalTargetGroups(config.targetGroups) : [] };
+    return { intervals: type === MULTIFRAME_TYPE ? ["3m"] : [...FIRST_TOUCH_INTERVALS],
+      targetGroups: isSignalDetectionConfig(config) ? normalizeSignalTargetGroups(config.targetGroups) : [] };
   }
   if (isSignalDetectionConfig(config)) {
     return { intervals: normalizeSignalIntervals(config.intervals), targetGroups: normalizeSignalTargetGroups(config.targetGroups) };

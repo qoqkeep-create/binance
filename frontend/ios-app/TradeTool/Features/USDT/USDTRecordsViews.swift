@@ -288,7 +288,7 @@ private extension JSONValue {
 
 @MainActor
 final class USDTTrendSignalFeed: ObservableObject {
-  static let periods = ["5m", "15m", "1h", "4h", "1d"]
+  static let periods = ["3m", "5m", "15m", "1h", "4h", "1d"]
   @Published private(set) var loading = false
   @Published private(set) var hasError = false
   @Published private var perPeriod: [String: [JSONValue]] = [:]
@@ -353,7 +353,10 @@ final class USDTTrendSignalFeed: ObservableObject {
       let direction = row.value("direction")
       let name = row.value("name", fallback: "")
       let time = row.value("trigger_time")
-      guard row.value("signal_type") == "st-ema144-touch", row.value("interval") == period,
+      let type = row.value("signal_type")
+      let isMultiframe = period == "3m" && type == "st-15m-3m-reversal" && row.value("rule_version") == "1"
+      guard isMultiframe || (type == "st-ema144-touch" && period != "3m") else { return nil }
+      guard row.value("interval") == period,
         symbol.hasSuffix("USDT"), symbol.count > 4, ["long", "short"].contains(direction),
         !name.isEmpty, let timestamp = Int64(time), timestamp > 0 else { return nil }
       let id = "trend:\(symbol):\(period):\(direction):\(time)"
@@ -362,7 +365,7 @@ final class USDTTrendSignalFeed: ObservableObject {
       let sources = matches.isEmpty ? [row["parameters"]?.value("supertrendMultiplier") ?? ""] : matches
       let tags = ["6", "3"].filter { sources.contains($0) }.map { "ST" + $0 }
       let periodTitle = period == "1d" ? "1D" : period
-      let periodLabel = tags.isEmpty ? periodTitle : periodTitle + "·" + tags.joined(separator: "/")
+      let periodLabel = isMultiframe ? "3m·ST6" : tags.isEmpty ? periodTitle : periodTitle + "·" + tags.joined(separator: "/")
       return .object(["id": .string(id), "symbol": .string(symbol), "direction": .string(direction),
         "interval": .string(period), "period_label": .string(periodLabel), "strategy": .string(name),
         "signal_time": .string(time), "trigger_open_time": row["trigger_open_time"] ?? .null])
@@ -582,6 +585,13 @@ struct USDTRecordsView: View {
 }
 
 private let signalRuleGroups: [(String, [String])] = [
+  (
+    "双周期逆势回踩",
+    [
+      "15 分钟 ST6 为空时，识别 3 分钟 EMA21 > EMA55 > EMA144 首次排列，或 ST6 翻多后首次触及 EMA55。",
+      "15 分钟 ST6 为多时按相反方向判断。两个周期均使用收线，同一根满足两项只显示一次。",
+    ]
+  ),
   (
     "监控范围",
     [

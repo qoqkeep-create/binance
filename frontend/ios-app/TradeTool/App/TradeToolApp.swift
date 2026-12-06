@@ -845,14 +845,16 @@ private struct ChartCalibrationFixtureAPIClient: APIClient {
       if request.path == "/v1/signal/list",
         let period = request.queryItems.first(where: { $0.name == "interval" })?.value {
         let symbols = ProcessInfo.processInfo.arguments.contains("--fixture-trend-signals")
-          ? (["5m": ["BTCUSDT"], "15m": ["ETHUSDT", "SOLUSDT"], "4h": ["ETHUSDT"], "1d": ["ZECUSDT"]][period] ?? []) : []
+          ? (["3m": ["BTCUSDT"], "5m": ["BTCUSDT"], "15m": ["ETHUSDT", "SOLUSDT"], "4h": ["ETHUSDT"], "1d": ["ZECUSDT"]][period] ?? []) : []
         let items: [JSONValue] = symbols.enumerated().map { index, symbol in
           let multipliers: [Double] = period == "1d" ? [6, 3] : period == "4h" ? [3] : [6]
           let duration = ChartCalibrationFixtureAPIClient.milliseconds(for: period)
           let open = ChartCalibrationFixtureAPIClient.signalOpenTime(interval: period) - Int64(index) * duration
           return .object([
             "symbol": .string(symbol), "interval": .string(period), "direction": .string("short"),
-            "name": .string("翻空首触 EMA55"), "signal_type": .string("st-ema144-touch"),
+            "name": .string(period == "3m" ? "空头 · EMA55 首次回踩" : "翻空首触 EMA55"),
+            "signal_type": .string(period == "3m" ? "st-15m-3m-reversal" : "st-ema144-touch"),
+            "rule_version": .string(period == "3m" ? "1" : "12"),
             "trigger_open_time": .number(Double(open)),
             "trigger_time": .number(Double(open + duration - 1)),
             "supertrend_matches": .array(multipliers.map { .object(["multiplier": .number($0)]) }),

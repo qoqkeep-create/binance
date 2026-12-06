@@ -3,16 +3,19 @@
 from django.core import signing
 from django.db.models import Q
 
-from signal_engine.first_touch import RULE_VERSION, SIGNAL_TYPE
+from signal_engine.constants import REVERSAL_INTERVAL, REVERSAL_TYPE
 from signal_engine.models import PatternHistoryRun, PatternHistorySignal
+from signal_engine.patterns import rule_for_interval
 
 CURSOR_SALT = "signal_engine.archive.v1"
 
 
-def archive_page(*, symbol, interval, direction, cursor, limit):
-    run = PatternHistoryRun.objects.filter(monitor__signal_type=SIGNAL_TYPE, monitor__rule_version=RULE_VERSION).first()
+def archive_page(*, symbol, interval, direction, cursor, limit, signal_type=None):
+    requested = REVERSAL_INTERVAL if signal_type == REVERSAL_TYPE else interval
+    rule_type, version, _ = rule_for_interval(requested)
+    run = PatternHistoryRun.objects.filter(monitor__signal_type=rule_type, monitor__rule_version=version).first()
     progress = {
-        "status": "pending", "rule_version": RULE_VERSION,
+        "status": "pending", "rule_version": version,
         "total_series": 0, "completed_series": 0, "data_series": 0,
         "processed_bars": 0, "matched_signals": 0, "covered_from_ms": None, "covered_to_ms": None,
         "window_from_ms": None, "window_to_ms": None,

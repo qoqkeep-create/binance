@@ -8,43 +8,47 @@ from django.db import connections, transaction
 from django.db.models import F
 
 from signal_engine import ema
-from signal_engine.first_touch import FirstTouchDetector, RULE_VERSION, SIGNAL_TYPE
+from signal_engine.constants import REVERSAL_INTERVAL
 from signal_engine.models import PatternHistoryRun, PatternHistorySeries, PatternHistorySignal, PatternMonitoringStart
-from signal_engine.patterns import ROW_FIELDS, _closed_candles, _warmup
+from signal_engine.patterns import ROW_FIELDS, _closed_candles, _warmup, prepare_detector, rule_for_interval
 
 PAGE_BARS = 1000
 PAGE_SPACING_MS = 25  # The scheduler also limits each idle burst by elapsed time and page count.
 logger = logging.getLogger(__name__)
 
 
-def _start_run(monitor):
+def _start_run(monitor, interval):
     symbols = sorted(set(ema._scope_symbols("all") or ()))
     if not symbols:
         return False  # The catalog can be cold on startup. Try again when it is available.
+    intervals = (interval,) if interval == REVERSAL_INTERVAL else ema.INTERVALS
+    from market_stream.service import RETENTION_DAYS
+    days = RETENTION_DAYS[interval] if interval == REVERSAL_INTERVAL else ema.HISTORY_DAYS
     with transaction.atomic():
         run, created = PatternHistoryRun.objects.get_or_create(monitor=monitor, defaults={
-            "window_from_ms": monitor.started_at_ms - ema.HISTORY_DAYS * 86_400_000,
+            "window_from_ms": monitor.started_at_ms - days * 86_400_000,
             "window_to_ms": monitor.started_at_ms,
-            "total_series": len(symbols) * len(ema.INTERVALS),
+            "total_series": len(symbols) * len(intervals),
         })
         if created:
             PatternHistorySeries.objects.bulk_create([
                 PatternHistorySeries(run=run, symbol=symbol, interval=interval)
-                for symbol in symbols for interval in ema.INTERVALS
+                for symbol in symbols for interval in intervals
             ], batch_size=200)
     return created
 
 
-def run_history_step():
+def run_history_step(interval=None):
     """Initialize once or commit at most one page. Live computation owns the activation boundary."""
     if not settings.SIGNAL_MODULE_ONLY:
         return False
-    run = PatternHistoryRun.objects.filter(monitor__signal_type=SIGNAL_TYPE, monitor__rule_version=RULE_VERSION).values(
+    signal_type, version, _ = rule_for_interval(interval)
+    run = PatternHistoryRun.objects.filter(monitor__signal_type=signal_type, monitor__rule_version=version).values(
         "pk", "completed_series", "total_series").first()
     if run is None:
         monitor = PatternMonitoringStart.objects.only("pk", "started_at_ms").filter(
-            signal_type=SIGNAL_TYPE, rule_version=RULE_VERSION).first()
-        return _start_run(monitor) if monitor else False
+            signal_type=signal_type, rule_version=version).first()
+        return _start_run(monitor, interval) if monitor else False
     if run["completed_series"] == run["total_series"]:
         return False
     symbols = ema._scope_symbols("all")
@@ -109,8 +113,9 @@ def _replay_page(run, series):
     lower = run.window_from_ms // width * width
     # Include only bars whose close falls inside [window_from, live_since).
     closed = _closed_candles(series.symbol, series.interval, run.window_to_ms)
-    detector = (FirstTouchDetector.from_state(series.state) if series.state
-                else FirstTouchDetector(series.symbol, series.interval))
+    detector_class = rule_for_interval(series.interval)[2]
+    detector = (detector_class.from_state(series.state) if series.state
+                else detector_class(series.symbol, series.interval))
     limit = PAGE_BARS
     if series.last_open_ms is None:
         # Use the same available pre-window context as an explicit backtest.
@@ -118,6 +123,7 @@ def _replay_page(run, series):
         limit = max(1, PAGE_BARS - _warmup(closed, lower, detector, run.window_to_ms))
     rows = _ascending_page(closed, series, run, lower, limit)
     if rows:
+        prepare_detector(detector, rows)
         hits = []
         for row in rows:
             hit = detector.feed(row, now_ms=run.window_to_ms)

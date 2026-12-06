@@ -68,6 +68,21 @@ class WebSettingsTests(TestCase):
         self.assertEqual(multi.data["data"]["settings"]["signalConfigs"]["st-macd-reversal"]["intervals"], ["5m"])
 
     @override_settings(SIGNAL_MONITOR_KEY="test-monitor-key")
+    def test_multiframe_config_locks_three_minutes_and_uses_independent_targets(self):
+        signal_type = "st-15m-3m-reversal"
+        publish_fixture_universe("BTCUSDT", "ETHUSDT")
+        MarketWatchlist.objects.create(user=self.first, quote_asset="USDT", symbols=["ETHUSDT"])
+        patch = {"intervals": ["15m"], "targetGroups": ["watchlist"]}
+        response = self.client.patch("/api/web/settings", {
+            "patch": {"signalConfigs": {signal_type: patch}},
+            "baseVersion": 0,
+        }, format="json")
+        self.assertEqual(response.data["data"]["settings"]["signalConfigs"][signal_type],
+                         {"intervals": ["3m"], "targetGroups": ["watchlist"]})
+        targets = self.client.get("/api/web/signal-monitor/targets", HTTP_X_SIGNAL_MONITOR_KEY="test-monitor-key")
+        self.assertEqual(targets.json()["data"], {"symbols": [], "reversal_symbols": ["ETHUSDT"]})
+
+    @override_settings(SIGNAL_MONITOR_KEY="test-monitor-key")
     def test_monitor_feed_uses_only_explicit_active_account_targets(self):
         path = "/api/web/signal-monitor/targets"
         self.assertEqual(self.client.get(path).status_code, 403)

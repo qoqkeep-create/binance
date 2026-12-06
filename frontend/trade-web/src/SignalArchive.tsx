@@ -118,7 +118,7 @@ export default function SignalArchive({ theme, navigation }: { theme: "light" | 
           <div className="signal-archive-columns" aria-hidden="true"><span>合约 / 触线</span><span>周期</span><span>方向</span><span>触发时间（北京时间）</span></div>
           <ul className="signal-archive-list" aria-label="历史信号列表">
             {page.items.map((row) => <li key={signalIdentity(row)}><button type="button" onClick={(event) => { lastButton.current = event.currentTarget; setSelected(row); }}>
-              <span className="signal-archive-contract"><strong>{row.symbol.replace(/USDT$/, "")}<small>/USDT</small></strong><small>{row.touch_levels?.map((n) => `EMA${n}`).join(" · ")}</small></span>
+              <span className="signal-archive-contract"><strong>{row.symbol.replace(/USDT$/, "")}<small>/USDT</small></strong><small>{row.reasons ? row.name : row.touch_levels?.map((n) => `EMA${n}`).join(" · ")}</small></span>
               <span className={`signal-interval-badge interval-${row.interval}`}>{signalPeriodLabel(row)}</span><span>{row.direction === "long" ? "多头" : "空头"}</span>
               <time dateTime={new Date(row.trigger_time).toISOString()}>{datetime.format(row.trigger_time)}</time>
             </button></li>)}
