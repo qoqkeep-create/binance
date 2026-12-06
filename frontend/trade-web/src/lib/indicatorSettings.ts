@@ -13,6 +13,19 @@ export interface SupertrendSettings {
   fillDownColor: string;
   fillOpacity: number;
 }
+export type SupertrendFactor = 3 | 6;
+export const SUPERTREND_PROFILES = [
+  { factor: 3, key: "supertrend3", label: "ST3" },
+  { factor: 6, key: "supertrend", label: "ST6" },
+] as const;
+
+export function supertrendKey(factor: SupertrendFactor): "supertrend3" | "supertrend" {
+  return factor === 3 ? "supertrend3" : "supertrend";
+}
+
+export function selectedSupertrend(settings: IndicatorSettings): SupertrendFactor | null {
+  return settings.supertrend3.enabled ? 3 : settings.supertrend.enabled ? 6 : null;
+}
 export interface BollSettings {
   enabled: boolean;
   period: number;
@@ -52,6 +65,7 @@ export interface KdjSettings {
 export interface IndicatorSettings {
   ema: EmaSettings;
   supertrend: SupertrendSettings;
+  supertrend3: SupertrendSettings;
   boll: BollSettings;
   macd: MacdSettings;
   stoch: StochSettings;
@@ -61,13 +75,16 @@ export interface IndicatorSettings {
 /** Shared green used by the verification CTA and all positive/active states. */
 export const BRAND_GREEN = "#00A88F";
 
+const DEFAULT_SUPERTREND: SupertrendSettings = {
+  enabled: true, period: 10, multiplier: 6,
+  upColor: BRAND_GREEN, downColor: "#F63C55",
+  fillUpColor: BRAND_GREEN, fillDownColor: "#F63C55", fillOpacity: 0.16,
+};
+
 export const DEFAULT_INDICATORS: IndicatorSettings = {
   ema: { enabled: true, periods: [21, 55, 144], colors: [BRAND_GREEN, "#3860F6", "#71269C"] },
-  supertrend: {
-    enabled: true, period: 10, multiplier: 6,
-    upColor: BRAND_GREEN, downColor: "#F63C55",
-    fillUpColor: BRAND_GREEN, fillDownColor: "#F63C55", fillOpacity: 0.16,
-  },
+  supertrend: DEFAULT_SUPERTREND,
+  supertrend3: { ...DEFAULT_SUPERTREND, enabled: false, multiplier: 3 },
   boll: { enabled: true, period: 20, multiplier: 2, upColor: "#F0B90B", midColor: BRAND_GREEN, lowColor: "#F63C55" },
   macd: { enabled: true, fast: 12, slow: 26, signal: 9, difColor: BRAND_GREEN, deaColor: "#71269C", upColor: BRAND_GREEN, downColor: "#F63C55" },
   stoch: { enabled: true, rsi: 14, stoch: 14, k: 3, d: 3, kColor: BRAND_GREEN, dColor: "#71269C" },
@@ -95,8 +112,7 @@ function mergeEma(raw: unknown): EmaSettings {
   return { enabled: isBool(value.enabled) ? value.enabled : base.enabled, periods, colors };
 }
 
-function mergeSupertrend(raw: unknown): SupertrendSettings {
-  const base = DEFAULT_INDICATORS.supertrend;
+function mergeSupertrend(raw: unknown, base: SupertrendSettings): SupertrendSettings {
   const value = (raw ?? {}) as Partial<SupertrendSettings>;
   return {
     enabled: isBool(value.enabled) ? value.enabled : base.enabled,
@@ -169,9 +185,12 @@ function mergeKdj(raw: unknown): KdjSettings {
 /** Lenient merge so partial or legacy stored values fall back to iOS defaults per field. */
 export function mergeIndicatorSettings(raw: unknown): IndicatorSettings {
   const value = (raw ?? {}) as Partial<IndicatorSettings>;
+  const supertrend = mergeSupertrend(value.supertrend, DEFAULT_INDICATORS.supertrend);
+  const supertrend3 = mergeSupertrend(value.supertrend3, DEFAULT_INDICATORS.supertrend3);
   return {
     ema: mergeEma(value.ema),
-    supertrend: mergeSupertrend(value.supertrend),
+    supertrend: { ...supertrend, enabled: supertrend.enabled && !supertrend3.enabled },
+    supertrend3,
     boll: mergeBoll(value.boll),
     macd: mergeMacd(value.macd),
     stoch: mergeStoch(value.stoch),

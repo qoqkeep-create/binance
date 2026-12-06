@@ -134,7 +134,7 @@ export default function SignalArchive({ theme, navigation }: { theme: "light" | 
         <header className="signal-archive-detail"><button type="button" ref={goBack} className="signal-archive-control" onClick={() => setSelected(null)}><ArrowLeft size={14} aria-hidden="true" />返回结果</button>
           <span>历史信号 · {selected.symbol} · {selected.interval} · {datetime.format(selected.trigger_time)} 北京时间</span>
         </header>
-        <KlineChart symbol={selected.symbol} signalInterval={selected.interval} theme={theme} showTradeLevels={false} markers={markers} focusTime={markers[0].time} />
+        <KlineChart symbol={selected.symbol} signalInterval={selected.interval} theme={theme} showTradeLevels={false} markers={markers} signal={selected} focusTime={markers[0].time} />
       </>}
     </main>
   </>;

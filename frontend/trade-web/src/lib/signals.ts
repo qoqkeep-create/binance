@@ -1,5 +1,6 @@
 import { v1Path } from "./runtime.js";
 import { isUsdtMarketSymbol } from "./marketSymbol.js";
+import type { SupertrendFactor } from "./indicatorSettings.js";
 import type { SignalMarker } from "./signalMarkerView.js";
 
 export interface SignalRow {
@@ -74,15 +75,19 @@ function validSupertrendMatch(value: unknown): value is SupertrendMatch {
     && Array.isArray(match.touch_levels) && validTouchLevels(match.touch_levels, match.touch_levels[match.touch_levels.length - 1]);
 }
 
-export function signalPeriodLabel(row: SignalRow): string {
-  const period = row.interval === "1d" ? "1D" : row.interval;
-  if (row.signal_type !== EMA144_TOUCH_TYPE) return period;
+export function signalSupertrendFactors(row: SignalRow): SupertrendFactor[] {
+  if (row.signal_type !== EMA144_TOUCH_TYPE) return [];
   const multipliers = new Set(row.supertrend_matches?.map(({ multiplier }) => multiplier));
   if (!multipliers.size) {
     const multiplier = row.parameters?.supertrendMultiplier;
     if (multiplier === 3 || multiplier === 6) multipliers.add(multiplier);
   }
-  const label = ([6, 3] as const).filter((multiplier) => multipliers.has(multiplier)).map((multiplier) => `ST${multiplier}`).join("/");
+  return ([6, 3] as const).filter((multiplier) => multipliers.has(multiplier));
+}
+
+export function signalPeriodLabel(row: SignalRow): string {
+  const period = row.interval === "1d" ? "1D" : row.interval;
+  const label = signalSupertrendFactors(row).map((multiplier) => `ST${multiplier}`).join("/");
   return label ? `${period}·${label}` : period;
 }
 

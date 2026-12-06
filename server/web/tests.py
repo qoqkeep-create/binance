@@ -143,6 +143,19 @@ class WebSettingsTests(TestCase):
         self.assertEqual(changed.status_code, 200)
         self.assertEqual(self.client.get("/api/web/settings").data["data"]["settings"]["chart"]["indicators"], indicators)
 
+    def test_supertrend_profiles_are_saved_independently(self):
+        chart = {"interval": "15m", "indicators": {
+            "supertrend": {"enabled": False, "period": 21, "multiplier": 6.5, "upColor": "#00A88F"},
+            "supertrend3": {"enabled": True, "period": 12, "multiplier": 3.25, "upColor": "#2266AA"},
+        }}
+        saved = self.client.patch("/api/web/settings", {"patch": {"chart": chart}, "baseVersion": 0}, format="json")
+        self.assertEqual(saved.status_code, 200)
+        self.assertEqual(self.client.get("/api/web/settings").data["data"]["settings"]["chart"], chart)
+        rejected = self.client.patch("/api/web/settings", {
+            "patch": {"chart": {"indicators": {"supertrend3": {"period": 3.5}}}}, "baseVersion": 1,
+        }, format="json")
+        self.assertEqual(rejected.status_code, 400)
+
     def test_kdj_rejects_invalid_period_color_and_unknown_fields(self):
         for fields in ({"period": 0}, {"jColor": "red"}, {"enabled": "false"}, {"unknown": True}):
             with self.subTest(fields=fields):

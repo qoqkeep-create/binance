@@ -1,5 +1,5 @@
 import { buildChartIndicators } from "../src/lib/chartIndicators.js";
-import { DEFAULT_INDICATORS, mergeIndicatorSettings } from "../src/lib/indicatorSettings.js";
+import { DEFAULT_INDICATORS, mergeIndicatorSettings, selectedSupertrend } from "../src/lib/indicatorSettings.js";
 import { mergeCandle, mergeTicker } from "../src/lib/candleMerge.js";
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -52,6 +52,13 @@ const merged = mergeIndicatorSettings({ ema: { periods: [5, 10, 20] }, supertren
 assert(merged.ema.periods[0] === 5 && merged.ema.periods[2] === 20, "custom EMA periods merge");
 assert(merged.ema.colors[0] === DEFAULT_INDICATORS.ema.colors[0], "missing colors fall back to defaults");
 assert(merged.supertrend.fillOpacity === 0.4, "fill opacity merges");
+assert(selectedSupertrend(merged) === 6 && merged.supertrend3.multiplier === 3, "old saved ST settings continue to display as ST6");
+const st3 = mergeIndicatorSettings({ supertrend: { period: 18, multiplier: 6.5 }, supertrend3: { enabled: true, period: 12, multiplier: 3.5 } });
+assert(selectedSupertrend(st3) === 3 && st3.supertrend.period === 18 && !st3.supertrend.enabled, "only the selected profile plots, with distinct stored parameters");
+const st3Series = buildChartIndicators(wave, st3);
+assert(st3Series.supertrend[10].value === null && st3Series.supertrend[11].value !== null, "the selected ST3 period determines indicator warmup");
+const signalST3 = buildChartIndicators(wave, st3, { ...st3.supertrend3, period: 10, multiplier: 3 });
+assert(signalST3.supertrend[9].value !== null && st3.supertrend3.multiplier === 3.5, "signal parameters can plot without modifying saved ST3");
 assert(mergeIndicatorSettings(null).macd.fast === 12, "null settings fall back to defaults");
 const custom = buildChartIndicators(wave, merged);
 assert(custom.ema21.length === wave.length && custom.supertrend.length === wave.length, "custom parameters keep alignment");

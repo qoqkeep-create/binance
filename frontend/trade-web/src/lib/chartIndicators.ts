@@ -1,5 +1,5 @@
 import type { Candle } from "./binance";
-import { DEFAULT_INDICATORS, type IndicatorSettings } from "./indicatorSettings.js";
+import { DEFAULT_INDICATORS, selectedSupertrend, supertrendKey, type IndicatorSettings } from "./indicatorSettings.js";
 
 export interface SupertrendPoint { value: number | null; direction: 1 | -1 | null }
 export interface MacdPoint { dif: number | null; dea: number | null; histogram: number | null }
@@ -181,13 +181,14 @@ function boll(closes: number[], period = 20, multiplier = 2): BollPoint[] {
 }
 
 /** Aligned EMA/Supertrend/BOLL/MACD/StochRSI series mirroring the iOS chart parameters. */
-export function buildChartIndicators(candles: Candle[], settings: IndicatorSettings = DEFAULT_INDICATORS): ChartIndicatorSeries {
+export function buildChartIndicators(candles: Candle[], settings: IndicatorSettings = DEFAULT_INDICATORS,
+  trend = settings[supertrendKey(selectedSupertrend(settings) ?? 6)]): ChartIndicatorSeries {
   const ordered = [...candles].sort((a, b) => a.time - b.time);
   const closes = ordered.map((candle) => candle.close);
   const macdPoints = macd(closes, settings.macd.fast, settings.macd.slow, settings.macd.signal);
   const stochPoints = stochRsi(closes, settings.stoch.rsi, settings.stoch.stoch, settings.stoch.k, settings.stoch.d);
   const kdjPoints = kdj(ordered, settings.kdj.period, settings.kdj.k, settings.kdj.d);
-  const supertrendPoints = supertrend(ordered, settings.supertrend.period, settings.supertrend.multiplier);
+  const supertrendPoints = supertrend(ordered, trend.period, trend.multiplier);
   return {
     times: ordered.map((candle) => candle.time),
     ema21: ema(closes, settings.ema.periods[0]),

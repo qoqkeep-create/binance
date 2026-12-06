@@ -68,9 +68,11 @@ def _validate_chart(value: object) -> dict:
     return result
 
 
+_SUPERTREND_FIELDS = {"enabled", "period", "multiplier", "upColor", "downColor", "fillUpColor", "fillDownColor", "fillOpacity"}
 _INDICATOR_FIELDS = {
     "ema": {"enabled", "periods", "colors"},
-    "supertrend": {"enabled", "period", "multiplier", "upColor", "downColor", "fillUpColor", "fillDownColor", "fillOpacity"},
+    "supertrend": _SUPERTREND_FIELDS,
+    "supertrend3": _SUPERTREND_FIELDS,
     "boll": {"enabled", "period", "multiplier", "upColor", "midColor", "lowColor"},
     "macd": {"enabled", "fast", "slow", "signal", "difColor", "deaColor", "upColor", "downColor"},
     "stoch": {"enabled", "rsi", "stoch", "k", "d", "kColor", "dColor"},

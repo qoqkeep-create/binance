@@ -1,14 +1,14 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
-import type { IndicatorSettings } from "./lib/indicatorSettings";
+import { SUPERTREND_PROFILES, supertrendKey, type IndicatorSettings, type SupertrendFactor, type SupertrendSettings } from "./lib/indicatorSettings";
 import { hexToHsv, hexToRgb, hsvToHex, normalizeHex, parseRgbDraft, rgbToHex, type HsvColor } from "./lib/colorFormat";
 import "./indicator-settings.css";
 
-type TabKey = "st" | "ema" | "boll" | "macd" | "rsi" | "kdj";
+type TabKey = "supertrend3" | "supertrend" | "ema" | "boll" | "macd" | "rsi" | "kdj";
 
 const TABS: Array<{ key: TabKey; label: string }> = [
-  { key: "st", label: "ST" },
+  ...SUPERTREND_PROFILES,
   { key: "ema", label: "EMA" },
   { key: "boll", label: "BOLL" },
   { key: "macd", label: "MACD" },
@@ -17,11 +17,22 @@ const TABS: Array<{ key: TabKey; label: string }> = [
 ];
 
 // 点击区域只落在输入框/颜色块本身，标签文字不参与交互。
-function NumberField({ label, value, min = 1, max = 500, step = 1, onChange }: { label: string; value: number; min?: number; max?: number; step?: number; onChange: (value: number) => void }) {
-  return <div className="ind-field"><span>{label}</span><input type="number" min={min} max={max} step={step} value={value} onChange={(event) => {
-    const next = Number(event.target.value);
-    if (Number.isFinite(next) && next >= min && next <= max) onChange(next);
-  }} /></div>;
+function NumberField({ label, value, min = 1, max = 500, decimal = false, onChange }: { label: string; value: number; min?: number; max?: number; decimal?: boolean; onChange: (value: number) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return <div className="ind-field"><span>{label}</span><input type="text" className="ind-number" aria-label={label}
+    inputMode={decimal ? "decimal" : "numeric"} autoComplete="off" spellCheck={false}
+    value={draft ?? String(value)} onChange={(event) => setDraft(event.target.value)}
+    onBlur={() => {
+      if (draft === null) return;
+      const text = draft.trim();
+      const next = Number(text);
+      if ((decimal ? /^(?:\d+(?:\.\d*)?|\.\d+)$/ : /^\d+$/).test(text)
+          && Number.isFinite(next) && next >= min && next <= max && next !== value) onChange(next);
+      setDraft(null);
+    }}
+    onKeyDown={(event) => {
+      if (event.key === "Enter" && !event.nativeEvent.isComposing) event.currentTarget.blur();
+    }} /></div>;
 }
 
 type ColorFormat = "hex" | "rgb";
@@ -192,41 +203,55 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
   </div></div>;
 }
 
-export default function IndicatorSettingsPanel({ settings, onChange, onClose }: { settings: IndicatorSettings; onChange: (next: IndicatorSettings) => void; onClose: () => void }) {
+export default function IndicatorSettingsPanel({ settings, selectedSupertrend, onSelectSupertrend, onChange, onClose }: {
+  settings: IndicatorSettings;
+  selectedSupertrend: SupertrendFactor | null;
+  onSelectSupertrend: (factor: SupertrendFactor) => void;
+  onChange: (next: IndicatorSettings) => void;
+  onClose: () => void;
+}) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
-  const [active, setActive] = useState<TabKey>("st");
+  const [active, setActive] = useState<TabKey>(() => supertrendKey(selectedSupertrend ?? 6));
+  useEffect(() => { dialogRef.current?.focus(); }, []);
   useEffect(() => {
-    dialogRef.current?.focus();
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
   const set = (patch: Partial<IndicatorSettings>) => onChange({ ...settings, ...patch });
+  const profile = SUPERTREND_PROFILES.find(({ key }) => key === active);
+  const trend = profile ? settings[profile.key] : null;
+  const patchTrend = (key: "supertrend3" | "supertrend", patch: Partial<SupertrendSettings>) =>
+    set({ [key]: { ...settings[key], ...patch } });
 
-  return <div className="ind-backdrop" onPointerDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return <div className="ind-backdrop" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <div className="ind-panel" ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
       <header className="ind-panel-heading"><h2 id={titleId}>指标设置</h2><button type="button" className="ind-close" aria-label="关闭指标设置" onClick={onClose}><X size={16} /></button></header>
       <nav className="ind-tabs" aria-label="指标">
-        {TABS.map((tab) => <button key={tab.key} type="button" className={`ind-tab ${active === tab.key ? "active" : ""}`} aria-pressed={active === tab.key} onClick={() => setActive(tab.key)}>{tab.label}</button>)}
+        {TABS.map((tab) => <button key={tab.key} type="button" className={`ind-tab ${active === tab.key ? "active" : ""}`} aria-pressed={active === tab.key} onClick={() => {
+          setActive(tab.key);
+          const nextProfile = SUPERTREND_PROFILES.find(({ key }) => key === tab.key);
+          if (nextProfile) onSelectSupertrend(nextProfile.factor);
+        }}>{tab.label}</button>)}
       </nav>
       <div className="ind-panel-body">
-        {active === "st" && <>
+        {profile && trend && <Fragment key={profile.key}>
           <div className="ind-row">
-            <NumberField label="ATR 周期" value={settings.supertrend.period} onChange={(value) => set({ supertrend: { ...settings.supertrend, period: value } })} />
-            <NumberField label="倍数" value={settings.supertrend.multiplier} min={0.5} max={50} step={0.5} onChange={(value) => set({ supertrend: { ...settings.supertrend, multiplier: value } })} />
+            <NumberField label="ATR 周期" value={trend.period} onChange={(period) => patchTrend(profile.key, { period })} />
+            <NumberField label="倍数" value={trend.multiplier} min={0.5} max={50} decimal onChange={(multiplier) => patchTrend(profile.key, { multiplier })} />
           </div>
           <div className="ind-row">
-            <ColorField label="多头线" value={settings.supertrend.upColor} onChange={(value) => set({ supertrend: { ...settings.supertrend, upColor: value } })} />
-            <ColorField label="空头线" value={settings.supertrend.downColor} onChange={(value) => set({ supertrend: { ...settings.supertrend, downColor: value } })} />
+            <ColorField label="多头线" value={trend.upColor} onChange={(upColor) => patchTrend(profile.key, { upColor })} />
+            <ColorField label="空头线" value={trend.downColor} onChange={(downColor) => patchTrend(profile.key, { downColor })} />
           </div>
           <div className="ind-row">
-            <ColorField label="多头填充" value={settings.supertrend.fillUpColor} onChange={(value) => set({ supertrend: { ...settings.supertrend, fillUpColor: value } })} />
-            <ColorField label="空头填充" value={settings.supertrend.fillDownColor} onChange={(value) => set({ supertrend: { ...settings.supertrend, fillDownColor: value } })} />
+            <ColorField label="多头填充" value={trend.fillUpColor} onChange={(fillUpColor) => patchTrend(profile.key, { fillUpColor })} />
+            <ColorField label="空头填充" value={trend.fillDownColor} onChange={(fillDownColor) => patchTrend(profile.key, { fillDownColor })} />
           </div>
-          <div className="ind-field ind-opacity"><span>填充透明度 <strong>{Math.round(settings.supertrend.fillOpacity * 100)}%</strong></span><input type="range" min={0} max={100} aria-label="填充透明度" aria-valuetext={`${Math.round(settings.supertrend.fillOpacity * 100)}%`} value={Math.round(settings.supertrend.fillOpacity * 100)} style={{ "--ind-range-progress": `${Math.round(settings.supertrend.fillOpacity * 100)}%` } as CSSProperties} onChange={(event) => set({ supertrend: { ...settings.supertrend, fillOpacity: Number(event.target.value) / 100 } })} /></div>
-        </>}
+          <div className="ind-field ind-opacity"><span>填充透明度 <strong>{Math.round(trend.fillOpacity * 100)}%</strong></span><input type="range" min={0} max={100} aria-label="填充透明度" aria-valuetext={`${Math.round(trend.fillOpacity * 100)}%`} value={Math.round(trend.fillOpacity * 100)} style={{ "--ind-range-progress": `${Math.round(trend.fillOpacity * 100)}%` } as CSSProperties} onChange={(event) => patchTrend(profile.key, { fillOpacity: Number(event.target.value) / 100 })} /></div>
+        </Fragment>}
         {active === "ema" && <>
           {(["短期", "中期", "长期"] as const).map((label, index) => <div className="ind-row" key={label}>
             <NumberField label={`${label}周期`} value={settings.ema.periods[index]} onChange={(value) => {
@@ -244,7 +269,7 @@ export default function IndicatorSettingsPanel({ settings, onChange, onClose }: 
         {active === "boll" && <>
           <div className="ind-row">
             <NumberField label="周期" value={settings.boll.period} onChange={(value) => set({ boll: { ...settings.boll, period: value } })} />
-            <NumberField label="倍数" value={settings.boll.multiplier} min={0.5} max={50} step={0.5} onChange={(value) => set({ boll: { ...settings.boll, multiplier: value } })} />
+            <NumberField label="倍数" value={settings.boll.multiplier} min={0.5} max={50} decimal onChange={(value) => set({ boll: { ...settings.boll, multiplier: value } })} />
           </div>
           <div className="ind-row">
             <ColorField label="上轨" value={settings.boll.upColor} onChange={(value) => set({ boll: { ...settings.boll, upColor: value } })} />

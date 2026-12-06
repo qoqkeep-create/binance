@@ -20,13 +20,14 @@ import { marketRealtime } from "./lib/realtime";
 import { buildChartIndicators, type ChartIndicatorSeries } from "./lib/chartIndicators";
 import { mergeCandle, mergeTicker, mergeBucketKline, sourceClosesBucket } from "./lib/candleMerge";
 import { getCachedKlines, putCachedKlines } from "./lib/klineCache";
-import { BRAND_GREEN, DEFAULT_INDICATORS, mergeIndicatorSettings, type IndicatorSettings } from "./lib/indicatorSettings";
+import { BRAND_GREEN, DEFAULT_INDICATORS, SUPERTREND_PROFILES, mergeIndicatorSettings, selectedSupertrend, supertrendKey, type IndicatorSettings, type SupertrendFactor } from "./lib/indicatorSettings";
 import { createSupertrendBandView, type BandPoint, type BandFillConfig } from "./lib/supertrendBand";
 import { createSupertrendLineView, type SupertrendLinePoint, type SupertrendLineConfig } from "./lib/supertrendLine";
 import { syncIndicatorPanes, type IndicatorPanes } from "./lib/indicatorPanes";
 import type { MacdBarPoint, MacdHistogramConfig } from "./lib/macdHistogram";
 import { createSignalMarkerView, signalMarkerPoint, type SignalMarker, type SignalMarkerPoint } from "./lib/signalMarkerView";
 import { fetchSignalWindow, signalCandleIndex, signalCandleTime, signalFocusRange } from "./lib/signalFocus";
+import { signalSupertrendFactors, type SignalRow } from "./lib/signals";
 import IndicatorSettingsPanel from "./IndicatorSettingsPanel";
 import PositionToolOverlay, { type ChartLineOrientation } from "./PositionToolOverlay";
 import type { PositionDirection } from "./lib/positionTools";
@@ -109,7 +110,7 @@ const formatCrosshairTime = (seconds: number) => {
   return `${crosshairWeekdays[d.getDay()]} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
-export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDrawer, showTradeLevels = true, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalInterval, focusTime, focusKey }: {
+export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDrawer, showTradeLevels = true, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalInterval, signal, focusTime, focusKey }: {
   symbol: string;
   insightToggle?: ReactNode;
   tradeToggle?: ReactNode;
@@ -121,6 +122,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   onEditManualTakeProfit?: (row: PositionRow, price: number) => void;
   markPrice?: number;
   markers?: SignalMarker[];
+  signal?: SignalRow;
   /** 信号触发秒时间戳（开盘／收盘均可），按当前周期精确定位。 */
   focusTime?: number;
   /** 同一条信号再次点击时更新此值，重新定位。 */
@@ -137,6 +139,20 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     else setPreference({ ...preference, interval });
   }
   const settings = useMemo(() => mergeIndicatorSettings(preference.indicators), [preference.indicators]);
+  const [trendOverride, setTrendOverride] = useState<{ signal: SignalRow; focusKey?: string | number; factor: SupertrendFactor | null } | null>(null);
+  const savedTrend = selectedSupertrend(settings);
+  const signalFactors = signal ? signalSupertrendFactors(signal) : [];
+  const signalTrend = savedTrend !== null && signalFactors.includes(savedTrend) ? savedTrend : signalFactors[0];
+  const manualTrend = trendOverride?.signal === signal && trendOverride?.focusKey === focusKey ? trendOverride : null;
+  const activeTrend = manualTrend ? manualTrend.factor : signalTrend ?? savedTrend;
+  const displayedTrend = useMemo(() => {
+    const profile = settings[supertrendKey(activeTrend ?? 6)];
+    const sourcePeriod = signal?.parameters?.supertrendPeriod ?? 10;
+    const period = Number.isInteger(sourcePeriod) && sourcePeriod >= 1 && sourcePeriod <= 500 ? sourcePeriod : 10;
+    return signalTrend && !manualTrend
+      ? { ...profile, enabled: true, period, multiplier: signalTrend }
+      : { ...profile, enabled: activeTrend !== null };
+  }, [settings, activeTrend, signalTrend, manualTrend, signal]);
   const [showSettings, setShowSettings] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -204,6 +220,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   const candlesSymbolRef = useRef<string | null>(null);
   const themeRef = useRef(theme);
   const settingsRef = useRef(settings);
+  const trendRef = useRef(displayedTrend);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [crosshair, setCrosshair] = useState<{ x: number; y: number; price: number; pane: "main" | "macd" | "oscillator"; time: number } | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -609,8 +626,9 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     if (!chart || !candleRef.current || !candles.length) return;
     const t = THEMES[themeRef.current];
     const config = settingsRef.current;
+    const trend = trendRef.current;
     const { macd, stoch, kdj } = indicatorPanesRef.current;
-    const indicators = buildChartIndicators(candles, config);
+    const indicators = buildChartIndicators(candles, config, trend);
     indicatorsRef.current = indicators;
     const times = indicators.times;
     const last = candles.length - 1;
@@ -683,15 +701,15 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     bollUpRef.current?.applyOptions({ color: config.boll.upColor, visible: config.boll.enabled });
     bollMidRef.current?.applyOptions({ color: config.boll.midColor, visible: config.boll.enabled });
     bollLowRef.current?.applyOptions({ color: config.boll.lowColor, visible: config.boll.enabled });
-    stLineConfigRef.current.upColor = config.supertrend.upColor;
-    stLineConfigRef.current.downColor = config.supertrend.downColor;
+    stLineConfigRef.current.upColor = trend.upColor;
+    stLineConfigRef.current.downColor = trend.downColor;
     stLineRef.current?.setData(times.map((_, index) => stLinePoint(index)));
-    stLineRef.current?.applyOptions({ visible: config.supertrend.enabled });
-    bandConfigRef.current.fillUpColor = config.supertrend.fillUpColor;
-    bandConfigRef.current.fillDownColor = config.supertrend.fillDownColor;
-    bandConfigRef.current.fillOpacity = config.supertrend.fillOpacity;
+    stLineRef.current?.applyOptions({ visible: trend.enabled });
+    bandConfigRef.current.fillUpColor = trend.fillUpColor;
+    bandConfigRef.current.fillDownColor = trend.fillDownColor;
+    bandConfigRef.current.fillOpacity = trend.fillOpacity;
     bandRef.current?.setData(times.map((_, index) => bandPoint(index)));
-    bandRef.current?.applyOptions({ visible: config.supertrend.enabled });
+    bandRef.current?.applyOptions({ visible: trend.enabled });
     if (signalViewRef.current) {
       signalViewRef.current.setMarkers(markersRef.current);
       signalSeriesRef.current?.setData(candles.map(signalMarkerPoint));
@@ -1054,6 +1072,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
 
   useEffect(() => {
     settingsRef.current = settings;
+    trendRef.current = displayedTrend;
     const chart = chartRef.current;
     if (!chart) return;
     const changed = syncIndicatorPanes(chart, indicatorPanesRef.current, settings, macdConfigRef.current);
@@ -1095,7 +1114,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       setMainPaneHeight(chart.panes()[0]?.getHeight() ?? 0);
     });
     return () => cancelAnimationFrame(frame);
-  }, [settings, renderData]);
+  }, [settings, displayedTrend, renderData]);
 
   useEffect(() => {
     if (hydrating || !chartRef.current) return;
@@ -1318,8 +1337,22 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     }
   }
 
-  const setIndicators = (next: IndicatorSettings) => setPreference({ ...preference, indicators: next });
+  const setIndicators = (next: IndicatorSettings) => setPreference((previous) => ({ ...previous, indicators: next }));
   const toggleIndicator = (patch: Partial<IndicatorSettings>) => setIndicators({ ...settings, ...patch });
+  function selectTrend(factor: SupertrendFactor | null) {
+    if (signal && signalTrend !== undefined) {
+      setTrendOverride({ signal, focusKey, factor });
+      return;
+    }
+    setPreference((previous) => {
+      const indicators = mergeIndicatorSettings(previous.indicators);
+      return { ...previous, indicators: {
+        ...indicators,
+        supertrend: { ...indicators.supertrend, enabled: factor === 6 },
+        supertrend3: { ...indicators.supertrend3, enabled: factor === 3 },
+      } };
+    });
+  }
 
   return (
     <>
@@ -1351,7 +1384,13 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
             <button type="button" className="indicator-master" aria-label="指标设置" title="指标设置" aria-expanded={showSettings} onClick={() => setShowSettings(true)}>
               <SlidersHorizontal size={13} /> 指标
             </button>
-            <button type="button" className={`indicator-toggle ${settings.supertrend.enabled ? "active" : ""}`} aria-label="超级趋势" title="超级趋势开关" aria-pressed={settings.supertrend.enabled} onClick={() => toggleIndicator({ supertrend: { ...settings.supertrend, enabled: !settings.supertrend.enabled } })}>ST</button>
+            {SUPERTREND_PROFILES.map(({ factor, key, label }) => {
+              const active = activeTrend === factor;
+              const { period, multiplier } = active ? displayedTrend : settings[key];
+              return <button key={factor} type="button" className={`indicator-toggle ${active ? "active" : ""}`}
+                title={`超级趋势 ${label} · ATR ${period} × ${multiplier}`} aria-pressed={active}
+                onClick={() => selectTrend(active ? null : factor)}>{label}</button>;
+            })}
             <button type="button" className={`indicator-toggle ${settings.ema.enabled ? "active" : ""}`} aria-label="EMA 均线" title="EMA 均线开关" aria-pressed={settings.ema.enabled} onClick={() => toggleIndicator({ ema: { ...settings.ema, enabled: !settings.ema.enabled } })}>EMA</button>
             <button type="button" className={`indicator-toggle ${settings.boll.enabled ? "active" : ""}`} aria-label="布林带" title="布林带开关" aria-pressed={settings.boll.enabled} onClick={() => toggleIndicator({ boll: { ...settings.boll, enabled: !settings.boll.enabled } })}>BOLL</button>
             <button type="button" className={`indicator-toggle ${settings.macd.enabled ? "active" : ""}`} aria-label="MACD" title="MACD 开关" aria-pressed={settings.macd.enabled} onClick={() => toggleIndicator({ macd: { ...settings.macd, enabled: !settings.macd.enabled } })}>MACD</button>
@@ -1416,7 +1455,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
           </>;
         })()}
       </div>
-      {showSettings && <IndicatorSettingsPanel settings={settings} onChange={(next) => setPreference({ ...preference, indicators: next })} onClose={() => setShowSettings(false)} />}
+      {showSettings && <IndicatorSettingsPanel settings={settings} selectedSupertrend={activeTrend} onSelectSupertrend={selectTrend} onChange={setIndicators} onClose={() => setShowSettings(false)} />}
     </>
   );
 }
