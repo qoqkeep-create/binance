@@ -6,7 +6,7 @@ from rest_framework import serializers
 from rest_framework.permissions import AllowAny
 from rest_framework.views import APIView
 from common.response import fail, ok
-from market_stream.core import INTERVAL_MS, symbol_name
+from market_stream.core import INTERVAL_MS, default_watchlist, symbol_name
 from market_stream import service, trading_data
 from market_stream.daily_ranges import daily_ranges_snapshot
 from market_stream.catalog import business_universe, catalog_response, universe_payload
@@ -77,7 +77,7 @@ class WatchlistView(APIView):
         if not eligible:
             return fail("市值榜正在准备，请稍后重试", code=503, status=503)
         saved = MarketWatchlist.objects.filter(user=request.user, quote_asset=settings.MARKET_QUOTE_ASSET).first()
-        preferred = saved.symbols if saved is not None else [f"{base}{settings.MARKET_QUOTE_ASSET}" for base in ("BTC", "ETH", "SOL", "BNB", "XRP", "DOGE")]
+        preferred = saved.symbols if saved is not None else default_watchlist(settings.MARKET_QUOTE_ASSET)
         return ok({**payload, "quoteAsset": settings.MARKET_QUOTE_ASSET,
                    "symbols": [symbol for symbol in preferred if symbol in eligible], "isCustomized": saved is not None})
 

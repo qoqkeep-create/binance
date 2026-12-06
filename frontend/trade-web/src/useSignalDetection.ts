@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAccount, usePreference } from "./AccountProvider";
 import { getMarketGroups, type MarketRow } from "./lib/binance";
 import { marketRealtime } from "./lib/realtime";
-import { getSignalDetectionConfig, isSignalConfigurations, normalizeSignalIntervals, normalizeSignalTargetGroups, selectSignalTargets, type SignalConfigurations, type SignalDetectionConfig } from "./lib/signalConfig";
+import { fixedSignalPeriods, getSignalDetectionConfig, isSignalConfigurations, normalizeSignalIntervals, normalizeSignalTargetGroups, selectSignalTargets, type SignalConfigurations, type SignalDetectionConfig } from "./lib/signalConfig";
 import { useMarketWatchlist } from "./useMarketWatchlist";
 
 export function useSignalConfigurations() {
@@ -51,7 +51,8 @@ export function useSignalDetection(type: string) {
   const updateConfig = useCallback((patch: Partial<SignalDetectionConfig>) => {
     setConfigs((current) => {
       const previous = getSignalDetectionConfig(current, type);
-      const next = { ...current, [type]: { ...previous, ...patch, intervals: normalizeSignalIntervals(patch.intervals ?? previous.intervals), targetGroups: normalizeSignalTargetGroups(patch.targetGroups ?? previous.targetGroups) } };
+      const intervals = fixedSignalPeriods(type) ? previous.intervals : normalizeSignalIntervals(patch.intervals ?? previous.intervals);
+      const next = { ...current, [type]: { intervals, targetGroups: normalizeSignalTargetGroups(patch.targetGroups ?? previous.targetGroups) } };
       return isSignalConfigurations(next) ? next : current;
     });
   }, [setConfigs, type]);

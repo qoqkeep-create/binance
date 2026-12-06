@@ -1,5 +1,5 @@
 import type { MarketRow } from "./binance.js";
-import { SIGNAL_INTERVALS, SIGNAL_TYPES } from "./signals.js";
+import { EMA144_TOUCH_TYPE, SIGNAL_INTERVALS, SIGNAL_TYPES } from "./signals.js";
 
 export type SignalTargetGroup = "watchlist" | "top20" | "gainers" | "losers";
 
@@ -51,6 +51,10 @@ export function normalizeSignalIntervals(intervals: unknown): string[] {
   return ordered.length ? ordered : ["15m"];
 }
 
+export function fixedSignalPeriods(type: string): boolean {
+  return type === EMA144_TOUCH_TYPE;
+}
+
 export function normalizeSignalTargetGroups(value: unknown): SignalTargetGroup[] {
   const groups = Array.isArray(value) ? value.filter((group): group is SignalTargetGroup => targetGroups.has(group)) : [];
   return [...new Set(groups)];
@@ -64,6 +68,9 @@ export function isSignalConfigurations(value: unknown): value is SignalConfigura
 /** Return a fresh value so drafts and account changes cannot mutate saved defaults. */
 export function getSignalDetectionConfig(configs: unknown, type: string): SignalDetectionConfig {
   const config = signalTypes.has(type) && isRecord(configs) && Object.prototype.hasOwnProperty.call(configs, type) ? configs[type] : undefined;
+  if (fixedSignalPeriods(type)) {
+    return { intervals: [...SIGNAL_INTERVALS], targetGroups: isSignalDetectionConfig(config) ? normalizeSignalTargetGroups(config.targetGroups) : [] };
+  }
   if (isSignalDetectionConfig(config)) {
     return { intervals: normalizeSignalIntervals(config.intervals), targetGroups: normalizeSignalTargetGroups(config.targetGroups) };
   }
@@ -79,7 +86,7 @@ export function selectSignalTargets(
 ): MarketRow[] {
   if (group === "top20") return markets.top20;
   if (group === "gainers" || group === "losers") {
-    return [...markets.all].sort((a, b) => group === "gainers"
+    return markets.all.filter((row) => group === "gainers" ? row.priceChangePercent > 0 : row.priceChangePercent < 0).sort((a, b) => group === "gainers"
       ? b.priceChangePercent - a.priceChangePercent
       : a.priceChangePercent - b.priceChangePercent);
   }

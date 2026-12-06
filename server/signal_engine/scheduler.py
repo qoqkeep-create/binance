@@ -13,6 +13,7 @@ from apscheduler.executors.pool import ThreadPoolExecutor
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
+from django.conf import settings
 from django.db import close_old_connections
 
 from common.errors import safe_error_summary
@@ -129,6 +130,10 @@ def start_scheduler():
         max_instances=1,
         coalesce=True,
     )
+    if settings.SIGNAL_MONITOR_SOURCE_URL:
+        from signal_engine.monitor_targets import POLL_SECONDS, sync_targets
+        _scheduler.add_job(sync_targets, trigger=IntervalTrigger(seconds=POLL_SECONDS),
+                           id="signal_monitor_targets", next_run_time=now, max_instances=1, coalesce=True)
     _scheduler.add_job(
         SignalJobs().step,
         trigger=IntervalTrigger(seconds=1),

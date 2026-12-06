@@ -19,6 +19,7 @@ final class KlineChartHostView: UIView {
     private var candleMarkers: [ChartCandleMarker] = []
     private var candleMarkerExclusions: [CGRect] = []
     private var candleMarkerLabels: [String: UILabel] = [:]
+    private var visibleSignalLabel: String?
     private let errorLabel = UILabel()
     private let rendererHealth = MetalRendererHealth()
     private let interactionMetrics = ChartInteractionMetrics.standard
@@ -451,6 +452,13 @@ final class KlineChartHostView: UIView {
     }
 
     private func updateCandleMarkers() {
+        var signalLabel: String?
+        defer {
+            if visibleSignalLabel != signalLabel {
+                visibleSignalLabel = signalLabel
+                updateTimelineAccessibilityState()
+            }
+        }
         guard !isDisposed, !candleMarkers.isEmpty,
               let state = baseRenderState, let data = state.staticScene.crosshairData,
               let plot = data.panelLayout.pricePanel?.plot else {
@@ -467,8 +475,7 @@ final class KlineChartHostView: UIView {
             if marker.symbol == data.stream.symbol {
                 let candle: ChartCandle?
                 let slot: Int?
-                if let tail = state.liveTail.candle, data.reservesLiveSlot,
-                   tail.openTime <= marker.timestamp, marker.timestamp <= tail.closeTime {
+                if let tail = state.liveTail.candle, data.reservesLiveSlot, marker.matches(tail) {
                     candle = tail
                     slot = data.historyCount
                 } else if let index = marker.candleIndex(in: data.history.candles) {
@@ -489,9 +496,7 @@ final class KlineChartHostView: UIView {
             if let existing = candleMarkerLabels[marker.id] { label = existing }
             else {
                 label = UILabel()
-                label.font = .systemFont(ofSize: 7.5, weight: .bold)
                 label.textAlignment = .center
-                label.textColor = .white
                 label.layer.cornerRadius = 2
                 label.clipsToBounds = true
                 label.isAccessibilityElement = true
@@ -503,8 +508,13 @@ final class KlineChartHostView: UIView {
             label.text = marker.text
             label.accessibilityLabel = marker.accessibilityLabel
             let color = marker.color.resolved(for: appearance)
-            label.backgroundColor = UIColor(red: CGFloat(color.red), green: CGFloat(color.green),
+            let tint = UIColor(red: CGFloat(color.red), green: CGFloat(color.green),
                 blue: CGFloat(color.blue), alpha: CGFloat(color.alpha))
+            let isSignal = marker.style == .signalTriangle
+            if isSignal { signalLabel = marker.accessibilityLabel }
+            label.font = .systemFont(ofSize: isSignal ? 11 : 7.5, weight: .bold)
+            label.textColor = isSignal ? tint : .white
+            label.backgroundColor = isSignal ? .clear : tint
             label.frame = frame.offsetBy(dx: -candleMarkerContainer.frame.minX,
                 dy: -candleMarkerContainer.frame.minY)
         }
@@ -1513,9 +1523,8 @@ final class KlineChartHostView: UIView {
             }
             .prefix(16)
             .joined(separator: "，") ?? ""
-        accessibilityValue = indicators.isEmpty
-            ? position
-            : "\(position)；\(indicators)"
+        accessibilityValue = [position, visibleSignalLabel ?? "", indicators]
+            .filter { !$0.isEmpty }.joined(separator: "；")
     }
 
     @discardableResult

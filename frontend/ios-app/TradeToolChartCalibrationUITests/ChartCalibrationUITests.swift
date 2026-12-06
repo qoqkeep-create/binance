@@ -3033,6 +3033,25 @@ final class WebParityUITests: XCTestCase {
     capture("signals-retained-scroll")
   }
 
+  func testSignalCardCentersItsTriggerCandleAndShowsTriangle() {
+    launch("signals", ["--fixture-trend-signals", "--fixture-chart-signal"])
+    app.buttons["signals.period.5m"].tap()
+    let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "signals.card.trend:BTCUSDT:5m:")).firstMatch
+    XCTAssertTrue(card.waitForExistence(timeout: 8))
+    card.tap()
+
+    let chart = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "K线图")).firstMatch
+    let trigger = "历史；空头信号触发 K 线"
+    let focused = expectation(for: NSPredicate(format: "value BEGINSWITH %@", trigger), evaluatedWith: chart)
+    wait(for: [focused], timeout: 15)
+    capture("five-minute-trigger-triangle")
+    let hourly = app.buttons["chart-interval.1h"]
+    XCTAssertTrue(hourly.exists)
+    hourly.tap()
+    let markerHidden = expectation(for: NSPredicate(format: "NOT (value CONTAINS %@)", "信号触发 K 线"), evaluatedWith: chart)
+    wait(for: [markerHidden], timeout: 8)
+  }
+
   func testChartAccountFeedbackInBothAppearances() {
     for (options, name) in [([String](), "light"), (["--fixture-dark"], "dark")] {
       launch("market", options + ["--fixture-entry-ready", "--fixture-extra-leverage"])

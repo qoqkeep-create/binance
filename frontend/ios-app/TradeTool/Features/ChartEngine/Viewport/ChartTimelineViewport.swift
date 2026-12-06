@@ -443,6 +443,14 @@ struct ChartTimelineViewport: Hashable, Sendable {
         abs(trailingOffsetSlots) <= Self.latestTolerance
     }
 
+    func centered(on slot: Int, totalSlotCount: Int) -> ChartTimelineViewport {
+        let offset = Double(totalSlotCount - 1 - slot) + 0.5 - visibleSlotCount / 2
+        return ChartTimelineViewport(
+            validatedVisibleSlotCount: visibleSlotCount,
+            trailingOffsetSlots: offset
+        ).clamped(totalSlotCount: totalSlotCount)
+    }
+
     var containsLatestSlot: Bool {
         trailingOffsetSlots
             >= 0.5 - visibleSlotCount - Self.latestTolerance

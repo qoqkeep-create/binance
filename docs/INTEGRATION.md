@@ -17,6 +17,8 @@ Binance /private 用户流 -> Inbox -> 账户串行归并 / REST 对账 -> Outbo
 
 Web 终端与 iOS 并列放在 `frontend/trade-web/`。它不启动来源项目的 Flask 服务，使用现有 Django 用户和 `market_stream`：页面认证调用 `/api/auth/*`，偏好调用 `/api/web/settings`，行情快照调用 `/api/market/tickers|symbols|klines`，实时 ticker／K 线订阅 `/ws/v1`。浏览器 WebSocket 以 `bearer.<JWT>` subprotocol 完成鉴权，路径按 `/market/` 或 `/integrated/market/` 自动解析；原 Binance REST/WSS 不在浏览器运行。
 
+实时信号的扫描标的由 47.80.22.243（首尔服务器）从各账号的已保存配置合并。8.216.45.0（日本服务器）只同步标的集合，依据本机已收盘 K 线检测和记录；全市场行情及历史归档独立。周期由规则固定为 5m、15m、1h、4h、1D。
+
 Python 保留原交易业务、Decimal 精度、账户模式、绑定代际、原保护及结算口径。Java 的优势转为独立采集进程、账户事件流、持久化命令、账户串行执行和有界推送；运行时不再启动另一套 Java 交易引擎。
 
 K 线采集和持久化使用每周市值前 100 的活跃 USDT 永续名单，新增和退榜流程见[行情](market-data.md#每周市值前-100-与-k-线保留2026-12-05)。`1m` 连续 K 线每组最多 80 个订阅。盘中事件即时发布，ticker 与收线存储独立。收线 upsert，完整源桶聚合高周期。iOS 同时订阅 1m 与目标周期，沿用 Metal 图表的分钟合成及历史分页逻辑。

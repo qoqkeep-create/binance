@@ -1,6 +1,12 @@
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
+from unittest.mock import patch
+
+from market_stream.models import MarketWatchlist
+from market_stream.test_fixtures import publish_fixture_universe
+from signal_engine.constants import FIRST_TOUCH_TYPE, SIGNAL_INTERVALS
+from web.models import WebSettings
 
 
 class WebSettingsTests(TestCase):
@@ -40,22 +46,57 @@ class WebSettingsTests(TestCase):
             "st-macd-reversal": {"intervals": ["1h"], "targetGroups": ["watchlist"]},
         })
 
-    def test_ema144_touch_signal_config_supports_all_intervals(self):
+    def test_ema144_touch_signal_config_locks_all_intervals(self):
+        WebSettings.objects.create(user=self.first, settings={
+            "signalConfigs": {FIRST_TOUCH_TYPE: {"intervals": ["15m"], "targetGroups": ["watchlist"]}},
+        })
+        legacy = self.client.get("/api/web/settings").data["data"]["settings"]["signalConfigs"][FIRST_TOUCH_TYPE]
+        self.assertEqual(legacy["intervals"], list(SIGNAL_INTERVALS))
         response = self.client.patch("/api/web/settings", {
             "patch": {"signalConfigs": {"st-ema144-touch": {"intervals": ["15m"], "targetGroups": ["watchlist"]}}},
             "baseVersion": 0,
         }, format="json")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["data"]["settings"]["signalConfigs"], {
-            "st-ema144-touch": {"intervals": ["15m"], "targetGroups": ["watchlist"]},
+            "st-ema144-touch": {"intervals": list(SIGNAL_INTERVALS), "targetGroups": ["watchlist"]},
         })
-        # 多周期对 st-ema144-touch 同样有效（不再限定 15m）。
         multi = self.client.patch("/api/web/settings", {
-            "patch": {"signalConfigs": {"st-ema144-touch": {"intervals": ["1d", "4h", "15m", "1h", "5m"], "targetGroups": ["watchlist"]}}},
+            "patch": {"signalConfigs": {"st-macd-reversal": {"intervals": ["5m"], "targetGroups": ["watchlist"]}}},
             "baseVersion": 1,
         }, format="json")
         self.assertEqual(multi.status_code, 200)
-        self.assertEqual(multi.data["data"]["settings"]["signalConfigs"]["st-ema144-touch"]["intervals"], ["5m", "15m", "1h", "4h", "1d"])
+        self.assertEqual(multi.data["data"]["settings"]["signalConfigs"]["st-macd-reversal"]["intervals"], ["5m"])
+
+    @override_settings(SIGNAL_MONITOR_KEY="test-monitor-key")
+    def test_monitor_feed_uses_only_explicit_active_account_targets(self):
+        path = "/api/web/signal-monitor/targets"
+        self.assertEqual(self.client.get(path).status_code, 403)
+        machine = {"HTTP_X_SIGNAL_MONITOR_KEY": "test-monitor-key"}
+        publish_fixture_universe("BTCUSDT", "SOLUSDT", "ETHUSDT", "XRPUSDT")
+
+        def select(user, groups, version):
+            self.client.force_authenticate(user)
+            response = self.client.patch("/api/web/settings", {
+                "patch": {"signalConfigs": {FIRST_TOUCH_TYPE: {"targetGroups": groups}}},
+                "baseVersion": version,
+            }, format="json")
+            self.assertEqual(response.status_code, 200)
+
+        select(self.first, ["watchlist"], 0)
+        MarketWatchlist.objects.create(user=self.first, quote_asset="USDT", symbols=["SOLUSDT", "XRPUSDT"])
+        select(self.second, ["gainers"], 0)
+        with patch("web.signal_monitor.service.tickers", return_value=[
+            {"symbol": "BTCUSDT", "priceChangePercent24h": 2},
+            {"symbol": "SOLUSDT", "priceChangePercent24h": 1},
+            {"symbol": "ETHUSDT", "priceChangePercent24h": 0},
+            {"symbol": "XRPUSDT", "priceChangePercent24h": -2},
+        ]):
+            self.assertEqual(self.client.get(path, **machine).json()["data"]["symbols"], ["BTCUSDT", "SOLUSDT", "XRPUSDT"])
+            select(self.first, [], 1)
+            self.assertEqual(self.client.get(path, **machine).json()["data"]["symbols"], ["BTCUSDT", "SOLUSDT"])
+        self.second.is_active = False
+        self.second.save(update_fields=["is_active"])
+        self.assertEqual(self.client.get(path, **machine).json()["data"]["symbols"], [])
 
     def test_signal_watchlist_is_persisted_and_validated(self):
         saved = self.client.patch("/api/web/settings", {

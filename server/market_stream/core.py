@@ -7,6 +7,11 @@ INTERVAL_MS = {"1m": 60_000, "3m": 180_000, "5m": 300_000, "15m": 900_000, "30m"
 # Preserve the existing startup repair/warmup budget. Additional periods load on demand.
 PREWARM_INTERVALS = ("1m", "3m", "5m", "15m", "1h", "4h", "1d")
 PRICE_FIELDS = ("openPrice", "highPrice", "lowPrice", "closePrice", "volume", "quoteVolume")
+DEFAULT_WATCHLIST_BASES = ("BTC", "ETH", "SOL", "BNB", "XRP", "DOGE")
+
+
+def default_watchlist(quote_asset):
+    return [f"{base}{quote_asset}" for base in DEFAULT_WATCHLIST_BASES]
 
 
 def bucket_open_time(timestamp, interval):

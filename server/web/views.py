@@ -6,12 +6,18 @@ from common.request import request_data_mapping
 from common.response import fail, ok
 from web.models import WebSettings
 from web.serializers import SettingsPatchSerializer
+from signal_engine.constants import FIRST_TOUCH_TYPE, SIGNAL_INTERVALS
 from web.validation import SettingsValidationError, merge_settings
 
 
 def _payload(row):
+    settings = row.settings if isinstance(row.settings, dict) else {}
+    configs = settings.get("signalConfigs")
+    if isinstance(configs, dict) and isinstance(configs.get(FIRST_TOUCH_TYPE), dict):
+        rule = {**configs[FIRST_TOUCH_TYPE], "intervals": list(SIGNAL_INTERVALS)}
+        settings = {**settings, "signalConfigs": {**configs, FIRST_TOUCH_TYPE: rule}}
     return {
-        "settings": row.settings if isinstance(row.settings, dict) else {},
+        "settings": settings,
         "version": row.version,
         "updatedAt": row.updated_at.isoformat() if row.updated_at else timezone.now().isoformat(),
     }

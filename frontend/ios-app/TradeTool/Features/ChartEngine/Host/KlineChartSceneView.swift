@@ -74,6 +74,7 @@ final class KlineChartSceneController: ObservableObject {
   private var viewportOwner: ViewportOwner?
   private var viewportOwnerSlotCount = 0
   private var viewportOwnerNewestOpenTime: Int64?
+  private var focusedSignal: ChartCandleMarker?
   private var automaticallyFitsPrice = true
 
   func setAutomaticPriceFitting(_ enabled: Bool) {
@@ -99,6 +100,7 @@ final class KlineChartSceneController: ObservableObject {
     let viewport: ChartSceneViewport
     let timelineViewport: ChartTimelineViewport
     let priceViewport: ChartPriceViewport
+    var signalFocusTime: Int64? = nil
   }
 
   private struct RenderRequest {
@@ -107,13 +109,15 @@ final class KlineChartSceneController: ObservableObject {
     let viewport: ChartSceneViewport?
     let proposedTimelineViewport: ChartTimelineViewport?
     let proposedPriceViewport: ChartPriceViewport
+    let signalFocus: ChartCandleMarker?
   }
 
   func requestRender(
     frame: ChartDataFrame?,
     viewport: ChartSceneViewport?,
     proposedTimelineViewport: ChartTimelineViewport?,
-    proposedPriceViewport: ChartPriceViewport
+    proposedPriceViewport: ChartPriceViewport,
+    signalFocus: ChartCandleMarker? = nil
   ) {
     latestRenderRequestRevision &+= 1
     pendingRenderRequest = RenderRequest(
@@ -121,7 +125,8 @@ final class KlineChartSceneController: ObservableObject {
       frame: frame,
       viewport: viewport,
       proposedTimelineViewport: proposedTimelineViewport,
-      proposedPriceViewport: proposedPriceViewport
+      proposedPriceViewport: proposedPriceViewport,
+      signalFocus: signalFocus
     )
     startRenderLoopIfNeeded()
   }
@@ -183,12 +188,13 @@ final class KlineChartSceneController: ObservableObject {
     )
     let totalSlotCount = Self.totalSlotCount(frame)
     let newestOpenTime = Self.newestOpenTime(frame)
-    let timeline: ChartTimelineViewport
+    var timeline: ChartTimelineViewport
     let resolvedPriceViewport: ChartPriceViewport
     if viewportOwner != owner {
       viewportOwner = owner
       viewportOwnerSlotCount = totalSlotCount
       viewportOwnerNewestOpenTime = newestOpenTime
+      focusedSignal = nil
       priceViewport = .automatic
       resolvedPriceViewport = .automatic
       timeline = ChartTimelineViewport.latest(
@@ -214,6 +220,11 @@ final class KlineChartSceneController: ObservableObject {
       )
       viewportOwnerSlotCount = totalSlotCount
       viewportOwnerNewestOpenTime = newestOpenTime
+    }
+    if let marker = request.signalFocus, marker != focusedSignal, marker.symbol == frame.stream.symbol,
+       let slot = marker.candleIndex(in: frame.candles.history.candles) {
+      timeline = timeline.centered(on: slot, totalSlotCount: totalSlotCount)
+      focusedSignal = marker
     }
     if timelineViewport != timeline {
       timelineViewport = timeline
@@ -384,6 +395,7 @@ struct KlineChartSceneView: View {
   var onRetryLoading: () -> Void = {}
   var automaticallyFitsPrice = true
   var candleMarkers: [ChartCandleMarker] = []
+  var signalFocus: ChartCandleMarker? = nil
   var candleMarkerExclusions: [CGRect] = []
   var axisPriceLabels: [ChartAxisPriceLabel] = []
   var diagnostics: ChartLoadDiagnostics? = nil
@@ -519,7 +531,8 @@ struct KlineChartSceneView: View {
           frame: frame,
           viewport: viewport,
           proposedTimelineViewport: timeline,
-          proposedPriceViewport: priceViewport
+          proposedPriceViewport: priceViewport,
+          signalFocus: signalFocus
         )
       }
       .onDisappear {
@@ -564,7 +577,8 @@ struct KlineChartSceneView: View {
       ),
       viewport: viewport,
       timelineViewport: timelineViewport,
-      priceViewport: priceViewport
+      priceViewport: priceViewport,
+      signalFocusTime: signalFocus?.timestamp
     )
   }
 

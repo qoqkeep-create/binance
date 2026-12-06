@@ -11,6 +11,7 @@ import unicodedata
 
 from rest_framework import serializers
 from market_stream.core import is_market_symbol
+from signal_engine.constants import FIRST_TOUCH_TYPE, SIGNAL_INTERVALS as _SIGNAL_INTERVALS
 
 
 class SettingsValidationError(serializers.ValidationError):
@@ -126,12 +127,11 @@ def _validate_indicator_settings(value: object) -> dict:
     return result
 
 
-_SIGNAL_INTERVALS = ("5m", "15m", "1h", "4h", "1d")
 _SIGNAL_TARGET_GROUPS = {"watchlist", "top20", "gainers", "losers"}
 
 
 def _validate_signal_configs(value: object) -> dict:
-    if not isinstance(value, dict) or set(value) - {"ema-pullback", "st-ema-wick-pullback", "st-macd-reversal", "st-ema144-touch"}:
+    if not isinstance(value, dict) or set(value) - {"ema-pullback", "st-ema-wick-pullback", "st-macd-reversal", FIRST_TOUCH_TYPE}:
         raise SettingsValidationError("信号配置类型无效。")
     result = {}
     for signal_type, config in value.items():
@@ -157,6 +157,8 @@ def _validate_signal_configs(value: object) -> dict:
                     or any(not isinstance(group, str) or group not in _SIGNAL_TARGET_GROUPS for group in target_groups)):
                 raise SettingsValidationError("信号目标币种范围须为最多四个有效分组。")
             checked["targetGroups"] = list(dict.fromkeys(target_groups))
+        if signal_type == FIRST_TOUCH_TYPE:
+            checked["intervals"] = list(_SIGNAL_INTERVALS)
         result[signal_type] = checked
     return result
 

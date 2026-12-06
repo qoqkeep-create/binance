@@ -35,6 +35,7 @@ struct MarketChartView: View {
     @EnvironmentObject private var dashboard: DashboardViewModel
     @State private var selectedMarket: MarketSnapshot
     @State private var selectedInterval: MarketKlineInterval
+    @State private var signalMarker: ChartCandleMarker?
     @State private var showsSymbols = false
     @State private var pendingSymbol: String?
 
@@ -51,12 +52,15 @@ struct MarketChartView: View {
         apiClient: any APIClient,
         realtimeClient: RealtimeClient,
         initialInterval: MarketKlineInterval = .oneHour,
+        signalMarker: ChartCandleMarker? = nil,
         onClose: (() -> Void)? = nil,
         onStop: (() -> Void)? = nil,
         onShowPositions: ((PositionPage) -> Void)? = nil
     ) {
         _selectedMarket = State(initialValue: market)
         _selectedInterval = State(initialValue: initialInterval)
+        _signalMarker = State(initialValue: signalMarker)
+        self.signalInterval = initialInterval
         self.availableMarkets = availableMarkets
         self.apiClient = apiClient
         self.realtimeClient = realtimeClient
@@ -65,6 +69,8 @@ struct MarketChartView: View {
         self.onShowPositions = onShowPositions
     }
 
+    private let signalInterval: MarketKlineInterval
+
     var body: some View {
         MarketChartDetailView(
             market: selectedMarket,
@@ -72,6 +78,8 @@ struct MarketChartView: View {
             apiClient: apiClient,
             realtimeClient: realtimeClient,
             initialInterval: selectedInterval,
+            signalMarker: signalMarker,
+            signalInterval: signalInterval,
             onSelectMarket: selectMarket,
             onIntervalChange: { selectedInterval = $0 },
             onShowSymbols: { showsSymbols = true },
@@ -116,6 +124,7 @@ struct MarketChartView: View {
             return
         }
         selectedInterval = interval
+        signalMarker = nil
         selectedMarket = market
     }
 }
@@ -134,6 +143,8 @@ private struct MarketChartDetailView: View {
     @AppStorage(ChartIntervalPreferences.storageKey) private var favoriteIntervals = ChartIntervalPreferences.defaultValue
     @AppStorage("integrated.chart.autoFitPrice") private var automaticallyFitsPrice = true
     @StateObject private var viewModel: MarketChartViewModel
+    let signalMarker: ChartCandleMarker?
+    let signalInterval: MarketKlineInterval
     let availableMarkets: [MarketSnapshot]
     let onSelectMarket: (MarketSnapshot, MarketKlineInterval) -> Void
     let onIntervalChange: (MarketKlineInterval) -> Void
@@ -156,6 +167,8 @@ private struct MarketChartDetailView: View {
         apiClient: any APIClient,
         realtimeClient: RealtimeClient,
         initialInterval: MarketKlineInterval,
+        signalMarker: ChartCandleMarker?,
+        signalInterval: MarketKlineInterval,
         onSelectMarket: @escaping (
             MarketSnapshot,
             MarketKlineInterval
@@ -167,6 +180,8 @@ private struct MarketChartDetailView: View {
         onShowPositions: ((PositionPage) -> Void)?
     ) {
         self.availableMarkets = availableMarkets
+        self.signalMarker = signalMarker
+        self.signalInterval = signalInterval
         self.onSelectMarket = onSelectMarket
         self.onIntervalChange = onIntervalChange
         self.onShowSymbols = onShowSymbols
@@ -362,7 +377,9 @@ private struct MarketChartDetailView: View {
     }
 
     private var chart: some View {
-        ZStack {
+        let activeSignalMarker = viewModel.interval == signalInterval &&
+            viewModel.chartDataFrame?.stream.interval == signalInterval.rawValue ? signalMarker : nil
+        return ZStack {
             KlineChartSceneView(
                 frame: viewModel.chartDataFrame,
                 recoveryMessage: viewModel.recoveryState.message,
@@ -370,7 +387,9 @@ private struct MarketChartDetailView: View {
                 preservesPresentedChart: viewModel.preservesPresentedChart,
                 onRetryLoading: { Task { await viewModel.retryLoading() } },
                 automaticallyFitsPrice: automaticallyFitsPrice,
-                candleMarkers: ChartPositionEntryMarkers.markers(in: heldPositions, symbol: viewModel.market.symbol),
+                candleMarkers: ChartPositionEntryMarkers.markers(in: heldPositions, symbol: viewModel.market.symbol)
+                    + (activeSignalMarker.map { [$0] } ?? []),
+                signalFocus: activeSignalMarker,
                 candleMarkerExclusions: positionMarkerExclusions,
                 axisPriceLabels: axisPriceLabels,
                 diagnostics: viewModel.frameLoadDiagnostics,

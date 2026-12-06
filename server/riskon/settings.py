@@ -40,6 +40,8 @@ SIGNAL_MODULE_ONLY = os.getenv("SIGNAL_MODULE_ONLY", "false").lower() == "true"
 MARKET_UNIVERSE_SOURCE_URL = os.getenv("MARKET_UNIVERSE_SOURCE_URL", "").strip()
 # 信号配置写入共享密钥；首尔 nginx 反代 /v1/signal/config 时注入该头。
 SIGNAL_API_KEY = os.getenv("SIGNAL_API_KEY", "").strip()
+SIGNAL_MONITOR_KEY = os.getenv("SIGNAL_MONITOR_KEY", "").strip()
+SIGNAL_MONITOR_SOURCE_URL = os.getenv("SIGNAL_MONITOR_SOURCE_URL", "").strip()
 
 if SIGNAL_MODULE_ONLY:
     # 信号模块（日本独立行情探测机）：只安装行情采集、信号表与信号引擎，

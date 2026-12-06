@@ -162,13 +162,13 @@ struct ChartCrosshairLiveData: Sendable {
 }
 
 enum ChartCandleMarkerLayout {
-    /// Transform the anchor only; the square and its gap retain their point size when zooming.
+    /// Transform the anchor only; the marker and its gap retain their point size when zooming.
     static func frame(marker: ChartCandleMarker, candle: ChartCandle, baselineX: Double,
                       plot: ChartPanelRect, domain: ChartCrosshairValueDomain,
                       transform: ChartTimelineInteractionTransform, displayScale: Double,
                       boundaryTranslationPoints: Double = 0, avoiding exclusions: [CGRect] = []) -> CGRect? {
         guard displayScale.isFinite, displayScale > 0, plot.isValid, candle.isValid,
-              candle.openTime <= marker.timestamp, marker.timestamp <= candle.closeTime else { return nil }
+              marker.matches(candle) else { return nil }
         let x = transform.screenX(baselineX: baselineX) / displayScale + boundaryTranslationPoints
         let price = marker.placement == .above ? candle.highPrice : candle.lowPrice
         let anchorY = (Double(plot.top) + (domain.upper - price) / (domain.upper - domain.lower)

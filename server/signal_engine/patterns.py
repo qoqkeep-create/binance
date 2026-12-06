@@ -51,16 +51,14 @@ def monitored_symbols(symbols, now_ms):
     """Record entry into the monitored pool; a rejoined contract starts a new observation period."""
     monitor = _monitor(now_ms)
     members = set(symbols)
-    if not members:
-        return monitor.started_at_ms, {}
     if monitor.symbol_starts is not None and members == monitor.symbol_starts.keys():
         return monitor.started_at_ms, monitor.symbol_starts
     with transaction.atomic():
         monitor = PatternMonitoringStart.objects.select_for_update().get(pk=monitor.pk)
         previous = monitor.symbol_starts or {}
-        joined = monitor.started_at_ms if monitor.symbol_starts is None else now_ms
+        joined = monitor.started_at_ms if monitor.symbol_starts is None and not settings.SIGNAL_MONITOR_SOURCE_URL else now_ms
         starts = {symbol: previous.get(symbol, joined) for symbol in symbols}
-        if starts != previous:
+        if starts != monitor.symbol_starts:
             monitor.symbol_starts = starts
             monitor.save(update_fields=["symbol_starts"])
     return monitor.started_at_ms, starts

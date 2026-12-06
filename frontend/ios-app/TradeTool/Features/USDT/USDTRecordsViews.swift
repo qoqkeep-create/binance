@@ -11,7 +11,7 @@ struct USDTSignalsView: View {
   @State private var modelScope = ""
   @State private var nextRefreshAt = Date.distantPast
   @Environment(\.scenePhase) private var scenePhase
-  let openChart: (String, String) -> Void
+  let openChart: (String, String, ChartCandleMarker?) -> Void
 
   private var cards: [JSONValue] {
     guard modelScope == store.scope, store.mode == "ordinary" else { return [] }
@@ -43,7 +43,9 @@ struct USDTSignalsView: View {
           Rectangle().fill(WebTheme.border).frame(height: 1)
         }.accessibilityElement(children: .contain).accessibilityIdentifier("signals.header")
       if source == "external" {
-        ExternalSignalList(isVisible: isVisible, openChart: openChart).id(store.scope)
+        ExternalSignalList(isVisible: isVisible) { symbol, interval in
+          openChart(symbol, interval, nil)
+        }.id(store.scope)
       } else {
         if store.mode == "ordinary" {
           periodPicker(total: cards.count, counts: counts)
@@ -58,7 +60,7 @@ struct USDTSignalsView: View {
             }
             ForEach(visibleCards, id: \.signalIdentity) { row in
               Button {
-                openChart(row.value("symbol"), row.value("interval"))
+                openChart(row.value("symbol"), row.value("interval"), row.signalMarker)
               } label: {
                 signalCard(row)
               }.buttonStyle(.plain).accessibilityIdentifier("signals.card.\(row.signalIdentity)")
@@ -267,6 +269,15 @@ private struct ExternalSignalList: View {
 }
 
 private extension JSONValue {
+  var signalMarker: ChartCandleMarker? {
+    guard let openTime = Int64(value("trigger_open_time")), openTime > 0 else { return nil }
+    let isLong = value("direction") == "long"
+    return ChartCandleMarker(id: "chart-signal-trigger", symbol: value("symbol"), timestamp: openTime,
+      text: isLong ? "▲" : "▼", placement: isLong ? .below : .above,
+      color: .rgb(0xF0B90B), accessibilityLabel: isLong ? "多头信号触发 K 线" : "空头信号触发 K 线",
+      style: .signalTriangle)
+  }
+
   var signalIdentity: String {
     value("id", fallback: value("symbol") + ":" + value("interval") + ":" + value("signal_time"))
   }
@@ -354,7 +365,7 @@ final class USDTTrendSignalFeed: ObservableObject {
       let periodLabel = tags.isEmpty ? periodTitle : periodTitle + "·" + tags.joined(separator: "/")
       return .object(["id": .string(id), "symbol": .string(symbol), "direction": .string(direction),
         "interval": .string(period), "period_label": .string(periodLabel), "strategy": .string(name),
-        "signal_time": .string(time)])
+        "signal_time": .string(time), "trigger_open_time": row["trigger_open_time"] ?? .null])
     }
   }
 }

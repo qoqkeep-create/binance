@@ -102,9 +102,11 @@ def update_tickers(rows, *, emit=True):
     return current
 
 
-def tickers():
+def tickers(*, cached_only=False):
     current = cache.get("market:tickers")
     if not current:
+        if cached_only:
+            return []
         current = update_tickers(public_request("/fapi/v1/ticker/24hr"), emit=False)
     return sorted(current.values(), key=lambda row: row["quoteVolume24h"], reverse=True)
 

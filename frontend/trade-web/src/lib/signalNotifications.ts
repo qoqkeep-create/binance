@@ -1,10 +1,11 @@
 import { fetchRecentSignals, signalIdentity, signalsWithinRetentionWindow, type SignalRow } from "./signals.js";
-import { getSignalDetectionConfig, selectConfiguredSignalTargets } from "./signalConfig.js";
+import { getSignalDetectionConfig, selectConfiguredSignalTargets, type SignalTargetGroup } from "./signalConfig.js";
 import type { MarketRow } from "./binance.js";
 
 export interface SignalNotifyScope {
   intervals: string[];
   symbols: Set<string>;
+  targetGroups: SignalTargetGroup[];
 }
 
 export const NOTIFY_PREF_EVENT = "trade-web-signal-notify-pref";
@@ -24,7 +25,7 @@ export function buildSignalScopes(configs: unknown, markets: { all: MarketRow[];
   for (const type of types) {
     const config = getSignalDetectionConfig(configs, type);
     if (!config.targetGroups.length) continue;
-    scopes.set(type, { intervals: config.intervals, symbols: new Set(selectConfiguredSignalTargets(markets, watchlistSymbols, config.targetGroups).map((row) => row.symbol)) });
+    scopes.set(type, { intervals: config.intervals, targetGroups: config.targetGroups, symbols: new Set(selectConfiguredSignalTargets(markets, watchlistSymbols, config.targetGroups).map((row) => row.symbol)) });
   }
   return scopes;
 }
@@ -33,9 +34,9 @@ export function notifyIntervalKey(scopes: ReadonlyMap<string, SignalNotifyScope>
   return [...new Set([...scopes.values()].flatMap((scope) => scope.intervals))].join(",");
 }
 
-/** Stable across ticker price flushes so the polling effect does not restart every 500ms. */
+/** Only explicit configuration changes restart polling. Ticker membership can change mid-request. */
 export function notifyScopeKey(scopes: ReadonlyMap<string, SignalNotifyScope>): string {
-  return [...scopes.entries()].map(([type, scope]) => `${type}:${scope.intervals.join(",")}:${[...scope.symbols].sort().join(",")}`).join("|");
+  return [...scopes.entries()].map(([type, scope]) => `${type}:${scope.intervals.join(",")}:${[...scope.targetGroups].sort().join(",")}`).join("|");
 }
 
 export function inNotifyScope(row: SignalRow, scopes: ReadonlyMap<string, SignalNotifyScope>): boolean {

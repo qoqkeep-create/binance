@@ -34,7 +34,7 @@ def signal_list(request):
     interval = request.GET.get("interval", "1h")
     if interval not in ema.INTERVALS:
         return _json_fail(SIGNAL_INTERVAL_ERROR)
-    scope = ema.load_config()["scope"]
+    scope = "all" if settings.SIGNAL_MONITOR_SOURCE_URL else ema.load_config()["scope"]
     items = []
     if settings.SIGNAL_MODULE_ONLY:
         from signal_engine.patterns import recent_records

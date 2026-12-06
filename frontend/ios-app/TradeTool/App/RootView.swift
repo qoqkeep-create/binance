@@ -52,6 +52,7 @@ private struct MainAppView: View {
     @State private var isShowingMarketSettings = false
     @State private var selectedMarket: MarketSnapshot?
     @State private var selectedInterval: MarketKlineInterval = .oneHour
+    @State private var selectedSignalMarker: ChartCandleMarker?
     @State private var positionNavigation: PositionPageRequest?
     var body: some View {
         NavigationStack {
@@ -79,6 +80,7 @@ private struct MainAppView: View {
                     availableMarkets: container.dashboardViewModel.markets(onlyVisible: true),
                     apiClient: container.apiClient, realtimeClient: container.realtimeClient,
                     initialInterval: selectedInterval,
+                    signalMarker: selectedSignalMarker,
                     onStop: { container.dashboardViewModel.restoreRealtimeSubscriptions() },
                     onShowPositions: { page in
                         positionNavigation = PositionPageRequest(page: page)
@@ -88,6 +90,9 @@ private struct MainAppView: View {
             }
         }
         .background(BinanceTheme.navigationBackground)
+        .onChange(of: selectedMarket == nil) { _, isClosed in
+            if isClosed { selectedSignalMarker = nil }
+        }
         .ignoresSafeArea(.keyboard, edges: .bottom)
         .floatingPositionsOverlay()
         .environmentObject(container.dashboardViewModel)
@@ -163,8 +168,9 @@ private struct MainAppView: View {
     private var isSignalPageVisible: Bool {
         selectedTab == .signals && selectedMarket == nil && scenePhase == .active
     }
-    private func openChart(_ symbol: String, _ interval: String) {
+    private func openChart(_ symbol: String, _ interval: String, _ marker: ChartCandleMarker? = nil) {
         selectedInterval = MarketKlineInterval(rawValue: interval) ?? .oneHour
+        selectedSignalMarker = marker
         selectedMarket = container.dashboardViewModel.markets(onlyVisible: false).first { $0.symbol == symbol }
             ?? MarketSnapshot(symbol: symbol, quoteAsset: "USDT", price: 0, changePercent24h: 0, updatedAt: .now)
     }
@@ -174,7 +180,7 @@ private struct MainAppView: View {
 struct RetainedTradingPages<Foreground: View>: View {
     let selectedTab: AppTab
     var isChartOpen = false
-    let openChart: (String, String) -> Void
+    let openChart: (String, String, ChartCandleMarker?) -> Void
     var positionNavigation: PositionPageRequest? = nil
     @ViewBuilder let foreground: () -> Foreground
     @State private var hasVisitedPositions = false
@@ -185,7 +191,7 @@ struct RetainedTradingPages<Foreground: View>: View {
             foreground()
             if hasVisitedPositions || selectedTab == .positions {
                 USDTPositionsView(isVisible: selectedTab == .positions && !isChartOpen,
-                    onOpenChart: openChart, navigationRequest: positionNavigation)
+                    onOpenChart: { openChart($0, $1, nil) }, navigationRequest: positionNavigation)
                     .rootPageVisibility(isVisible: selectedTab == .positions)
             }
             if hasVisitedSignals || selectedTab == .signals {

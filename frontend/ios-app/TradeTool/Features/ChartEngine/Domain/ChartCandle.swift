@@ -23,6 +23,7 @@ struct KlineStreamEpoch: Hashable, Sendable {
 /// A fixed-size annotation attached to the candle containing an event time.
 struct ChartCandleMarker: Identifiable, Equatable, Sendable {
     enum Placement: Equatable, Sendable { case above, below }
+    enum Style: Equatable, Sendable { case badge, signalTriangle }
     static let sizePoints = 10.0
     static let gapPoints = 3.0
 
@@ -33,6 +34,12 @@ struct ChartCandleMarker: Identifiable, Equatable, Sendable {
     let placement: Placement
     let color: ChartColor
     let accessibilityLabel: String
+    var style: Style = .badge
+
+    func matches(_ candle: ChartCandle) -> Bool {
+        if style == .signalTriangle { return candle.openTime == timestamp }
+        return candle.openTime <= timestamp && timestamp <= candle.closeTime
+    }
 
     func candleIndex(in candles: [ChartCandle]) -> Int? {
         var lower = 0
@@ -43,7 +50,7 @@ struct ChartCandleMarker: Identifiable, Equatable, Sendable {
             else { upper = middle }
         }
         let index = lower - 1
-        guard index >= 0, timestamp <= candles[index].closeTime else { return nil }
+        guard index >= 0, matches(candles[index]) else { return nil }
         return index
     }
 }

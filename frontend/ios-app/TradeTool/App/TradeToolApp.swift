@@ -158,6 +158,15 @@ private struct ChartCalibrationFixtureView: View {
 }
 
 private struct ChartCalibrationFixtureAPIClient: APIClient {
+    private static let clockMilliseconds = Int64(Date.now.timeIntervalSince1970 * 1_000)
+
+    static func signalOpenTime(interval: String) -> Int64 {
+        let duration = milliseconds(for: interval)
+        let latest = clockMilliseconds / duration * duration
+        let barsAgo: Int64 = interval == "5m" ? 700 : interval == "1d" ? 2 : 12
+        return latest - barsAgo * duration
+    }
+
     func send<Response: Decodable>(
         _ request: APIRequest<Response>
     ) async throws -> Response {
@@ -189,9 +198,12 @@ private struct ChartCalibrationFixtureAPIClient: APIClient {
     }
 
     private func candles(interval: String) -> [MarketCandle] {
-        let intervalMilliseconds = milliseconds(for: interval)
-        let count = 500
-        let lastOpenTime: Int64 = 1_786_266_000_000
+        let intervalMilliseconds = Self.milliseconds(for: interval)
+        let signalFixture = ProcessInfo.processInfo.arguments.contains("--fixture-chart-signal")
+        let count = signalFixture ? 1_500 : 500
+        let lastOpenTime: Int64 = signalFixture
+            ? Self.clockMilliseconds / intervalMilliseconds * intervalMilliseconds
+            : 1_786_266_000_000
         let firstOpenTime = lastOpenTime
             - Int64(count - 1) * intervalMilliseconds
 
@@ -229,7 +241,7 @@ private struct ChartCalibrationFixtureAPIClient: APIClient {
         }
     }
 
-    private func milliseconds(for interval: String) -> Int64 {
+    static func milliseconds(for interval: String) -> Int64 {
         guard let value = MarketKlineInterval(rawValue: interval) else {
             return 3_600_000
         }
@@ -836,10 +848,13 @@ private struct ChartCalibrationFixtureAPIClient: APIClient {
           ? (["5m": ["BTCUSDT"], "15m": ["ETHUSDT", "SOLUSDT"], "4h": ["ETHUSDT"], "1d": ["ZECUSDT"]][period] ?? []) : []
         let items: [JSONValue] = symbols.enumerated().map { index, symbol in
           let multipliers: [Double] = period == "1d" ? [6, 3] : period == "4h" ? [3] : [6]
+          let duration = ChartCalibrationFixtureAPIClient.milliseconds(for: period)
+          let open = ChartCalibrationFixtureAPIClient.signalOpenTime(interval: period) - Int64(index) * duration
           return .object([
             "symbol": .string(symbol), "interval": .string(period), "direction": .string("short"),
             "name": .string("翻空首触 EMA55"), "signal_type": .string("st-ema144-touch"),
-            "trigger_time": .number((Date.now.timeIntervalSince1970 * 1000).rounded(.down) - Double(index * 60_000)),
+            "trigger_open_time": .number(Double(open)),
+            "trigger_time": .number(Double(open + duration - 1)),
             "supertrend_matches": .array(multipliers.map { .object(["multiplier": .number($0)]) }),
           ])
         }
@@ -1320,6 +1335,8 @@ private struct ChartCalibrationFixtureAPIClient: APIClient {
     @State private var fixtureMarketSearch = false
     @State private var fixtureMarketSettings = false
     @State private var fixtureSelectedMarket: MarketSnapshot?
+    @State private var fixtureChartInterval: MarketKlineInterval = .oneHour
+    @State private var fixtureSignalMarker: ChartCandleMarker?
     @State private var fixturePositionNavigation: PositionPageRequest?
     private var page: String {
       let args = ProcessInfo.processInfo.arguments
@@ -1341,11 +1358,15 @@ private struct ChartCalibrationFixtureAPIClient: APIClient {
         .navigationDestination(item: $fixtureSelectedMarket) { market in
           MarketChartView(market: market, availableMarkets: dashboard.markets(onlyVisible: true),
             apiClient: ChartCalibrationFixtureAPIClient(), realtimeClient: container.realtimeClient,
+            initialInterval: fixtureChartInterval, signalMarker: fixtureSignalMarker,
             onStop: { dashboard.restoreRealtimeSubscriptions() },
             onShowPositions: { page in
               fixturePositionNavigation = PositionPageRequest(page: page)
               fixtureSelectedMarket = nil; tab = .positions
             })
+        }
+        .onChange(of: fixtureSelectedMarket == nil) { _, isClosed in
+          if isClosed { fixtureSignalMarker = nil; fixtureChartInterval = .oneHour }
         }
       }
       .overlay(alignment: .bottomTrailing) {
@@ -1430,7 +1451,9 @@ private struct ChartCalibrationFixtureAPIClient: APIClient {
       case "trade": USDTTradeView()
       default:
         RetainedTradingPages(selectedTab: tab, isChartOpen: fixtureSelectedMarket != nil,
-          openChart: { symbol, _ in
+          openChart: { symbol, interval, marker in
+            fixtureChartInterval = MarketKlineInterval(rawValue: interval) ?? .oneHour
+            fixtureSignalMarker = marker
             fixtureSelectedMarket = dashboard.marketSnapshot(forSymbol: symbol)
           }, positionNavigation: fixturePositionNavigation) {
           switch tab {

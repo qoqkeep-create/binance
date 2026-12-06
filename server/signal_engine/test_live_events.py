@@ -15,7 +15,7 @@ from market_stream import service
 from market_stream.models import MarketCandle, MarketSymbol
 from market_stream.test_fast_path import IsolatedMarketRedisMixin
 from market_stream.test_fixtures import publish_fixture_universe
-from signal_engine import ema, live_queue, patterns
+from signal_engine import ema, live_queue, monitor_targets, patterns
 from signal_engine.first_touch import RULE_VERSION, SIGNAL_TYPE
 from signal_engine.models import PatternMonitoringStart, PatternScanState, PatternSignal
 from signal_engine.scan import LiveScanner
@@ -191,6 +191,30 @@ class LiveCloseTests(TestCase):
         with patch.object(patterns, "pending_series", side_effect=AssertionError("no new members")):
             worker.step()
         self.assertNotIn(add, worker.starts)
+
+    @override_settings(SIGNAL_MONITOR_SOURCE_URL="https://signals.example.org/targets",
+                       SIGNAL_MONITOR_KEY="test-monitor-key")
+    def test_account_target_sync_limits_live_detection_and_can_clear_every_target(self):
+        other = "OTHERUSDT"
+        publish_fixture_universe(self.key[0], other)
+        worker = LiveScanner()
+        worker.step()
+        self.assertEqual(worker.starts, {})
+        with patch.object(monitor_targets.requests, "get") as fetch:
+            fetch.return_value.status_code = 200
+            fetch.return_value.json.return_value = {"data": {"symbols": [self.key[0]]}}
+            self.assertTrue(monitor_targets.sync_targets())
+            live_queue.enqueue([(other, "5m"), (self.key[0], "5m")])
+            with patch.object(patterns, "advance_symbol", return_value=(0, None)) as advance:
+                worker.step()
+                self.assertEqual([call.args for call in advance.call_args_list], [(self.key[0], "5m")])
+            fetch.return_value.json.return_value = {"data": {"symbols": []}}
+            self.assertTrue(monitor_targets.sync_targets())
+            live_queue.enqueue([self.key])
+            with patch.object(patterns, "advance_symbol") as advance:
+                worker.step()
+                advance.assert_not_called()
+            self.assertEqual(PatternMonitoringStart.objects.get().symbol_starts, {})
 
     def test_retired_symbol_is_dropped_even_with_a_stale_scope_and_retry(self):
         retired = ("OTHERUSDT", "15m")

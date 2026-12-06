@@ -1,17 +1,12 @@
-import { FIRST_TOUCH_DESCRIPTION } from "./lib/signals";
+import { FIRST_TOUCH_DESCRIPTION, SIGNAL_INTERVAL_LABEL, SIGNAL_INTERVALS } from "./lib/signals";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Plus, RefreshCw, X } from "lucide-react";
-import type { SignalTargetGroup } from "./lib/signalConfig";
+import { LockKeyhole, Plus, RefreshCw, X } from "lucide-react";
+import { fixedSignalPeriods, type SignalTargetGroup } from "./lib/signalConfig";
 import { useSignalDetection } from "./useSignalDetection";
 import "./signal-configuration.css";
 
-const PERIODS = [
-  { value: "15m", label: "15 分钟" },
-  { value: "1h", label: "1 小时" },
-  { value: "4h", label: "4 小时" },
-  { value: "1d", label: "1 日" },
-] as const;
+const PERIODS = SIGNAL_INTERVALS.map((value) => ({ value, label: SIGNAL_INTERVAL_LABEL[value] }));
 
 const TARGET_GROUPS = [
   { value: "watchlist", label: "自选" },
@@ -36,8 +31,8 @@ export default function SignalConfiguration({ signalType, onOpenSymbol }: {
 }) {
   const { config, updateConfig, groups, loading, error, retry } = useSignalDetection(signalType);
   const [dialog, setDialog] = useState<"periods" | "targets" | null>(null);
-  const availablePeriods = PERIODS;
-  const selectedPeriods = availablePeriods.filter((period) => config.intervals.includes(period.value));
+  const fixed = fixedSignalPeriods(signalType);
+  const selectedPeriods = PERIODS.filter((period) => config.intervals.includes(period.value));
 
   return <section className="signal-configuration" aria-label="信号配置">
     <div className="signal-config-periods">
@@ -45,10 +40,12 @@ export default function SignalConfiguration({ signalType, onOpenSymbol }: {
         <h2>信号周期：</h2>
         <div className="signal-config-selected-periods" aria-label="已配置检测周期">
           {selectedPeriods.map((period) => <span className="signal-config-period" key={period.value}>{period.label}</span>)}
-          <button className="signal-config-add" type="button" aria-label="设置检测周期" title="设置检测周期" aria-haspopup="dialog" onClick={() => setDialog("periods")}><Plus size={15} aria-hidden="true" /></button>
+          <button className="signal-config-add" type="button" aria-label={fixed ? "查看规则固定周期" : "设置检测周期"} title={fixed ? "查看规则固定周期" : "设置检测周期"} aria-haspopup="dialog" onClick={() => setDialog("periods")}>
+            {fixed ? <LockKeyhole size={13} aria-hidden="true" /> : <Plus size={15} aria-hidden="true" />}
+          </button>
         </div>
       </div>
-      <p className="signal-config-description">{FIRST_TOUCH_DESCRIPTION}</p>
+      {fixed && <p className="signal-config-description">{FIRST_TOUCH_DESCRIPTION}</p>}
     </div>
     <section className="signal-config-scan" aria-label="扫描标的">
       <div className="signal-config-scan-heading">
@@ -80,18 +77,19 @@ export default function SignalConfiguration({ signalType, onOpenSymbol }: {
         })}
       </div>
     </section>
-    {dialog === "periods" && <SignalSelectionDialog key="periods" className="signal-period-dialog" title="设置检测周期" closeLabel="取消周期设置" options={availablePeriods} selected={config.intervals} minimumSelection={1} onConfirm={(intervals) => { updateConfig({ intervals }); setDialog(null); }} onClose={() => setDialog(null)} />}
+    {dialog === "periods" && <SignalSelectionDialog key="periods" className="signal-period-dialog" title={fixed ? "规则固定周期" : "设置检测周期"} closeLabel="关闭周期设置" options={PERIODS} selected={config.intervals} readOnly={fixed} minimumSelection={1} onConfirm={(intervals) => { updateConfig({ intervals }); setDialog(null); }} onClose={() => setDialog(null)} />}
     {dialog === "targets" && <SignalSelectionDialog<SignalTargetGroup> key="targets" className="signal-target-dialog" title="设置扫描标的" closeLabel="取消标的设置" options={TARGET_GROUPS} selected={config.targetGroups} onConfirm={(targetGroups) => { updateConfig({ targetGroups }); setDialog(null); }} onClose={() => setDialog(null)} />}
   </section>;
 }
 
-function SignalSelectionDialog<Value extends string>({ className, title, closeLabel, options, selected, minimumSelection = 0, onConfirm, onClose }: {
+function SignalSelectionDialog<Value extends string>({ className, title, closeLabel, options, selected, minimumSelection = 0, readOnly = false, onConfirm, onClose }: {
   className: string;
   title: string;
   closeLabel: string;
   options: readonly { value: Value; label: string }[];
   selected: readonly Value[];
   minimumSelection?: number;
+  readOnly?: boolean;
   onConfirm: (selected: Value[]) => void;
   onClose: () => void;
 }) {
@@ -109,6 +107,7 @@ function SignalSelectionDialog<Value extends string>({ className, title, closeLa
   }, []);
 
   const confirm = () => {
+    if (readOnly) { onClose(); return; }
     const next = options.filter((option) => draft.includes(option.value)).map((option) => option.value);
     if (next.length >= minimumSelection) onConfirm(next);
   };
@@ -121,13 +120,13 @@ function SignalSelectionDialog<Value extends string>({ className, title, closeLa
     <form onSubmit={(event) => { event.preventDefault(); confirm(); }}>
       <header><h2 id={titleId}>{title}</h2><button className="signal-selection-close" type="button" aria-label={closeLabel} onClick={onClose}><X size={17} aria-hidden="true" /></button></header>
       <div className="signal-selection-options">
-        {options.map((option) => <label key={option.value}><input type="checkbox" checked={draft.includes(option.value)} onChange={(event) => {
+        {options.map((option) => <label key={option.value}><input type="checkbox" checked={draft.includes(option.value)} disabled={readOnly} onChange={(event) => {
           const checked = event.currentTarget.checked;
           setDraft((current) => checked ? [...current, option.value] : current.filter((value) => value !== option.value));
         }} /><span>{option.label}</span></label>)}
       </div>
       {invalid && <p className="signal-selection-error" id={errorId} role="status">至少选择一个周期</p>}
-      <footer><button className="signal-selection-cancel" type="button" onClick={onClose}>取消</button><button className="signal-selection-confirm" type="submit" disabled={invalid}>确定</button></footer>
+      <footer>{!readOnly && <button className="signal-selection-cancel" type="button" onClick={onClose}>取消</button>}<button className="signal-selection-confirm" type="submit" disabled={invalid}>{readOnly ? "关闭" : "确定"}</button></footer>
     </form>
   </dialog>, document.body);
 }

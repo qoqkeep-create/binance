@@ -1,9 +1,9 @@
 """First qualifying touch of each target EMA on closed bars 1–30 after a Supertrend flip."""
 
+from signal_engine.constants import FIRST_TOUCH_TYPE as SIGNAL_TYPE
 from signal_engine.ema import FAST, INTERVAL_MS, MID, SLOW
 from signal_engine.indicators import Candle, EMAState, SupertrendState, SUPERTREND_MULTIPLIER, SUPERTREND_PERIOD, finite
 
-SIGNAL_TYPE = "st-ema144-touch"
 RULE_VERSION = "12"
 LOOKBACK = 30
 ALTERNATE_MULTIPLIER = 3

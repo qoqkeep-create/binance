@@ -3,7 +3,7 @@ import type { MarketRow } from "./lib/binance";
 import type { SignalConfigurations } from "./lib/signalConfig";
 import { SIGNAL_TYPES, readNotificationSignal, type SignalRow } from "./lib/signals";
 import {
-  NOTIFY_POLL_MS, buildSignalScopes, deliverNotifyRows, fetchScopedSignals, notifyIntervalKey, notifyScopeKey,
+  NOTIFY_POLL_MS, buildSignalScopes, deliverNotifyRows, fetchScopedSignals, inNotifyScope, notifyIntervalKey, notifyScopeKey,
   readNotifyEnabled, showSignalNotification, withNotifyTabLock,
 } from "./lib/signalNotifications";
 
@@ -56,7 +56,8 @@ export function useSignalNotifier({ enabled, markets, watchlistSymbols, configs,
         await withNotifyTabLock(async () => {
           if (!active()) return;
           try {
-            await deliverNotifyRows(rows, bootstrap, Date.now(), (row) => showSignalNotification(row, onOpenRef.current, active), active);
+            const visible = rows.filter((row) => inNotifyScope(row, scopesRef.current));
+            await deliverNotifyRows(visible, bootstrap, Date.now(), (row) => showSignalNotification(row, onOpenRef.current, active), active);
           } finally {
             bootstrap = false;
           }
