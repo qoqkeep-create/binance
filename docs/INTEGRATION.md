@@ -15,6 +15,8 @@ Binance /private 用户流 -> Inbox -> 账户串行归并 / REST 对账 -> Outbo
 原独立 APScheduler -------------------------------------> 原订单保护和维护
 ```
 
+「双周期逆势回踩」也由 8.216.45.0（日本服务器）计算。已收盘的 15 分钟 ST6 决定背景，3 分钟反向 Supertrend 翻转或 EMA 排列形成后，首次触及 3 分钟 EMA55 才生成信号。回算、实时检测与客户端共用实际触发 K 线时间。[规则细节](signals-and-notifications.md#双周期逆势回踩2026-12-06)
+
 Web 终端与 iOS 并列放在 `frontend/trade-web/`。它不启动来源项目的 Flask 服务，使用现有 Django 用户和 `market_stream`：页面认证调用 `/api/auth/*`，偏好调用 `/api/web/settings`，行情快照调用 `/api/market/tickers|symbols|klines`，实时 ticker／K 线订阅 `/ws/v1`。浏览器 WebSocket 以 `bearer.<JWT>` subprotocol 完成鉴权，路径按 `/market/` 或 `/integrated/market/` 自动解析；原 Binance REST/WSS 不在浏览器运行。
 
 实时信号的扫描标的由 47.80.22.243（首尔服务器）从各账号的已保存配置合并。8.216.45.0（日本服务器）只同步标的集合，依据本机已收盘 K 线检测和记录；全市场行情及历史归档独立。周期由规则固定为 5m、15m、1h、4h、1D。

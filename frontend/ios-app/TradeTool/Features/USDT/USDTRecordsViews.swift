@@ -354,7 +354,7 @@ final class USDTTrendSignalFeed: ObservableObject {
       let name = row.value("name", fallback: "")
       let time = row.value("trigger_time")
       let type = row.value("signal_type")
-      let isMultiframe = period == "3m" && type == "st-15m-3m-reversal" && row.value("rule_version") == "1"
+      let isMultiframe = period == "3m" && type == "st-15m-3m-reversal" && row.value("rule_version") == "2"
       guard isMultiframe || (type == "st-ema144-touch" && period != "3m") else { return nil }
       guard row.value("interval") == period,
         symbol.hasSuffix("USDT"), symbol.count > 4, ["long", "short"].contains(direction),
@@ -588,8 +588,8 @@ private let signalRuleGroups: [(String, [String])] = [
   (
     "双周期逆势回踩",
     [
-      "15 分钟 ST6 为空时，识别 3 分钟 EMA21 > EMA55 > EMA144 首次排列，或 ST6 翻多后首次触及 EMA55。",
-      "15 分钟 ST6 为多时按相反方向判断。两个周期均使用收线，同一根满足两项只显示一次。",
+      "15 分钟 ST6 为多时，3 分钟 ST6 翻空或 EMA21 < EMA55 < EMA144 首次成立后，等待后续第一根触及 3 分钟 EMA55 的已收盘 K 线。",
+      "15 分钟 ST6 为空时反向判断。影线触及有效，同根命中只显示一次。",
     ]
   ),
   (

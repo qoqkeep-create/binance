@@ -854,7 +854,7 @@ private struct ChartCalibrationFixtureAPIClient: APIClient {
             "symbol": .string(symbol), "interval": .string(period), "direction": .string("short"),
             "name": .string(period == "3m" ? "空头 · EMA55 首次回踩" : "翻空首触 EMA55"),
             "signal_type": .string(period == "3m" ? "st-15m-3m-reversal" : "st-ema144-touch"),
-            "rule_version": .string(period == "3m" ? "1" : "12"),
+            "rule_version": .string(period == "3m" ? "2" : "12"),
             "trigger_open_time": .number(Double(open)),
             "trigger_time": .number(Double(open + duration - 1)),
             "supertrend_matches": .array(multipliers.map { .object(["multiplier": .number($0)]) }),

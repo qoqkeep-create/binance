@@ -1,8 +1,6 @@
-"""3m EMA alignment and pullback signals against the closed 15m trend."""
+"""3m EMA55 retests against the closed 15m trend."""
 
 from datetime import timedelta
-
-from django.conf import settings
 
 from market_stream.core import INTERVAL_MS
 from market_stream.models import MarketCandle
@@ -10,7 +8,7 @@ from signal_engine.constants import REVERSAL_BACKGROUND, REVERSAL_INTERVAL, REVE
 from signal_engine.ema import FAST, MID, SLOW
 from signal_engine.indicators import Candle, EMAState, SupertrendState, SUPERTREND_MULTIPLIER, SUPERTREND_PERIOD
 
-RULE_VERSION = "1"
+RULE_VERSION = "2"
 DURATION = INTERVAL_MS[REVERSAL_INTERVAL]
 BACKGROUND_DURATION = INTERVAL_MS[REVERSAL_BACKGROUND]
 DAY_MS = timedelta(days=1) // timedelta(milliseconds=1)
@@ -34,6 +32,7 @@ class MultiframeReversalDetector:
         self.previous_direction = None
         self.background_direction = None
         self.alignment_signaled = False
+        self.alignment_time = None
         self.flip_time = None
 
     def prepare(self, rows):
@@ -90,6 +89,7 @@ class MultiframeReversalDetector:
         background = self.background.get(background_time)
         if background != self.background_direction:
             self.alignment_signaled = False
+            self.alignment_time = None
             self.flip_time = None
         self.background_direction = background
         desired = {"up": "down", "down": "up"}.get(background)
@@ -105,29 +105,40 @@ class MultiframeReversalDetector:
             self.flip_time = None
         elif previous_direction == background:
             self.flip_time = candle.open_time
+
+        if alignment != desired:
+            self.alignment_time = None
+        elif not self.alignment_signaled and previous_alignment not in (None, desired):
+            self.alignment_time = candle.open_time
+
+        if mid is None or not candle.low <= mid <= candle.high:
+            return None
+
         reasons = []
-        if not self.alignment_signaled and alignment == desired and previous_alignment not in (None, desired):
+        alignment_time = self.alignment_time
+        if alignment_time is not None and candle.open_time > alignment_time:
             reasons.append("ema_alignment")
             self.alignment_signaled = True
+            self.alignment_time = None
         flip = self.flip_time
-        if flip is not None and candle.open_time > flip and mid is not None and candle.low <= mid <= candle.high:
+        if flip is not None and candle.open_time > flip:
             reasons.append("ema55_retest")
             self.flip_time = None
         if not reasons:
             return None
 
         is_long = desired == "up"
-        labels = {"ema_alignment": "EMA 首次排列", "ema55_retest": "EMA55 首次回踩"}
         return {
             "symbol": self.symbol, "interval": self.interval, "direction": "long" if is_long else "short",
             "signal_type": REVERSAL_TYPE, "rule_version": RULE_VERSION,
-            "name": ("多头 · " if is_long else "空头 · ") + "、".join(labels[reason] for reason in reasons),
-            "level": MID if "ema55_retest" in reasons else SLOW, "score": 100, "price": candle.close,
+            "name": ("多头" if is_long else "空头") + " · EMA55 首次回踩",
+            "level": MID, "touch_levels": [MID], "score": 100, "price": candle.close,
             "trigger_open_time": candle.open_time, "trigger_time": candle.close_time,
             "background_interval": REVERSAL_BACKGROUND, "background_direction": background,
             "background_open_time": background_time, "background_close_time": background_time + BACKGROUND_DURATION - 1,
             "reasons": reasons, "ema21": fast, "ema55": mid, "ema144": slow,
             **({"supertrend_flip_time": flip} if "ema55_retest" in reasons else {}),
+            **({"ema_alignment_time": alignment_time} if "ema_alignment" in reasons else {}),
             "ohlc": {"open": candle.open, "high": candle.high, "low": candle.low, "close": candle.close},
             "parameters": {"emaFast": FAST, "emaMid": MID, "emaSlow": SLOW,
                            "supertrendPeriod": SUPERTREND_PERIOD, "supertrendMultiplier": SUPERTREND_MULTIPLIER},
@@ -135,7 +146,7 @@ class MultiframeReversalDetector:
 
     def to_state(self):
         keys = ("symbol", "interval", "last_open_time", "previous_alignment", "previous_direction",
-                "background_direction", "alignment_signaled", "flip_time")
+                "background_direction", "alignment_signaled", "alignment_time", "flip_time")
         return {**{key: getattr(self, key) for key in keys}, "rule_version": RULE_VERSION,
                 "emas": [ema.to_state() for ema in self.emas], "supertrend": self.supertrend.to_state()}
 
@@ -145,7 +156,7 @@ class MultiframeReversalDetector:
             raise ValueError("双周期信号版本不匹配")
         detector = cls(state["symbol"], state["interval"])
         for key in ("last_open_time", "previous_alignment", "previous_direction", "background_direction",
-                    "alignment_signaled", "flip_time"):
+                    "alignment_signaled", "alignment_time", "flip_time"):
             setattr(detector, key, state[key])
         detector.emas = [EMAState.from_state(ema) for ema in state["emas"]]
         detector.supertrend = SupertrendState.from_state(state["supertrend"])

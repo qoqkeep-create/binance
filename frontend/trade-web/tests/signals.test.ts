@@ -18,13 +18,19 @@ const intervalOf = (input: RequestInfo | URL) => new URL(String(input), "https:/
 {
   const stamp = 1_800_000_000_000;
   const raw = { ...row("BTCUSDT", "3m", stamp + 179_999, "st-15m-3m-reversal"),
-    trigger_open_time: stamp, rule_version: "1", reasons: ["ema_alignment", "ema55_retest"] };
+    trigger_open_time: stamp, rule_version: "2", level: 55, ema55: 101, reasons: ["ema_alignment", "ema55_retest"] };
   const signal = readNotificationSignal(raw);
   assert(signal, "dual timeframe notifications must be recognized");
   equal(signalPeriodLabel(signal), "3m·ST6", "dual timeframe signal uses its trigger period");
   equal(signalRowToMarker(signal), { time: stamp / 1000, price: 98, position: "below-candle", shape: "triangle-up" },
     "dual timeframe signal marks the exact 3m candle");
   equal(signal.reasons, ["ema_alignment", "ema55_retest"], "merged trigger reasons survive validation");
+  equal(readNotificationSignal(signal), signal, "a normalized notification can be reopened");
+  assert(!readNotificationSignal({ ...raw, rule_version: "1" }), "superseded dual timeframe rows are hidden");
+  let rejectedWithoutTouch = false;
+  try { readNotificationSignal({ ...raw, ema55: 102, reasons: ["ema_alignment"] }); }
+  catch { rejectedWithoutTouch = true; }
+  assert(rejectedWithoutTouch, "a dual timeframe signal requires an EMA55 touch");
 }
 
 {

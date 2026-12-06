@@ -18,29 +18,32 @@ SYMBOL = "BTCUSDT"
 
 def bar(index, low=99, high=101):
     stamp = START + index * DURATION
-    return stamp, 100, high, low, 100, stamp + DURATION - 1
+    close = min(high, max(low, 100))
+    return stamp, close, high, low, close, stamp + DURATION - 1
 
 
 class DetectorTests(SimpleTestCase):
     def trigger(self, background, desired, old_emas, mixed, new_emas):
         detector = MultiframeReversalDetector(SYMBOL, "3m")
-        rows = [bar(0), bar(1), bar(2), bar(3), bar(4)]
+        rows = [bar(0), bar(1), bar(2, low=101, high=102), bar(3), bar(4)]
         for row in rows:
             detector.background[background_open_time(row[-1])] = background
         now = rows[-1][-1] + 1
         with (
             patch.object(detector.supertrend, "feed", side_effect=[(99, background), *[(99, desired)] * 4]),
-            patch.object(detector.emas[0], "feed", side_effect=[old_emas[0], mixed[0], new_emas[0], mixed[0], new_emas[0]]),
+            patch.object(detector.emas[0], "feed", side_effect=[old_emas[0], mixed[0], *[new_emas[0]] * 3]),
             patch.object(detector.emas[1], "feed", return_value=100),
-            patch.object(detector.emas[2], "feed", side_effect=[old_emas[2], mixed[2], new_emas[2], mixed[2], new_emas[2]]),
+            patch.object(detector.emas[2], "feed", side_effect=[old_emas[2], mixed[2], *[new_emas[2]] * 3]),
         ):
             self.assertIsNone(detector.feed(rows[0], now_ms=now))
             self.assertIsNone(detector.feed(rows[1], now_ms=now))
             self.assertIsNone(detector.feed(rows[2], now_ms=rows[2][-1]))
-            hit = detector.feed(rows[2], now_ms=now)
+            self.assertIsNone(detector.feed(rows[2], now_ms=now))
+            hit = detector.feed(rows[3], now_ms=now)
             self.assertEqual(hit["reasons"], ["ema_alignment", "ema55_retest"])
             self.assertEqual(hit["supertrend_flip_time"], rows[1][0])
-            self.assertEqual(detector.feed(rows[2], now_ms=now), None)
+            self.assertEqual(hit["ema_alignment_time"], rows[2][0])
+            self.assertEqual((hit["level"], hit["touch_levels"]), (55, [55]))
             self.assertIsNone(detector.feed(rows[3], now_ms=now))
             self.assertIsNone(detector.feed(rows[4], now_ms=now))
             self.assertEqual(hit["background_open_time"], START - BACKGROUND_DURATION)
@@ -49,6 +52,30 @@ class DetectorTests(SimpleTestCase):
     def test_mirror_merges_two_triggers_and_consumes_first_valid_conditions(self):
         self.assertEqual(self.trigger("down", "up", (99, 100, 101), (100, 100, 99), (101, 100, 99))["direction"], "long")
         self.assertEqual(self.trigger("up", "down", (101, 100, 99), (100, 100, 101), (99, 100, 101))["direction"], "short")
+
+    def test_each_setup_can_trigger_on_the_next_ema55_touch(self):
+        for reason, fast, directions in (
+            ("ema_alignment", [101, 99, 99, 99], ["up"] * 4),
+            ("ema55_retest", [101] * 4, ["up", "down", "down", "down"]),
+        ):
+            with self.subTest(setup=reason):
+                detector = MultiframeReversalDetector(SYMBOL, "3m")
+                rows = [bar(0), bar(1), bar(2, low=97, high=99), bar(3, low=97, high=100)]
+                detector.background[START - BACKGROUND_DURATION] = "up"
+                now = rows[-1][-1] + 1
+                with (
+                    patch.object(detector.supertrend, "feed", side_effect=[(100, trend) for trend in directions]),
+                    patch.object(detector.emas[0], "feed", side_effect=fast),
+                    patch.object(detector.emas[1], "feed", return_value=100),
+                    patch.object(detector.emas[2], "feed", return_value=101),
+                ):
+                    for row in rows[:3]:
+                        self.assertIsNone(detector.feed(row, now_ms=now))
+                    hit = detector.feed(rows[3], now_ms=now)
+                    self.assertEqual(hit["reasons"], [reason])
+                    self.assertEqual(hit["direction"], "short")
+                    self.assertEqual(hit["trigger_open_time"], rows[3][0])
+                    self.assertEqual(hit["ema55"], hit["ohlc"]["high"])
 
     def test_background_boundary_includes_only_a_closed_fifteen_minute_bar(self):
         self.assertEqual(background_open_time(bar(3)[-1]), START - BACKGROUND_DURATION)

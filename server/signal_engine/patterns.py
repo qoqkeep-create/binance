@@ -203,7 +203,8 @@ def advance_symbol(symbol, interval, *, now_ms=None, live_since=None, observing_
                 if not fresh and PatternSignal.objects.filter(**identity, trigger_open_time=stamp).exists():
                     continue
                 _, inserted = PatternSignal.objects.update_or_create(
-                    **identity, flip_open_time=hit.get("supertrend_flip_time", stamp), trigger_open_time=stamp,
+                    **identity, flip_open_time=hit.get("supertrend_flip_time", hit.get("ema_alignment_time", stamp)),
+                    trigger_open_time=stamp,
                     defaults={"live_since": live_since, "trigger_time": hit["trigger_time"], "payload": hit})
                 created += int(inserted)
         if not advanced:
