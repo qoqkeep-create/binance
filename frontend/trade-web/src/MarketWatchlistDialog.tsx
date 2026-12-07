@@ -55,7 +55,7 @@ export default function MarketWatchlistDialog({ mode = "watchlist", markets, sym
 
   const searching = loading || (excluding && !!normalized && catalog === null && !markets.length);
   const full = excluding && symbols.length >= MAX_EXCLUDED_SYMBOLS;
-  return createPortal(<dialog ref={dialogRef} className={`market-watchlist-dialog${excluding ? " market-exclusion-dialog" : ""}`} aria-labelledby="market-watchlist-title" onCancel={(event) => { event.preventDefault(); onClose(); }} onClick={(event) => {
+  return createPortal(<dialog ref={dialogRef} className={`market-watchlist-dialog ${excluding ? "market-exclusion-dialog" : "market-favorites-dialog"}`} aria-labelledby="market-watchlist-title" onCancel={(event) => { event.preventDefault(); onClose(); }} onClick={(event) => {
     if (event.target !== event.currentTarget) return;
     const rect = event.currentTarget.getBoundingClientRect();
     if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose();
