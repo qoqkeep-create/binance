@@ -386,6 +386,7 @@ def adopt_entry_execution(
     )
     created = False
     size_changed = False
+    strategy_bound = False
     with transaction.atomic():
         order = (
             Order.objects.select_for_update()
@@ -417,7 +418,6 @@ def adopt_entry_execution(
                 status=0,
                 current_stop_price=stop_loss_price,
                 estimated_total_fee=estimated_total_fee,
-                strategy_status=Order.STRATEGY_STATUS_RUNNING if has_strategy else Order.STRATEGY_STATUS_UNBOUND,
             )
             created = True
             size_changed = True
@@ -446,7 +446,10 @@ def adopt_entry_execution(
                     strategy_config=strategy_config,
                 )
                 order.strategy_snapshot_id = snapshot.id
-                order.save(update_fields=["strategy_snapshot_id"])
+                if order.strategy_status == Order.STRATEGY_STATUS_UNBOUND:
+                    order.strategy_status = Order.STRATEGY_STATUS_RUNNING
+                order.save(update_fields=["strategy_snapshot_id", "strategy_status"])
+                strategy_bound = True
                 OrderStrategyLog.objects.create(
                     order=order,
                     snapshot=snapshot,
@@ -488,7 +491,7 @@ def adopt_entry_execution(
         limit_order.binance_stop_market_order_id = order.binance_stop_market_order_id
         limit_order.save(update_fields=["binance_stop_order_id", "binance_stop_market_order_id", "updated_at"])
 
-    if snapshot and size_changed and resolved_pos_mode:
+    if snapshot and (size_changed or strategy_bound) and resolved_pos_mode:
         try:
             _rebuild_take_profit_for_remaining_position(
                 client,

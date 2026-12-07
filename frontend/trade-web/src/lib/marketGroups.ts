@@ -8,8 +8,21 @@ export const MARKET_GROUPS = [
 export type MarketGroup = typeof MARKET_GROUPS[number][0];
 export type DailyRanges = Record<string, { high: string; low: string }>;
 export type RankedMarketRow = MarketRow & { rangeDistance?: number };
+export type MarketGroups = { top20: MarketRow[]; all: MarketRow[] };
 
 export const isMarketGroup = (value: unknown): value is MarketGroup => MARKET_GROUPS.some(([group]) => group === value);
+
+export function rankMarketCap(rows: MarketRow[]): MarketRow[] {
+  return rows.filter((row) => row.rank !== undefined)
+    .sort((a, b) => a.rank! - b.rank!)
+    .slice(0, 20).map((row, index) => ({ ...row, rank: index + 1 }));
+}
+
+export function filterExcludedMarkets(groups: MarketGroups, excluded: ReadonlySet<string>): MarketGroups {
+  if (!excluded.size) return groups;
+  const all = groups.all.filter((row) => !excluded.has(row.symbol));
+  return { all, top20: rankMarketCap(all) };
+}
 
 export function rankNearDailyExtreme(rows: MarketRow[], ranges: DailyRanges, group: "nearHigh" | "nearLow"): RankedMarketRow[] {
   return rows.flatMap((row) => {

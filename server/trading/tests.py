@@ -348,6 +348,16 @@ class TradingApiTests(APITestCase):
 
     def test_maker_fill_promotes_read_time_external_projection_without_duplicate(self):
         request = self._create_maker_request()
+        intent = request.request_payload["_execution_intent"]
+        intent.update(
+            strategy_id=str(self.strategy.pk),
+            strategy_name="1R保本",
+            strategy_config=[
+                {"profitRR": 1, "reducePosition": 0, "stopLossType": "absoluteRR", "stopLossAbsoluteRR": 0},
+                {"profitRR": 1.5, "reducePosition": 80, "stopLossType": "fixedRR", "stopLossRR": 1},
+            ],
+        )
+        request.save(update_fields=["request_payload"])
         projected = Order.objects.create(
             user=self.user,
             api_key_fingerprint=None,
@@ -376,19 +386,30 @@ class TradingApiTests(APITestCase):
             filled_size=Decimal("1"),
             average_price=Decimal("100"),
         )
+        exchange = MagicMock()
         with (
             patch("trading.views._extract_instrument", return_value={"ctVal": "1"}),
             patch("trading.views._resolve_entry_stop_protection", return_value=(None, None)),
             patch("trading.views._invalidate_position_list_cache"),
             patch("trading.services._converge_stop_loss_order"),
+            patch("trading.services._rebuild_take_profit_for_remaining_position") as rebuild_take_profit,
         ):
             adopted = _adopt_maker_fill(
                 user=request_like.user,
                 trading_mode="ordinary",
                 account=account,
                 open_request=request,
-                intent=request.request_payload["_execution_intent"],
-                client=MagicMock(),
+                intent=intent,
+                client=exchange,
+                execution=execution,
+            )
+            replay = _adopt_maker_fill(
+                user=request_like.user,
+                trading_mode="ordinary",
+                account=account,
+                open_request=request,
+                intent=intent,
+                client=exchange,
                 execution=execution,
             )
 
@@ -398,8 +419,19 @@ class TradingApiTests(APITestCase):
         self.assertEqual(projected.position_origin, Order.ORIGIN_WEB)
         self.assertIsNone(projected.external_active_key)
         self.assertEqual(projected.binance_order_id, "maker-order-1")
+        self.assertEqual(projected.strategy_status, Order.STRATEGY_STATUS_RUNNING)
+        self.assertEqual(replay.strategy_snapshot_id, projected.strategy_snapshot_id)
+        self.assertEqual(OrderStrategySnapshot.objects.filter(order=projected).count(), 1)
+        rebuild_take_profit.assert_called_once()
         request.refresh_from_db()
         self.assertEqual(request.order_id, projected.pk)
+        exchange.get_mark_price_candles.return_value = {"data": [["0", "110", "112", "109", "111"]]}
+        with patch("trading.services._move_stop_loss", return_value=True) as move:
+            _process_single_strategy_order(projected, exchange_context={
+                "client": exchange, "pos_mode": "long_short_mode", "positions": [],
+            })
+        move.assert_called_once_with(exchange, projected, Decimal("100"), Decimal("111"),
+                                     pos_mode="long_short_mode", positions=[])
 
     def _adopted_maker_order(self, request, *, size="0.4"):
         order = Order.objects.create(
@@ -422,6 +454,40 @@ class TradingApiTests(APITestCase):
         request.order_id = order.pk
         request.save(update_fields=["order_id"])
         return order
+
+    def test_maker_fill_replay_keeps_detached_strategy_inactive(self):
+        request = self._create_maker_request()
+        order = self._adopted_maker_order(request, size="1")
+        order.strategy_status = Order.STRATEGY_STATUS_CANCELLED
+        order.current_stop_price = Decimal("100.01")
+        order.save(update_fields=["strategy_status", "current_stop_price"])
+        config = [{"profitRR": 1, "reducePosition": 0, "stopLossType": "absoluteRR", "stopLossAbsoluteRR": 0}]
+        OrderStrategySnapshot.objects.create(
+            order=order, user=self.user, strategy_id=str(self.strategy.pk),
+            strategy_name="1R保本", strategy_config=config,
+        )
+        intent = {
+            **request.request_payload["_execution_intent"], "strategy_id": str(self.strategy.pk),
+            "strategy_name": "1R保本", "strategy_config": config,
+        }
+        with (
+            patch("trading.views._resolve_entry_stop_protection", return_value=(None, None)),
+            patch("trading.views._invalidate_position_list_cache"),
+            patch("trading.services._converge_stop_loss_order"),
+            patch("trading.services._rebuild_take_profit_for_remaining_position") as rebuild_take_profit,
+        ):
+            _adopt_maker_fill(
+                user=self.user, trading_mode="ordinary", account=SimpleNamespace(api_key_fingerprint=""),
+                open_request=request, intent=intent, client=MagicMock(), instrument={"ctVal": "1"},
+                execution=SimpleNamespace(has_fill=True, order_id=request.binance_order_id,
+                                          filled_size=order.size, average_price=order.open_price),
+            )
+        order.refresh_from_db()
+        self.assertEqual(order.strategy_status, Order.STRATEGY_STATUS_CANCELLED)
+        self.assertIsNone(order.strategy_snapshot_id)
+        self.assertEqual(order.current_stop_price, Decimal("100.01"))
+        self.assertEqual(OrderStrategySnapshot.objects.filter(order=order).count(), 1)
+        rebuild_take_profit.assert_not_called()
 
     def test_maker_status_reports_pending_while_partial_remainder_live(self):
         request = self._create_maker_request()

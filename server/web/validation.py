@@ -10,7 +10,7 @@ import re
 import unicodedata
 
 from rest_framework import serializers
-from market_stream.core import is_market_symbol
+from market_stream.core import MAX_EXCLUDED_SYMBOLS, is_market_symbol
 from signal_engine.constants import FIRST_TOUCH_TYPE, REVERSAL_INTERVAL, REVERSAL_TYPE, SIGNAL_INTERVALS as _SIGNAL_INTERVALS
 
 
@@ -172,6 +172,14 @@ def _validate_signal_watchlist(value: object) -> list[str]:
     return list(dict.fromkeys(entry.strip() for entry in value))[:300]
 
 
+def _validate_excluded_symbols(value: object) -> list[str]:
+    if not isinstance(value, list) or len(value) > MAX_EXCLUDED_SYMBOLS or any(
+        not is_market_symbol(symbol) or len(symbol) <= 4 or not symbol.endswith("USDT") for symbol in value
+    ):
+        raise SettingsValidationError("排除币种须为最多 100 个 USDT 永续合约。")
+    return list(dict.fromkeys(value))
+
+
 def validate_patch(value: object) -> dict:
     if not isinstance(value, dict):
         raise SettingsValidationError("设置须为 JSON 对象。")
@@ -181,7 +189,7 @@ def validate_patch(value: object) -> dict:
         "marketGroup": {"top20", "watchlist", "alts", "gainers", "losers", "nearHigh", "nearLow"},
         "assistantTopInterval": {"2m", "5m", "10m"},
     }
-    allowed = set(enums) | {"selectedSymbol", "marketQuery", "showInsightPanel", "skipCloseConfirmation", "chart", "signalConfigs", "signalWatchlist"}
+    allowed = set(enums) | {"selectedSymbol", "marketQuery", "showInsightPanel", "skipCloseConfirmation", "chart", "signalConfigs", "signalWatchlist", "excludedSymbols"}
     if set(value) - allowed:
         raise SettingsValidationError("包含不支持的个人设置。")
     result = {}
@@ -202,12 +210,14 @@ def validate_patch(value: object) -> dict:
             item = _validate_signal_configs(item)
         elif key == "signalWatchlist":
             item = _validate_signal_watchlist(item)
+        elif key == "excludedSymbols":
+            item = _validate_excluded_symbols(item)
         result[key] = item
     return result
 
 
 def merge_settings(existing: object, patch: object) -> dict:
-    allowed = {"theme", "activeNav", "marketGroup", "selectedSymbol", "marketQuery", "showInsightPanel", "skipCloseConfirmation", "assistantTopInterval", "chart", "signalConfigs", "signalWatchlist"}
+    allowed = {"theme", "activeNav", "marketGroup", "selectedSymbol", "marketQuery", "showInsightPanel", "skipCloseConfirmation", "assistantTopInterval", "chart", "signalConfigs", "signalWatchlist", "excludedSymbols"}
     current = {key: value for key, value in existing.items() if key in allowed} if isinstance(existing, dict) else {}
     checked = validate_patch(patch)
     merged = {**current, **checked}

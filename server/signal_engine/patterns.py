@@ -12,6 +12,7 @@ from django.conf import settings
 from django.db import transaction
 from django.db.models import OuterRef, Q, Subquery
 
+from market_stream.catalog import published_universe
 from market_stream.models import MarketCandle, MarketSymbol
 from signal_engine import ema
 from signal_engine.constants import REVERSAL_BACKGROUND, REVERSAL_INTERVAL, REVERSAL_TYPE, TRIGGER_INTERVALS, WARMUP_BARS
@@ -27,7 +28,7 @@ REPAIR_BLOCK_BARS = 128
 CATCHUP_BARS = 256
 REORDER_GRACE_MS = 30_000
 # Keep compatible records visible until the current archive has replayed the candle.
-COMPATIBLE_HISTORY_PREDECESSORS = {"10": "9", "11": "10", "12": "11"}
+COMPATIBLE_HISTORY_PREDECESSORS = {"10": "9", "11": "10", "12": "11", "13": "12"}
 
 
 def _japan_only():
@@ -43,6 +44,8 @@ def rule_for_interval(interval):
 def prepare_detector(detector, rows):
     if isinstance(detector, MultiframeReversalDetector):
         detector.prepare(rows)
+    elif isinstance(detector, FirstTouchDetector) and rows:
+        detector.set_universe(published_universe())
 
 
 def _monitor(now_ms=None, interval=None):

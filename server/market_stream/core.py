@@ -8,6 +8,7 @@ INTERVAL_MS = {"1m": 60_000, "3m": 180_000, "5m": 300_000, "15m": 900_000, "30m"
 PREWARM_INTERVALS = ("1m", "3m", "5m", "15m", "1h", "4h", "1d")
 PRICE_FIELDS = ("openPrice", "highPrice", "lowPrice", "closePrice", "volume", "quoteVolume")
 DEFAULT_WATCHLIST_BASES = ("BTC", "ETH", "SOL", "BNB", "XRP", "DOGE")
+MAX_EXCLUDED_SYMBOLS = 100
 
 
 def default_watchlist(quote_asset):

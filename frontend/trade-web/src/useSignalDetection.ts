@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAccount, usePreference } from "./AccountProvider";
 import { getMarketGroups, type MarketRow } from "./lib/binance";
+import { filterExcludedMarkets, type MarketGroups } from "./lib/marketGroups";
 import { marketRealtime } from "./lib/realtime";
 import { fixedSignalPeriods, getSignalDetectionConfig, isSignalConfigurations, normalizeSignalIntervals, normalizeSignalTargetGroups, selectSignalTargets, type SignalConfigurations, type SignalDetectionConfig } from "./lib/signalConfig";
 import { useMarketWatchlist } from "./useMarketWatchlist";
@@ -9,13 +10,13 @@ export function useSignalConfigurations() {
   return usePreference<SignalConfigurations>("signalConfigs", {}, isSignalConfigurations);
 }
 
-export function useSignalDetection(type: string) {
+export function useSignalDetection(type: string, excluded: ReadonlySet<string>) {
   const { user, hydrating } = useAccount();
   const [configs, setConfigs] = useSignalConfigurations();
   const config = useMemo(() => getSignalDetectionConfig(configs, type), [configs, type]);
   const watchlist = useMarketWatchlist(config.targetGroups.includes("watchlist") ? user?.id ?? null : null);
   const [attempt, setAttempt] = useState(0);
-  const [snapshot, setSnapshot] = useState<{ owner: string | null; markets: { all: MarketRow[]; top20: MarketRow[] } | null; error: string | null }>({ owner: null, markets: null, error: null });
+  const [snapshot, setSnapshot] = useState<{ owner: string | null; markets: MarketGroups | null; error: string | null }>({ owner: null, markets: null, error: null });
 
   useEffect(() => {
     const owner = user?.id ?? null;
@@ -57,7 +58,8 @@ export function useSignalDetection(type: string) {
     });
   }, [setConfigs, type]);
   const scoped = snapshot.owner === user?.id;
-  const markets = scoped ? snapshot.markets : null;
+  const catalog = scoped ? snapshot.markets : null;
+  const markets = useMemo(() => catalog && filterExcludedMarkets(catalog, excluded), [catalog, excluded]);
   const requiresWatchlist = config.targetGroups.includes("watchlist");
   const marketLoading = hydrating || !scoped || (!markets && !snapshot.error);
   const marketError = scoped ? snapshot.error : null;
@@ -65,8 +67,8 @@ export function useSignalDetection(type: string) {
     id,
     rows: markets ? selectSignalTargets(markets, watchlist.symbols, id) : [],
     loading: marketLoading || (id === "watchlist" && watchlist.loading),
-    error: marketError ?? (id === "watchlist" ? watchlist.error : id === "top20" && markets && !markets.top20.length ? "市值排名暂未就绪，请稍后重试。" : null),
-  })), [config.targetGroups, markets, watchlist.symbols, watchlist.loading, watchlist.error, marketLoading, marketError]);
+    error: marketError ?? (id === "watchlist" ? watchlist.error : id === "top20" && catalog && !catalog.top20.length ? "市值排名暂未就绪，请稍后重试。" : null),
+  })), [config.targetGroups, catalog, markets, watchlist.symbols, watchlist.loading, watchlist.error, marketLoading, marketError]);
   const retry = useCallback(() => { setAttempt((value) => value + 1); if (requiresWatchlist) void watchlist.reload(); }, [requiresWatchlist, watchlist.reload]);
   return { config, updateConfig, groups, loading: marketLoading, error: marketError, retry };
 }

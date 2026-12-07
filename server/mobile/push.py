@@ -16,6 +16,7 @@ from rest_framework.views import APIView
 from common.response import ok
 from mobile.models import NotificationDelivery, NotificationEvent, PushDevice
 from signal_engine.constants import ECHOBELL_INTERVALS, NOTIFICATION_WINDOW_MS
+from web.models import WebSettings
 
 MARKET_SIGNAL_PREFIX = 'market-signal:'
 MARKET_SIGNAL_ECHO_TARGET = 'echobell:market-signals'
@@ -175,6 +176,15 @@ def _claim(delivery_id, now):
                 return None
             if item.device is None or not item.device.active or item.device.user_id != item.user_id_snapshot:
                 item.status = 'cancelled'; item.save(update_fields=['status']); return None
+            if market_signal:
+                excluded = WebSettings.objects.filter(user_id=item.user_id_snapshot).values_list(
+                    'settings__excludedSymbols', flat=True
+                ).first()
+                if isinstance(excluded, list) and payload.get('symbol') in excluded:
+                    item.status = 'cancelled'
+                    item.lease_until = None
+                    item.save(update_fields=['status', 'lease_until'])
+                    return None
         item.attempts += 1
         item.status = 'sending'; item.lease_until = now + timedelta(seconds=60)
         item.save(update_fields=['attempts', 'status', 'lease_until'])

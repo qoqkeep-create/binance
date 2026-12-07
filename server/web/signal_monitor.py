@@ -8,7 +8,7 @@ from django.views.decorators.http import require_GET
 
 from market_stream import service
 from market_stream.catalog import business_universe
-from market_stream.core import default_watchlist
+from market_stream.core import default_watchlist, is_market_symbol
 from market_stream.models import MarketWatchlist
 from signal_engine.constants import FIRST_TOUCH_TYPE, REVERSAL_TYPE
 from web.models import WebSettings
@@ -26,12 +26,15 @@ def selected_symbols(signal_type=FIRST_TOUCH_TYPE):
 def selected_symbols_by_user(signal_type):
     """Resolve the same configured groups for scanning and per-account delivery."""
     groups_by_user = {}
+    excluded_by_user = {}
     rows = WebSettings.objects.filter(user__is_active=True, settings__signalConfigs__has_key=signal_type)
     for user_id, preferences in rows.values_list("user_id", "settings").iterator():
         rule = preferences["signalConfigs"].get(signal_type)
         groups = rule.get("targetGroups") if isinstance(rule, dict) else None
         if isinstance(groups, list) and groups:
             groups_by_user[user_id] = {group for group in groups if isinstance(group, str)}
+            excluded = preferences.get("excludedSymbols")
+            excluded_by_user[user_id] = {symbol for symbol in excluded if is_market_symbol(symbol)} if isinstance(excluded, list) else set()
     if not groups_by_user:
         return (), {}
 
@@ -40,7 +43,7 @@ def selected_symbols_by_user(signal_type):
         return None
     allowed = set(universe)
     groups = set().union(*groups_by_user.values())
-    sources = {"top20": set(universe[:20]), "gainers": set(), "losers": set()}
+    sources = {"gainers": set(), "losers": set()}
     watchlist_users = [user_id for user_id, values in groups_by_user.items() if "watchlist" in values]
     watchlists = {}
     if watchlist_users:
@@ -60,10 +63,13 @@ def selected_symbols_by_user(signal_type):
                 sources["losers"].add(ticker["symbol"])
     targets = {}
     for user_id, values in groups_by_user.items():
+        excluded = excluded_by_user[user_id]
         selected = watchlists.get(user_id, set()).copy()
+        if "top20" in values:
+            selected.update([symbol for symbol in universe if symbol not in excluded][:20])
         for group in values:
             selected.update(sources.get(group, ()))
-        targets[user_id] = allowed.intersection(selected)
+        targets[user_id] = allowed.intersection(selected) - excluded
     return universe, targets
 
 

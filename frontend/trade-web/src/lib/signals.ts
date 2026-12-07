@@ -46,14 +46,14 @@ interface SupertrendMatch {
 export const ST_EMA_WICK_TYPE = "st-ema-wick-pullback";
 export const MACD_REVERSAL_TYPE = "st-macd-reversal";
 export const EMA144_TOUCH_TYPE = "st-ema144-touch";
-export const EMA144_TOUCH_VERSION = "12";
-const DISPLAY_RULE_VERSIONS = new Set(["9", "10", "11", EMA144_TOUCH_VERSION]);
+export const EMA144_TOUCH_VERSION = "13";
+const DISPLAY_RULE_VERSIONS = new Set(["9", "10", "11", "12", EMA144_TOUCH_VERSION]);
 export const FIRST_TOUCH_NAME = "趋势翻转首次回踩";
 export const MULTIFRAME_TYPE = "st-15m-3m-reversal";
 const MULTIFRAME_VERSION = "2";
 export const MULTIFRAME_NAME = "双周期逆势回踩";
 export const SIGNAL_TYPES = [{ id: EMA144_TOUCH_TYPE, name: FIRST_TOUCH_NAME }, { id: MULTIFRAME_TYPE, name: MULTIFRAME_NAME }];
-export const FIRST_TOUCH_DESCRIPTION = "5 分钟和 15 分钟只检查 Supertrend 周期 10、倍数 6（ST6）。1 小时、4 小时和日线同时检查 ST6 和倍数 3（ST3）。翻转后的第 1～30 根已收盘 K 线中，翻多要求 EMA21 > EMA55，翻空要求 EMA21 < EMA55。EMA55 首次触及可提醒。EMA144 首次触及还要求翻多时 EMA21 > EMA144、翻空时 EMA21 < EMA144。两条均线分别取首次有效触及，影线或实体触及均有效。同根双触或两套参数同时命中时合并提醒。";
+export const FIRST_TOUCH_DESCRIPTION = "5 分钟和 15 分钟只检查 Supertrend 周期 10、倍数 6（ST6）。1 小时、4 小时和日线同时检查 ST6 和倍数 3（ST3）。翻转当根不计，市值前 10 名检查之后第 1～100 根已收盘 K 线，其余检查第 1～30 根。翻多要求 EMA21 > EMA55，翻空要求 EMA21 < EMA55。EMA55 首次触及可提醒。EMA144 首次触及还要求翻多时 EMA21 > EMA144、翻空时 EMA21 < EMA144。两条均线分别取首次有效触及，影线或实体触及均有效。同根双触或两套参数同时命中时合并提醒。";
 export const MULTIFRAME_DESCRIPTION = "15 分钟 ST6 为多时，3 分钟 ST6 翻空或 EMA21 < EMA55 < EMA144 首次成立后，等待后续第一根触及 3 分钟 EMA55 的已收盘 K 线。15 分钟 ST6 为空时反向判断。影线触及有效，同根命中合为一条。";
 export const FIRST_TOUCH_INTERVALS = ["5m", "15m", "1h", "4h", "1d"] as const;
 export const SIGNAL_INTERVALS = ["3m", ...FIRST_TOUCH_INTERVALS] as const;
@@ -74,12 +74,12 @@ function validTouchLevels(levels: unknown, level: number): levels is Array<55 | 
   return level === 144 && levels.length === 2 && levels[0] === 55 && levels[1] === 144;
 }
 
-function validSupertrendMatch(value: unknown): value is SupertrendMatch {
+function validSupertrendMatch(value: unknown, lookback: number): value is SupertrendMatch {
   if (!value || typeof value !== "object") return false;
   const match = value as Record<string, unknown>;
   return (match.multiplier === 3 || match.multiplier === 6)
     && finiteNumber(match.flip_open_time) && Number.isSafeInteger(match.flip_open_time) && match.flip_open_time > 0
-    && finiteNumber(match.bars_since_flip) && Number.isInteger(match.bars_since_flip) && match.bars_since_flip >= 1 && match.bars_since_flip <= 30
+    && finiteNumber(match.bars_since_flip) && Number.isInteger(match.bars_since_flip) && match.bars_since_flip >= 1 && match.bars_since_flip <= lookback
     && Array.isArray(match.touch_levels) && validTouchLevels(match.touch_levels, match.touch_levels[match.touch_levels.length - 1]);
 }
 
@@ -130,9 +130,10 @@ function validateRow(value: unknown, interval: string): SignalRow {
   if (row.signal_type === EMA144_TOUCH_TYPE) {
     const ohlc = row.ohlc as Record<string, unknown> | null;
     const parameters = row.parameters as Record<string, unknown> | null;
+    const lookback = row.rule_version === EMA144_TOUCH_VERSION && parameters?.supertrendLookback === 100 ? 100 : 30;
     const parameterKeys = ["emaFast", "emaSlow", "supertrendPeriod", "supertrendMultiplier", "supertrendLookback"];
     if (!validTouchLevels(row.touch_levels, row.level)
-        || !finiteNumber(row.bars_since_flip) || !Number.isInteger(row.bars_since_flip) || row.bars_since_flip < 1 || row.bars_since_flip > 30
+        || !finiteNumber(row.bars_since_flip) || !Number.isInteger(row.bars_since_flip) || row.bars_since_flip < 1 || row.bars_since_flip > lookback
         || !finiteNumber(row.supertrend_flip_time) || !Number.isSafeInteger(row.supertrend_flip_time) || row.supertrend_flip_time <= 0
         || !finiteNumber(row.trigger_open_time) || !Number.isSafeInteger(row.trigger_open_time) || row.trigger_open_time <= row.supertrend_flip_time || row.trigger_open_time > row.trigger_time
         || !ohlc || typeof ohlc !== "object" || Array.isArray(ohlc) || !["open", "high", "low", "close"].every((key) => finiteNumber(ohlc[key]) && ohlc[key] > 0)
@@ -145,7 +146,7 @@ function validateRow(value: unknown, interval: string): SignalRow {
       ema21: row.ema21, ema55: row.ema55, ema144: row.ema144, ema_spread: row.ema_spread, parameters: { ...parameters },
     });
     if (row.supertrend_matches !== undefined) {
-      if (!Array.isArray(row.supertrend_matches) || !row.supertrend_matches.every(validSupertrendMatch)) throw invalidResponse();
+      if (!Array.isArray(row.supertrend_matches) || !row.supertrend_matches.every((match: unknown) => validSupertrendMatch(match, lookback))) throw invalidResponse();
       result.supertrend_matches = row.supertrend_matches;
     }
   }

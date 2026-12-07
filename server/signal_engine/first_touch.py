@@ -1,11 +1,12 @@
-"""First qualifying touch of each target EMA on closed bars 1–30 after a Supertrend flip."""
+"""First qualifying touch of each target EMA on closed bars within the ranked window after a Supertrend flip."""
 
 from signal_engine.constants import FIRST_TOUCH_TYPE as SIGNAL_TYPE
 from signal_engine.ema import FAST, INTERVAL_MS, MID, SLOW
 from signal_engine.indicators import Candle, EMAState, SupertrendState, SUPERTREND_MULTIPLIER, SUPERTREND_PERIOD, finite
 
-RULE_VERSION = "12"
+RULE_VERSION = "13"
 LOOKBACK = 30
+TOP_TEN_LOOKBACK = 100
 ALTERNATE_MULTIPLIER = 3
 ALTERNATE_INTERVALS = ("1h", "4h", "1d")
 
@@ -16,12 +17,18 @@ class FirstTouchDetector:
         self.interval = interval
         self.duration = INTERVAL_MS[interval]
         self.multiplier = multiplier
+        self.lookback = LOOKBACK
         self.last_open_time = None
         self.reset()
         self.alternate = (
             FirstTouchDetector(symbol, interval, multiplier=ALTERNATE_MULTIPLIER)
             if interval in ALTERNATE_INTERVALS and multiplier == SUPERTREND_MULTIPLIER else None
         )
+
+    def set_universe(self, ranked_symbols):
+        self.lookback = TOP_TEN_LOOKBACK if self.symbol in ranked_symbols[:10] else LOOKBACK
+        if self.alternate is not None:
+            self.alternate.lookback = self.lookback
 
     def reset(self):
         self.emas = [EMAState(period) for period in (FAST, MID, SLOW)]
@@ -78,7 +85,9 @@ class FirstTouchDetector:
         if self.flip_time is None:
             return None
         bars = (candle.open_time - self.flip_time) // self.duration
-        if bars > LOOKBACK:
+        # Retain first touches through bar 100 even outside the top ten. A weekly
+        # promotion must not revive an already touched EMA or lose a pending flip.
+        if bars > TOP_TEN_LOOKBACK:
             self.flip_time = None
             return None
         if bars == 0 or fast is None or mid is None or slow is None:
@@ -95,6 +104,8 @@ class FirstTouchDetector:
         if not touch_levels:
             return None
         self.triggered_levels.extend(touch_levels)
+        if bars > self.lookback:
+            return None
         target_name = "、".join(f"EMA{level}" for level in touch_levels)
         return {
             "symbol": self.symbol, "interval": self.interval, "direction": "long" if bullish else "short",
@@ -106,7 +117,7 @@ class FirstTouchDetector:
             "bars_since_flip": bars,
             "ohlc": {"open": candle.open, "high": candle.high, "low": candle.low, "close": candle.close},
             "ema21": fast, "ema55": mid, "ema144": slow, "ema_spread": max(fast, mid, slow) - min(fast, mid, slow),
-            "parameters": {"emaFast": FAST, "emaMid": MID, "emaSlow": SLOW, "supertrendLookback": LOOKBACK,
+            "parameters": {"emaFast": FAST, "emaMid": MID, "emaSlow": SLOW, "supertrendLookback": self.lookback,
                            "supertrendPeriod": SUPERTREND_PERIOD, "supertrendMultiplier": self.multiplier},
         }
 

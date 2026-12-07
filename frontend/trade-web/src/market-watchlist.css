@@ -12,7 +12,7 @@
 .watchlist-results { flex: 1 1 auto; min-height: 100px; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--line); }
 .watchlist-result { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; padding: 9px 20px; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
 .watchlist-result-symbol { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; padding: 3px 0; color: var(--text); background: transparent; text-align: left; }
-.watchlist-result-symbol:hover strong { color: var(--green); }
+button.watchlist-result-symbol:hover strong { color: var(--green); }
 .watchlist-result-symbol strong { overflow-wrap: anywhere; font-size: 13px; font-weight: 600; }
 .watchlist-result-symbol small { margin-left: 3px; font-size: 10px; font-weight: 400; color: var(--muted); }
 .watchlist-result-symbol > span { font-size: 10px; color: var(--muted-dark); }
@@ -22,6 +22,12 @@
 .watchlist-add.is-added:hover:not(:disabled) { color: var(--red); border-color: var(--red); background: color-mix(in srgb, var(--red) 8%, transparent); }
 .watchlist-add:disabled { cursor: default; }
 .watchlist-add:disabled:not(.is-added) { opacity: .5; }
+.market-exclusion-dialog h2 svg, .market-exclusion-dialog .watchlist-add:not(.is-added) { color: var(--red); }
+.market-exclusion-dialog .watchlist-add:not(.is-added) { border-color: var(--red); background: color-mix(in srgb, var(--red) 8%, transparent); }
+.market-exclusion-dialog .watchlist-add:not(.is-added):hover:not(:disabled) { background: color-mix(in srgb, var(--red) 16%, transparent); }
+.market-exclusion-dialog .watchlist-add.is-added:hover:not(:disabled) { color: var(--text); border-color: var(--line-bright); background: var(--panel-hover); }
+.excluded-market-empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 12px; color: var(--muted); }
+.excluded-market-empty p { margin: 0; }
 .watchlist-error { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--red); font: 11px/1.5 var(--font-ui); }
 .watchlist-error > span { flex: 1 1 100%; }
 .market-watchlist-dialog .watchlist-error { padding: 0 20px 12px; }

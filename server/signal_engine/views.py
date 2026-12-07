@@ -12,6 +12,7 @@ from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET
 
+from market_stream.core import MAX_EXCLUDED_SYMBOLS
 from signal_engine import ema
 from signal_engine.constants import FIRST_TOUCH_TYPE, NOTIFICATION_WINDOW_MS, REVERSAL_TYPE, TRIGGER_INTERVALS
 
@@ -84,6 +85,8 @@ def signal_archive(request):
     interval = request.GET.get("interval", "")
     direction = request.GET.get("direction", "")
     signal_type = request.GET.get("signal_type", "")
+    exclusion = request.GET.get("exclude", "")
+    excluded_symbols = exclusion.split(",") if exclusion else []
     cursor = request.GET.get("cursor", "")
     if symbol and not _valid_symbol(symbol):
         return _json_fail("币种参数不正确，需为 USDT 合约")
@@ -93,6 +96,8 @@ def signal_archive(request):
         return _json_fail("信号类型不正确")
     if direction and direction not in ("long", "short"):
         return _json_fail("方向参数不正确，可选：long/short")
+    if len(excluded_symbols) > MAX_EXCLUDED_SYMBOLS or any(not _valid_symbol(item) for item in excluded_symbols):
+        return _json_fail("排除币种参数不正确")
     if len(cursor) > 1000:
         return _json_fail("翻页参数无效")
     try:
@@ -103,7 +108,8 @@ def signal_archive(request):
         return _json_fail("每页数量必须在 1 到 100 之间")
     try:
         return _json_ok(archive_page(symbol=symbol, interval=interval, direction=direction,
-                                     cursor=cursor, limit=limit, signal_type=signal_type or None))
+                                     cursor=cursor, limit=limit, signal_type=signal_type or None,
+                                     excluded_symbols=set(excluded_symbols)))
     except ValueError as exc:
         return _json_fail(str(exc))
 

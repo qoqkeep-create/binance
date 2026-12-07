@@ -44,6 +44,7 @@ class PersistentPatternTests(TestCase):
         rows = MarketCandle.objects.filter(symbol="BTCUSDT", interval="15m").order_by("open_time").values_list(
             "open_time", "open_price", "high_price", "low_price", "close_price", "close_time")
         detector = FirstTouchDetector("BTCUSDT", "15m")
+        detector.set_universe(["BTCUSDT"])
         return [hit for row in rows if (hit := detector.feed(row, now_ms=self.now))]
 
     def repair(self, row):
@@ -52,6 +53,24 @@ class PersistentPatternTests(TestCase):
                       "closeTime": row.close_time, "closed": True, "openPrice": str(row.open),
                       "highPrice": str(row.high), "lowPrice": str(row.low), "closePrice": str(row.close),
                       "volume": "1", "quoteVolume": "1"}])
+
+    def test_first_touch_uses_published_rank_on_restart_and_in_history(self):
+        from market_stream.test_fixtures import publish_fixture_universe
+        from signal_engine.patterns import prepare_detector
+        others = [f"ALT{i}USDT" for i in range(10)]
+        publish_fixture_universe(*others[:9], "BTCUSDT", others[9])
+        detector = FirstTouchDetector("BTCUSDT", "1h")
+        prepare_detector(detector, self.rows)
+        self.assertEqual((detector.lookback, detector.alternate.lookback), (100, 100))
+        self.store(self.rows)
+        scan_symbol("BTCUSDT", "15m", now_ms=self.now)
+        self.assertEqual(PatternSignal.objects.get().payload["parameters"]["supertrendLookback"], 100)
+        publish_fixture_universe(*others, "BTCUSDT")
+        restored = FirstTouchDetector.from_state(detector.to_state())
+        prepare_detector(restored, self.rows)
+        self.assertEqual((restored.lookback, restored.alternate.lookback), (30, 30))
+        with patch("signal_engine.patterns.time.time", return_value=self.now / 1000):
+            self.assertEqual(history_scan("BTCUSDT", "15m")[0]["parameters"]["supertrendLookback"], 30)
 
     def test_explicit_history_is_read_only_even_before_monitor_start(self):
         PatternMonitoringStart.objects.all().delete()
@@ -145,8 +164,14 @@ class PersistentPatternTests(TestCase):
         with patch("signal_engine.patterns.time.time", return_value=810 * DURATION / 1000):
             expected = history_scan("BTCUSDT", "15m")
         live = list(PatternSignal.objects.order_by("-trigger_time").values_list("payload", flat=True))
-        self.assertEqual(len(live), 5)
+        self.assertEqual(len(live), 7)
+        self.assertEqual([hit["bars_since_flip"] for hit in live if hit["bars_since_flip"] > 30], [85, 85])
         self.assertEqual(live, expected)
+        with patch("signal_engine.patterns.published_universe", return_value=[]), \
+                patch("signal_engine.patterns.time.time", return_value=810 * DURATION / 1000):
+            ordinary = history_scan("BTCUSDT", "15m")
+        self.assertEqual([hit["trigger_time"] for hit in ordinary],
+                         [hit["trigger_time"] for hit in live if hit["bars_since_flip"] <= 30])
 
     def test_each_bar_persisted_replay_matches_batch(self):
         self.store(self.rows)
@@ -228,6 +253,7 @@ class PersistentPatternTests(TestCase):
         actual = PatternScanState.objects.get()
         self.assertIsNone(actual.dirty_from)
         detector = FirstTouchDetector("BTCUSDT", "15m")
+        detector.set_universe(["BTCUSDT"])
         from signal_engine.patterns import ROW_FIELDS
         for row in MarketCandle.objects.order_by("open_time").values_list(*ROW_FIELDS):
             detector.feed(row, now_ms=self.now)
@@ -262,6 +288,7 @@ class PersistentPatternTests(TestCase):
     def expected_detector(self):
         from signal_engine.patterns import ROW_FIELDS
         detector = FirstTouchDetector("BTCUSDT", "15m")
+        detector.set_universe(["BTCUSDT"])
         for row in MarketCandle.objects.filter(symbol="BTCUSDT", interval="15m").order_by("open_time").values_list(*ROW_FIELDS):
             detector.feed(row, now_ms=self.now)
         return detector

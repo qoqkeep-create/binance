@@ -31,8 +31,9 @@ async function fetchSignalHistory(symbol: string, interval: string, signal?: Abo
   return validateSignalRows(payload.data.items, interval);
 }
 
-export default function SignalPage({ onOpenSymbol, theme, view, onViewChange }: {
+export default function SignalPage({ onOpenSymbol, excluded, theme, view, onViewChange }: {
   onOpenSymbol: (symbol: string, interval: string) => void;
+  excluded: ReadonlySet<string>;
   theme: "light" | "dark";
   view: SignalView;
   onViewChange: (view: SignalView) => void;
@@ -66,11 +67,11 @@ export default function SignalPage({ onOpenSymbol, theme, view, onViewChange }: 
   useEffect(() => {
     if (view !== "verify" || verifySymbols !== null) return;
     const controller = new AbortController();
-    getPerpetualSymbols()
-      .then((list) => { if (!controller.signal.aborted) setVerifySymbols(list.map((item) => item.symbol).sort()); })
+    getPerpetualSymbols(controller.signal)
+      .then((list) => { if (!controller.signal.aborted) setVerifySymbols(list.map((item) => item.symbol).filter((symbol) => !excluded.has(symbol)).sort()); })
       .catch(() => { if (!controller.signal.aborted) setVerifySymbols([]); });
     return () => controller.abort();
-  }, [view, verifySymbols]);
+  }, [view, verifySymbols, excluded]);
 
   const pickVerifySymbol = (symbol: string | null) => {
     setVerifySymbol(symbol);
@@ -91,7 +92,7 @@ export default function SignalPage({ onOpenSymbol, theme, view, onViewChange }: 
 
   // 筛查历史信号：结果列表出现在左栏，K 线直接展示在右侧大区域；再次点击重置为当前周期全部点位。
   const startVerify = () => {
-    if (!verifySymbol) {
+    if (!verifySymbol || excluded.has(verifySymbol)) {
       setVerifyError("请先在左侧选择币种");
       return;
     }
@@ -122,7 +123,7 @@ export default function SignalPage({ onOpenSymbol, theme, view, onViewChange }: 
   </nav>;
 
   if (view === "archive") return <div className="pg-scroll signal-page" data-view="archive">
-    <div className="signal-layout"><SignalArchive navigation={navigation} theme={theme} /></div>
+    <div className="signal-layout"><SignalArchive navigation={navigation} theme={theme} excluded={excluded} /></div>
   </div>;
 
   return (
@@ -205,7 +206,7 @@ export default function SignalPage({ onOpenSymbol, theme, view, onViewChange }: 
         </aside>
         <main className="signal-main" aria-label={view === "verify" ? "信号验证图表" : "信号配置"}>
           {view === "types" ? (
-            <SignalConfiguration signalType={activeType} onOpenSymbol={onOpenSymbol} />
+            <SignalConfiguration signalType={activeType} excluded={excluded} onOpenSymbol={onOpenSymbol} />
           ) : preview ? (
             <KlineChart key={`${preview.symbol}-${preview.interval}`} symbol={preview.symbol} signalInterval={preview.interval}
               theme={theme} showTradeLevels={false} markers={preview.markers} signal={preview.signal} focusTime={preview.markers[0]?.time} focusKey={preview.focusKey} />

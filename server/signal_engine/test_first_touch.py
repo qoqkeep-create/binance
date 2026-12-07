@@ -14,8 +14,9 @@ from signal_engine.st_ema_wick import build_indicators
 class FirstTouchTests(TestCase):
     duration = 900_000
 
-    def stream(self, bars, *, mid=120):
+    def stream(self, bars, *, mid=120, rank=11):
         detector = FirstTouchDetector("BTCUSDT", "15m")
+        detector.set_universe([f"ALT{i}USDT" for i in range(rank - 1)] + ["BTCUSDT"])
         detector.supertrend = Mock(atr=1)
         detector.emas = [Mock(), Mock(), Mock()]
         hits = []
@@ -50,6 +51,19 @@ class FirstTouchTests(TestCase):
         self.assertEqual(len(stream([down, flip, ("up", 101, 98, 100)])), 1)
         self.assertEqual(stream([flip, touch, down, ("down", 90, 95, 121)]), [])
         self.assertEqual([h["bars_since_flip"] for h in stream([down, flip, miss, down, flip, touch])], [1])
+
+    def test_top_ten_boundary_in_both_directions(self):
+        for rank, limit in ((1, 100), (10, 100), (11, 30)):
+            for direction, prior, fast in (("up", "down", 130), ("down", "up", 90)):
+                flip = (direction, fast, 90, 135)
+                miss = (direction, fast, 101, 119)
+                for n in (30, 31, 100, 101):
+                    with self.subTest(rank=rank, direction=direction, n=n):
+                        hits = self.stream([(prior, fast, 90, 135), flip] + [miss] * (n - 1) + [flip, flip],
+                                           rank=rank)
+                        self.assertEqual([(hit["bars_since_flip"], hit["touch_levels"],
+                                           hit["parameters"]["supertrendLookback"]) for hit in hits],
+                                         [(n, [55, 144], limit)] if n <= limit else [])
 
     def test_bearish_window_for_each_target(self):
         up = ("up", 110, 95, 111)

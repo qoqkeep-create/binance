@@ -13,6 +13,7 @@ from mobile.signal_notifications import sync_signal_notifications
 from signal_engine.constants import FIRST_TOUCH_TYPE, NOTIFICATION_WINDOW_MS, REVERSAL_TYPE
 from users.models import User
 from web.models import WebSettings
+from web.signal_monitor import selected_symbols_by_user
 
 ECHO_URL = "https://hook.echobell.one/t/test-only"
 
@@ -79,6 +80,24 @@ class MarketSignalNotificationTests(TestCase):
         apns.assert_not_called()
         echo.assert_not_called()
         self.assertEqual(NotificationDelivery.objects.filter(status="cancelled", attempts=0).count(), 2)
+
+    @patch("mobile.push.send_apns")
+    def test_excluded_symbol_is_removed_from_scope_and_pending_apns_for_that_account(self, apns):
+        MarketWatchlist.objects.filter(user=self.other).update(symbols=["BTCUSDT", "ETHUSDT"])
+        self.sync([self.signal("3m")])
+        config = WebSettings.objects.get(user=self.owner)
+        config.settings["excludedSymbols"] = ["BTCUSDT"]
+        config.save(update_fields=["settings"])
+        for kind in (FIRST_TOUCH_TYPE, REVERSAL_TYPE):
+            self.assertEqual(selected_symbols_by_user(kind)[1], {
+                self.owner.pk: set(), self.other.pk: {"BTCUSDT", "ETHUSDT"},
+            })
+        self.sync([self.signal("15m")])
+        with patch("mobile.push.timezone.now", return_value=self.now):
+            self.assertEqual(dispatch_notifications(), 2)
+        self.assertEqual({call.args[0].user_id for call in apns.call_args_list}, {self.other.pk})
+        deliveries = NotificationDelivery.objects.filter(user_id_snapshot=self.owner.pk)
+        self.assertEqual(list(deliveries.values_list("status", "attempts")), [("cancelled", 0)])
 
     @patch("mobile.push.Path")
     @patch("mobile.push._provider_token", return_value="provider-fixture")

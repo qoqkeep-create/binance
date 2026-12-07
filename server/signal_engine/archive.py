@@ -1,5 +1,7 @@
 """Read-only, stable pagination over already committed historical hits."""
 
+from hashlib import sha256
+
 from django.core import signing
 from django.db.models import Q
 
@@ -10,7 +12,7 @@ from signal_engine.patterns import rule_for_interval
 CURSOR_SALT = "signal_engine.archive.v1"
 
 
-def archive_page(*, symbol, interval, direction, cursor, limit, signal_type=None):
+def archive_page(*, symbol, interval, direction, cursor, limit, signal_type=None, excluded_symbols=()):
     requested = REVERSAL_INTERVAL if signal_type == REVERSAL_TYPE else interval
     rule_type, version, _ = rule_for_interval(requested)
     run = PatternHistoryRun.objects.filter(monitor__signal_type=rule_type, monitor__rule_version=version).first()
@@ -30,6 +32,9 @@ def archive_page(*, symbol, interval, direction, cursor, limit, signal_type=None
     progress["status"] = "completed" if run.completed_series == run.total_series else "running"
     query = PatternHistorySignal.objects.filter(run=run)
     filters = [run.pk, symbol, interval, direction]
+    if excluded_symbols:
+        query = query.exclude(symbol__in=excluded_symbols)
+        filters.append(sha256(",".join(sorted(excluded_symbols)).encode()).hexdigest())
     if symbol:
         query = query.filter(symbol=symbol)
     if interval:

@@ -176,6 +176,24 @@ class HistoricalReplayTests(TestCase):
             series.save(update_fields=["done"])
             self.assertEqual(visible(), [(new_match_time, version), (repeated_signal_time, version)])
 
+    def test_ranked_archive_resumes_across_pages_and_matches_manual_replay(self):
+        from dataclasses import replace
+        from market_stream.test_fixtures import publish_fixture_universe
+        publish_fixture_universe("BTCUSDT")
+        source = self.rows
+        self.rows = [replace(source[i % len(source)], open_time=i * DURATION, close_time=(i + 1) * DURATION - 1)
+                     for i in range(810)]
+        self.boundary = 810 * DURATION
+        self.clock.return_value = self.boundary / 1000 + 1
+        self.store()
+        self.activate()
+        with patch.object(history_jobs, "PAGE_BARS", 125):
+            self.finish()
+        hits = self.api(interval="15m")["items"]
+        self.assertEqual(hits, patterns.history_scan("BTCUSDT", "15m"))
+        self.assertEqual([h["bars_since_flip"] for h in hits if h["bars_since_flip"] > 30], [85, 85])
+        self.assertFalse(PatternSignal.objects.exists())
+
     def test_5m_archive_and_list_use_only_st6_and_bridge_existing_periods(self):
         width = ema.INTERVAL_MS["5m"]
         self.boundary = 1_800_000_000_000 + len(self.rows) * width
@@ -186,13 +204,13 @@ class HistoricalReplayTests(TestCase):
                          open_price=str(row.open), high_price=str(row.high), low_price=str(row.low), close_price=str(row.close),
                          volume=1, quote_volume=1) for i, row in enumerate(self.rows)
         ])
-        previous = PatternMonitoringStart.objects.create(signal_type=SIGNAL_TYPE, rule_version="11",
+        previous = PatternMonitoringStart.objects.create(signal_type=SIGNAL_TYPE, rule_version="12",
                                                          started_at_ms=self.boundary - 4 * width)
         stamp = self.boundary - 1
-        PatternSignal.objects.create(symbol="BTCUSDT", interval="15m", signal_type=SIGNAL_TYPE, rule_version="11",
+        PatternSignal.objects.create(symbol="BTCUSDT", interval="15m", signal_type=SIGNAL_TYPE, rule_version="12",
                                      live_since=previous.started_at_ms, flip_open_time=stamp - 12 * width,
                                      trigger_open_time=stamp - 3 * width + 1, trigger_time=stamp,
-                                     payload={"rule_version": "11", "trigger_time": stamp})
+                                     payload={"rule_version": "12", "trigger_time": stamp})
         self.activate()
 
         def listed(interval):
@@ -200,7 +218,7 @@ class HistoricalReplayTests(TestCase):
             self.assertEqual(response.status_code, 200)
             return response.json()["data"]["items"]
 
-        self.assertEqual(listed("15m"), [{"rule_version": "11", "trigger_time": stamp}])
+        self.assertEqual(listed("15m"), [{"rule_version": "12", "trigger_time": stamp}])
         self.assertEqual(listed("5m"), [])
         manual = self.client.get("/v1/signal/history", {"symbol": "BTCUSDT", "interval": "5m"}).json()["data"]
         self.assertEqual(manual["window_days"], 14)
@@ -419,3 +437,21 @@ class HistoricalReplayTests(TestCase):
                        {"direction": "both"}, {"interval": "7d"}, {"limit": "101"}):
             self.assertEqual(self.client.get("/v1/signal/archive", params).status_code, 400)
         self.assertEqual(self.client.post("/v1/signal/archive").status_code, 405)
+
+    def test_archive_excludes_symbols_before_paging_and_keeps_its_scope(self):
+        monitor = self.activate()
+        run = PatternHistoryRun.objects.create(monitor=monitor, window_from_ms=0, window_to_ms=999, total_series=3)
+        for stamp, symbol in ((300, "BTCUSDT"), (200, "ETHUSDT"), (190, "BTCUSDT"), (180, "币USDT")):
+            PatternHistorySignal.objects.create(run=run, symbol=symbol, interval="1h", direction="long",
+                trigger_time=stamp, payload={"symbol": symbol, "trigger_time": stamp})
+
+        first = self.api(exclude="BTCUSDT,SOLUSDT", limit=1)
+        self.assertEqual(first["items"], [{"symbol": "ETHUSDT", "trigger_time": 200}])
+        second = self.api(exclude="SOLUSDT,BTCUSDT", limit=1, cursor=first["next_cursor"])
+        self.assertEqual(second["items"], [{"symbol": "币USDT", "trigger_time": 180}])
+        self.assertIsNone(second["next_cursor"])
+        self.assertEqual(self.api(symbol="BTCUSDT", exclude="BTCUSDT")["items"], [])
+        self.assertEqual(self.api()["items"][0]["symbol"], "BTCUSDT")
+        for params in ({"cursor": first["next_cursor"]}, {"exclude": "BTCUSDT,??"},
+                       {"exclude": ",".join(["BTCUSDT"] * 101)}):
+            self.assertEqual(self.client.get("/v1/signal/archive", params).status_code, 400)

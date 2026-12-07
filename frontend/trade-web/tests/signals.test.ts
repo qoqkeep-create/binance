@@ -115,6 +115,16 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
   const alternate = { multiplier: 3, flip_open_time: open - 7_200_000, bars_since_flip: 2, touch_levels: [144] } as const;
   const upgraded: SignalRow = { ...longBoth, rule_version: EMA144_TOUCH_VERSION,
     supertrend_matches: [{ ...primary, touch_levels: [55] }, { ...alternate, touch_levels: [144] }] };
+  const extended = { ...upgraded, bars_since_flip: 100, parameters: { ...upgraded.parameters, supertrendLookback: 100 },
+    supertrend_matches: [{ ...primary, bars_since_flip: 100 }, alternate] };
+  equal(readNotificationSignal(extended)?.bars_since_flip, 100, "top ten supports the 100th closed candle");
+  equal(readNotificationSignal({ ...upgraded, rule_version: "12" })?.rule_version, "12", "v12 remains visible during replay");
+  for (const bad of [{ ...extended, bars_since_flip: 101 }, { ...extended, rule_version: "12" },
+    { ...extended, parameters: upgraded.parameters }, { ...extended, supertrend_matches: [{ ...alternate, bars_since_flip: 101 }] }]) {
+    await withFetch(async () => response("1h", [bad]), async () => {
+      await rejected(fetchSignalList("1h"), "数据返回异常");
+    });
+  }
   const alternateOnly = { ...upgraded, interval: "15m", rule_version: "10", supertrend_matches: upgraded.supertrend_matches?.slice(1) };
   await withFetch(async () => response("1h", [upgraded]), async () => {
     const [hit] = await fetchSignalList("1h");

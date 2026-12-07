@@ -317,6 +317,24 @@ class WebSettingsTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
 
+    def test_excluded_markets_are_validated_saved_and_isolated(self):
+        path = "/api/web/settings"
+        for value in (None, "BTCUSDT", ["btcusdt"], ["USDT"], ["ETHBTC"], [["BTCUSDT"]], ["BTCUSDT"] * 101):
+            with self.subTest(value=value):
+                self.assertEqual(self.client.patch(path, {
+                    "patch": {"excludedSymbols": value}, "baseVersion": 0,
+                }, format="json").status_code, 400)
+        result = self.client.patch(path, {"patch": {
+            "excludedSymbols": ["BTCUSDT", "币USDT", "BTCUSDT"],
+        }, "baseVersion": 0}, format="json")
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(self.client.get(path).data["data"]["settings"]["excludedSymbols"], ["BTCUSDT", "币USDT"])
+        self.client.force_authenticate(self.second)
+        self.assertNotIn("excludedSymbols", self.client.get(path).data["data"]["settings"])
+        self.client.force_authenticate(self.first)
+        cleared = self.client.patch(path, {"patch": {"excludedSymbols": []}, "baseVersion": 1}, format="json")
+        self.assertEqual(cleared.data["data"]["settings"]["excludedSymbols"], [])
+
     def test_chart_patch_ignores_legacy_unknown_settings(self):
         self.client.get("/api/web/settings")
         row = self.first.web_settings

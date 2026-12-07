@@ -2,7 +2,7 @@
 
 import { getAccessToken, accountApi } from "./account.js";
 import { apiPath } from "./runtime.js";
-import type { DailyRanges } from "./marketGroups.js";
+import { rankMarketCap, type DailyRanges } from "./marketGroups.js";
 
 export interface FuturesSymbol { symbol: string; baseAsset: string; quoteAsset: string; status: string; contractType: string; onboardDate?: number }
 export interface Ticker24h { symbol: string; lastPrice: number; priceChangePercent: number; quoteVolume: number; highPrice: number; lowPrice: number; volume: number; count?: number; eventTime?: number }
@@ -36,8 +36,8 @@ async function request<T>(path: string, init: RequestInit = {}, retry = true): P
   return (payload as Envelope<T>).data;
 }
 
-export async function getPerpetualSymbols(): Promise<FuturesSymbol[]> {
-  const data = await request<MarketCatalogPayload>("/api/market/symbols");
+export async function getPerpetualSymbols(signal?: AbortSignal): Promise<FuturesSymbol[]> {
+  const data = await request<MarketCatalogPayload>("/api/market/symbols", { signal });
   return (data.symbols ?? []).map((symbol) => ({ symbol, baseAsset: symbol.replace(/USDT$/, ""), quoteAsset: "USDT", status: "TRADING", contractType: "PERPETUAL" }));
 }
 export async function get24hTickers(signal?: AbortSignal): Promise<Ticker24h[]> {
@@ -61,17 +61,13 @@ export async function saveMarketWatchlist(symbols: readonly string[], signal?: A
 export async function getMarketGroups(): Promise<{ top20: MarketRow[]; all: MarketRow[] }> {
   const [catalog, tickers] = await Promise.all([request<MarketCatalogPayload>("/api/market/symbols"), get24hTickers()]);
   const available = new Set(catalog.symbols ?? []);
+  // Keep the server's precise cap order, including contracts with bundled units.
+  const ranked = new Map([...available].filter((symbol) => toNumber(catalog.marketCaps?.[symbol]) > 0).map((symbol, index) => [symbol, index + 1]));
   const all = tickers.filter((ticker) => available.has(ticker.symbol)).map((ticker) => {
     const marketCap = toNumber(catalog.marketCaps?.[ticker.symbol]);
-    return { ...ticker, baseAsset: ticker.symbol.replace(/USDT$/, ""), marketCap: marketCap > 0 ? marketCap : undefined };
+    return { ...ticker, baseAsset: ticker.symbol.replace(/USDT$/, ""), marketCap: marketCap > 0 ? marketCap : undefined, rank: ranked.get(ticker.symbol) };
   }).sort((a, b) => b.quoteVolume - a.quoteVolume);
-  const bySymbol = new Map(all.map((row) => [row.symbol, row]));
-  // The durable catalog is already sorted by Decimal USD market cap, including
-  // bundled contracts such as 1000SHIB. Keep that precise order; volume is not cap.
-  const top20 = [...available].flatMap((symbol) => {
-    const row = bySymbol.get(symbol);
-    return row?.marketCap ? [row] : [];
-  }).slice(0, 20).map((row, index) => ({ ...row, rank: index + 1 }));
+  const top20 = rankMarketCap(all);
   return { top20, all };
 }
 export async function getKlines(symbol: string, interval = "15m", limit = 500, signal?: AbortSignal, beforeOpenTime?: number): Promise<Candle[]> {
