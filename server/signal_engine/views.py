@@ -1,6 +1,6 @@
-"""信号模块 HTTP 接口（日本部署，精简模式无 DRF，用原生 JsonResponse）。
+"""信号模块 HTTP 接口（独立进程，精简模式无 DRF，用原生 JsonResponse）。
 
-列表接口公开；配置写入校验 X-Signal-Key，该头由首尔 nginx 反代时注入。
+列表接口公开；配置写入校验 X-Signal-Key，通过受信调用方提供。
 """
 
 import json

@@ -354,6 +354,21 @@ class PersistentPatternTests(TestCase):
         self.assertLessEqual(len(captured), 10)
         self.assertTrue(all(query["sql"].startswith("SELECT") for query in captured))
 
+    def test_scan_restricts_existing_monitor_to_fifty_without_resetting_entry_times(self):
+        from market_stream.test_fixtures import publish_fixture_universe
+        from signal_engine.scan import run_pattern_scan
+
+        symbols = [f"COIN{n}USDT" for n in range(100)]
+        publish_fixture_universe(*symbols)
+        PatternMonitoringStart.objects.update(symbol_starts={s: n for n, s in enumerate(symbols)})
+        with patch("signal_engine.patterns.scan_interval", return_value=0) as scan:
+            run_pattern_scan()
+        expected = {s: n for n, s in enumerate(symbols[:50])}
+        self.assertEqual(PatternMonitoringStart.objects.get().symbol_starts, expected)
+        self.assertTrue(scan.called)
+        for call in scan.call_args_list:
+            self.assertEqual(call.kwargs["symbol_starts"], expected)
+
     def test_four_current_intervals_skip_market_history_and_event_payloads(self):
         from django.db import connection
         from django.test.utils import CaptureQueriesContext
@@ -361,7 +376,7 @@ class PersistentPatternTests(TestCase):
         from signal_engine import ema
         from signal_engine.scan import run_pattern_scan
         now = self.now
-        symbols = ["BTCUSDT", *(f"COIN{n}USDT" for n in range(99))]
+        symbols = ["BTCUSDT", *(f"COIN{n}USDT" for n in range(49))]
         publish_fixture_universe(*symbols)
         PatternMonitoringStart.objects.update(symbol_starts={s: 0 for s in symbols})
         PatternScanState.objects.bulk_create([
@@ -411,7 +426,7 @@ class PersistentPatternTests(TestCase):
 
     @override_settings(SIGNAL_MODULE_ONLY=False)
     def test_seoul_mode_cannot_run_pattern_detection(self):
-        with self.assertRaisesRegex(RuntimeError, "日本"):
+        with self.assertRaisesRegex(RuntimeError, "独立信号进程"):
             scan_symbol("BTCUSDT", "15m", now_ms=self.now)
 
 

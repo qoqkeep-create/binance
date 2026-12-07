@@ -31,9 +31,9 @@ REORDER_GRACE_MS = 30_000
 COMPATIBLE_HISTORY_PREDECESSORS = {"10": "9", "11": "10", "12": "11", "13": "12"}
 
 
-def _japan_only():
+def _require_signal_process():
     if not settings.SIGNAL_MODULE_ONLY:
-        raise RuntimeError("形态扫描只允许运行在日本独立信号模块，不读取首尔行情")
+        raise RuntimeError("形态扫描只允许在独立信号进程内运行")
 
 
 def rule_for_interval(interval):
@@ -49,7 +49,7 @@ def prepare_detector(detector, rows):
 
 
 def _monitor(now_ms=None, interval=None):
-    _japan_only()
+    _require_signal_process()
     now_ms = int(time.time() * 1000) if now_ms is None else now_ms
     signal_type, version, _ = rule_for_interval(interval)
     monitor, _ = PatternMonitoringStart.objects.get_or_create(
@@ -86,7 +86,7 @@ def scan_symbol(symbol, interval, *, now_ms=None, live_since=None, observing_sin
 
 def advance_symbol(symbol, interval, *, now_ms=None, live_since=None, observing_since=None):
     """Process an ordered SQL page; report if the consumer should schedule another page."""
-    _japan_only()
+    _require_signal_process()
     now_ms = int(time.time() * 1000) if now_ms is None else now_ms
     signal_type, version, detector_class = rule_for_interval(interval)
     if live_since is None:
@@ -264,7 +264,9 @@ def persist_with_wakeups(rows, write):
                  .order_by("pk").values_list("pk", flat=True))
         locked = states_query.select_for_update().order_by("id").only("id", "symbol", "interval", "live_since", "last_open_time", "dirty_from")
         states = {(state.symbol, state.interval): state for state in locked}
-        changed = changed_candles(rows)
+        # Without a checkpoint there is no indicator state to invalidate. A recent
+        # upsert still sends a deduplicated hint; deep history stays silent.
+        changed = changed_candles(rows) if states else [row for row in rows if row["interval"] in by_interval]
         write()
         groups = defaultdict(list)
         for row in changed:
@@ -326,7 +328,7 @@ def changed_candles(rows):
 
 def scan_interval(interval, scope="all", *, live_since=None, now_ms=None, symbol_starts=None):
     """Read current cursors once. Only probe the indexed candle tail of series that can advance."""
-    _japan_only()
+    _require_signal_process()
     now_ms = int(time.time() * 1000) if now_ms is None else now_ms
     if live_since is None:
         live_since = start_monitoring(now_ms)
@@ -373,7 +375,7 @@ def pending_series(interval, live_since, symbol_starts, now_ms):
 
 def recent_records(interval, scope="all", *, now_ms=None, live_since=None, include_history=False,
                    window_ms=ema.RECENT_SIGNAL_WINDOW_MS):
-    _japan_only()
+    _require_signal_process()
     signal_type, version, _ = rule_for_interval(interval)
     if live_since is None:
         monitors = PatternMonitoringStart.objects.filter(signal_type=signal_type, rule_version=version)
@@ -499,7 +501,7 @@ def _warmup(query, first_open_time, detector, now_ms):
 
 def history_scan(symbol, interval, days=ema.HISTORY_DAYS):
     """Read one contract and interval; explicitly requested history has no live side effects."""
-    _japan_only()
+    _require_signal_process()
     now_ms = int(time.time() * 1000)
     cutoff = now_ms - days * 86_400_000
     duration = ema.INTERVAL_MS[interval]

@@ -77,7 +77,7 @@ def _fresh(value, pttl, now_ms=None):
 def check_worker(component, *, client=None, now_ms=None):
     keys = {
         "market": ("market:collector:heartbeat", "market:collector:last_message"),
-        "scheduler": ("ops:scheduler:heartbeat",),
+        "scheduler": ("ops:signal-scheduler:heartbeat",),
     }
     if component not in keys:
         raise ValueError(component)

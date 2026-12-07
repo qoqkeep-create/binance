@@ -37,8 +37,9 @@ if DB_ENGINE == "mysql" and not DEBUG:
         raise ImproperlyConfigured("生产环境 ALLOWED_HOSTS 不得包含通配符")
 
 SIGNAL_MODULE_ONLY = os.getenv("SIGNAL_MODULE_ONLY", "false").lower() == "true"
+SHARED_SIGNAL_ENGINE = os.getenv("SHARED_SIGNAL_ENGINE", "false").lower() == "true"
 MARKET_UNIVERSE_SOURCE_URL = os.getenv("MARKET_UNIVERSE_SOURCE_URL", "").strip()
-# 信号配置写入共享密钥；首尔 nginx 反代 /v1/signal/config 时注入该头。
+# 旧信号配置写入密钥。未配置时关闭写入，按账号选择的标的独立同步。
 SIGNAL_API_KEY = os.getenv("SIGNAL_API_KEY", "").strip()
 SIGNAL_MONITOR_KEY = os.getenv("SIGNAL_MONITOR_KEY", "").strip()
 SIGNAL_MONITOR_SOURCE_URL = os.getenv("SIGNAL_MONITOR_SOURCE_URL", "").strip()
@@ -92,6 +93,8 @@ else:
         "mobile",
         "web",
     ]
+    if SHARED_SIGNAL_ENGINE:
+        INSTALLED_APPS.append("signal_engine")
     MIDDLEWARE = [
         "corsheaders.middleware.CorsMiddleware",
         "django.middleware.security.SecurityMiddleware",

@@ -4,6 +4,8 @@ x-python: &python
     context: .
     dockerfile: deploy/integrated/Dockerfile
   env_file: ./server.env
+  environment: &shared
+    SHARED_SIGNAL_ENGINE: "true"
   restart: unless-stopped
   profiles: [pro]
   init: true
@@ -62,6 +64,7 @@ services:
   market:
     <<: *python
     environment:
+      <<: *shared
       BACKGROUND_DB_CONNECTION_SECONDS: "60"
     command: [python, manage.py, market_stream]
     mem_limit: 512m
@@ -74,6 +77,7 @@ services:
   worker:
     <<: *python
     environment:
+      <<: *shared
       BACKGROUND_DB_CONNECTION_SECONDS: "60"
     command: [python, manage.py, mobile_worker]
     mem_limit: 256m
@@ -95,6 +99,38 @@ services:
     healthcheck:
       test: [CMD, python, manage.py, integration_health, scheduler]
       interval: 30s
+      timeout: 8s
+      start_period: 60s
+      retries: 3
+  signal-api:
+    <<: *python
+    env_file: /opt/trade-tools-integrated/signal.env
+    environment: &signal
+      <<: *shared
+      SIGNAL_MODULE_ONLY: "true"
+      SIGNAL_MONITOR_SOURCE_URL: https://ba.wow211.com/integrated/api/web/signal-monitor/targets
+    ports: ['127.0.0.1:8788:8787']
+    mem_limit: 288m
+    cpu_shares: 256
+    healthcheck:
+      test: [CMD, python, /app/signal_health.py, api]
+      interval: 30s
+      timeout: 8s
+      start_period: 60s
+      retries: 3
+  signal-scheduler:
+    <<: *python
+    env_file: /opt/trade-tools-integrated/signal.env
+    environment:
+      <<: *signal
+      BACKGROUND_DB_CONNECTION_SECONDS: "60"
+    command: [python, manage.py, run_signal_scheduler]
+    mem_limit: 192m
+    cpu_shares: 256
+    cpus: 0.60
+    healthcheck:
+      test: [CMD, python, /app/signal_health.py, scheduler]
+      interval: 20s
       timeout: 8s
       start_period: 60s
       retries: 3

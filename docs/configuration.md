@@ -1,12 +1,14 @@
 # 整合版配置
 
-## 跨节点实时信号监控
+## 共用行情与信号进程
 
-`SIGNAL_MONITOR_KEY` 写入 47.80.22.243（首尔服务器）与 8.216.45.0（日本服务器）的受限 `server.env`，两端使用同一个独立密钥。日本端另设 `SIGNAL_MONITOR_SOURCE_URL` 指向首尔的 HTTPS `/integrated/api/web/signal-monitor/targets`。接口仅向带服务密钥的请求返回去重后的交易对。同步快照保留 90 秒，连续同步失败至过期后暂停实时处理；归档和历史验证独立运行。
+47.80.22.243（首尔服务器）整合 Compose 中应用启用 `SHARED_SIGNAL_ENGINE=true`。仅 `signal-api`、`signal-scheduler` 同时设置 `SIGNAL_MODULE_ONLY=true`，读取独立的 0600 文件 `/opt/trade-tools-integrated/signal.env`。信号进程使用独立随机 SECRET_KEY 和 AES_SECRET_KEY，共用 DB_HOST、DB_PORT、DB_NAME、REDIS_URL、CACHE_KEY_PREFIX、SIGNAL_MONITOR_KEY、ALLOWED_HOSTS、CORS_ALLOWED_ORIGINS、BINANCE_QUOTE_ASSET，启用 MySQL 与 Redis。不得复制交易密钥。可选的 SIGNAL_API_KEY 仅供持钥客户端写入旧配置，Nginx 不再代填。
+
+使用交易应用身份先执行 Django 的 signal_engine 迁移。独立信号数据库账号只需查询 django_migrations、行情目录、榜单和 K 线，以及读写六张 signal_engine 表。目录另授予 updated_at 列 UPDATE 权限供 MySQL 首次创建检查点时加行锁。禁止访问账户和交易表。信号服务通过 `SIGNAL_MONITOR_SOURCE_URL` 读取 HTTPS `/integrated/api/web/signal-monitor/targets`。接口仅向带服务密钥的请求返回去重后的交易对。同步快照保留 90 秒，连续同步失败至过期后暂停实时处理；归档和历史验证独立运行。
 
 ## 信号收线核对间隔
 
-`SIGNAL_RECONCILE_SECONDS` 默认为 600。8.216.45.0（日本服务器）平时按已落库的收线处理对应币种和周期。调度器启动时以及每隔这段时间，会从数据库核对缺失的工作，恢复进程重启或队列消息丢失时尚未处理的收线。此参数控制核对频率。正常收线事件到达后就能排队。
+`SIGNAL_RECONCILE_SECONDS` 默认为 600。信号调度器平时按已落库的收线处理对应币种和周期。调度器启动时以及每隔这段时间，会从数据库核对缺失的工作，恢复进程重启或队列消息丢失时尚未处理的收线。此参数控制核对频率。正常收线事件到达后就能排队。
 
 ## 数据库后台连接（2026-12-05）
 
@@ -101,7 +103,7 @@ SMTP 的 `EMAIL_*`、通知的 `EXTERNAL_TRADE_SIGNAL_*` / `MARKET_ANALYSIS_ALER
 | `APNS_KEY_PATH` | scheduler 内的受限 p8 路径，模板 `/run/tradetools-secrets/AuthKey.p8` |
 | `APNS_SECRET_DIRECTORY` | Compose 只读挂载来源，模板 `/opt/trade-tools-integrated/secrets` |
 | `APNS_BUNDLE_ID` | 固定为整合应用 `com.waibao2025.trade.integrated`，注册及 topic 需匹配 |
-| `SIGNAL_NOTIFICATION_SOURCE_URL` | 首尔调度读取日本实时信号的 HTTPS 反代地址，生产使用 `/integrated/v1/signal/notifications`，留空关闭 |
+| `SIGNAL_NOTIFICATION_SOURCE_URL` | 交易调度读取本机实时信号的 HTTPS 反代地址，生产使用 `/integrated/v1/signal/notifications`，留空关闭 |
 | `SIGNAL_NOTIFICATION_ECHOBELL_URL` | 4h 和日线的独立回声铃通道，留空关闭；真实 URL 仅保存在 47.80.22.243（首尔服务器）的受限环境文件 |
 | `POSITION_PROFIT_CALL_ENABLED` | 原 USDT 浮盈 Echobell 监控／投递，默认 false |
 | `POSITION_PROFIT_CALL_USER_ID` | 整合数据库中的接收用户，默认 0；迁移时按身份核对，不能照搬旧库主键 |

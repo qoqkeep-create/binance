@@ -5,6 +5,7 @@ import re
 import time
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
+from itertools import islice
 from urllib.parse import urlencode
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -31,7 +32,7 @@ def _amount(value):
         return Decimal(0)
 
 
-BUSINESS_UNIVERSE_LIMIT = 100
+BUSINESS_UNIVERSE_LIMIT = 50
 
 # 以 USD 锚定的稳定币（含脱锚/算法稳定币）本身是衡量尺度，不是投资标的：
 # 不入目录、不入池、不入库，存量由 retention.purge_measure_symbols 清理。
@@ -76,10 +77,17 @@ def _active_symbols():
                 .values_list("symbol", flat=True))
 
 
+def _published_symbols(symbols):
+    # Apply the current cutoff to older weekly snapshots before local availability
+    # checks, so replicas and candle writers use exactly the same frozen ranks.
+    eligible = (symbol for symbol in symbols if not is_rank_excluded(symbol))
+    return list(islice(eligible, BUSINESS_UNIVERSE_LIMIT))
+
+
 def _publication(snapshot, available):
     if not snapshot or not snapshot.refreshed_at:
         return []
-    return [symbol for symbol in snapshot.universe if symbol in available]
+    return [symbol for symbol in _published_symbols(snapshot.universe) if symbol in available]
 
 
 def business_universe(available):
@@ -101,7 +109,8 @@ def catalog_response(available):
 
 
 def published_universe():
-    return MarketCapitalization.objects.filter(pk="coingecko").values_list("universe", flat=True).first() or []
+    symbols = MarketCapitalization.objects.filter(pk="coingecko").values_list("universe", flat=True).first()
+    return _published_symbols(symbols or [])
 
 
 def published_universe_for_write():
@@ -114,19 +123,22 @@ def published_universe_for_write():
     with connection.cursor() as cursor:
         cursor.execute(f"SELECT `universe` FROM {table} WHERE `key` = %s LOCK IN SHARE MODE", ["coingecko"])
         row = cursor.fetchone()
-    return json.loads(row[0]) if row else []
+    return _published_symbols(json.loads(row[0])) if row else []
 
 
 def universe_payload():
     snapshot = MarketCapitalization.objects.filter(pk="coingecko").first()
-    if not snapshot or len(snapshot.universe) != BUSINESS_UNIVERSE_LIMIT or not snapshot.refreshed_at:
+    if not snapshot or not snapshot.refreshed_at:
         return None
-    return {"quoteAsset": settings.MARKET_QUOTE_ASSET, "symbols": snapshot.universe,
-            "marketCaps": _caps(snapshot.universe, snapshot.coins), "updatedAt": snapshot.refreshed_at.isoformat()}
+    universe = _published_symbols(snapshot.universe)
+    if len(universe) != BUSINESS_UNIVERSE_LIMIT:
+        return None
+    return {"quoteAsset": settings.MARKET_QUOTE_ASSET, "symbols": universe,
+            "marketCaps": _caps(universe, snapshot.coins), "updatedAt": snapshot.refreshed_at.isoformat()}
 
 
 def _notify_scope_change():
-    if settings.SIGNAL_MODULE_ONLY:
+    if settings.SHARED_SIGNAL_ENGINE or settings.SIGNAL_MODULE_ONLY:
         from signal_engine import live_queue
         transaction.on_commit(lambda: live_queue.enqueue([live_queue.SCOPE_CHANGED]))
 

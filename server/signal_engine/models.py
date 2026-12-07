@@ -1,4 +1,4 @@
-"""Japan-only recognition records, deliberately independent of trading models."""
+"""Signal recognition records, deliberately independent of trading models."""
 
 from django.db import models
 

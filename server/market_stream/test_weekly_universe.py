@@ -17,6 +17,54 @@ from market_stream.test_fixtures import publish_fixture_universe
 
 
 @override_settings(MARKET_QUOTE_ASSET="USDT", MARKET_UNIVERSE_SOURCE_URL="")
+class TopFiftyUniverseTests(TestCase):
+    def test_existing_weekly_snapshot_is_limited_before_local_availability(self):
+        symbols = [f"COIN{i:03d}USDT" for i in range(100)]
+        publish_fixture_universe(*symbols)
+        expected = symbols[:50]
+        stamp = MarketCapitalization.objects.get(pk="coingecko").refreshed_at
+        with patch("market_stream.catalog._fetch_coins") as fetch:
+            self.assertFalse(catalog.refresh_market_caps())
+            fetch.assert_not_called()
+        self.assertEqual(catalog.published_universe(), expected)
+        self.assertEqual(catalog.published_universe_for_write(), expected)
+        self.assertEqual(catalog.business_universe(symbols[1:]), expected[1:])
+        self.assertEqual(catalog.catalog_response(symbols)["availableSymbols"], expected)
+        payload = catalog.universe_payload()
+        self.assertEqual(payload["updatedAt"], stamp.isoformat())
+        self.assertEqual(payload["symbols"], expected)
+        self.assertEqual(list(payload["marketCaps"]), expected)
+        self.assertEqual(purge_outside_universe(symbols), 0)
+
+    def test_shared_close_invalidates_chart_and_wakes_signals_only_after_commit(self):
+        from django.conf import settings
+        if not settings.SHARED_SIGNAL_ENGINE:
+            self.skipTest("requires integrated signal tables")
+        publish_fixture_universe("BTCUSDT")
+        now = int(timezone.now().timestamp() * 1000)
+        stamp = (now // 300000 - 1) * 300000
+        row = rest_candle("BTCUSDT", "5m", [stamp, "1", "2", "1", "1.5", "3", stamp + 299999, "4.5"], now)
+        with patch("market_stream.history_cache.invalidate") as invalidate, patch("signal_engine.live_queue.enqueue") as enqueue:
+            with self.captureOnCommitCallbacks(execute=True):
+                service.persist([row])
+                invalidate.assert_not_called()
+                enqueue.assert_not_called()
+            invalidate.assert_called_once_with("BTCUSDT", "5m")
+            enqueue.assert_called_once_with([("BTCUSDT", "5m")])
+        self.assertEqual(MarketCandle.objects.count(), 1)
+        self.assertEqual([service.RETENTION_DAYS[p] for p in ("15m", "1h", "4h", "1d")], [365, 365, 365, 730])
+
+    def test_reference_assets_do_not_take_up_any_of_the_fifty_slots(self):
+        excluded = ["USDTUSDT", "USDCUSDT", "FDUSDUSDT", "USD1USDT", "EURUSDT", "EURCUSDT"]
+        eligible = [f"COIN{i:03d}USDT" for i in range(51)]
+        publish_fixture_universe(*excluded, *eligible)
+        snapshot = MarketCapitalization.objects.get(pk="coingecko")
+        self.assertEqual(catalog.rank_universe(snapshot.universe, snapshot.coins), eligible[:50])
+        self.assertEqual(catalog.published_universe(), eligible[:50])
+        self.assertEqual(catalog.universe_payload()["symbols"], eligible[:50])
+
+
+@override_settings(MARKET_QUOTE_ASSET="USDT", MARKET_UNIVERSE_SOURCE_URL="")
 @patch("market_stream.catalog.BUSINESS_UNIVERSE_LIMIT", 2)
 class WeeklyUniverseTests(TestCase):
     def setUp(self):

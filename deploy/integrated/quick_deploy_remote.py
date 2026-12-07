@@ -17,7 +17,9 @@ from pathlib import Path, PurePosixPath
 
 
 ROOT = Path("/opt/trade-tools-integrated")
-SERVICES = ("api", "market", "worker", "scheduler")
+TRADING_SERVICES = ("api", "market", "worker", "scheduler")
+SIGNAL_SERVICES = ("signal-api", "signal-scheduler")
+SERVICES = TRADING_SERVICES + SIGNAL_SERVICES
 ALL_SERVICES = SERVICES + ("mysql", "redis")
 NGINX_CONFIG = Path("/etc/nginx/snippets/tradetools-integrated.conf")
 
@@ -121,7 +123,13 @@ def main() -> int:
     lock_path = ROOT / "integrated-release.lock"
     with lock_path.open("a+") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        before = {service: inspect(service) for service in ALL_SERVICES}
+        previous_services = subprocess.check_output(
+            compose([ROOT / "current/compose.integrated.yaml"]) + ["config", "--services"], text=True
+        ).splitlines()
+        old_apps = tuple(service for service in SERVICES if service in previous_services)
+        if not set(TRADING_SERVICES).issubset(old_apps):
+            raise SystemExit("现有交易服务不完整")
+        before = {service: inspect(service) for service in (*old_apps, "mysql", "redis")}
         for service, item in before.items():
             if item["State"].get("Health", {}).get("Status") != "healthy":
                 raise SystemExit(f"当前 {service} 不健康，停止快速发布")
@@ -190,7 +198,7 @@ def main() -> int:
                     "python manage.py migrate --check",
                 ]
                 command(checks, env=env, output=log)
-                print("47.80.22.243（首尔服务器）：切换四个应用容器", flush=True)
+                print("47.80.22.243（首尔服务器）：切换交易、行情和信号应用容器", flush=True)
                 changed = True
                 command(["docker", "stop", "--time", "120", "tradetools-integrated-worker-1", "tradetools-integrated-scheduler-1"], output=log)
                 command(compose(files) + ["up", "-d", "--no-deps", "--no-build", "--pull", "never", "--wait", "--wait-timeout", "180", *SERVICES], env=env, output=log)
@@ -232,7 +240,10 @@ def main() -> int:
             if changed and not activated:
                 print("47.80.22.243（首尔服务器）：新服务未就绪，恢复旧应用容器；不恢复数据库", flush=True)
                 with log_path.open("a") as log:
-                    command(compose(old_files) + ["up", "-d", "--no-deps", "--no-build", "--pull", "never", "--wait", "--wait-timeout", "180", *SERVICES], output=log)
+                    added = [service for service in SERVICES if service not in old_apps]
+                    if added:
+                        command(compose(files) + ["stop", *added], env=env, output=log)
+                    command(compose(old_files) + ["up", "-d", "--no-deps", "--no-build", "--pull", "never", "--wait", "--wait-timeout", "180", *old_apps], output=log)
             if not activated and release.exists() and (ROOT / "current").resolve() != release:
                 shutil.rmtree(release)
             raise

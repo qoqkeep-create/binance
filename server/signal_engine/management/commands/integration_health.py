@@ -17,7 +17,7 @@ class Command(BaseCommand):
             return
         keys = {
             "market": ["market:collector:heartbeat", "market:collector:last_message"],
-            "scheduler": ["ops:scheduler:heartbeat"],
+            "scheduler": ["ops:signal-scheduler:heartbeat"],
         }[component]
         now = int(time.time() * 1000)
         for key in keys:

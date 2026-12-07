@@ -121,17 +121,18 @@ def start_scheduler():
         max_instances=1,
         coalesce=True,
     )
-    _scheduler.add_job(
-        _purge_retention_job,
-        trigger=CronTrigger(hour=3, minute=30, timezone="Asia/Shanghai"),
-        id="purge_retention",
-        name="数据库保留窗口清理",
-        replace_existing=True,
-        next_run_time=now + timedelta(minutes=2),
-        jitter=120,
-        max_instances=1,
-        coalesce=True,
-    )
+    if not settings.SHARED_SIGNAL_ENGINE:
+        _scheduler.add_job(
+            _purge_retention_job,
+            trigger=CronTrigger(hour=3, minute=30, timezone="Asia/Shanghai"),
+            id="purge_retention",
+            name="数据库保留窗口清理",
+            replace_existing=True,
+            next_run_time=now + timedelta(minutes=2),
+            jitter=120,
+            max_instances=1,
+            coalesce=True,
+        )
     if settings.SIGNAL_MONITOR_SOURCE_URL:
         from signal_engine.monitor_targets import POLL_SECONDS, sync_targets
         _scheduler.add_job(sync_targets, trigger=IntervalTrigger(seconds=POLL_SECONDS),

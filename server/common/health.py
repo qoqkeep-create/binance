@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.core.cache import cache
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
@@ -5,7 +6,7 @@ from django.http import JsonResponse
 from django.views.decorators.http import require_GET
 
 
-SCHEDULER_HEARTBEAT_KEY = "ops:scheduler:heartbeat"
+SCHEDULER_HEARTBEAT_KEY = "ops:signal-scheduler:heartbeat" if settings.SIGNAL_MODULE_ONLY else "ops:scheduler:heartbeat"
 SCHEDULER_HEARTBEAT_TIMEOUT_SECONDS = 60
 
 
