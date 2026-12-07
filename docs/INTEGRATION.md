@@ -4,7 +4,7 @@
 
 ## 当前实现
 
-47.80.22.243（首尔服务器） 运行唯一的行情采集器。交易、图表和信号读取同一份已收盘 K 线，信号 API 和信号调度在独立进程中运行。Nginx 将 `/integrated/v1/signal/` 转到本机 8788 端口。当前监控「趋势翻转首次回踩」，多空分别记录 EMA55、EMA144 的首次有效触及。EMA144 另需满足 EMA21 与 EMA144 的方向条件，同根双触合并提醒。5 分钟和 15 分钟只使用 Supertrend 周期 10、倍数 6。1 小时、4 小时和日线同时使用倍数 6 和 3，同根命中两套时合并。发布启用后的新收线驱动实时列表与通知。同规则重启延续监控，单币种单周期的历史验证只读回放，二者共用收线判断。识别独立于自动交易。
+47.80.22.243（首尔服务器）运行唯一的行情采集器。交易、图表和信号读取同一份已收盘 K 线，信号 API 和信号调度在独立进程中运行。Nginx 将 `/integrated/v1/signal/` 转到本机 8788 端口。当前监控「趋势翻转首次回踩」，多空分别记录 EMA55、EMA144 的首次有效触及。EMA144 另需满足 EMA21 与 EMA144 的方向条件，同根双触合并提醒。5 分钟和 15 分钟只使用 Supertrend 周期 10、倍数 6。1 小时、4 小时和日线同时使用倍数 6 和 3，同根命中两套时合并。发布启用后的新收线驱动实时列表与通知。同规则重启延续监控，单币种单周期的历史验证只读回放，二者共用收线判断。识别独立于自动交易。
 
 ```text
 Binance /market WebSocket -> market_stream -> MySQL 收盘线 + Redis 热数据 / PubSub
@@ -15,7 +15,7 @@ Binance /private 用户流 -> Inbox -> 账户串行归并 / REST 对账 -> Outbo
 原独立 APScheduler -------------------------------------> 原订单保护和维护
 ```
 
-「双周期逆势回踩」也由 本机信号进程计算。已收盘的 15 分钟 ST6 决定背景，3 分钟反向 Supertrend 翻转或 EMA 排列形成后，首次触及 3 分钟 EMA55 才生成信号。回算、实时检测与客户端共用实际触发 K 线时间。[规则细节](signals-and-notifications.md#双周期逆势回踩2026-12-06)
+「双周期逆势回踩」也由本机信号进程计算。已收盘的 15 分钟 ST6 决定背景，3 分钟反向 Supertrend 翻转或 EMA 排列形成后，首次触及 3 分钟 EMA55 才生成信号。回算、实时检测与客户端共用实际触发 K 线时间。[规则细节](signals-and-notifications.md#双周期逆势回踩2026-12-06)
 
 Web 终端与 iOS 并列放在 `frontend/trade-web/`。它不启动来源项目的 Flask 服务，使用现有 Django 用户和 `market_stream`：页面认证调用 `/api/auth/*`，偏好调用 `/api/web/settings`，行情快照调用 `/api/market/tickers|symbols|klines`，实时 ticker／K 线订阅 `/ws/v1`。浏览器 WebSocket 以 `bearer.<JWT>` subprotocol 完成鉴权，路径按 `/market/` 或 `/integrated/market/` 自动解析；原 Binance REST/WSS 不在浏览器运行。
 
