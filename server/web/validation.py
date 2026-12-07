@@ -181,7 +181,7 @@ def validate_patch(value: object) -> dict:
         "marketGroup": {"top20", "watchlist", "alts", "gainers", "losers", "nearHigh", "nearLow"},
         "assistantTopInterval": {"2m", "5m", "10m"},
     }
-    allowed = set(enums) | {"selectedSymbol", "marketQuery", "showInsightPanel", "chart", "signalConfigs", "signalWatchlist"}
+    allowed = set(enums) | {"selectedSymbol", "marketQuery", "showInsightPanel", "skipCloseConfirmation", "chart", "signalConfigs", "signalWatchlist"}
     if set(value) - allowed:
         raise SettingsValidationError("包含不支持的个人设置。")
     result = {}
@@ -194,6 +194,8 @@ def validate_patch(value: object) -> dict:
             _visible_text(item, max_length=80, message="搜索条件须不超过 80 个可见字符。")
         if key == "showInsightPanel" and type(item) is not bool:
             raise SettingsValidationError("面板设置须为布尔值。")
+        if key == "skipCloseConfirmation" and type(item) is not bool:
+            raise SettingsValidationError("无需确认设置须为布尔值。")
         if key == "chart":
             item = _validate_chart(item)
         elif key == "signalConfigs":
@@ -205,7 +207,7 @@ def validate_patch(value: object) -> dict:
 
 
 def merge_settings(existing: object, patch: object) -> dict:
-    allowed = {"theme", "activeNav", "marketGroup", "selectedSymbol", "marketQuery", "showInsightPanel", "assistantTopInterval", "chart", "signalConfigs", "signalWatchlist"}
+    allowed = {"theme", "activeNav", "marketGroup", "selectedSymbol", "marketQuery", "showInsightPanel", "skipCloseConfirmation", "assistantTopInterval", "chart", "signalConfigs", "signalWatchlist"}
     current = {key: value for key, value in existing.items() if key in allowed} if isinstance(existing, dict) else {}
     checked = validate_patch(patch)
     merged = {**current, **checked}

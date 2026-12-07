@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Activity, Archive, Check, ChevronRight, Inbox, RefreshCw, Star } from "lucide-react";
-import { fetchRecentSignals, filterRecentSignals, signalAge, signalsWithinRetentionWindow, signalIdentity, signalPeriodLabel, SIGNAL_INTERVALS, SIGNAL_INTERVAL_LABEL, SIGNAL_TYPES, type SignalRow } from "./lib/signals";
+import { fetchRecentSignals, filterRecentSignals, recentOrWatchedSignals, signalAge, signalsWithinRetentionWindow, signalIdentity, signalPeriodLabel, SIGNAL_INTERVALS, SIGNAL_INTERVAL_LABEL, SIGNAL_TYPES, type SignalRow } from "./lib/signals";
 import SignalNotificationButtons, { type SignalNotificationActions } from "./SignalNotificationButtons";
 import SignalContractLabel from "./SignalContractLabel";
 import { useSignalClock } from "./useSignalClock";
@@ -95,14 +95,16 @@ export default function SignalMarketRail({ notificationActions, active, selected
   }, [active, visible, attempt, intervalKey, targetGroupsKey]);
 
   const recent = useMemo(() => signalsWithinRetentionWindow(items, now), [items, now]);
+  const watchRows = useMemo(() => recentOrWatchedSignals(items, watched, now, (row) =>
+    scopes.some((scope) => scope.type === row.signal_type && scope.periods.includes(row.interval) && scope.symbols.has(row.symbol))),
+    [items, watched, now, scopes]);
   const rows = useMemo(() => {
-    if (isWatchMode) return recent.filter((row) => watched.has(signalIdentity(row)) && (interval === "all" || row.interval === interval));
+    if (isWatchMode) return filterRecentSignals(watchRows, "all", interval);
     return filterRecentSignals(recent, type, activeIntervals.includes(interval) ? interval : "all").filter((row) => targetSymbols.has(row.symbol) && activeIntervals.includes(row.interval));
-  }, [recent, type, interval, activeIntervals, targetSymbols, isWatchMode, watched]);
+  }, [recent, watchRows, type, interval, activeIntervals, targetSymbols, isWatchMode]);
   const counts = useMemo(() => new Map(scopes.map((scope) => [scope.type, recent.filter((row) => row.signal_type === scope.type && scope.periods.includes(row.interval) && scope.symbols.has(row.symbol)).length])), [recent, scopes]);
-  const watchCount = useMemo(() => recent.filter((row) => watched.has(signalIdentity(row))).length, [recent, watched]);
   const categories = [
-    { id: WATCH_TYPE, name: "观察列表", count: watchCount, Icon: Star },
+    { id: WATCH_TYPE, name: "最近/观察列表", count: watchRows.length, Icon: Star },
     { id: EXTERNAL_TYPE, name: "外部信号", count: external.items?.length ?? "—", Icon: Inbox },
     ...SIGNAL_TYPES.map(({ id, name }) => ({ id, name, count: counts.get(id) ?? 0, Icon: Activity })),
   ];
@@ -139,7 +141,7 @@ export default function SignalMarketRail({ notificationActions, active, selected
     <div className="signal-market-list" aria-busy={refreshing && !loaded}>
       {!scanActive && <p className="signal-market-empty">请先在信号配置中添加扫描标的</p>}
       {scanActive && !loaded && !error && <p className="signal-market-empty" role="status"><RefreshCw size={14} className="spin" />正在同步信号…</p>}
-      {scanActive && loaded && rows.length === 0 && <p className="signal-market-empty">{isWatchMode ? "暂无观察信号，点击条目右侧星标加入观察" : "最近 3 天暂无信号"}</p>}
+      {scanActive && loaded && rows.length === 0 && <p className="signal-market-empty">{isWatchMode ? "最近 5 分钟暂无新信号，点击星标可添加观察" : "最近 3 天暂无信号"}</p>}
       {rows.map((row) => {
         const age = signalAge(row.trigger_time, now);
         const id = signalIdentity(row);

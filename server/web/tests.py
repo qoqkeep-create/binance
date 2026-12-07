@@ -16,6 +16,22 @@ class WebSettingsTests(TestCase):
         self.second = get_user_model().objects.create_user(email="web-two@example.com", password="StrongPassword8!")
         self.client.force_authenticate(self.first)
 
+    def test_skip_close_confirmation_is_a_boolean_account_preference(self):
+        path = "/api/web/settings"
+        self.assertNotIn("skipCloseConfirmation", self.client.get(path).data["data"]["settings"])
+        for version, enabled in enumerate((True, False)):
+            response = self.client.patch(path, {
+                "patch": {"skipCloseConfirmation": enabled}, "baseVersion": version,
+            }, format="json")
+            self.assertEqual(response.status_code, 200)
+            self.assertIs(self.client.get(path).data["data"]["settings"]["skipCloseConfirmation"], enabled)
+        response = self.client.patch(path, {
+            "patch": {"skipCloseConfirmation": "true"}, "baseVersion": 2,
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.client.force_authenticate(self.second)
+        self.assertNotIn("skipCloseConfirmation", self.client.get(path).data["data"]["settings"])
+
     def test_second_signal_config_is_saved_and_merged_independently(self):
         first = {"intervals": ["1h"], "targetGroups": ["watchlist"]}
         second = {"intervals": ["4h", "15m"], "targetGroups": ["top20"]}

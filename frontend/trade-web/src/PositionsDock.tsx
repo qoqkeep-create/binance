@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { LoaderCircle, X } from "lucide-react";
+import { usePreference } from "./AccountProvider";
 import { tradeApi, isLongSide, type HistoryRow, type OrderRow, type PositionRow } from "./lib/tradeApi";
 import { projectedPositionPnl } from "./lib/positionPnl";
 import { TpLevels } from "./Pages";
@@ -85,7 +86,8 @@ export function PositionsDock({ active, tradeRevision, rows, prices, open, onTog
   const [actionId, setActionId] = useState<string | null>(null);
   const [confirmRow, setConfirmRow] = useState<PositionRow | null>(null);
   const [batchConfirm, setBatchConfirm] = useState<BatchClose | null>(null);
-  const [skipCloseConfirmation, setSkipCloseConfirmation] = useState(false);
+  const [skipCloseConfirmation, setSkipCloseConfirmation] = usePreference("skipCloseConfirmation", false,
+    (value): value is boolean => typeof value === "boolean");
   const [tpRow, setTpRow] = useState<PositionRow | null>(null);
   const [tpPriceRow, setTpPriceRow] = useState<PositionRow | null>(null);
   const [tpInitialPrice, setTpInitialPrice] = useState<number | null>(null);

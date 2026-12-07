@@ -60,6 +60,7 @@ export const SIGNAL_INTERVALS = ["3m", ...FIRST_TOUCH_INTERVALS] as const;
 export const SIGNAL_INTERVAL_LABEL: Record<string, string> = { "3m": "3 分钟", "5m": "5 分钟", "15m": "15 分钟", "1h": "1 小时", "4h": "4 小时", "1d": "1 日" };
 // 信号列表保留窗口：与后端一致，条目自触发起保留 3 天。
 export const RECENT_SIGNAL_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
+const WATCH_RECENT_WINDOW_MS = 5 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 15_000;
 const validInterval = (value: string) => (SIGNAL_INTERVALS as readonly string[]).includes(value);
 const visibleText = (value: unknown, max: number): value is string => typeof value === "string" && value.trim().length > 0 && value.length <= max && !/\p{C}/u.test(value);
@@ -278,6 +279,13 @@ export function filterRecentSignals(rows: readonly SignalRow[], type = "all", in
 
 export function signalsWithinRetentionWindow(rows: readonly SignalRow[], now: number, windowMs = RECENT_SIGNAL_WINDOW_MS): SignalRow[] {
   return rows.filter(({ trigger_time }) => trigger_time >= now - windowMs && trigger_time <= now);
+}
+
+/** The list is a view over signals, and only an explicit star changes saved preferences. */
+export function recentOrWatchedSignals(rows: readonly SignalRow[], watched: ReadonlySet<string>, now: number,
+  isMonitored: (row: SignalRow) => boolean): SignalRow[] {
+  return signalsWithinRetentionWindow(rows, now).filter((row) =>
+    watched.has(signalIdentity(row)) || (row.trigger_time >= now - WATCH_RECENT_WINDOW_MS && isMonitored(row)));
 }
 
 export function signalAge(triggerTime: number, now: number): string {

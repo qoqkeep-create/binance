@@ -1,4 +1,4 @@
-import { fetchRecentSignals, fetchSignalList, filterRecentSignals, readNotificationSignal, signalAge, signalIdentity, signalPeriodLabel, signalRowToMarker, signalsWithinRetentionWindow, SIGNAL_INTERVALS, SIGNAL_TYPES, ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, EMA144_TOUCH_TYPE, EMA144_TOUCH_VERSION, type SignalRow } from "../src/lib/signals.js";
+import { fetchRecentSignals, fetchSignalList, filterRecentSignals, readNotificationSignal, recentOrWatchedSignals, signalAge, signalIdentity, signalPeriodLabel, signalRowToMarker, signalsWithinRetentionWindow, SIGNAL_INTERVALS, SIGNAL_TYPES, ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, EMA144_TOUCH_TYPE, EMA144_TOUCH_VERSION, type SignalRow } from "../src/lib/signals.js";
 import { allArchiveSignals, archiveSymbol, fetchSignalArchive } from "../src/lib/signalArchive.js";
 
 function assert(condition: unknown, message: string): asserts condition { if (!condition) throw new Error(message); }
@@ -42,6 +42,21 @@ const intervalOf = (input: RequestInfo | URL) => new URL(String(input), "https:/
   equal(signalAge(now - 59_999, now), "刚刚", "sub-minute signals show as just now");
   equal(signalAge(now - 3_599_999, now), "59 分钟前", "relative time does not round up to an hour");
   equal(signalAge(now - 3_600_000, now), "1 时前", "one hour uses the hour label");
+}
+{
+  const now = 1_800_000_000_000;
+  const [future, freshStar, otherAccount, cutoff, stale, watched] = [
+    row("BTCUSDT", "5m", now + 1), row("BTCUSDT", "5m", now),
+    row("SOLUSDT", "5m", now), row("BTCUSDT", "15m", now - 300_000),
+    row("BTCUSDT", "4h", now - 300_001), row("ETHUSDT", "1h", now - 600_000),
+  ];
+  const rows = [future, freshStar, otherAccount, cutoff, stale, watched];
+  const stars = new Set([freshStar, watched].map(signalIdentity));
+  const subscribed = (signal: SignalRow) => signal.symbol === "BTCUSDT";
+  equal(recentOrWatchedSignals(rows, stars, now, subscribed), [freshStar, cutoff, watched],
+    "the combined list respects monitoring scope, keeps older stars, and includes fresh starred rows once");
+  equal(recentOrWatchedSignals(rows.slice(1), stars, now + 1, subscribed), [freshStar, watched],
+    "aged-out fresh rows expire without a fetch while stars remain");
 }
 async function withFetch(implementation: typeof fetch, test: () => Promise<void>) {
   const original = globalThis.fetch;

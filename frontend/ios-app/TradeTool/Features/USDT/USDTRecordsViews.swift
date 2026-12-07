@@ -328,7 +328,7 @@ private extension JSONValue {
     let isLong = value("direction") == "long"
     return ChartCandleMarker(id: "chart-signal-trigger", symbol: value("symbol"), timestamp: openTime,
       text: isLong ? "▲" : "▼", placement: isLong ? .below : .above,
-      color: .rgb(0xF0B90B), accessibilityLabel: isLong ? "多头信号触发 K 线" : "空头信号触发 K 线",
+      color: .rgb(0x385BC6), accessibilityLabel: isLong ? "多头信号触发 K 线" : "空头信号触发 K 线",
       style: .signalTriangle)
   }
 
