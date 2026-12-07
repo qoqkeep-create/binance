@@ -37,7 +37,8 @@ export interface PositionRow {
   current_price: number | string; market_stop_price: number | string | null; manual_take_profit_price: number | string | null;
   manual_take_profit_order_type?: string; manual_take_profit_pnl?: number | string | null;
   initial_stop_price?: number | string | null; size?: number | string | null; exchange_size?: number | string | null;
-  estimated_total_fee: number | string; entry_realized_fee?: number | string | null; entry_fee_status?: string;
+  estimated_total_fee: number | string; entry_realized_fee?: number | string | null;
+  entry_fee_status?: string; entry_fee_asset?: string;
   position_origin: string; opened_at: string; strategy_status?: number;
   strategy_name?: string; strategy_config?: PositionStrategyLevel[] | null;
 }

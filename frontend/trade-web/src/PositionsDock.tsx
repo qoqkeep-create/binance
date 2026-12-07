@@ -10,6 +10,7 @@ type BatchClose = { label: string; rows: PositionRow[] };
 const HISTORY_FILTERS = [["all", "全部"], ["day", "一天内"], ["three-days", "三天"], ["week", "一周"]] as const;
 type HistoryFilter = (typeof HISTORY_FILTERS)[number][0];
 const DEFAULT_DOCK_HEIGHT = 182;
+const POSITION_CLOSE_FEE_RATE = 0.0005;
 
 const num = (value: number | string | null | undefined) => {
   const parsed = typeof value === "number" ? value : Number(value);
@@ -17,20 +18,6 @@ const num = (value: number | string | null | undefined) => {
 };
 const fmt = (value: number | string | null | undefined, digits = 2) => num(value).toLocaleString("zh-CN", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const orderKind = (value: string) => ({ limit: "限价", maker: "Maker", stop_loss: "止损", take_profit: "止盈" }[value] ?? value);
-const feeFmt = (value: number) => value.toLocaleString("zh-CN", { useGrouping: false, maximumFractionDigits: 2 });
-const positionFeeText = (row: PositionRow) => {
-  const total = num(row.estimated_total_fee);
-  const realizedRaw = row.entry_realized_fee;
-  const realizedValid = realizedRaw !== null && realizedRaw !== undefined
-    && String(realizedRaw).trim() !== "" && Number.isFinite(Number(realizedRaw));
-  if (String(row.entry_fee_status ?? "") === "confirmed" && realizedValid) {
-    const incurred = `${feeFmt(Number(realizedRaw))} U`;
-    return total > 0 ? `${incurred}（估 ${feeFmt(total)} U）` : incurred;
-  }
-  if (total > 0) return `估 ${feeFmt(-total / 2)} U（估 ${feeFmt(total)} U）`;
-  const sideFee = num(row.position_amount) * 0.0005;
-  return sideFee > 0 ? `估 ${feeFmt(-sideFee)} U（估 ${feeFmt(sideFee * 2)} U）` : "估待核对";
-};
 const positionPnl = (row: PositionRow, prices: Record<string, number>) => {
   const mark = prices[row.symbol] ?? num(row.current_price);
   return projectedPositionPnl(row, mark) ?? num(row.pnl);
@@ -55,6 +42,27 @@ const nullableNumber = (value: number | string | null | undefined) => {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
 };
+const feeFmt = (value: number, digits = 2) => value.toLocaleString("zh-CN", { useGrouping: false, maximumFractionDigits: digits });
+
+function positionFeeText(row: PositionRow, mark: number): string {
+  const snapshotAmount = num(row.position_amount);
+  const snapshotPrice = num(row.current_price);
+  // The snapshot notional already includes the remaining size and contract value.
+  const closeNotional = snapshotPrice > 0 && mark > 0 ? snapshotAmount / snapshotPrice * mark : snapshotAmount;
+  const closeFee = closeNotional > 0 && Number.isFinite(closeNotional) ? closeNotional * POSITION_CLOSE_FEE_RATE : null;
+  const actual = row.entry_fee_status === "confirmed" ? nullableNumber(row.entry_realized_fee) : null;
+  const asset = row.entry_fee_asset?.trim().toUpperCase();
+  if (actual !== null && (actual === 0 || (asset && asset !== "MIXED"))) {
+    const cost = Math.abs(actual);
+    if (actual !== 0 && asset !== "USDT") return `${feeFmt(cost, 8)} ${asset}（估待核对）`;
+    const total = closeFee === null ? "估待核对" : `估 ${feeFmt(cost + closeFee)}u`;
+    return `${feeFmt(cost)}u（${total}）`;
+  }
+  const storedEstimate = Math.abs(num(row.estimated_total_fee));
+  const estimate = storedEstimate || (closeFee === null ? null : closeFee * 2);
+  return estimate === null ? "估：待核对" : `估：${feeFmt(estimate)}u`;
+}
+
 const nullableFmt = (value: number | string | null | undefined, digits = 2, missing = "待核对") => {
   const parsed = nullableNumber(value);
   return parsed === null ? missing : fmt(parsed, digits);
@@ -444,6 +452,7 @@ export function PositionsDock({ active, tradeRevision, rows, prices, open, onTog
           const notional = num(row.position_amount);
           const pnl = positionPnl(row, prices);
           const ratio = entry > 0 ? (mark - entry) / entry * 100 * (long ? 1 : -1) : num(row.pnl_ratio) * 100;
+          const feeText = positionFeeText(row, mark);
           const openChart = () => onOpenSymbol(row.symbol);
           const handleRowKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
             if (event.key !== "Enter" && event.key !== " ") return;
@@ -454,7 +463,7 @@ export function PositionsDock({ active, tradeRevision, rows, prices, open, onTog
             <span className="pd-symbol"><em className={`pd-side ${long ? "long" : "short"}`}>{long ? "多" : "空"}</em><button type="button" className="pd-symbol-name" onClick={(event) => { event.stopPropagation(); openChart(); }} aria-label={`查看 ${row.symbol} K线`}><strong>{row.symbol.replace(/USDT$/, "")}</strong><small>/usdt</small></button><small>x{row.leverage}</small></span>
             <span>{fmt(notional)} / {fmt(row.margin)} U</span><span>{fmt(entry, 4)} / {fmt(mark, 4)}</span>
             <span className={pnl >= 0 ? "pd-up" : "pd-down"}>{pnl >= 0 ? "+" : "-"}{fmt(Math.abs(pnl))} U（{ratio >= 0 ? "+" : "-"}{fmt(Math.abs(ratio))}%）</span>
-            <span title={positionFeeText(row)}>{positionFeeText(row)}</span>
+            <span title={feeText}>{feeText}</span>
             <span>{row.market_stop_price ? fmt(row.market_stop_price, 4) : "未设置"}</span><span><button type="button" className={`pd-tp-set${row.manual_take_profit_price ? " is-set" : ""}`} onClick={(event) => { event.stopPropagation(); setTpInitialPrice(null); setTpPriceRow(row); }}>{takeProfitCellText(row)}</button></span>
             <span><button type="button" className="pd-be-set" disabled={closing} onClick={(event) => { event.stopPropagation(); setBeRow(row); }}>一键保本</button></span>
             <span className="pd-actions"><button type="button" className={`pg-tp-btn ${row.strategy_status === 1 ? "is-running" : ""}`} onClick={(event) => { event.stopPropagation(); setTpRow(row); }}>{row.strategy_status === 1 ? "自动止盈中" : "自动止盈"}</button><button type="button" className="pg-close-btn" disabled={closing} onClick={(event) => { event.stopPropagation(); skipCloseConfirmation ? void closePosition(row) : setConfirmRow(row); }}>立即平仓</button></span>
