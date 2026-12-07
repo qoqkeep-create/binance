@@ -12,7 +12,7 @@
 
 ## 数据库后台连接（2026-12-05）
 
-`BACKGROUND_DB_CONNECTION_SECONDS` 默认为 0。两个环境的行情采集容器、8.216.45.0（日本服务器）的信号调度器和 47.80.22.243（首尔服务器）的交易 worker 在各自的固定后台线程中最多复用连接 60 秒，并检查连接可用性。HTTP / ASGI 服务使用默认连接生命周期。发布前确认连接数同时覆盖后台线程和在线请求。MySQL 的在线内存调整、下一次启动参数及回退见[运维](operations.md)。
+`BACKGROUND_DB_CONNECTION_SECONDS` 默认为 0。47.80.22.243（首尔服务器）的行情采集容器、信号调度器和交易 worker 在各自的固定后台线程中最多复用连接 60 秒，并检查连接可用性。HTTP / ASGI 服务使用默认连接生命周期。发布前确认连接数同时覆盖后台线程和在线请求。MySQL 的在线内存调整、下一次启动参数及回退见[运维](operations.md)。
 
 
 核对依据为 [Django settings](../server/riskon/settings.py)、[整合 Compose](../compose.integrated.yaml)、[部署模板](../deploy/integrated/server.env.example) 和 iOS `Config/`。

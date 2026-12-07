@@ -17,6 +17,12 @@ from market_stream.models import MarketCandle, MarketHistoryTask
 
 log = logging.getLogger(__name__)
 MAX_PAGE_ROWS = 1500
+SHARED_YEAR_INTERVALS = ("15m", "1h", "4h")
+LONG_HISTORY_INTERVALS = (*SHARED_YEAR_INTERVALS, "1d")
+
+
+def _paced_history(interval):
+    return settings.SIGNAL_MODULE_ONLY or (settings.SHARED_SIGNAL_ENGINE and interval in SHARED_YEAR_INTERVALS)
 
 
 def _first_gap(times, first, last, width, span_key):
@@ -49,7 +55,7 @@ def _first_gap(times, first, last, width, span_key):
 
 def task_key(symbol, interval, before, kind):
     identity = f"{symbol}:{interval}:{before}:{kind}"
-    if interval == "1d" and kind == "maintenance":
+    if interval in LONG_HISTORY_INTERVALS and kind == "maintenance":
         from market_stream.service import RETENTION_DAYS
         # Expanding retention must reopen exhausted maintenance checkpoints.
         identity += f":{RETENTION_DAYS[interval]}d"
@@ -82,8 +88,10 @@ def schedule(symbol, interval, *, before=None, kind="history", priority=1):
 def seed(symbols, *, intervals=PREWARM_INTERVALS):
     MarketHistoryTask.objects.exclude(symbol__in=symbols).delete()
     MarketHistoryTask.objects.exclude(kind="maintenance").filter(completed_at__gt=0, completed_at__lt=time.time()-86400).delete()
-    active_daily_keys = [task_key(symbol, "1d", 0, "maintenance") for symbol in symbols]
-    MarketHistoryTask.objects.filter(interval="1d", kind="maintenance").exclude(key__in=active_daily_keys).delete()
+    for interval in LONG_HISTORY_INTERVALS:
+        active_keys = [task_key(symbol, interval, 0, "maintenance") for symbol in symbols]
+        MarketHistoryTask.objects.filter(interval=interval, kind="maintenance", before=0).exclude(
+            key__in=active_keys).delete()
     _ensure_maintenance_tasks(symbols, intervals=intervals)
 
 
@@ -200,9 +208,10 @@ def repair_history(task):
         source_width = INTERVAL_MS["8h"] if task.interval == "16h" else width
         source_limit = MAX_PAGE_ROWS
         end = now
+        if _paced_history(task.interval):
+            deep_budget.cancel(task)
         if settings.SIGNAL_MODULE_ONLY:
             from signal_engine.constants import WARMUP_BARS
-            deep_budget.cancel(task)
             source_limit = min(MAX_PAGE_ROWS, (1 + WARMUP_BARS) * (width // source_width))
             end = current - 1
         if latest is not None and end - (latest + width) < source_limit * source_width:
@@ -219,12 +228,19 @@ def repair_history(task):
     if earliest is None:  # Concurrent pruning or removal of a delisted symbol.
         return False, 1
     span_key = f"market:verified-span:v2:{task.symbol}:{task.interval}"
-    if settings.SIGNAL_MODULE_ONLY:
+    if _paced_history(task.interval):
         from signal_engine.constants import WARMUP_BARS
         warm_start = max(cutoff, current - (WARMUP_BARS + 1) * width)
         if warm_start > cutoff:
             # A gap crossing the boundary fills its recent side first. Empty
             # recent ranges (e.g. a suspension) do not prove older history ended.
+            # On the chart collector close an internal gap before extending
+            # a short series backwards to fill the signal warmup window.
+            if settings.SHARED_SIGNAL_ENGINE and not settings.SIGNAL_MODULE_ONLY and earliest > warm_start:
+                gap = _first_gap(times, earliest, latest, width, span_key)
+                if gap:
+                    rows = _fetch(task, start=gap[0], end=gap[1])
+                    return task.exhausted, 1 if rows else 60
             first = max(earliest, warm_start) if task.exhausted else warm_start
             result = _signal_gap(task, times, first, latest, width, span_key + ":warm", deep=False)
             if result is not None:
@@ -335,7 +351,7 @@ def run_next(lane="history", *, symbols=None):
             query = eligible.exclude(kind__startswith="stats:")
         task = query.order_by("priority", "due_at", "id").first()
         claim = eligible
-        if settings.SIGNAL_MODULE_ONLY and lane == "history" and (task is None or task.priority >= 10):
+        if (settings.SIGNAL_MODULE_ONLY or settings.SHARED_SIGNAL_ENGINE) and lane == "history" and (task is None or task.priority >= 10):
             # A full queue of periodic jobs can take minutes to rotate through.
             # Wake the FIFO head when its slot opens, after higher-priority work.
             head = deep_budget.preferred_task_id()
@@ -385,7 +401,7 @@ def run_next(lane="history", *, symbols=None):
             MarketHistoryTask.objects.filter(pk=task.pk, lease_until=lease).update(
                 lease_until=0, due_at=time.time() + deferred.delay)
         except Exception as exc:
-            if settings.SIGNAL_MODULE_ONLY and task.kind == "maintenance":
+            if task.kind == "maintenance" and _paced_history(task.interval):
                 deep_budget.cancel(task)
             attempts = min(task.attempts + 1, 16)
             budget_wait = getattr(exc.__cause__, "retry_after", 0)

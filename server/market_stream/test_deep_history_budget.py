@@ -25,6 +25,32 @@ class DeepHistoryBudgetTests(TestCase):
         cooldown.start()
         self.addCleanup(cooldown.stop)
 
+    @override_settings(SIGNAL_MODULE_ONLY=False, SHARED_SIGNAL_ENGINE=True)
+    def test_shared_collector_reopens_expanded_windows_and_paces_only_old_pages(self):
+        from market_stream import service
+        periods = ("15m", "1h", "4h")
+        with patch.dict(service.RETENTION_DAYS, {"15m": 30, "1h": 90, "4h": 180}):
+            repair.seed(["BTCUSDT"], intervals=periods)
+            MarketHistoryTask.objects.update(exhausted=True)
+        with patch.dict(service.RETENTION_DAYS, dict.fromkeys(periods, 365)):
+            repair.seed(["BTCUSDT"], intervals=periods)
+            repair.seed(["BTCUSDT"], intervals=periods)
+            self.assertEqual(MarketHistoryTask.objects.count(), 3)
+            self.assertFalse(MarketHistoryTask.objects.filter(exhausted=True).exists())
+            task = MarketHistoryTask.objects.get(interval="15m")
+            current = self.current // 900000 * 900000
+            MarketCandle.objects.bulk_create([
+                MarketCandle(symbol=task.symbol, interval=task.interval, open_time=current - age * 900000,
+                             close_time=current - (age - 1) * 900000 - 1, open_price=1, high_price=1,
+                             low_price=1, close_price=1, volume=1, quote_volume=1)
+                for age in range(1, self.recent + 1)
+            ])
+            with patch.object(deep_budget, "reserve", side_effect=deep_budget.Deferred(8)), patch.object(repair, "_fetch") as fetch:
+                with self.assertRaises(deep_budget.Deferred):
+                    repair.repair_history(task)
+                fetch.assert_not_called()
+            self.assertFalse(repair._paced_history("30m"))
+
     def candles(self, symbol, ages):
         MarketCandle.objects.bulk_create([
             MarketCandle(symbol=symbol, interval="1m", open_time=self.current - age * self.width,
