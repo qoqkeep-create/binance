@@ -12,7 +12,7 @@ from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET
 
-from market_stream.core import MAX_EXCLUDED_SYMBOLS
+from market_stream.core import MAX_EXCLUDED_SYMBOLS, is_market_symbol
 from signal_engine import ema
 from signal_engine.constants import FIRST_TOUCH_TYPE, NOTIFICATION_WINDOW_MS, REVERSAL_TYPE, TRIGGER_INTERVALS
 
@@ -96,7 +96,9 @@ def signal_archive(request):
         return _json_fail("信号类型不正确")
     if direction and direction not in ("long", "short"):
         return _json_fail("方向参数不正确，可选：long/short")
-    if len(excluded_symbols) > MAX_EXCLUDED_SYMBOLS or any(not _valid_symbol(item) for item in excluded_symbols):
+    if len(excluded_symbols) > MAX_EXCLUDED_SYMBOLS or any(
+        not is_market_symbol(item) or len(item) <= 4 or not item.endswith("USDT") for item in excluded_symbols
+    ):
         return _json_fail("排除币种参数不正确")
     if len(cursor) > 1000:
         return _json_fail("翻页参数无效")

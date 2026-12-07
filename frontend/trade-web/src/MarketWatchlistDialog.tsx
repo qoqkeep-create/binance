@@ -33,14 +33,16 @@ export default function MarketWatchlistDialog({ mode = "watchlist", markets, sym
     if (!excluding) return markets.filter((row) => row.symbol.includes(normalized));
     const rows = new Map<string, Contract>();
     for (const symbol of symbols) rows.set(symbol, { symbol, baseAsset: symbol.replace(/USDT$/, "") });
-    if (normalized) for (const row of catalog ?? markets) rows.set(row.symbol, row);
+    if (normalized) for (const row of catalog?.length ? catalog : markets) rows.set(row.symbol, row);
     return [...rows.values()].filter((row) => row.symbol.includes(normalized));
   }, [catalog, excluding, markets, normalized, symbols]);
 
   useEffect(() => {
     if (!excluding) return;
     const request = new AbortController();
-    getPerpetualSymbols(request.signal).then(setCatalog).catch(() => { if (!request.signal.aborted) setCatalog([]); });
+    getPerpetualSymbols(AbortSignal.any([request.signal, AbortSignal.timeout(15_000)]))
+      .then((rows) => { if (!request.signal.aborted) setCatalog(rows); })
+      .catch(() => { if (!request.signal.aborted) setCatalog([]); });
     return () => request.abort();
   }, [excluding]);
 
@@ -63,7 +65,7 @@ export default function MarketWatchlistDialog({ mode = "watchlist", markets, sym
     {error && <div className="watchlist-error" role="alert"><span>{error}</span><button type="button" disabled={saving || loading} onClick={onRetry}>重试</button>{onReload && <button type="button" disabled={saving || loading} onClick={onReload}>重新读取</button>}</div>}
     <div className="watchlist-results" aria-label={excluding && !normalized ? "已排除币种" : "币种搜索结果"} aria-busy={searching}>
       {searching && <p className="watchlist-empty" role="status"><LoaderCircle size={16} className="spin" />正在读取币种…</p>}
-      {!searching && results.length === 0 && <p className="watchlist-empty">{excluding && !normalized ? "暂无排除币种，搜索后可添加" : (catalog ?? markets).length ? "未找到相关币种" : "行情目录暂时不可用，请关闭后重试行情加载"}</p>}
+      {!searching && results.length === 0 && <p className="watchlist-empty">{excluding && !normalized ? "暂无排除币种，搜索后可添加" : (catalog?.length || markets.length) ? "未找到相关币种" : "行情目录暂时不可用，请关闭后重试行情加载"}</p>}
       {!searching && results.map((row) => {
         const added = saved.has(row.symbol);
         const action = excluding ? (added ? "恢复显示" : "排除") : (added ? "取消自选" : "加自选");
