@@ -34,8 +34,10 @@ export interface PositionStrategyLevel { profitRR: number; reducePosition: numbe
 export interface PositionRow {
   id: number; symbol: string; side: number | string; leverage: number; position_amount: number | string;
   margin: number | string; pnl: number | string; pnl_ratio: number | string; open_price: number | string;
-  current_price: number | string; market_stop_price: number | string | null; manual_take_profit_price: number | string | null;
+  current_price: number | string; stop_loss_price?: number | string | null; stop_loss_pnl?: number | string | null;
+  market_stop_price: number | string | null; manual_take_profit_price: number | string | null;
   manual_take_profit_order_type?: string; manual_take_profit_pnl?: number | string | null;
+  manual_take_profit_source?: string; break_even_set?: boolean;
   initial_stop_price?: number | string | null; size?: number | string | null; exchange_size?: number | string | null;
   estimated_total_fee: number | string; entry_realized_fee?: number | string | null;
   entry_fee_status?: string; entry_fee_asset?: string;

@@ -63,6 +63,7 @@ from positions.models import (
     OrderStrategyLog,
     OrderStrategySnapshot,
     TradeNotificationEvent,
+    TradeOperationLog,
 )
 from positions.projection import project_position_financials, project_trigger_pnl
 from trading.models import Strategy
@@ -1933,6 +1934,35 @@ def _latest_strategy_errors(order_ids: list[int]) -> dict[int, str]:
     return summaries
 
 
+def _latest_manual_tp_sources(order_ids: list[int]) -> dict[int, str]:
+    """Return latest take-profit source ('break_even' | 'manual' | '') per order."""
+    sources: dict[int, str] = {}
+    if not order_ids:
+        return sources
+    rows = (
+        TradeOperationLog.objects.filter(
+            order_id__in=order_ids,
+            action__in=["break_even", "manual_take_profit"],
+            status="success",
+        )
+        .order_by("order_id", "-created_at", "-id")
+        .values_list("order_id", "action", "message")
+    )
+    for order_id, action, message in rows:
+        if order_id in sources:
+            continue
+        msg = message or ""
+        if action == "break_even":
+            if "保本止盈" in msg:
+                sources[order_id] = "break_even"
+            continue
+        if "取消" in msg:
+            sources[order_id] = ""
+        elif "已受理" in msg:
+            sources[order_id] = "manual"
+    return sources
+
+
 def _dedupe_strategy_logs(logs):
     """Collapse consecutive duplicates while retaining later state changes."""
     previous_key = None
@@ -2400,6 +2430,7 @@ def _serialize_open_position(
     pos_mode: str,
     snapshot_map: dict[int, OrderStrategySnapshot],
     latest_strategy_error: str = "",
+    latest_manual_tp_source: str = "",
 ) -> dict[str, Any]:
     inst_id = to_inst_id(order.symbol)
     mark_px = _to_decimal(row.get("markPx") or row.get("last") or order.open_price)
@@ -2485,6 +2516,31 @@ def _serialize_open_position(
             if updated_fields:
                 order.save(update_fields=updated_fields)
 
+    manual_tp_source = ""
+    if manual_tp_algo_id:
+        matched_client_id = str(
+            (matched_tp or {}).get("clientAlgoId")
+            or (matched_tp or {}).get("algoClientOrderId")
+            or ""
+        )
+        if matched_client_id.startswith(f"tt{order.id}bet"):
+            manual_tp_source = "break_even"
+        elif matched_client_id.startswith(f"tt{order.id}mtp"):
+            manual_tp_source = "manual"
+        else:
+            manual_tp_source = latest_manual_tp_source or "manual"
+    break_even_set = bool(
+        (manual_tp_algo_id and manual_tp_source == "break_even")
+        or (
+            stop_price > 0
+            and financials.average_price > 0
+            and (
+                (order.side == 0 and stop_price >= financials.average_price)
+                or (order.side == 1 and stop_price <= financials.average_price)
+            )
+        )
+    )
+
     snapshot = snapshot_map.get(order.strategy_snapshot_id) if order.strategy_snapshot_id else None
     opened_at = _position_opened_at(order, row)
     return {
@@ -2518,6 +2574,8 @@ def _serialize_open_position(
         "manual_take_profit_algo_id": manual_tp_algo_id,
         "manual_take_profit_price": format(manual_tp_price, "f") if manual_tp_price else "",
         "manual_take_profit_order_type": manual_tp_order_type,
+        "manual_take_profit_source": manual_tp_source,
+        "break_even_set": break_even_set,
         "manual_take_profit_pnl": format(
             _manual_take_profit_pnl(
                 order,
@@ -2570,6 +2628,7 @@ class PositionListView(APIView):
         orders = list(_scoped_order_queryset(request.user, trading_mode=request_trading_mode(request), status=0).order_by("-created_at"))
         db_ms = _perf_ms(db_started)
         latest_errors = _latest_strategy_errors([order.id for order in orders])
+        manual_tp_sources = _latest_manual_tp_sources([order.id for order in orders])
         client = BinanceFuturesClient(credentials)
         exchange_started = time.perf_counter()
         exchange_cache_hit = 0
@@ -2660,6 +2719,7 @@ class PositionListView(APIView):
         orders = list(_scoped_order_queryset(request.user, trading_mode=request_trading_mode(request), status=0).order_by("-created_at"))
         db_ms += _perf_ms(db_started)
         latest_errors = _latest_strategy_errors([order.id for order in orders])
+        manual_tp_sources = _latest_manual_tp_sources([order.id for order in orders])
         row_map = _exchange_position_row_map(rows)
 
         # If we only have cached exchange rows and miss local open symbols, do one fresh fetch
@@ -2741,6 +2801,7 @@ class PositionListView(APIView):
                     pos_mode=pos_mode,
                     snapshot_map=snapshot_map,
                     latest_strategy_error=latest_errors.get(order.id, ""),
+                    latest_manual_tp_source=manual_tp_sources.get(order.id, ""),
                 )
             )
         assemble_ms = _perf_ms(assemble_started)

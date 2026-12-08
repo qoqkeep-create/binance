@@ -37,6 +37,14 @@ const takeProfitCellText = (row: PositionRow) => {
   const pnl = takeProfitPnl(row, price);
   return pnl === null ? fmt(price, 4) : `${fmt(price, 4)}（${signedPnl(pnl)} U）`;
 };
+const isBreakEvenSet = (row: PositionRow) => {
+  if (row.break_even_set !== undefined) return Boolean(row.break_even_set);
+  if (row.manual_take_profit_source === "break_even" && nullableNumber(row.manual_take_profit_price) !== null) return true;
+  const stop = nullableNumber(row.market_stop_price) ?? nullableNumber(row.stop_loss_price);
+  const entry = nullableNumber(row.open_price);
+  if (stop === null || entry === null || stop <= 0 || entry <= 0) return false;
+  return isLongSide(row.side) ? stop >= entry : stop <= entry;
+};
 const nullableNumber = (value: number | string | null | undefined) => {
   if (value === null || value === undefined || String(value).trim() === "") return null;
   const parsed = Number(value);
@@ -465,7 +473,7 @@ export function PositionsDock({ active, tradeRevision, rows, prices, open, onTog
             <span className={pnl >= 0 ? "pd-up" : "pd-down"}>{pnl >= 0 ? "+" : "-"}{fmt(Math.abs(pnl))} U（{ratio >= 0 ? "+" : "-"}{fmt(Math.abs(ratio))}%）</span>
             <span title={feeText}>{feeText}</span>
             <span>{row.market_stop_price ? fmt(row.market_stop_price, 4) : "未设置"}</span><span><button type="button" className={`pd-tp-set${row.manual_take_profit_price ? " is-set" : ""}`} onClick={(event) => { event.stopPropagation(); setTpInitialPrice(null); setTpPriceRow(row); }}>{takeProfitCellText(row)}</button></span>
-            <span><button type="button" className="pd-be-set" disabled={closing} onClick={(event) => { event.stopPropagation(); setBeRow(row); }}>一键保本</button></span>
+            <span><button type="button" className={`pd-be-set${isBreakEvenSet(row) ? " is-set" : ""}`} disabled={closing} onClick={(event) => { event.stopPropagation(); setBeRow(row); }}>{isBreakEvenSet(row) ? "已设置保本" : "一键保本"}</button></span>
             <span className="pd-actions"><button type="button" className={`pg-tp-btn ${row.strategy_status === 1 ? "is-running" : ""}`} onClick={(event) => { event.stopPropagation(); setTpRow(row); }}>{row.strategy_status === 1 ? "自动止盈中" : "自动止盈"}</button><button type="button" className="pg-close-btn" disabled={closing} onClick={(event) => { event.stopPropagation(); skipCloseConfirmation ? void closePosition(row) : setConfirmRow(row); }}>立即平仓</button></span>
           </div>;
         })}
@@ -567,9 +575,18 @@ function TpPriceDialog({ row, initialPrice = null, markPrice, onClose, onDone }:
     }
   }
 
+  const beTpPrice = nullableNumber(row.manual_take_profit_price);
+  const showBeOverrideNotice = row.manual_take_profit_source === "break_even" && beTpPrice !== null && beTpPrice > 0;
+  const beTpPnl = beTpPrice !== null && beTpPrice > 0 ? takeProfitPnl(row, beTpPrice) : null;
+
   return <div className="pg-confirm-backdrop"><div className="pg-confirm" role="dialog" aria-modal="true" aria-label="设置止盈">
     <header><strong>设置止盈</strong><button type="button" aria-label="关闭" onClick={onClose}><X size={15} /></button></header>
     <p>{row.symbol.replace(/USDT$/, "")}/USDT {long ? "多单" : "空单"} · 现价 {fmt(markPrice, 4)}</p>
+    {showBeOverrideNotice && <div className="tp-be-warning" role="status">
+      <strong>当前由一键保本设置了止盈单：</strong>
+      <span>{fmt(beTpPrice, 4)}（{beTpPnl === null ? "—" : `${signedPnl(beTpPnl)} U`}）</span>
+      <p>重新设置止盈单将覆盖之前的一键保本止盈单！</p>
+    </div>}
     <div className="tp-type-row" role="group" aria-label="止盈方式">
       <button type="button" className={orderType === "limit" ? "active" : ""} aria-pressed={orderType === "limit"} onClick={() => { setOrderType("limit"); setError(""); }}>只做 Maker</button>
       <button type="button" className={orderType === "market" ? "active" : ""} aria-pressed={orderType === "market"} onClick={() => { setOrderType("market"); setError(""); }}>市价</button>
@@ -588,6 +605,9 @@ function BreakEvenDialog({ row, markPrice, onClose, onDone }: { row: PositionRow
   const long = isLongSide(row.side);
   const pnl = projectedPositionPnl(row, markPrice) ?? num(row.pnl);
   const fee = Math.abs(num(row.estimated_total_fee));
+  const beSet = isBreakEvenSet(row);
+  const withFeeUnavailable = pnl > 0 && pnl <= fee;
+  const [selectedMode, setSelectedMode] = useState<"with_fee" | "without_fee">(withFeeUnavailable ? "without_fee" : "with_fee");
   const [busy, setBusy] = useState<"with_fee" | "without_fee" | null>(null);
   const [error, setError] = useState("");
 
@@ -609,7 +629,30 @@ function BreakEvenDialog({ row, markPrice, onClose, onDone }: { row: PositionRow
     }
   }
 
-  const withFeeDisabled = busy !== null || (pnl > 0 && pnl <= fee);
+  if (beSet) {
+    const stopPrice = nullableNumber(row.market_stop_price) ?? nullableNumber(row.stop_loss_price);
+    const stopPnl = nullableNumber(row.stop_loss_pnl) ?? (stopPrice !== null && stopPrice > 0 ? projectedPositionPnl(row, stopPrice) : null);
+    const tpPrice = nullableNumber(row.manual_take_profit_price);
+    const tpPnl = tpPrice !== null && tpPrice > 0 ? takeProfitPnl(row, tpPrice) : null;
+    return <div className="pg-confirm-backdrop"><div className="pg-confirm" role="dialog" aria-modal="true" aria-label="已设置保本">
+      <header><strong>已设置保本</strong><button type="button" aria-label="关闭" onClick={onClose}><X size={15} /></button></header>
+      <p>{row.symbol.replace(/USDT$/, "")}/USDT {long ? "多单" : "空单"} · 现价 {fmt(markPrice, 4)}</p>
+      <div className="be-metrics be-status-list">
+        <div>
+          <span>已挂止损单：</span>
+          <strong>{stopPrice !== null && stopPrice > 0 ? `${fmt(stopPrice, 4)}（${stopPnl === null ? "—" : `${signedPnl(stopPnl)} U`}）` : "未设置"}</strong>
+        </div>
+        <div>
+          <span>已挂止盈单：</span>
+          <strong>{tpPrice !== null && tpPrice > 0 ? `${fmt(tpPrice, 4)}（${tpPnl === null ? "—" : `${signedPnl(tpPnl)} U`}）` : "未设置"}</strong>
+        </div>
+      </div>
+      <footer><button type="button" onClick={onClose}>关闭</button></footer>
+    </div></div>;
+  }
+
+  const withFeeDisabled = busy !== null || withFeeUnavailable;
+  const confirmDisabled = busy !== null || (selectedMode === "with_fee" && withFeeDisabled);
   return <div className="pg-confirm-backdrop"><div className="pg-confirm" role="dialog" aria-modal="true" aria-label="设置保本损">
     <header><strong>设置保本损</strong><button type="button" aria-label="关闭" onClick={onClose}><X size={15} /></button></header>
     <p>{row.symbol.replace(/USDT$/, "")}/USDT {long ? "多单" : "空单"} · 现价 {fmt(markPrice, 4)}</p>
@@ -617,14 +660,18 @@ function BreakEvenDialog({ row, markPrice, onClose, onDone }: { row: PositionRow
       <div><span>当前浮盈</span><strong className={pnl >= 0 ? "pd-up" : "pd-down"}>{signedPnl(pnl)} U</strong></div>
       <div><span>预估总手续费</span><strong>-{fmt(fee)} U</strong></div>
     </div>
-    <button type="button" className="be-option" disabled={withFeeDisabled} onClick={() => void submit("with_fee")}>
-      <strong>{busy === "with_fee" ? "处理中…" : "含手续费保本（净盈亏 0）"}</strong>
+    <button type="button" className={`be-option${selectedMode === "with_fee" ? " is-selected" : ""}`} aria-pressed={selectedMode === "with_fee"} disabled={withFeeDisabled} onClick={() => { setSelectedMode("with_fee"); setError(""); }}>
+      <strong>含手续费保本（净盈亏 0）</strong>
       <small>{pnl > 0 ? "止损移至开仓价 ± 手续费对应价位" : "挂止盈单至开仓价 ± 手续费价位，回价自动平仓"}</small>
     </button>
-    <button type="button" className="be-option is-positive" disabled={busy !== null} onClick={() => void submit("without_fee")}>
-      <strong>{busy === "without_fee" ? "处理中…" : `不含手续费保本（净盈亏 -${fmt(fee)}）`}</strong>
+    <button type="button" className={`be-option is-positive${selectedMode === "without_fee" ? " is-selected" : ""}`} aria-pressed={selectedMode === "without_fee"} disabled={busy !== null} onClick={() => { setSelectedMode("without_fee"); setError(""); }}>
+      <strong>{`不含手续费保本（净盈亏 -${fmt(fee)}）`}</strong>
       <small>{pnl > 0 ? "止损移至开仓价，亏损约等于手续费" : "挂止盈单至开仓价，回到开仓价自动平仓，亏损约等于手续费"}</small>
     </button>
     {error && <p className="tp-error">{error}</p>}
+    <footer>
+      <button type="button" disabled={busy !== null} onClick={onClose}>取消</button>
+      <button type="button" className="is-long" disabled={confirmDisabled} onClick={() => void submit(selectedMode)}>{busy !== null ? "处理中…" : "确定"}</button>
+    </footer>
   </div></div>;
 }
