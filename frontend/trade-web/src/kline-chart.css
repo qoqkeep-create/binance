@@ -101,7 +101,7 @@
 :root[data-theme="light"] .timeframe.active::after,
 :root[data-theme="light"] .timeframe-group .timeframe.active::before,
 :root[data-theme="light"] .timeframe-group .timeframe.active + .timeframe::before { content: none; }
-:root[data-theme="light"] .chart-toolbar :is(.indicator-toggle.active, .position-tool-trigger.is-active, .chart-trade-toggle.active) {
+:root[data-theme="light"] .chart-toolbar :is(.indicator-toggle.active, .position-tool-trigger.is-active) {
   color: var(--action-bg);
 }
 :root[data-theme="light"] .chart-toolbar button:focus-visible {
