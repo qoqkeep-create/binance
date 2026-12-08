@@ -1,9 +1,10 @@
-.signal-section-nav { display: flex; flex: none; flex-wrap: wrap; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
-.signal-section-nav button { flex: 1 0 auto; min-height: 29px; padding: 3px 5px; border-radius: 4px; color: var(--muted); background: transparent; font: 500 11px var(--font-ui); }
-.signal-section-nav button[aria-current] { background: var(--panel-hover); color: var(--text); font-weight: 650; }
+.signal-section-nav { display: flex; flex: none; flex-wrap: wrap; gap: 3px; padding: 3px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); }
+.signal-section-nav button { flex: 1 0 auto; min-height: 29px; padding: 3px 6px; border-radius: 5px; color: var(--muted); background: transparent; font: 500 11px var(--font-ui); transition: background-color .15s ease, color .15s ease; }
+.signal-section-nav button[aria-current] { background: color-mix(in srgb, var(--green) 14%, var(--bg-elevated)); color: var(--green); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--green) 42%, transparent); font-weight: 650; }
 .signal-archive-shortcut { display: flex; flex: none; gap: 7px; align-items: center; margin: 0 12px 8px; padding: 6px 2px; background: transparent; color: var(--muted); text-align: left; font: 500 12px var(--font-ui); }
 .signal-archive-shortcut svg:last-child { margin-left: auto; }
-.signal-archive-shortcut:hover, .signal-section-nav button:hover { color: var(--text); }
+.signal-archive-shortcut:hover, .signal-section-nav button:not([aria-current]):hover { color: var(--text); }
+.signal-section-nav button:not([aria-current]):hover { background: color-mix(in srgb, var(--bg-elevated) 70%, transparent); }
 .signal-archive-filters { display: grid; gap: 13px; }
 .signal-archive-filters label { display: grid; gap: 5px; color: var(--muted); font: 500 12px var(--font-ui); }
 .signal-archive-filters input, .signal-archive-filters select { width: 100%; min-width: 0; height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg-elevated); color: var(--text); font: 12px var(--font-ui); }
