@@ -1,16 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { ClipboardList, Plus, Trash2, X } from "lucide-react";
+import { ClipboardList, Pencil, Plus, Trash2, X } from "lucide-react";
 import {
-  createAnalysisRecord,
   formatRecordSymbol,
   loadAnalysisRecords,
-  sanitizeDecimalInput,
   saveAnalysisRecords,
-  validateAnalysisDraft,
-  type AnalysisDirection,
+  subscribeAnalysisRecords,
+  upsertAnalysisRecord,
   type AnalysisRecord,
+  type AnalysisRecordDraft,
 } from "./analysisRecords";
+import AnalysisRecordFormModal from "./AnalysisRecordFormModal";
 import "./analysis-records.css";
 
 interface AnalysisRecordsButtonProps {
@@ -37,63 +37,42 @@ export default function AnalysisRecordsButton({
   storageScope,
 }: AnalysisRecordsButtonProps) {
   const [listOpen, setListOpen] = useState(false);
-  const [createOpen, setCreateOpen] = useState(false);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingRecord, setEditingRecord] = useState<AnalysisRecord | null>(null);
   const [records, setRecords] = useState<AnalysisRecord[]>(() => loadAnalysisRecords(storageScope));
-
-  const symbolOptions = useMemo(() => {
-    const unique = new Set<string>();
-    if (defaultSymbol) unique.add(defaultSymbol);
-    for (const sym of symbols) {
-      if (sym) unique.add(sym);
-    }
-    return [...unique];
-  }, [symbols, defaultSymbol]);
-
-  const [symbol, setSymbol] = useState(defaultSymbol || symbolOptions[0] || "BTCUSDT");
-  const [direction, setDirection] = useState<AnalysisDirection>("long");
-  const [fibExpectation, setFibExpectation] = useState("");
-  const [keyLevel, setKeyLevel] = useState("");
-  const [stopLoss, setStopLoss] = useState("");
-  const [takeProfit, setTakeProfit] = useState("");
-  const [error, setError] = useState("");
 
   useEffect(() => {
     setRecords(loadAnalysisRecords(storageScope));
+    return subscribeAnalysisRecords(storageScope, () => {
+      setRecords(loadAnalysisRecords(storageScope));
+    });
   }, [storageScope]);
 
   useEffect(() => {
-    if (!listOpen && !createOpen) return;
+    if (!listOpen || formOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      if (createOpen) setCreateOpen(false);
-      else setListOpen(false);
+      if (event.key === "Escape") setListOpen(false);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [listOpen, createOpen]);
+  }, [listOpen, formOpen]);
 
   function openCreateDialog() {
-    setSymbol(defaultSymbol || symbolOptions[0] || "BTCUSDT");
-    setDirection("long");
-    setFibExpectation("");
-    setKeyLevel("");
-    setStopLoss("");
-    setTakeProfit("");
-    setError("");
-    setCreateOpen(true);
+    setEditingRecord(null);
+    setFormOpen(true);
   }
 
-  function handleSave() {
-    const draft = { symbol, direction, fibExpectation, keyLevel, stopLoss, takeProfit };
-    const validationError = validateAnalysisDraft(draft);
-    if (validationError) {
-      setError(validationError);
-      return;
-    }
-    const next = [createAnalysisRecord(draft), ...records];
+  function openEditDialog(record: AnalysisRecord) {
+    setEditingRecord(record);
+    setFormOpen(true);
+  }
+
+  function handleSave(draft: AnalysisRecordDraft) {
+    const next = upsertAnalysisRecord(loadAnalysisRecords(storageScope), draft);
     setRecords(next);
     saveAnalysisRecords(next, storageScope);
-    setCreateOpen(false);
+    setFormOpen(false);
+    setEditingRecord(null);
   }
 
   function handleDelete(id: string) {
@@ -128,7 +107,7 @@ export default function AnalysisRecordsButton({
           <header className="analysis-records-header">
             <div className="analysis-records-title">
               <strong>分析记录</strong>
-              <span>{records.length} 条</span>
+              <span>{records.length} 个币种</span>
             </div>
             <div className="analysis-records-header-actions">
               <button type="button" className="analysis-records-add-btn" onClick={openCreateDialog}>
@@ -143,7 +122,7 @@ export default function AnalysisRecordsButton({
 
           <div className="analysis-records-body">
             {records.length === 0 ? (
-              <p className="analysis-records-empty">暂无分析记录，点击右上角「新增分析」创建一条记录。</p>
+              <p className="analysis-records-empty">暂无分析记录，点击右上角「新增分析」创建一条记录（每个币种保留最新一条）。</p>
             ) : (
               <ul className="analysis-records-list">
                 {records.map((record) => (
@@ -156,6 +135,15 @@ export default function AnalysisRecordsButton({
                       <time className="analysis-records-time" dateTime={record.createdAt}>
                         {formatRecordTime(record.createdAt)}
                       </time>
+                      <button
+                        type="button"
+                        className="analysis-records-edit-btn"
+                        aria-label={`编辑 ${record.symbol} 分析记录`}
+                        title="编辑记录"
+                        onClick={() => openEditDialog(record)}
+                      >
+                        <Pencil size={13} aria-hidden="true" />
+                      </button>
                       <button
                         type="button"
                         className="analysis-records-delete-btn"
@@ -194,120 +182,14 @@ export default function AnalysisRecordsButton({
       document.body,
     )}
 
-    {createOpen && createPortal(
-      <div className="analysis-records-backdrop is-nested" onClick={() => setCreateOpen(false)}>
-        <div
-          className="analysis-records-form-dialog"
-          role="dialog"
-          aria-modal="true"
-          aria-label="新增分析"
-          onClick={(event) => event.stopPropagation()}
-        >
-          <header className="analysis-records-header">
-            <strong>新增分析</strong>
-            <button type="button" className="analysis-records-close-btn" aria-label="关闭" onClick={() => setCreateOpen(false)}>
-              <X size={15} aria-hidden="true" />
-            </button>
-          </header>
-
-          <form
-            className="analysis-records-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              handleSave();
-            }}
-          >
-            <label className="analysis-records-field">
-              <span>币种</span>
-              <select
-                value={symbol}
-                onChange={(event) => {
-                  setSymbol(event.target.value);
-                  setError("");
-                }}
-              >
-                {symbolOptions.map((item) => (
-                  <option key={item} value={item}>{formatRecordSymbol(item)}</option>
-                ))}
-              </select>
-            </label>
-
-            <div className="analysis-records-field">
-              <span>方向</span>
-              <div className="analysis-records-direction" role="group" aria-label="做多或做空">
-                <button
-                  type="button"
-                  className={direction === "long" ? "active is-long" : ""}
-                  aria-pressed={direction === "long"}
-                  onClick={() => { setDirection("long"); setError(""); }}
-                >
-                  做多
-                </button>
-                <button
-                  type="button"
-                  className={direction === "short" ? "active is-short" : ""}
-                  aria-pressed={direction === "short"}
-                  onClick={() => { setDirection("short"); setError(""); }}
-                >
-                  做空
-                </button>
-              </div>
-            </div>
-
-            <label className="analysis-records-field">
-              <span>斐波那契测量预期</span>
-              <input
-                type="text"
-                inputMode="decimal"
-                placeholder="输入数值"
-                value={fibExpectation}
-                onChange={(event) => { setFibExpectation(sanitizeDecimalInput(event.target.value)); setError(""); }}
-              />
-            </label>
-
-            <label className="analysis-records-field">
-              <span>压力位/支撑位</span>
-              <input
-                type="text"
-                inputMode="decimal"
-                placeholder="输入数值"
-                value={keyLevel}
-                onChange={(event) => { setKeyLevel(sanitizeDecimalInput(event.target.value)); setError(""); }}
-              />
-            </label>
-
-            <label className="analysis-records-field">
-              <span>止损位</span>
-              <input
-                type="text"
-                inputMode="decimal"
-                placeholder="输入数值"
-                value={stopLoss}
-                onChange={(event) => { setStopLoss(sanitizeDecimalInput(event.target.value)); setError(""); }}
-              />
-            </label>
-
-            <label className="analysis-records-field">
-              <span>预期止盈位</span>
-              <input
-                type="text"
-                inputMode="decimal"
-                placeholder="输入数值"
-                value={takeProfit}
-                onChange={(event) => { setTakeProfit(sanitizeDecimalInput(event.target.value)); setError(""); }}
-              />
-            </label>
-
-            {error && <p className="analysis-records-error" role="alert">{error}</p>}
-
-            <footer className="analysis-records-form-footer">
-              <button type="button" className="analysis-records-cancel-btn" onClick={() => setCreateOpen(false)}>取消</button>
-              <button type="submit" className="analysis-records-confirm-btn">确定</button>
-            </footer>
-          </form>
-        </div>
-      </div>,
-      document.body,
-    )}
+    <AnalysisRecordFormModal
+      open={formOpen}
+      symbols={symbols}
+      defaultSymbol={defaultSymbol}
+      initialRecord={editingRecord}
+      nested={listOpen}
+      onClose={() => { setFormOpen(false); setEditingRecord(null); }}
+      onSubmit={handleSave}
+    />
   </>;
 }

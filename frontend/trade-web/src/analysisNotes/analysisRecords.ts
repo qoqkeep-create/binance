@@ -21,6 +21,7 @@ export interface AnalysisRecordDraft {
 }
 
 const STORAGE_PREFIX = "orbital.analysisRecords.v1";
+const CHANGE_EVENT = "orbital:analysis-records-changed";
 
 export function analysisRecordsStorageKey(scope?: string | number | null): string {
   const normalized = scope === undefined || scope === null || String(scope).trim() === "" ? "default" : String(scope).trim();
@@ -68,13 +69,46 @@ export function createAnalysisRecord(draft: AnalysisRecordDraft, now = new Date(
   };
 }
 
+/** 每个币种只保留一条分析记录；同币种再次录入或编辑时直接覆盖更新。 */
+export function upsertAnalysisRecord(
+  records: ReadonlyArray<AnalysisRecord>,
+  draft: AnalysisRecordDraft,
+  now = new Date(),
+): AnalysisRecord[] {
+  const created = createAnalysisRecord(draft, now);
+  const existing = records.find((item) => item.symbol.toUpperCase() === created.symbol);
+  const nextRecord: AnalysisRecord = existing ? { ...created, id: existing.id } : created;
+  return [nextRecord, ...records.filter((item) => item.symbol.toUpperCase() !== created.symbol)];
+}
+
+export function findAnalysisRecord(
+  records: ReadonlyArray<AnalysisRecord>,
+  symbol: string | null | undefined,
+): AnalysisRecord | null {
+  const target = (symbol ?? "").trim().toUpperCase();
+  if (!target) return null;
+  return records.find((item) => item.symbol.toUpperCase() === target) ?? null;
+}
+
+function dedupeBySymbol(records: ReadonlyArray<AnalysisRecord>): AnalysisRecord[] {
+  const seen = new Set<string>();
+  const result: AnalysisRecord[] = [];
+  for (const item of records) {
+    const key = item.symbol.trim().toUpperCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    result.push({ ...item, symbol: key });
+  }
+  return result;
+}
+
 export function loadAnalysisRecords(scope?: string | number | null): AnalysisRecord[] {
   try {
     const raw = window.localStorage.getItem(analysisRecordsStorageKey(scope));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
+    const valid = parsed.filter(
       (item): item is AnalysisRecord =>
         Boolean(item)
         && typeof item === "object"
@@ -87,17 +121,44 @@ export function loadAnalysisRecords(scope?: string | number | null): AnalysisRec
         && typeof (item as AnalysisRecord).takeProfit === "string"
         && typeof (item as AnalysisRecord).createdAt === "string",
     );
+    return dedupeBySymbol(valid);
   } catch {
     return [];
   }
 }
 
 export function saveAnalysisRecords(records: ReadonlyArray<AnalysisRecord>, scope?: string | number | null): void {
+  const deduped = dedupeBySymbol(records);
   try {
-    window.localStorage.setItem(analysisRecordsStorageKey(scope), JSON.stringify(records));
+    window.localStorage.setItem(analysisRecordsStorageKey(scope), JSON.stringify(deduped));
   } catch {
     // Storage quota or private mode failures should not crash the chart workspace.
   }
+  try {
+    window.dispatchEvent(new CustomEvent(CHANGE_EVENT, { detail: { key: analysisRecordsStorageKey(scope) } }));
+  } catch {
+    // Ignore environments without CustomEvent.
+  }
+}
+
+export function subscribeAnalysisRecords(
+  scope: string | number | null | undefined,
+  listener: () => void,
+): () => void {
+  const expectedKey = analysisRecordsStorageKey(scope);
+  const onCustom = (event: Event) => {
+    const detail = (event as CustomEvent<{ key?: string }>).detail;
+    if (!detail?.key || detail.key === expectedKey) listener();
+  };
+  const onStorage = (event: StorageEvent) => {
+    if (!event.key || event.key === expectedKey) listener();
+  };
+  window.addEventListener(CHANGE_EVENT, onCustom);
+  window.addEventListener("storage", onStorage);
+  return () => {
+    window.removeEventListener(CHANGE_EVENT, onCustom);
+    window.removeEventListener("storage", onStorage);
+  };
 }
 
 export function formatRecordSymbol(symbol: string): string {

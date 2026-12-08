@@ -126,11 +126,12 @@ const formatCrosshairTime = (seconds: number) => {
   return `${crosshairWeekdays[d.getDay()]} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
-export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDrawer, showTradeLevels = true, tradeContextVisible = true, tradeRevision = 0, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalInterval, signal, focusTime, focusKey }: {
+export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDrawer, chartOverlay, showTradeLevels = true, tradeContextVisible = true, tradeRevision = 0, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalInterval, signal, focusTime, focusKey }: {
   symbol: string;
   insightToggle?: ReactNode;
   tradeToggle?: ReactNode;
   tradeDrawer?: ReactNode;
+  chartOverlay?: ReactNode;
   showTradeLevels?: boolean;
   tradeContextVisible?: boolean;
   tradeRevision?: number;
@@ -1492,8 +1493,9 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
         </div>}
       </div>
       {tradeDrawer}
-      <div className={`kline-stage${activePositionTool || activeLineTool || activeFibTool ? " is-drawing" : ""}`} data-chart-theme={theme} style={{ "--position-tool-main-height": mainPaneHeight > 0 ? `${mainPaneHeight}px` : "100%" } as CSSProperties}>
+      <div className={`kline-stage${activePositionTool || activeLineTool || activeFibTool ? " is-drawing" : ""}`} data-chart-theme={theme} style={{ "--position-tool-main-height": mainPaneHeight > 0 ? `${mainPaneHeight}px` : "100%", "--kline-axis-width": `${axisW || 70}px` } as CSSProperties}>
         <div className="kline-symbol" aria-hidden="true"><strong>{symbol.replace(/USDT$/, "")}<span>/USDT</span></strong></div>
+        {chartOverlay}
         {status === "loading" && <div className="kline-loading" role="status" aria-label="K 线加载中"><span className="kline-bars" aria-hidden="true"><i /><i /><i /><i /></span></div>}
         {status === "ready" && signalFocusStatus !== "idle" && <div className="chart-widget-notice" role="status">
           <p>{signalFocusStatus === "loading" ? "正在定位信号 K 线…" : signalFocusStatus === "missing" ? "暂未取得信号对应的 K 线" : "信号 K 线加载失败"}</p>

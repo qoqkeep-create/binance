@@ -1,8 +1,10 @@
 import {
   analysisRecordsStorageKey,
   createAnalysisRecord,
+  findAnalysisRecord,
   formatRecordSymbol,
   sanitizeDecimalInput,
+  upsertAnalysisRecord,
   validateAnalysisDraft,
 } from "../src/analysisNotes/analysisRecords.js";
 
@@ -54,5 +56,36 @@ assert(record.symbol === "BTCUSDT", "created record symbol must normalize to upp
 assert(record.direction === "long", "created record direction must be preserved");
 assert(record.fibExpectation === "98500" && record.keyLevel === "94200" && record.stopLoss === "92800" && record.takeProfit === "103000", "all numeric fields must be stored");
 assert(record.createdAt === "2026-12-08T15:30:00.000Z", "createdAt must use ISO timestamp");
+
+// 每个币种只保留一条记录：同币种再次写入时覆盖旧记录并保留原 id。
+let list = upsertAnalysisRecord([], {
+  symbol: "BTCUSDT",
+  direction: "long",
+  fibExpectation: "98500",
+  keyLevel: "94200",
+  stopLoss: "92800",
+  takeProfit: "103000",
+});
+const btcId = list[0].id;
+list = upsertAnalysisRecord(list, {
+  symbol: "ETHUSDT",
+  direction: "short",
+  fibExpectation: "3400",
+  keyLevel: "3550",
+  stopLoss: "3620",
+  takeProfit: "3100",
+});
+list = upsertAnalysisRecord(list, {
+  symbol: "btcusdt",
+  direction: "short",
+  fibExpectation: "96000",
+  keyLevel: "97500",
+  stopLoss: "99000",
+  takeProfit: "91000",
+});
+assert(list.length === 2, "each symbol must retain at most one analysis record");
+const updatedBtc = findAnalysisRecord(list, "BTCUSDT");
+assert(updatedBtc !== null && updatedBtc.id === btcId && updatedBtc.direction === "short" && updatedBtc.takeProfit === "91000", "upsert must overwrite existing symbol record in place");
+assert(findAnalysisRecord(list, "SOLUSDT") === null, "missing symbol must return null");
 
 console.log("analysisRecords: validation, normalization and storage scope tests passed");
