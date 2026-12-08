@@ -291,6 +291,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   useEffect(() => {
     setActivePositionTool(null);
     setActiveLineTool(null);
+    setActiveFibTool(false);
   }, [symbol, selectedInterval]);
 
   const autoVisibleBars = () => {

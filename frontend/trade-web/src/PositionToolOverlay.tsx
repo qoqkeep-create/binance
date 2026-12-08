@@ -247,6 +247,7 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
   const [lineDrag, setLineDrag] = useState<{ id: string; orientation: ChartLineOrientation } | null>(null);
   const lineDefaultsRef = useRef(lineDefaults);
   lineDefaultsRef.current = lineDefaults;
+  const layerRef = useRef<HTMLDivElement>(null);
   const surfaceRef = useRef<HTMLDivElement>(null);
   // 按下时的视口像素：松开位移 ≤4px 仍视为单击，避免鼠标抖动落成一两根K线的小框。
   const pressPxRef = useRef<{ x: number; y: number } | null>(null);
@@ -338,7 +339,7 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
       const data = candleSeries.data();
       const last = data.length ? Number(data[data.length - 1].time) : 0;
       const first = data.length ? Number(data[0].time) : 0;
-      const key = `${vr?.from},${vr?.to},${pr?.from},${pr?.to},${data.length},${first},${last}`;
+      const key = `${vr?.from},${vr?.to},${pr?.from},${pr?.to},${data.length},${first},${last},${api.timeScale().height()},${api.priceScale("right").width()}`;
       if (key !== lastKey) { lastKey = key; setViewTick((tick) => tick + 1); }
       raf = requestAnimationFrame(sync);
     };
@@ -407,6 +408,14 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
     if (!rect) return false;
     return event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom;
   }
+  function inVerticalPlot(event: { clientX: number; clientY: number }) {
+    const layerRect = layerRef.current?.getBoundingClientRect();
+    if (!layerRect) return inSurface(event);
+    const axisH = Math.max(0, api?.timeScale().height() ?? 0);
+    const axisW = Math.max(0, api?.priceScale("right").width() ?? 0);
+    return event.clientX >= layerRect.left && event.clientX <= layerRect.right - axisW
+      && event.clientY >= layerRect.top && event.clientY <= layerRect.bottom - axisH;
+  }
   function dataPoint(event: { clientX: number; clientY: number }) {
     const point = pixelPoint(event);
     if (!point) return null;
@@ -441,7 +450,8 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
       if (target.closest(".pane-hide-indicator, .kline-click-menu, .position-tool-resize-handle, .position-tool-edge, .position-tool-line, .position-tool-detail, .chart-line-tool, .chart-line-editor, .fib-tool-handle, .fib-tool-band, .fib-tool-level, .fib-settings-backdrop, .pos-label.is-manual-tp")) return;
       const live = liveRef.current;
       const stage = surfaceRef.current?.closest(".kline-stage");
-      if (!stage?.contains(target) || !inSurface(event)) {
+      const withinPlot = live.activeLineTool === "vertical" ? inVerticalPlot(event) : inSurface(event);
+      if (!stage?.contains(target) || !withinPlot) {
         if (live.activeTool || live.activeLineTool || live.activeFibTool) {
           onActiveToolChange(null);
           onActiveLineToolChange(null);
@@ -456,6 +466,20 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
         return;
       }
       if (target.closest("button, input, select, textarea, a")) return;
+      if (live.activeLineTool === "vertical") {
+        const px = pixelPoint(event);
+        const t = px ? xToTime(px.x) : null;
+        if (t === null) return;
+        event.preventDefault();
+        const preset = lineDefaultsRef.current;
+        const line: ChartLine = { id: newId(), orientation: "vertical", time: t, color: preset.color, lineWidth: preset.lineWidth, lineStyle: preset.lineStyle, createdAt: Date.now() };
+        setChartLines((current) => [...current.slice(-47), line]);
+        setSelectedLineId(line.id);
+        setSelectedId(null);
+        setSelectedFibId(null);
+        onActiveLineToolChange(null);
+        return;
+      }
       const point = dataPoint(event);
       if (!point) return;
       if (live.activeFibTool) {
@@ -614,9 +638,16 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
       return;
     }
     if (live.lineDrag) {
-      if (!point) return;
       const drag = live.lineDrag;
-      setChartLines((lines) => lines.map((line) => line.id === drag.id ? (drag.orientation === "horizontal" ? { ...line, price: point.p } : { ...line, time: point.t }) : line));
+      if (drag.orientation === "vertical") {
+        const px = pixelPoint(event);
+        const t = px ? xToTime(px.x) : null;
+        if (t === null) return;
+        setChartLines((lines) => lines.map((line) => line.id === drag.id ? { ...line, time: t } : line));
+        return;
+      }
+      if (!point) return;
+      setChartLines((lines) => lines.map((line) => line.id === drag.id ? { ...line, price: point.p } : line));
       return;
     }
     if (live.moveDrag) {
@@ -760,8 +791,29 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
   const previewFib: FibTool | null = fibDraft ? { ...fibDraft, id: "__fib_draft__", createdAt: 0 } : null;
   const renderedFibs = previewFib ? [...fibTools, previewFib] : fibTools;
   const surfaceWidth = surfaceRef.current?.clientWidth ?? 0;
+  const timeAxisHeight = Math.max(0, api?.timeScale().height() ?? 0);
+  const priceAxisWidth = Math.max(0, api?.priceScale("right").width() ?? 0);
+  const horizontalLines = chartLines.filter((line) => line.orientation === "horizontal");
+  const verticalLines = chartLines.filter((line) => line.orientation === "vertical");
 
-  return <div className="position-tool-layer">
+  return <div className="position-tool-layer" ref={layerRef}>
+    <div className="chart-vertical-line-layer" style={{ bottom: `${timeAxisHeight}px`, right: `${priceAxisWidth}px` }}>
+      {verticalLines.map((line) => {
+        const coordinate = line.time !== undefined ? timeToX(line.time) : null;
+        if (coordinate === null) return null;
+        const selected = selectedLineId === line.id;
+        return <div key={line.id} className={`chart-line-tool vertical ${selected ? "is-selected" : ""}`} style={{ left: coordinate, borderLeft: `${line.lineWidth}px ${line.lineStyle} ${line.color}` }} {...toolPress((event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          setSelectedLineId(line.id);
+          setSelectedId(null);
+          setSelectedFibId(null);
+          if (readOnly) return;
+          setLineDrag({ id: line.id, orientation: "vertical" });
+          document.body.style.cursor = "grabbing";
+        })} />;
+      })}
+    </div>
     <div className={`position-tool-surface ${activeTool || activeFibTool ? "is-drawing" : ""}`} ref={surfaceRef}>
       {tradeLayerRef && <div className="chart-trade-layer" ref={tradeLayerRef} />}
       {renderedFibs.map((fib) => {
@@ -869,14 +921,12 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
           </div>
         );
       })}
-      {chartLines.map((line) => {
-        const coordinate = line.orientation === "horizontal" && line.price !== undefined ? priceToY(line.price) : line.time !== undefined ? timeToX(line.time) : null;
+      {horizontalLines.map((line) => {
+        const coordinate = line.price !== undefined ? priceToY(line.price) : null;
         if (coordinate === null) return null;
         const selected = selectedLineId === line.id;
-        const lineStyle = line.orientation === "horizontal"
-          ? { top: coordinate, borderTop: `${line.lineWidth}px ${line.lineStyle} ${line.color}` }
-          : { left: coordinate, borderLeft: `${line.lineWidth}px ${line.lineStyle} ${line.color}` };
-        return <div key={line.id} className={`chart-line-tool ${line.orientation} ${selected ? "is-selected" : ""}`} style={lineStyle} {...toolPress((event) => {
+        const lineStyle = { top: coordinate, borderTop: `${line.lineWidth}px ${line.lineStyle} ${line.color}` };
+        return <div key={line.id} className={`chart-line-tool horizontal ${selected ? "is-selected" : ""}`} style={lineStyle} {...toolPress((event) => {
           event.preventDefault();
           event.stopPropagation();
           setSelectedLineId(line.id);
@@ -885,7 +935,7 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
           if (readOnly) return;
           const point = dataPoint(event);
           if (!point) return;
-          setLineDrag({ id: line.id, orientation: line.orientation });
+          setLineDrag({ id: line.id, orientation: "horizontal" });
           document.body.style.cursor = "grabbing";
         })} />;
       })}
