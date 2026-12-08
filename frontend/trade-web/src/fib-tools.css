@@ -36,7 +36,8 @@
 .fib-tool-handle:hover { transform: scale(1.18); }
 
 /* 工具栏图标激活色 */
-.position-tool-trigger.fib.is-active { color: var(--green); background: transparent; }
+.position-tool-trigger.fib.is-active,
+.position-tool-trigger.fib.is-active:hover:not(:disabled) { color: #ffffff; background: var(--action-bg); }
 
 /* 斐波那契样式设置弹窗（严格对照样式设置规范，不含坐标/可见范围页签） */
 .fib-settings-backdrop {
