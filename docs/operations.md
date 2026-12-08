@@ -2549,3 +2549,9 @@ Web 静态版本 **`trade-web-20261201-signal-ema144-5c28919`** 已原子部署�
 源码提交 **`bd417e9`**（已推送 GitHub `codex/integrated-ios`）。在 `frontend/trade-web/src/analysisNotes/` 新建完全独立的分析记录模块（`analysisRecords.ts`、`AnalysisRecordsButton.tsx`、`analysis-records.css`），仅在 [App.tsx](file:///Users/apple/work/TradeTools-Binance-iOS/frontend/trade-web/src/App.tsx) 交易按钮左侧挂载 1 行入口，方便后期独立维护或删除：点击「分析」弹出记录列表框体，右上角点击「新增分析」弹出表单（币种下拉框、做多/做空、斐波那契测量预期、压力位/支撑位、止损位、预期止盈位），点「确定」保存并按账号作用域持久化到 `localStorage`，支持逐条删除。
 
 部署与验收：Web 静态版本 **`trade-web-20261208-analysis-notes-bd417e9`** 已原子部署到 **47.80.22.243（首尔服务器）**，`nginx -t` 通过，`ba.wow211.com` 与 `47.80.22.243` 双入口 `/integrated/market/` 的 `index.html`、`index-C6AGlG3x.css`、`index-CIttk9R2.js` SHA-256 与本地构建逐字节一致。本地 `frontend/trade-web` `npm test`（含 `analysisRecords.test.ts`）与 `npm run build` 通过。未执行真实交易。
+
+## 分析记录单币单条与 K 线右上角悬浮卡片发布（2026-12-08，北京时间）
+
+源码提交 **`0605568`**（已推送 GitHub `codex/integrated-ios`）。升级 `frontend/trade-web/src/analysisNotes/` 独立模块：① `upsertAnalysisRecord` 改为每个币种只保留一条记录（同币种再次录入或编辑直接覆盖更新，并通过自定义事件在顶栏弹窗与 K 线图间实时同步）；② 抽出共享的录入/编辑弹窗 `AnalysisRecordFormModal.tsx`；③ 新增 `AnalysisChartOverlay.tsx` 挂载到 K 线图主图区右上角（自动避开右侧价格轴），默认只显示标题与 2 个按钮（下拉展开文字底框显示对应条目、编辑按钮打开同款录入编辑弹窗）。
+
+部署与验收：Web 静态版本 **`trade-web-20261208-analysis-overlay-0605568`** 已原子部署到 **47.80.22.243（首尔服务器）**，`nginx -t` 通过，`ba.wow211.com` 与 `47.80.22.243` 双入口 `/integrated/market/` 的 `index.html`、`index-DBTDN4FX.css`、`index-CiHXl8x2.js` SHA-256 与本地构建逐字节一致。本地 `frontend/trade-web` `npm test` 与 `npm run build` 通过。未执行真实交易。
