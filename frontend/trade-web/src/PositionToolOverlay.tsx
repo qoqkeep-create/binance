@@ -374,7 +374,7 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
   }, [fibTools]);
 
   useEffect(() => {
-    if (!activeTool && !activeLineTool && !activeFibTool && !selectedFibId) return;
+    if (!activeTool && !activeLineTool && !activeFibTool && !selectedFibId && !selectedLineId && !selectedId) return;
     const handleKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         onActiveToolChange(null);
@@ -384,18 +384,35 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
         setFibDraft(null);
         fibPressPxRef.current = null;
         setLineMenu(null);
-        if (!fibSettings) setSelectedFibId(null);
-      } else if ((event.key === "Delete" || event.key === "Backspace") && selectedFibId && !fibSettings) {
+        if (!fibSettings) {
+          setSelectedFibId(null);
+          setSelectedLineId(null);
+          setSelectedId(null);
+        }
+      } else if ((event.key === "Delete" || event.key === "Backspace") && !fibSettings && (selectedFibId || selectedLineId || selectedId)) {
         const target = event.target;
         if (target instanceof HTMLElement && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
         event.preventDefault();
-        setFibTools((items) => items.filter((item) => item.id !== selectedFibId));
-        setSelectedFibId(null);
+        if (selectedFibId) {
+          setFibTools((items) => items.filter((item) => item.id !== selectedFibId));
+          setSelectedFibId(null);
+          setHoveredFibId((id) => (id === selectedFibId ? null : id));
+        }
+        if (selectedLineId) {
+          setChartLines((lines) => lines.filter((line) => line.id !== selectedLineId));
+          setSelectedLineId(null);
+          setLineMenu((menu) => (menu?.id === selectedLineId ? null : menu));
+        }
+        if (selectedId) {
+          setToolState((state) => ({ ...state, positions: state.positions.filter((item) => item.id !== selectedId) }));
+          setSelectedId(null);
+          setHoveredPositionId((id) => (id === selectedId ? null : id));
+        }
       }
     };
     document.addEventListener("keydown", handleKey);
     return () => document.removeEventListener("keydown", handleKey);
-  }, [activeTool, activeLineTool, activeFibTool, selectedFibId, fibSettings, onActiveToolChange, onActiveLineToolChange, onActiveFibToolChange]);
+  }, [activeTool, activeLineTool, activeFibTool, selectedFibId, selectedLineId, selectedId, fibSettings, onActiveToolChange, onActiveLineToolChange, onActiveFibToolChange]);
 
   function pixelPoint(event: { clientX: number; clientY: number }) {
     const rect = surfaceRef.current?.getBoundingClientRect();
