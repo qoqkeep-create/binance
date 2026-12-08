@@ -79,7 +79,7 @@ class SignalJobs:
         from signal_engine.history_jobs import run_history_step
         for page in range(8):
             started = time.monotonic()
-            if not (run_history_step() or run_history_step(REVERSAL_INTERVAL)):
+            if not run_history_step():
                 self.history_idle = min(60, 2 * self.history_idle)
                 self.history_due = started + self.history_idle
                 return
@@ -106,7 +106,6 @@ def start_scheduler():
 
     from signal_engine.patterns import start_monitoring
     start_monitoring()
-    start_monitoring(interval=REVERSAL_INTERVAL)
     logging.getLogger("apscheduler.executors.signals").setLevel(logging.WARNING)
     _scheduler = BackgroundScheduler(executors={"default": ThreadPoolExecutor(2), "signals": ThreadPoolExecutor(1)})
     now = datetime.now()

@@ -77,11 +77,16 @@ class WebSettingsTests(TestCase):
             "st-ema144-touch": {"intervals": list(SIGNAL_INTERVALS), "targetGroups": ["watchlist"]},
         })
         multi = self.client.patch("/api/web/settings", {
-            "patch": {"signalConfigs": {"st-macd-reversal": {"intervals": ["5m"], "targetGroups": ["watchlist"]}}},
+            "patch": {"signalConfigs": {"st-macd-reversal": {"intervals": ["15m"], "targetGroups": ["watchlist"]}}},
             "baseVersion": 1,
         }, format="json")
         self.assertEqual(multi.status_code, 200)
-        self.assertEqual(multi.data["data"]["settings"]["signalConfigs"]["st-macd-reversal"]["intervals"], ["5m"])
+        self.assertEqual(multi.data["data"]["settings"]["signalConfigs"]["st-macd-reversal"]["intervals"], ["15m"])
+        rejected_5m = self.client.patch("/api/web/settings", {
+            "patch": {"signalConfigs": {"st-macd-reversal": {"intervals": ["5m"], "targetGroups": ["watchlist"]}}},
+            "baseVersion": 2,
+        }, format="json")
+        self.assertEqual(rejected_5m.status_code, 400)
 
     @override_settings(SIGNAL_MONITOR_KEY="test-monitor-key")
     def test_multiframe_config_locks_three_minutes_and_uses_independent_targets(self):
@@ -93,10 +98,9 @@ class WebSettingsTests(TestCase):
             "patch": {"signalConfigs": {signal_type: patch}},
             "baseVersion": 0,
         }, format="json")
-        self.assertEqual(response.data["data"]["settings"]["signalConfigs"][signal_type],
-                         {"intervals": ["3m"], "targetGroups": ["watchlist"]})
+        self.assertEqual(response.status_code, 200)
         targets = self.client.get("/api/web/signal-monitor/targets", HTTP_X_SIGNAL_MONITOR_KEY="test-monitor-key")
-        self.assertEqual(targets.json()["data"], {"symbols": [], "reversal_symbols": ["ETHUSDT"]})
+        self.assertEqual(targets.json()["data"], {"symbols": [], "reversal_symbols": []})
 
     @override_settings(SIGNAL_MONITOR_KEY="test-monitor-key")
     def test_monitor_feed_uses_only_explicit_active_account_targets(self):

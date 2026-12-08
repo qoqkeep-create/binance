@@ -18,8 +18,8 @@ from positions.profit_alerts import validate_echobell_url
 from signal_engine.constants import ECHOBELL_INTERVALS, FIRST_TOUCH_TYPE, REVERSAL_INTERVAL, REVERSAL_TYPE, SIGNAL_INTERVALS
 from web.signal_monitor import selected_symbols_by_user
 
-RULE_INTERVALS = {FIRST_TOUCH_TYPE: SIGNAL_INTERVALS, REVERSAL_TYPE: (REVERSAL_INTERVAL,)}
-RULE_NAMES = {FIRST_TOUCH_TYPE: "趋势翻转首次回踩", REVERSAL_TYPE: "双周期逆势回踩"}
+RULE_INTERVALS = {FIRST_TOUCH_TYPE: SIGNAL_INTERVALS}
+RULE_NAMES = {FIRST_TOUCH_TYPE: "趋势翻转首次回踩"}
 DISPLAY_TZ = dt_timezone(timedelta(hours=8))
 logger = logging.getLogger(__name__)
 

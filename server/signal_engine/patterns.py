@@ -251,11 +251,12 @@ def persist_with_wakeups(rows, write):
     with transaction.atomic(savepoint=False):
         # Use the same per-series lock as the scanner before comparing or changing
         # candles. Lock multi-series batches in a stable order across collectors.
-        if REVERSAL_BACKGROUND in by_interval:
+        if REVERSAL_INTERVAL in TRIGGER_INTERVALS and REVERSAL_BACKGROUND in by_interval:
             scope |= Q(interval=REVERSAL_INTERVAL, symbol__in=by_interval[REVERSAL_BACKGROUND])
-        states_query = PatternScanState.objects.filter(
-            scope, Q(signal_type=SIGNAL_TYPE, rule_version=RULE_VERSION)
-            | Q(signal_type=REVERSAL_TYPE, rule_version=REVERSAL_VERSION))
+        state_filter = Q(signal_type=SIGNAL_TYPE, rule_version=RULE_VERSION)
+        if REVERSAL_INTERVAL in TRIGGER_INTERVALS:
+            state_filter |= Q(signal_type=REVERSAL_TYPE, rule_version=REVERSAL_VERSION)
+        states_query = PatternScanState.objects.filter(scope, state_filter)
         existing = set(states_query.values_list("symbol", "interval"))
         missing_symbols = {symbol for interval, symbols in by_interval.items() for symbol in symbols
                            if (symbol, interval) not in existing}
@@ -288,22 +289,23 @@ def persist_with_wakeups(rows, write):
                 state.save(update_fields=["dirty_from"])
             if corrected or max(stamps) > cursor:
                 wakeups.append(key)
-        background_width = ema.INTERVAL_MS[REVERSAL_BACKGROUND]
-        trigger_width = ema.INTERVAL_MS[REVERSAL_INTERVAL]
-        for (symbol, interval), stamps in groups.items():
-            if interval != REVERSAL_BACKGROUND:
-                continue
-            trigger_key = (symbol, REVERSAL_INTERVAL)
-            state = states.get(trigger_key)
-            if state is None or state.last_open_time is None:
-                continue
-            affects = [stamp + background_width - trigger_width for stamp in stamps]
-            corrected = [stamp for stamp in affects if state.last_open_time - WARMUP_BARS * trigger_width <= stamp <= state.last_open_time]
-            if corrected and (state.dirty_from is None or min(corrected) < state.dirty_from):
-                state.dirty_from = min(corrected)
-                state.save(update_fields=["dirty_from"])
-            if corrected or max(affects) > state.last_open_time:
-                wakeups.append(trigger_key)
+        if REVERSAL_INTERVAL in TRIGGER_INTERVALS:
+            background_width = ema.INTERVAL_MS[REVERSAL_BACKGROUND]
+            trigger_width = ema.INTERVAL_MS[REVERSAL_INTERVAL]
+            for (symbol, interval), stamps in groups.items():
+                if interval != REVERSAL_BACKGROUND:
+                    continue
+                trigger_key = (symbol, REVERSAL_INTERVAL)
+                state = states.get(trigger_key)
+                if state is None or state.last_open_time is None:
+                    continue
+                affects = [stamp + background_width - trigger_width for stamp in stamps]
+                corrected = [stamp for stamp in affects if state.last_open_time - WARMUP_BARS * trigger_width <= stamp <= state.last_open_time]
+                if corrected and (state.dirty_from is None or min(corrected) < state.dirty_from):
+                    state.dirty_from = min(corrected)
+                    state.save(update_fields=["dirty_from"])
+                if corrected or max(affects) > state.last_open_time:
+                    wakeups.append(trigger_key)
         if wakeups:
             transaction.on_commit(lambda: enqueue(wakeups))
 

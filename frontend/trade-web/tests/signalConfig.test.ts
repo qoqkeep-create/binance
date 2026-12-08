@@ -7,7 +7,7 @@ function equal(actual: unknown, expected: unknown, message: string) {
 }
 
 equal(normalizeSignalIntervals(["1d", "15m", "4h", "1h", "4h", "15m"]), ["15m", "1h", "4h", "1d"], "periods must be deduplicated and sorted by duration");
-equal(normalizeSignalIntervals(["1d", "5m", null, 60, "1h"]), ["5m", "1h", "1d"], "the new period is sorted before hourly and daily");
+equal(normalizeSignalIntervals(["1d", "5m", null, 60, "1h"]), ["1h", "1d"], "retired 5m is stripped while hourly and daily remain sorted");
 for (const intervals of [undefined, null, [], "1h", ["3m"], {}]) {
   equal(normalizeSignalIntervals(intervals), ["15m"], "normalization must retain at least one supported period");
 }
@@ -54,8 +54,8 @@ for (const configs of [undefined, { "ema-pullback": { intervals: [], targetGroup
   equal(getSignalDetectionConfig(configs, "ema-pullback"), { intervals: ["15m"], targetGroups: [] }, "invalid saved settings must not select any scan group");
 }
 equal(getSignalDetectionConfig({ unknown: validConfig }, "unknown"), { intervals: ["15m"], targetGroups: [] }, "unknown signal types cannot enable unsupported saved settings");
-equal(getSignalDetectionConfig({}, "st-ema144-touch"), { intervals: ["5m", "15m", "1h", "4h", "1d"], targetGroups: [] }, "the current rule enables its five fixed periods without selecting any target");
-equal(getSignalDetectionConfig({ "st-ema144-touch": validConfig }, "st-ema144-touch"), { intervals: ["5m", "15m", "1h", "4h", "1d"], targetGroups: ["watchlist"] }, "saved subsets cannot narrow a fixed rule");
+equal(getSignalDetectionConfig({}, "st-ema144-touch"), { intervals: ["15m", "1h", "4h", "1d"], targetGroups: [] }, "the current rule enables its four fixed periods without selecting any target");
+equal(getSignalDetectionConfig({ "st-ema144-touch": validConfig }, "st-ema144-touch"), { intervals: ["15m", "1h", "4h", "1d"], targetGroups: ["watchlist"] }, "saved subsets cannot narrow a fixed rule");
 for (const targetGroup of ["watchlist", "top20", "gainers", "losers"]) {
   equal(getSignalDetectionConfig({ "ema-pullback": { intervals: ["1d", "1h", "1h"], targetGroup } }, "ema-pullback"), { intervals: ["1h", "1d"], targetGroups: [] }, "legacy settings must retain periods without automatically selecting their old target group");
 }

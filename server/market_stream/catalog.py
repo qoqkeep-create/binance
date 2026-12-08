@@ -32,7 +32,7 @@ def _amount(value):
         return Decimal(0)
 
 
-BUSINESS_UNIVERSE_LIMIT = 50
+BUSINESS_UNIVERSE_LIMIT = 20
 BITGET_UNIVERSE_LIMIT = 20
 GOLD = "XAUUSDT"
 
@@ -238,7 +238,7 @@ def refresh_market_caps():
         MarketCapitalization.objects.get_or_create(pk="coingecko")
         snapshot = MarketCapitalization.objects.select_for_update().get(pk="coingecko")
         if snapshot.refreshed_at and now - snapshot.refreshed_at < timedelta(days=7):
-            if len(_published_symbols(snapshot.universe)) == universe_size():
+            if snapshot.universe and (settings.MARKET_PROVIDER != "bitget" or len(snapshot.universe) == universe_size()):
                 return False
             universe = rank_universe(available, snapshot.coins)
             if len(universe) == universe_size():

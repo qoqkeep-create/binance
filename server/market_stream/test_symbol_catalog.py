@@ -129,11 +129,11 @@ class SavedCatalogTests(TestCase):
         MarketCapitalization.objects.update(coins=coins, refreshed_at=timezone.now(), universe=[])
         self.assertTrue(refresh_market_caps())
         pool = business_universe([s for s in symbols])
-        self.assertEqual(len(pool), 50)
+        self.assertEqual(len(pool), 20)
         self.assertEqual(pool[0], "COIN000USDT")
-        self.assertEqual(pool[-1], "COIN049USDT")
-        self.assertNotIn("COIN050USDT", pool)
-        self.assertNotIn("COIN050USDT", business_universe(symbols[1:]))
+        self.assertEqual(pool[-1], "COIN019USDT")
+        self.assertNotIn("COIN020USDT", pool)
+        self.assertNotIn("COIN020USDT", business_universe(symbols[1:]))
 
     def test_business_pool_stays_empty_without_cap_snapshot(self):
         from market_stream.catalog import business_universe

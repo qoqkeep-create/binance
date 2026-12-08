@@ -63,7 +63,9 @@ def run_history_step(interval=None):
         if run is None:
             return False
         pending = PatternHistorySeries.objects.filter(
-            run=run, symbol__in=symbols, done=False, retry_after_ms__lte=now_ms,
+            run=run, symbol__in=symbols,
+            interval__in=((interval,) if interval == REVERSAL_INTERVAL else ema.INTERVALS),
+            done=False, retry_after_ms__lte=now_ms,
         )
         if settings.MARKET_PROVIDER == "bitget":
             # Replaying a cold series once would permanently skip older bars still in flight.

@@ -60,7 +60,8 @@ class LiveScanner:
         if not self.redis_down:
             try:
                 scope = monitor_targets.read_selection()
-                reversal_scope = monitor_targets.read_selection(REVERSAL_TYPE)
+                if REVERSAL_INTERVAL in TRIGGER_INTERVALS:
+                    reversal_scope = monitor_targets.read_selection(REVERSAL_TYPE)
             except RedisError:
                 pass
         self.scope = scope
@@ -80,7 +81,7 @@ class LiveScanner:
         else:
             self.live_since, self.starts = patterns.monitored_symbols(_eligible_symbols(scope), now_ms)
         self.reversal_starts = {}
-        if reversal_scope is not None and (settings.SIGNAL_MONITOR_SOURCE_URL or settings.MARKET_PROVIDER == "bitget"):
+        if REVERSAL_INTERVAL in TRIGGER_INTERVALS and reversal_scope is not None and (settings.SIGNAL_MONITOR_SOURCE_URL or settings.MARKET_PROVIDER == "bitget"):
             from signal_engine.models import PatternMonitoringStart
             if reversal_scope or self.reversal_since is not None or PatternMonitoringStart.objects.filter(signal_type=REVERSAL_TYPE).exists():
                 self.reversal_since, self.reversal_starts = patterns.monitored_symbols(
@@ -119,7 +120,8 @@ class LiveScanner:
             self.config_check = clock + 10
             try:
                 scope_changed |= self.scope != monitor_targets.read_selection()
-                scope_changed |= self.reversal_scope != monitor_targets.read_selection(REVERSAL_TYPE)
+                if REVERSAL_INTERVAL in TRIGGER_INTERVALS:
+                    scope_changed |= self.reversal_scope != monitor_targets.read_selection(REVERSAL_TYPE)
             except RedisError:
                 pass
         if reconcile or scope_changed:

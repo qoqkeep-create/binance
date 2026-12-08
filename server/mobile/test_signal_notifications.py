@@ -56,8 +56,9 @@ class MarketSignalNotificationTests(TestCase):
     @patch("positions.profit_alerts.send_echobell")
     @patch("mobile.push.send_apns")
     def test_live_scope_freshness_and_version_independent_deduplication(self, apns, echo):
-        rows = [self.signal("3m"), self.signal("4h"), self.signal("1d", delta=-NOTIFICATION_WINDOW_MS),
-                self.signal("5m", delta=-NOTIFICATION_WINDOW_MS - 1), self.signal("15m", delta=1),
+        rows = [self.signal("3m"), self.signal("5m"), self.signal("15m"), self.signal("4h"),
+                self.signal("1d", delta=-NOTIFICATION_WINDOW_MS),
+                self.signal("15m", delta=-NOTIFICATION_WINDOW_MS - 1), self.signal("15m", delta=1),
                 self.signal("1h", symbol="foreign contract")]
         self.sync(rows)
         self.sync([{**row, "rule_version": "3"} for row in rows])
@@ -67,7 +68,7 @@ class MarketSignalNotificationTests(TestCase):
         with patch("mobile.push.timezone.now", return_value=self.now):
             self.assertEqual(dispatch_notifications(), 5)
             self.assertEqual(dispatch_notifications(), 0)
-        self.assertEqual({call.args[1]["interval"] for call in apns.call_args_list}, {"3m", "4h", "1d"})
+        self.assertEqual({call.args[1]["interval"] for call in apns.call_args_list}, {"15m", "4h", "1d"})
         self.assertEqual({call.args[0]["interval"] for call in echo.call_args_list}, {"4h", "1d"})
         self.assertTrue(all(call.kwargs["channel_url"] == ECHO_URL for call in echo.call_args_list))
 
@@ -84,14 +85,13 @@ class MarketSignalNotificationTests(TestCase):
     @patch("mobile.push.send_apns")
     def test_excluded_symbol_is_removed_from_scope_and_pending_apns_for_that_account(self, apns):
         MarketWatchlist.objects.filter(user=self.other).update(symbols=["BTCUSDT", "ETHUSDT"])
-        self.sync([self.signal("3m")])
+        self.sync([self.signal("1h")])
         config = WebSettings.objects.get(user=self.owner)
         config.settings["excludedSymbols"] = ["BTCUSDT"]
         config.save(update_fields=["settings"])
-        for kind in (FIRST_TOUCH_TYPE, REVERSAL_TYPE):
-            self.assertEqual(selected_symbols_by_user(kind)[1], {
-                self.owner.pk: set(), self.other.pk: {"BTCUSDT", "ETHUSDT"},
-            })
+        self.assertEqual(selected_symbols_by_user(FIRST_TOUCH_TYPE)[1], {
+            self.owner.pk: set(), self.other.pk: {"BTCUSDT", "ETHUSDT"},
+        })
         self.sync([self.signal("15m")])
         with patch("mobile.push.timezone.now", return_value=self.now):
             self.assertEqual(dispatch_notifications(), 2)
@@ -103,7 +103,7 @@ class MarketSignalNotificationTests(TestCase):
     @patch("mobile.push._provider_token", return_value="provider-fixture")
     @patch("httpx.Client")
     def test_apns_provider_expires_at_the_signal_deadline(self, client, token, path):
-        self.sync([self.signal("3m", delta=-5000)])
+        self.sync([self.signal("15m", delta=-5000)])
         item = NotificationDelivery.objects.get()
         http = client.return_value.__enter__.return_value
         http.post.return_value.status_code = 200

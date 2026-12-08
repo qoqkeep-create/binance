@@ -140,10 +140,9 @@ def _validate_signal_configs(value: object) -> dict:
         checked = {}
         if "intervals" in config:
             intervals = config["intervals"]
-            valid_intervals = (*_SIGNAL_INTERVALS, REVERSAL_INTERVAL) if signal_type == REVERSAL_TYPE else _SIGNAL_INTERVALS
-            if (not isinstance(intervals, list) or not 1 <= len(intervals) <= len(valid_intervals)
-                    or any(not isinstance(interval, str) or interval not in valid_intervals for interval in intervals)):
-                raise SettingsValidationError("信号周期须为 5m、15m、1h、4h 或 1d，且至少选择一个。")
+            if (not isinstance(intervals, list) or not 1 <= len(intervals) <= len(_SIGNAL_INTERVALS)
+                    or any(not isinstance(interval, str) or interval not in _SIGNAL_INTERVALS for interval in intervals)):
+                raise SettingsValidationError("信号周期须为 15m、1h、4h 或 1d，且至少选择一个。")
             checked["intervals"] = [interval for interval in _SIGNAL_INTERVALS if interval in intervals]
         if "targetGroup" in config:
             target_group = config["targetGroup"]
@@ -160,10 +159,23 @@ def _validate_signal_configs(value: object) -> dict:
             checked["targetGroups"] = list(dict.fromkeys(target_groups))
         if signal_type == FIRST_TOUCH_TYPE:
             checked["intervals"] = list(_SIGNAL_INTERVALS)
-        if signal_type == REVERSAL_TYPE:
-            checked["intervals"] = [REVERSAL_INTERVAL]
         result[signal_type] = checked
     return result
+
+
+def _migrate_stored_signal_configs(value: object) -> dict:
+    if not isinstance(value, dict):
+        return {}
+    cleaned = {}
+    for signal_type, config in value.items():
+        if signal_type == REVERSAL_TYPE or not isinstance(config, dict):
+            continue
+        item = dict(config)
+        if isinstance(item.get("intervals"), list):
+            kept = [interval for interval in _SIGNAL_INTERVALS if interval in item["intervals"]]
+            item["intervals"] = kept or ["15m"]
+        cleaned[signal_type] = item
+    return cleaned
 
 
 def _validate_signal_watchlist(value: object) -> list[str]:
@@ -224,7 +236,7 @@ def merge_settings(existing: object, patch: object) -> dict:
     if isinstance(current.get("chart"), dict) and isinstance(checked.get("chart"), dict):
         merged["chart"] = {**current["chart"], **checked["chart"]}
     if "signalConfigs" in merged:
-        configs = _validate_signal_configs(current.get("signalConfigs", {}))
+        configs = _validate_signal_configs(_migrate_stored_signal_configs(current.get("signalConfigs", {})))
         for signal_type, fields in checked.get("signalConfigs", {}).items():
             configs[signal_type] = {**configs.get(signal_type, {}), **fields}
             if "targetGroups" in fields:

@@ -19,18 +19,7 @@ const intervalOf = (input: RequestInfo | URL) => new URL(String(input), "https:/
   const stamp = 1_800_000_000_000;
   const raw = { ...row("BTCUSDT", "3m", stamp + 179_999, "st-15m-3m-reversal"),
     trigger_open_time: stamp, rule_version: "2", level: 55, ema55: 101, reasons: ["ema_alignment", "ema55_retest"] };
-  const signal = readNotificationSignal(raw);
-  assert(signal, "dual timeframe notifications must be recognized");
-  equal(signalPeriodLabel(signal), "3m·ST6", "dual timeframe signal uses its trigger period");
-  equal(signalRowToMarker(signal), { time: stamp / 1000, price: 98, position: "below-candle", shape: "triangle-up" },
-    "dual timeframe signal marks the exact 3m candle");
-  equal(signal.reasons, ["ema_alignment", "ema55_retest"], "merged trigger reasons survive validation");
-  equal(readNotificationSignal(signal), signal, "a normalized notification can be reopened");
-  assert(!readNotificationSignal({ ...raw, rule_version: "1" }), "superseded dual timeframe rows are hidden");
-  let rejectedWithoutTouch = false;
-  try { readNotificationSignal({ ...raw, ema55: 102, reasons: ["ema_alignment"] }); }
-  catch { rejectedWithoutTouch = true; }
-  assert(rejectedWithoutTouch, "a dual timeframe signal requires an EMA55 touch");
+  assert(!readNotificationSignal(raw), "retired 3m dual timeframe notifications are ignored");
 }
 
 {
@@ -75,7 +64,7 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
   const current = row("BTCUSDT", "1h", open + 3_600_000 - 1);
   current.trigger_open_time = open;
   current.supertrend_flip_time = open - 3_600_000;
-  equal(SIGNAL_TYPES.map(({ id }) => id), [EMA144_TOUCH_TYPE, "st-15m-3m-reversal"], "both active rules are offered");
+  equal(SIGNAL_TYPES.map(({ id }) => id), [EMA144_TOUCH_TYPE], "only the active first-touch rule is offered");
   const retired = ["ema-pullback", ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, EMA144_TOUCH_TYPE]
     .map((type) => ({ ...current, signal_type: type, rule_version: "3" }));
   await withFetch(async () => response("1h", [...retired, current]), async () => {
@@ -162,8 +151,6 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
 {
   const calls: string[] = [];
   const groups: Record<string, SignalRow[]> = {
-    "3m": [],
-    "5m": [{ ...row("SOLUSDT", "5m", 5000), rule_version: EMA144_TOUCH_VERSION }],
     "15m": [row("BTCUSDT", "15m", 1000), row("哈基米USDT", "15m", 4000)],
     "1h": [row("ETHUSDT", "1h", 3000), row("ETHUSDT", "1h", 3000)],
     "4h": [row("BTCUSDT", "4h", 2000)],
@@ -172,11 +159,11 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
   await withFetch(async (input) => { const interval = intervalOf(input); calls.push(interval); return response(interval, groups[interval]); }, async () => {
     const rows = await fetchRecentSignals();
     equal(calls, [...SIGNAL_INTERVALS], "all supported intervals must be requested once");
-    equal(rows.map((item) => item.trigger_time), [5000, 4000, 3000, 2000, 1000], "recent signals must be globally sorted before any display limit");
-    assert(rows.length === 5, "duplicate signal identities must be removed without dropping Unicode symbols");
+    equal(rows.map((item) => item.trigger_time), [4000, 3000, 2000, 1000], "recent signals must be globally sorted before any display limit");
+    assert(rows.length === 4, "duplicate signal identities must be removed without dropping Unicode symbols");
     assert(rows.filter((item) => item.symbol === "BTCUSDT").length === 2, "the same symbol's different intervals are distinct signals");
-    equal(filterRecentSignals(rows, EMA144_TOUCH_TYPE, "all").map((item) => item.symbol), ["SOLUSDT", "哈基米USDT", "ETHUSDT", "BTCUSDT", "BTCUSDT"], "type filtering keeps global time order and the original contract symbol");
-    equal(filterRecentSignals(rows, "all", "5m").map(signalPeriodLabel), ["5m·ST6"], "the new filter shows the 5m ST6 badge");
+    equal(filterRecentSignals(rows, EMA144_TOUCH_TYPE, "all").map((item) => item.symbol), ["哈基米USDT", "ETHUSDT", "BTCUSDT", "BTCUSDT"], "type filtering keeps global time order and the original contract symbol");
+    equal(filterRecentSignals(rows, "all", "15m").map(signalPeriodLabel), ["15m·ST6", "15m·ST6"], "the period filter shows the 15m ST6 badge");
     equal(filterRecentSignals(rows, "all", "4h").map((item) => [item.symbol, item.interval, item.trigger_time]), [["BTCUSDT", "4h", 2000]], "period filtering uses each row's actual interval");
     assert(filterRecentSignals(rows, "missing", "all").length === 0, "an unmatched signal type yields no rows");
     equal(filterRecentSignals(rows), rows, "all/all retains all unique recent signals");

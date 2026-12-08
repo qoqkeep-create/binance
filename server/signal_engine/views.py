@@ -98,7 +98,7 @@ def signal_archive(request):
         return _json_fail("币种参数不正确，需为 USDT 合约")
     if interval and interval not in TRIGGER_INTERVALS:
         return _json_fail(SIGNAL_INTERVAL_ERROR)
-    if signal_type not in ("", FIRST_TOUCH_TYPE, REVERSAL_TYPE):
+    if signal_type not in ("", FIRST_TOUCH_TYPE):
         return _json_fail("信号类型不正确")
     if direction and direction not in ("long", "short"):
         return _json_fail("方向参数不正确，可选：long/short")

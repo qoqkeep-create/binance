@@ -51,7 +51,7 @@ class LiveCloseTests(TestCase):
     def observe(self, when):
         return patterns.advance_symbol(*self.key, live_since=0, observing_since=0, now_ms=when)
 
-    def test_5m_close_wakes_scanner_and_records_an_st6_signal(self):
+    def test_5m_close_does_not_wake_scanner(self):
         self.key = (self.key[0], "5m")
         width = ema.INTERVAL_MS["5m"]
         self.rows = [replace(row, open_time=i * width, close_time=(i + 1) * width - 1)
@@ -61,11 +61,8 @@ class LiveCloseTests(TestCase):
         self.store([trigger])
         with patch("signal_engine.scan.time.time", return_value=(trigger.close_time + 1) / 1000):
             scanner = LiveScanner()
-            self.assertTrue(scanner.step())
             self.assertFalse(scanner.step())
-        record = PatternSignal.objects.get(interval="5m")
-        self.assertEqual(record.trigger_time, trigger.close_time)
-        self.assertEqual([match["multiplier"] for match in record.payload["supertrend_matches"]], [6])
+        self.assertFalse(PatternSignal.objects.filter(interval="5m").exists())
 
     def test_uncommitted_rollback_and_duplicate_closes_do_not_wake(self):
         self.seed(244)
@@ -204,10 +201,10 @@ class LiveCloseTests(TestCase):
             fetch.return_value.status_code = 200
             fetch.return_value.json.return_value = {"data": {"symbols": [self.key[0]]}}
             self.assertTrue(monitor_targets.sync_targets())
-            live_queue.enqueue([(other, "5m"), (self.key[0], "5m")])
+            live_queue.enqueue([(other, "15m"), (self.key[0], "15m")])
             with patch.object(patterns, "advance_symbol", return_value=(0, None)) as advance:
                 worker.step()
-                self.assertEqual([call.args for call in advance.call_args_list], [(self.key[0], "5m")])
+                self.assertEqual([call.args for call in advance.call_args_list], [(self.key[0], "15m")])
             fetch.return_value.json.return_value = {"data": {"symbols": []}}
             self.assertTrue(monitor_targets.sync_targets())
             live_queue.enqueue([self.key])
@@ -231,6 +228,7 @@ class LiveCloseTests(TestCase):
         self.assertEqual([call.args for call in advance.call_args_list], [self.key])
         self.assertNotIn(retired, worker.failures)
 
+    @patch("market_stream.catalog.BUSINESS_UNIVERSE_LIMIT", 40)
     def test_burst_is_bounded_and_one_failed_series_does_not_block_others(self):
         worker = LiveScanner()
         symbols = [f"COIN{n}USDT" for n in range(40)]
@@ -265,7 +263,7 @@ class SignalJobSchedulingTests(TransactionTestCase):
         with patch.object(jobs.live, "step", return_value=False), patch("signal_engine.history_jobs.run_history_step", return_value=False) as history, patch("signal_engine.scheduler.time.monotonic", return_value=100), patch("signal_engine.scheduler.time.time", return_value=1100):
             jobs.step()
             jobs.step()
-            self.assertEqual(history.call_count, 2)
+            self.assertEqual(history.call_count, 1)
 
 
 @skipUnless(os.environ.get("MARKET_TEST_REDIS_BINARY"), "requires an isolated Redis")

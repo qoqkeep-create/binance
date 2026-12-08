@@ -1,11 +1,11 @@
 # Five EMA144 spans of actual closes seed live indicators before new observations.
 WARMUP_BARS = 720
 FIRST_TOUCH_TYPE = "st-ema144-touch"
-SIGNAL_INTERVALS = ("5m", "15m", "1h", "4h", "1d")
+SIGNAL_INTERVALS = ("15m", "1h", "4h", "1d")
 REVERSAL_TYPE = "st-15m-3m-reversal"
 REVERSAL_INTERVAL = "3m"
 REVERSAL_BACKGROUND = "15m"
-TRIGGER_INTERVALS = (REVERSAL_INTERVAL, *SIGNAL_INTERVALS)
+TRIGGER_INTERVALS = SIGNAL_INTERVALS
 NOTIFICATION_WINDOW_MS = 10 * 60 * 1000
 ECHOBELL_INTERVALS = ("4h", "1d")
 

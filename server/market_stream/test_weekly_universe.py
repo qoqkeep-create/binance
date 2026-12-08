@@ -21,7 +21,7 @@ class TopFiftyUniverseTests(TestCase):
     def test_existing_weekly_snapshot_is_limited_before_local_availability(self):
         symbols = [f"COIN{i:03d}USDT" for i in range(100)]
         publish_fixture_universe(*symbols)
-        expected = symbols[:50]
+        expected = symbols[:20]
         stamp = MarketCapitalization.objects.get(pk="coingecko").refreshed_at
         with patch("market_stream.catalog._fetch_coins") as fetch:
             self.assertFalse(catalog.refresh_market_caps())
@@ -42,15 +42,15 @@ class TopFiftyUniverseTests(TestCase):
             self.skipTest("requires integrated signal tables")
         publish_fixture_universe("BTCUSDT")
         now = int(timezone.now().timestamp() * 1000)
-        stamp = (now // 300000 - 1) * 300000
-        row = rest_candle("BTCUSDT", "5m", [stamp, "1", "2", "1", "1.5", "3", stamp + 299999, "4.5"], now)
+        stamp = (now // 900000 - 1) * 900000
+        row = rest_candle("BTCUSDT", "15m", [stamp, "1", "2", "1", "1.5", "3", stamp + 899999, "4.5"], now)
         with patch("market_stream.history_cache.invalidate") as invalidate, patch("signal_engine.live_queue.enqueue") as enqueue:
             with self.captureOnCommitCallbacks(execute=True):
                 service.persist([row])
                 invalidate.assert_not_called()
                 enqueue.assert_not_called()
-            invalidate.assert_called_once_with("BTCUSDT", "5m")
-            enqueue.assert_called_once_with([("BTCUSDT", "5m")])
+            invalidate.assert_called_once_with("BTCUSDT", "15m")
+            enqueue.assert_called_once_with([("BTCUSDT", "15m")])
         self.assertEqual(MarketCandle.objects.count(), 1)
         self.assertEqual([service.RETENTION_DAYS[p] for p in ("15m", "1h", "4h", "1d")], [365, 365, 365, 730])
 
@@ -59,9 +59,9 @@ class TopFiftyUniverseTests(TestCase):
         eligible = [f"COIN{i:03d}USDT" for i in range(51)]
         publish_fixture_universe(*excluded, *eligible)
         snapshot = MarketCapitalization.objects.get(pk="coingecko")
-        self.assertEqual(catalog.rank_universe(snapshot.universe, snapshot.coins), eligible[:50])
-        self.assertEqual(catalog.published_universe(), eligible[:50])
-        self.assertEqual(catalog.universe_payload()["symbols"], eligible[:50])
+        self.assertEqual(catalog.rank_universe(snapshot.universe, snapshot.coins), eligible[:20])
+        self.assertEqual(catalog.published_universe(), eligible[:20])
+        self.assertEqual(catalog.universe_payload()["symbols"], eligible[:20])
 
 
 @override_settings(MARKET_QUOTE_ASSET="USDT", MARKET_UNIVERSE_SOURCE_URL="")

@@ -52,12 +52,12 @@ export const FIRST_TOUCH_NAME = "趋势翻转首次回踩";
 export const MULTIFRAME_TYPE = "st-15m-3m-reversal";
 const MULTIFRAME_VERSION = "2";
 export const MULTIFRAME_NAME = "双周期逆势回踩";
-export const SIGNAL_TYPES = [{ id: EMA144_TOUCH_TYPE, name: FIRST_TOUCH_NAME }, { id: MULTIFRAME_TYPE, name: MULTIFRAME_NAME }];
-export const FIRST_TOUCH_DESCRIPTION = "5 分钟和 15 分钟只检查 Supertrend 周期 10、倍数 6（ST6）。1 小时、4 小时和日线同时检查 ST6 和倍数 3（ST3）。翻转当根不计，市值前 10 名检查之后第 1～100 根已收盘 K 线，其余检查第 1～30 根。翻多要求 EMA21 > EMA55，翻空要求 EMA21 < EMA55。EMA55 首次触及可提醒。EMA144 首次触及还要求翻多时 EMA21 > EMA144、翻空时 EMA21 < EMA144。两条均线分别取首次有效触及，影线或实体触及均有效。同根双触或两套参数同时命中时合并提醒。";
+export const SIGNAL_TYPES = [{ id: EMA144_TOUCH_TYPE, name: FIRST_TOUCH_NAME }];
+export const FIRST_TOUCH_DESCRIPTION = "15 分钟只检查 Supertrend 周期 10、倍数 6（ST6）。1 小时、4 小时和日线同时检查 ST6 和倍数 3（ST3）。翻转当根不计，市值前 10 名检查之后第 1～100 根已收盘 K 线，其余检查第 1～30 根。翻多要求 EMA21 > EMA55，翻空要求 EMA21 < EMA55。EMA55 首次触及可提醒。EMA144 首次触及还要求翻多时 EMA21 > EMA144、翻空时 EMA21 < EMA144。两条均线分别取首次有效触及，影线或实体触及均有效。同根双触或两套参数同时命中时合并提醒。";
 export const MULTIFRAME_DESCRIPTION = "15 分钟 ST6 为多时，3 分钟 ST6 翻空或 EMA21 < EMA55 < EMA144 首次成立后，等待后续第一根触及 3 分钟 EMA55 的已收盘 K 线。15 分钟 ST6 为空时反向判断。影线触及有效，同根命中合为一条。";
-export const FIRST_TOUCH_INTERVALS = ["5m", "15m", "1h", "4h", "1d"] as const;
-export const SIGNAL_INTERVALS = ["3m", ...FIRST_TOUCH_INTERVALS] as const;
-export const SIGNAL_INTERVAL_LABEL: Record<string, string> = { "3m": "3 分钟", "5m": "5 分钟", "15m": "15 分钟", "1h": "1 小时", "4h": "4 小时", "1d": "1 日" };
+export const FIRST_TOUCH_INTERVALS = ["15m", "1h", "4h", "1d"] as const;
+export const SIGNAL_INTERVALS = FIRST_TOUCH_INTERVALS;
+export const SIGNAL_INTERVAL_LABEL: Record<string, string> = { "15m": "15 分钟", "1h": "1 小时", "4h": "4 小时", "1d": "1 日" };
 // 信号列表保留窗口：与后端一致，条目自触发起保留 3 天。
 export const RECENT_SIGNAL_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
 const WATCH_RECENT_WINDOW_MS = 5 * 60 * 1000;
@@ -157,8 +157,7 @@ export function validateSignalRows(items: unknown, interval: string): SignalRow[
   if (!validInterval(interval) || !Array.isArray(items)) throw invalidResponse();
   const active = items.filter((row) => {
     if (!row || typeof row !== "object" || typeof row.signal_type !== "string") throw invalidResponse();
-    return (row.signal_type === EMA144_TOUCH_TYPE && DISPLAY_RULE_VERSIONS.has(row.rule_version))
-      || (row.signal_type === MULTIFRAME_TYPE && row.rule_version === MULTIFRAME_VERSION);
+    return row.signal_type === EMA144_TOUCH_TYPE && DISPLAY_RULE_VERSIONS.has(row.rule_version);
   });
   return active.map((row) => validateRow(row, interval));
 }
@@ -167,7 +166,7 @@ export function validateSignalRows(items: unknown, interval: string): SignalRow[
 export function readNotificationSignal(value: unknown): SignalRow | undefined {
   if (!value || typeof value !== "object") return;
   const row = value as Record<string, unknown>;
-  if (typeof row.interval !== "string") return;
+  if (typeof row.interval !== "string" || !validInterval(row.interval)) return;
   const legacy = row.signal_type === EMA144_TOUCH_TYPE && row.rule_version === "5" && row.level === (row.direction === "long" ? 144 : 55);
   const data = legacy ? { ...row, rule_version: EMA144_TOUCH_VERSION, touch_levels: [row.level] } : row;
   const current = data.signal_type === EMA144_TOUCH_TYPE && (data.rule_version === "6" || data.rule_version === "7" || data.rule_version === "8")

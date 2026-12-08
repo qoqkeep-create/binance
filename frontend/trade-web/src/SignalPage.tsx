@@ -5,7 +5,7 @@ import { v1Path } from "./lib/runtime";
 import { getPerpetualSymbols } from "./lib/binance";
 import KlineChart from "./KlineChart";
 import type { SignalMarker } from "./lib/signalMarkerView";
-import { FIRST_TOUCH_INTERVALS, MULTIFRAME_TYPE, SIGNAL_TYPES, SIGNAL_INTERVALS as INTERVALS, SIGNAL_INTERVAL_LABEL as INTERVAL_LABEL, signalAge, signalPeriodLabel, signalRowToMarker as rowToMarker, validateSignalRows, type SignalRow } from "./lib/signals";
+import { FIRST_TOUCH_INTERVALS, SIGNAL_TYPES, SIGNAL_INTERVALS as INTERVALS, SIGNAL_INTERVAL_LABEL as INTERVAL_LABEL, signalAge, signalPeriodLabel, signalRowToMarker as rowToMarker, validateSignalRows, type SignalRow } from "./lib/signals";
 import { useSignalClock } from "./useSignalClock";
 import { getSignalDetectionConfig } from "./lib/signalConfig";
 import { useSignalConfigurations } from "./useSignalDetection";
@@ -156,7 +156,7 @@ export default function SignalPage({ onOpenSymbol, excluded, theme, view, onView
             <div className="signal-verify-config">
               <div className="signal-verify-signal">
                 <span>信号</span>
-                <VerifyTypeSelect value={verifyType} onChange={(id) => { setVerifyType(id); pickVerifyInterval(id === MULTIFRAME_TYPE ? "3m" : "1h"); }} />
+                <VerifyTypeSelect value={verifyType} onChange={(id) => { setVerifyType(id); pickVerifyInterval("1h"); }} />
               </div>
               <div className="signal-verify-symbol-picker">
                 <button type="button" className="search-box search-trigger signal-verify-symbol-trigger" aria-haspopup="dialog" onClick={() => setSymbolDialogOpen(true)}>
@@ -169,7 +169,7 @@ export default function SignalPage({ onOpenSymbol, excluded, theme, view, onView
                 )}
               </div>
               <div className="signal-verify-intervals" role="group" aria-label="验证时间周期">
-                {(verifyType === MULTIFRAME_TYPE ? ["3m"] as const : FIRST_TOUCH_INTERVALS).map((candidate) => (
+                {FIRST_TOUCH_INTERVALS.map((candidate) => (
                   <button type="button" key={candidate} className={verifyInterval === candidate ? "active" : ""} aria-pressed={verifyInterval === candidate} onClick={() => pickVerifyInterval(candidate)} title={INTERVAL_LABEL[candidate]}>{candidate === "1d" ? "1D" : candidate}</button>
                 ))}
               </div>
@@ -183,7 +183,7 @@ export default function SignalPage({ onOpenSymbol, excluded, theme, view, onView
                   <div className="signal-market-list-label"><span>验证结果</span><span>{verifyRows.length} 个信号</span></div>
                   {verifyRows.length > 0 && <p className="signal-verify-count">点击信号定位，切换图表周期查看前后走势。再点「开始验证」可显示全部标记。</p>}
                   <div className="signal-market-list">
-                    {verifyRows.length === 0 && <p className="signal-market-empty">{verifyInterval === "3m" ? "过去 7 天" : verifyInterval === "5m" ? "过去 14 天" : "过去一年"} {verifySymbol} 无匹配信号</p>}
+                    {verifyRows.length === 0 && <p className="signal-market-empty">过去一年 {verifySymbol} 无匹配信号</p>}
                     {verifyRows.map((row) => {
                       const marker = rowToMarker(row);
                       const rowKey = `${row.symbol}-${row.interval}-${row.trigger_time}`;

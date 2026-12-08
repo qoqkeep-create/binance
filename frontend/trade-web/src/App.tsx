@@ -49,7 +49,7 @@ import MarketWatchlistDialog from "./MarketWatchlistDialog";
 import { useMarketWatchlist } from "./useMarketWatchlist";
 import { EMPTY_EXCLUDED_SYMBOLS, MAX_EXCLUDED_SYMBOLS, isExcludedSymbolList, isUsdtMarketSymbol } from "./lib/marketSymbol";
 import { MARKET_GROUPS, filterExcludedMarkets, isMarketGroup, rankNearDailyExtreme, type DailyRanges, type MarketGroup, type MarketGroups, type RankedMarketRow } from "./lib/marketGroups";
-import { FIRST_TOUCH_NAME, FIRST_TOUCH_DESCRIPTION, MULTIFRAME_DESCRIPTION, MULTIFRAME_NAME, signalRowToMarker, type SignalRow } from "./lib/signals";
+import { FIRST_TOUCH_NAME, FIRST_TOUCH_DESCRIPTION, signalRowToMarker, type SignalRow } from "./lib/signals";
 import { isBitgetSite } from "./lib/siteBrand";
 
 type NavItem = "行情" | "历史" | "账户" | "信号" | "引擎" | "记事";
@@ -446,8 +446,6 @@ function TerminalApp() {
         <section>
           <header><h2 id="signal-rule-title">{FIRST_TOUCH_NAME}</h2><form method="dialog"><button type="submit" className="icon-btn" aria-label="关闭规则说明"><X size={16} /></button></form></header>
           <p>{FIRST_TOUCH_DESCRIPTION}</p>
-          <h3>{MULTIFRAME_NAME}</h3>
-          <p>{MULTIFRAME_DESCRIPTION}</p>
           <p>翻转当根不计。触线时若均线条件尚未满足，后续 K 线仍可触发。</p>
         </section>
       </dialog>

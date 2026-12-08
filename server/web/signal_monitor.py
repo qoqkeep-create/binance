@@ -80,8 +80,7 @@ def signal_monitor_targets(request):
     if not expected or not compare_digest(expected.encode(), provided.encode()):
         return JsonResponse({"code": 403}, status=403, headers={"Cache-Control": "no-store"})
     symbols = selected_symbols()
-    reversal = selected_symbols(REVERSAL_TYPE)
-    if symbols is None or reversal is None:
+    if symbols is None:
         return JsonResponse({"code": 503}, status=503, headers={"Cache-Control": "no-store"})
-    return JsonResponse({"code": 200, "data": {"symbols": symbols, "reversal_symbols": reversal}},
+    return JsonResponse({"code": 200, "data": {"symbols": symbols, "reversal_symbols": []}},
                         headers={"Cache-Control": "no-store"})

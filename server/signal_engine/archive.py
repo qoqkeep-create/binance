@@ -5,7 +5,7 @@ from hashlib import sha256
 from django.core import signing
 from django.db.models import Q
 
-from signal_engine.constants import REVERSAL_INTERVAL, REVERSAL_TYPE
+from signal_engine.constants import REVERSAL_INTERVAL, REVERSAL_TYPE, SIGNAL_INTERVALS
 from signal_engine.models import PatternHistoryRun, PatternHistorySignal
 from signal_engine.patterns import rule_for_interval
 
@@ -31,6 +31,8 @@ def archive_page(*, symbol, interval, direction, cursor, limit, signal_type=None
         progress[field] = getattr(run, field)
     progress["status"] = "completed" if run.completed_series == run.total_series else "running"
     query = PatternHistorySignal.objects.filter(run=run)
+    if rule_type != REVERSAL_TYPE:
+        query = query.filter(interval__in=SIGNAL_INTERVALS)
     filters = [run.pk, symbol, interval, direction]
     if excluded_symbols:
         query = query.exclude(symbol__in=excluded_symbols)

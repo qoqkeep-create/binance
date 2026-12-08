@@ -17,9 +17,9 @@ interface LegacySignalDetectionConfig {
 export type SignalConfigurations = Record<string, SignalDetectionConfig | LegacySignalDetectionConfig>;
 
 // Account preferences may still contain selections from retired rules.
-const signalTypes = new Set(["ema-pullback", "st-ema-wick-pullback", "st-macd-reversal", ...SIGNAL_TYPES.map(({ id }) => id)]);
+const signalTypes = new Set(["ema-pullback", "st-ema-wick-pullback", "st-macd-reversal", MULTIFRAME_TYPE, ...SIGNAL_TYPES.map(({ id }) => id)]);
 const targetGroups = new Set<unknown>(["watchlist", "top20", "gainers", "losers"]);
-const supportedIntervals = new Set<unknown>(SIGNAL_INTERVALS);
+const supportedIntervals = new Set<unknown>(["3m", "5m", ...SIGNAL_INTERVALS]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
@@ -52,7 +52,7 @@ export function normalizeSignalIntervals(intervals: unknown): string[] {
 }
 
 export function fixedSignalPeriods(type: string): boolean {
-  return type === EMA144_TOUCH_TYPE || type === MULTIFRAME_TYPE;
+  return type === EMA144_TOUCH_TYPE;
 }
 
 export function normalizeSignalTargetGroups(value: unknown): SignalTargetGroup[] {
@@ -70,7 +70,7 @@ export function isSignalConfigurations(value: unknown): value is SignalConfigura
 export function getSignalDetectionConfig(configs: unknown, type: string): SignalDetectionConfig {
   const config = signalTypes.has(type) && isRecord(configs) && Object.prototype.hasOwnProperty.call(configs, type) ? configs[type] : undefined;
   if (fixedSignalPeriods(type)) {
-    return { intervals: type === MULTIFRAME_TYPE ? ["3m"] : [...FIRST_TOUCH_INTERVALS],
+    return { intervals: [...FIRST_TOUCH_INTERVALS],
       targetGroups: isSignalDetectionConfig(config) ? normalizeSignalTargetGroups(config.targetGroups) : [] };
   }
   if (isSignalDetectionConfig(config)) {
