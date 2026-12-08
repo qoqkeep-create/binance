@@ -1,4 +1,4 @@
-import { syncIndicatorPanes } from "../src/lib/indicatorPanes.js";
+import { computeStochLevels, layoutStochLabels, syncIndicatorPanes } from "../src/lib/indicatorPanes.js";
 import { DEFAULT_INDICATORS } from "../src/lib/indicatorSettings.js";
 
 function assert(condition: unknown, message: string): asserts condition { if (!condition) throw new Error(message); }
@@ -110,3 +110,31 @@ select("stoch");
 assert(layout[1].getStretchFactor() === 18, "regular updates must preserve a user's manual pane height");
 select();
 console.log("indicator panes: eight combinations, order, removal and remount passed");
+
+// StochRSI level calculation & right-edge label anti-overlap checks.
+const sample = [
+  { time: 1 as never, value: null },
+  { time: 2 as never, value: 92.5 },
+  { time: 3 as never, value: 18.2 },
+  { time: 4 as never, value: 84.1 },
+  { time: 5 as never, value: 18.2 },
+  { time: 6 as never, value: 61.75 },
+];
+const fullLevels = computeStochLevels(sample, null);
+assert(fullLevels.high?.value === 92.5 && fullLevels.high.time === (2 as never), "full high must pick highest point");
+assert(fullLevels.low?.value === 18.2 && fullLevels.low.time === (5 as never), "tied low must pick the more recent point");
+assert(fullLevels.current?.value === 61.75 && fullLevels.current.time === (6 as never), "current must pick latest valid point");
+
+const visibleLevels = computeStochLevels(sample, { from: 3, to: 5 });
+assert(visibleLevels.high?.value === 84.1 && visibleLevels.high.time === (4 as never), "visible high must respect visible logical range");
+assert(visibleLevels.low?.value === 18.2 && visibleLevels.low.time === (5 as never), "visible low must respect visible logical range");
+assert(visibleLevels.current?.value === 61.75, "current must remain latest valid point");
+
+const laid = layoutStochLabels(
+  [{ id: "a", targetY: 10 }, { id: "b", targetY: 12 }, { id: "c", targetY: 98 }],
+  100,
+  16,
+  2,
+);
+assert(laid[0].top >= 2 && laid[1].top >= laid[0].top + 18, "overlapping labels must be separated vertically");
+assert(laid[2].top + 16 <= 98, "bottom label must stay inside pane bounds");

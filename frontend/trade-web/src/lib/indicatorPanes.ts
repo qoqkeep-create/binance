@@ -22,6 +22,85 @@ function addIndicatorPane(chart: IChartApi) {
   return pane.paneIndex();
 }
 
+export interface StochLevelPoint {
+  time: Time;
+  value: number;
+}
+
+export interface StochLevels {
+  high: StochLevelPoint | null;
+  low: StochLevelPoint | null;
+  current: StochLevelPoint | null;
+}
+
+export function computeStochLevels(
+  data: ReadonlyArray<{ time: Time; value?: number | null }>,
+  visibleRange: { from: number; to: number } | null,
+): StochLevels {
+  let current: StochLevelPoint | null = null;
+  for (let i = data.length - 1; i >= 0; i--) {
+    const val = data[i]?.value;
+    if (typeof val === "number" && Number.isFinite(val)) {
+      current = { time: data[i].time, value: val };
+      break;
+    }
+  }
+  const start = visibleRange ? Math.max(0, Math.floor(visibleRange.from)) : 0;
+  const end = visibleRange ? Math.min(data.length - 1, Math.ceil(visibleRange.to)) : data.length - 1;
+  let high: StochLevelPoint | null = null;
+  let low: StochLevelPoint | null = null;
+  for (let i = start; i <= end; i++) {
+    const item = data[i];
+    if (!item || typeof item.value !== "number" || !Number.isFinite(item.value)) continue;
+    if (!high || item.value >= high.value) high = { time: item.time, value: item.value };
+    if (!low || item.value <= low.value) low = { time: item.time, value: item.value };
+  }
+  return { high, low, current };
+}
+
+export function layoutStochLabels<T extends { targetY: number }>(
+  items: ReadonlyArray<T>,
+  paneHeight: number,
+  boxHeight = 16,
+  gap = 2,
+): Array<T & { top: number }> {
+  const maxTop = Math.max(2, paneHeight - boxHeight - 2);
+  const clamp = (y: number) => Math.max(2, Math.min(maxTop, y));
+  const sorted = items
+    .map((item, idx) => ({ item, idx, top: clamp(item.targetY - boxHeight / 2) }))
+    .sort((a, b) => a.item.targetY - b.item.targetY || a.idx - b.idx);
+  for (let i = 1; i < sorted.length; i++) {
+    const minTop = sorted[i - 1].top + boxHeight + gap;
+    if (sorted[i].top < minTop) sorted[i].top = minTop;
+  }
+  if (sorted.length > 0 && sorted[sorted.length - 1].top > maxTop) {
+    sorted[sorted.length - 1].top = maxTop;
+    for (let i = sorted.length - 2; i >= 0; i--) {
+      const limit = sorted[i + 1].top - boxHeight - gap;
+      if (sorted[i].top > limit) sorted[i].top = limit;
+    }
+  }
+  return sorted.map((entry) => ({ ...entry.item, top: clamp(entry.top) }));
+}
+
+function drawRoundedRect(
+  context: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius: number,
+) {
+  const r = Math.min(radius, width / 2, height / 2);
+  context.beginPath();
+  context.moveTo(x + r, y);
+  context.arcTo(x + width, y, x + width, y + height, r);
+  context.arcTo(x + width, y + height, x, y + height, r);
+  context.arcTo(x, y + height, x, y, r);
+  context.arcTo(x, y, x + width, y, r);
+  context.closePath();
+}
+
 function attachStochBand(series: Line) {
   const renderer: IPrimitivePaneRenderer = {
     draw(target) {
@@ -57,6 +136,113 @@ function attachStochBand(series: Line) {
   (series as Partial<Line>).attachPrimitive?.({ paneViews: () => [view] } as ISeriesPrimitive<Time>);
 }
 
+function attachStochLevels(chart: IChartApi, kSeries: Line) {
+  const renderer: IPrimitivePaneRenderer = {
+    draw(target) {
+      const rawData = typeof kSeries.data === "function" ? kSeries.data() : [];
+      if (!rawData.length) return;
+      const timeScale = typeof chart.timeScale === "function" ? chart.timeScale() : null;
+      const visibleRange = timeScale?.getVisibleLogicalRange?.() ?? null;
+      const levels = computeStochLevels(
+        rawData as ReadonlyArray<{ time: Time; value?: number | null }>,
+        visibleRange,
+      );
+      const specs = [
+        levels.high && {
+          point: levels.high,
+          label: `高 ${levels.high.value.toFixed(2)}`,
+          lineColor: "#8B5CF6",
+          bgColor: "#7C3AED",
+          textColor: "#FFFFFF",
+        },
+        levels.low && {
+          point: levels.low,
+          label: `低 ${levels.low.value.toFixed(2)}`,
+          lineColor: "#787B86",
+          bgColor: "#6B7280",
+          textColor: "#FFFFFF",
+        },
+        levels.current && {
+          point: levels.current,
+          label: `现 ${levels.current.value.toFixed(2)}`,
+          lineColor: "#C4B5FD",
+          bgColor: "#C4B5FD",
+          textColor: "#2E1065",
+        },
+      ].filter((item): item is NonNullable<typeof item> => Boolean(item));
+      if (!specs.length) return;
+
+      target.useMediaCoordinateSpace(({ context, mediaSize }) => {
+        if (mediaSize.width <= 0 || mediaSize.height <= 0) return;
+        const boxHeight = 16;
+        const paddingX = 5;
+        const rightMargin = 4;
+        const positioned = specs
+          .map((spec) => {
+            const y = kSeries.priceToCoordinate(spec.point.value);
+            if (y === null || !Number.isFinite(y)) return null;
+            const rawX = timeScale?.timeToCoordinate?.(spec.point.time) ?? null;
+            return { ...spec, targetY: y, rawX };
+          })
+          .filter((item): item is NonNullable<typeof item> => item !== null);
+        if (!positioned.length) return;
+
+        context.save();
+        context.font = "600 10px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+        context.textBaseline = "middle";
+        context.textAlign = "left";
+
+        const laidOut = layoutStochLabels(positioned, mediaSize.height, boxHeight, 2);
+        const boxRight = mediaSize.width - rightMargin;
+
+        for (const item of laidOut) {
+          const textWidth = context.measureText(item.label).width;
+          const boxWidth = Math.ceil(textWidth + paddingX * 2);
+          // 无论 K 线如何右移，圆角文字框始终被拦在右侧数据标尺左侧，不超出视窗。
+          const boxX = Math.max(2, boxRight - boxWidth);
+          const crispY = Math.round(item.targetY) + 0.5;
+          const startX =
+            item.rawX === null
+              ? 0
+              : Math.max(0, Math.min(item.rawX, boxX));
+
+          if (startX < boxX) {
+            context.save();
+            context.strokeStyle = item.lineColor;
+            context.lineWidth = 1;
+            context.setLineDash([4, 3]);
+            context.beginPath();
+            context.moveTo(startX, crispY);
+            context.lineTo(boxX, crispY);
+            context.stroke();
+            context.restore();
+          }
+
+          if (item.rawX !== null && item.rawX >= 0 && item.rawX <= boxX) {
+            context.beginPath();
+            context.fillStyle = item.lineColor;
+            context.arc(item.rawX, crispY, 2.5, 0, Math.PI * 2);
+            context.fill();
+          }
+
+          drawRoundedRect(context, boxX, item.top, boxWidth, boxHeight, 4);
+          context.fillStyle = item.bgColor;
+          context.fill();
+
+          context.fillStyle = item.textColor;
+          context.fillText(item.label, boxX + paddingX, item.top + boxHeight / 2 + 0.5);
+        }
+        context.restore();
+      });
+    },
+  };
+  const view: IPrimitivePaneView = {
+    zOrder: () => "top",
+    renderer: () => renderer,
+  };
+  (kSeries as Partial<Line>).attachPrimitive?.({ paneViews: () => [view] } as ISeriesPrimitive<Time>);
+}
+
 export function syncIndicatorPanes(chart: IChartApi, panes: IndicatorPanes, settings: IndicatorSettings, macdConfig: MacdHistogramConfig) {
   if (PANE_ORDER.every((key) => Boolean(panes[key]) === settings[key].enabled)) return false;
   for (const key of PANE_ORDER) {
@@ -78,11 +264,10 @@ export function syncIndicatorPanes(chart: IChartApi, panes: IndicatorPanes, sett
   if (settings.stoch.enabled && !panes.stoch) {
     const index = addIndicatorPane(chart);
     const d = chart.addSeries(LineSeries, oscillatorOptions, index);
+    const k = chart.addSeries(LineSeries, oscillatorOptions, index);
     attachStochBand(d);
-    panes.stoch = {
-      d,
-      k: chart.addSeries(LineSeries, oscillatorOptions, index),
-    };
+    attachStochLevels(chart, k);
+    panes.stoch = { d, k };
   }
   if (settings.kdj.enabled && !panes.kdj) {
     const index = addIndicatorPane(chart);
