@@ -2519,3 +2519,9 @@ Web 静态版本 **`trade-web-20261201-signal-ema144-5c28919`** 已原子部署�
 同源部署（三处均为 `b7b2f8e`）：首尔 **47.80.22.243（首尔服务器）** 后端 `quick_deploy.py` 发布 **`integrated-quick-b7b2f8e`**（四应用 healthy，`/integrated/v1/health` database／migrations／scheduler 全 true，无迁移、不备份、基础设施未替换）；前端 Web 发布 **`trade-web-20261204-grade-watch-b7b2f8e`**（双锁＋逐文件哈希＋`nginx -t`＋`os.replace` 原子切换，`expectedPrevious` 为 tp-drag、`expectedBackend` 为 integrated-quick-b7b2f8e 且守卫匹配；双入口 `ba.wow211.com` 与 `47.80.22.243` 均返回 `index-DevLsbK0.js`）。日本 **8.216.45.0（日本服务器）** 同步发布 **`integrated-signal-b7b2f8e`**（上一版 `integrated-signal-77ad148`，信号逻辑不变，`migrations: []`，五容器 healthy）。
 
 验证：Web 测试 23 项、后端 `signal_engine` 84 项、前端 `npm test`／`tsc -b`／`build` 通过。未执行真实交易。
+
+## K 线图上方交易按钮样式调整发布（2026-12-08，北京时间）
+
+源码提交 **`b71075d`**。调整 `frontend/trade-web` 中 K 线图工具栏「交易」按钮（`.chart-trade-toggle`）视觉状态：未点开时使用浅绿色底填充配绿色文字（深色模式 `var(--green)` 16% 底＋`var(--green)` 字，浅色模式 `var(--action-bg)` 12% 底＋`var(--action-bg)` 字）；点击打开后切换为与上方主导航选中状态（`.nav-item.active`）完全一致的深绿色实心填充（`background: var(--action-bg)`，`color: var(--action-text)`），并移除 `kline-chart.css` 对浅色激活态文字颜色的覆盖以保证对比度。
+
+部署与验收：已推送 GitHub `codex/integrated-ios`，静态版本 **`trade-web-20261208-trade-toggle-b71075d`** 已原子部署到 **47.80.22.243（首尔服务器）**（上一版 `trade-web-20261208-stoch-2d2fcce` 保留回退）。`frontend/trade-web` 的 `npm test`、`npm run build`、`nginx -t` 及 `/integrated/v1/health` 通过；`ba.wow211.com` 与 `47.80.22.243` 双入口 `/integrated/market/` 的 `index.html`、`index-C4QzlMsT.css`、`index-BblzVhxX.js` SHA-256 与本地构建逐字节一致。未执行真实交易。
