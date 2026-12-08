@@ -2543,3 +2543,9 @@ Web 静态版本 **`trade-web-20261201-signal-ema144-5c28919`** 已原子部署�
 源码提交 **`658a47a`**（已推送 GitHub `codex/integrated-ios`）。在 [indicatorPanes.ts](file:///Users/apple/work/TradeTools-Binance-iOS/frontend/trade-web/src/lib/indicatorPanes.ts) 中新增 StochRSI 副图 overlay（`computeStochLevels`、`layoutStochLabels`、`attachStochLevels`）：为当前可视区内的最近高点（紫色虚线＋紫色圆角框）、最近低点（灰色虚线＋灰色圆角框）与当前数值（浅紫色虚线＋浅紫色圆角框）绘制向右延伸至右侧标尺条左侧的水平虚线与圆角数值框，具备纵向防重叠与视窗边界拦截（K 线右移时标签始终停在右侧数字标尺左侧）。
 
 部署与验收：Web 静态版本 **`trade-web-20261208-stoch-levels-658a47a`** 已原子部署到 **47.80.22.243（首尔服务器）**，`nginx -t` 通过，`ba.wow211.com` 与 `47.80.22.243` 双入口 `/integrated/market/` 的 `index.html`、`index-BGqjXFx5.css`、`index-Dc8th3qy.js` SHA-256 与本地构建逐字节一致。本地 `frontend/trade-web` `npm test`（含新增 StochRSI 极值与标签防重叠测试）及 `npm run build` 通过。未执行真实交易。
+
+## 独立分析记录模块发布（2026-12-08，北京时间）
+
+源码提交 **`bd417e9`**（已推送 GitHub `codex/integrated-ios`）。在 `frontend/trade-web/src/analysisNotes/` 新建完全独立的分析记录模块（`analysisRecords.ts`、`AnalysisRecordsButton.tsx`、`analysis-records.css`），仅在 [App.tsx](file:///Users/apple/work/TradeTools-Binance-iOS/frontend/trade-web/src/App.tsx) 交易按钮左侧挂载 1 行入口，方便后期独立维护或删除：点击「分析」弹出记录列表框体，右上角点击「新增分析」弹出表单（币种下拉框、做多/做空、斐波那契测量预期、压力位/支撑位、止损位、预期止盈位），点「确定」保存并按账号作用域持久化到 `localStorage`，支持逐条删除。
+
+部署与验收：Web 静态版本 **`trade-web-20261208-analysis-notes-bd417e9`** 已原子部署到 **47.80.22.243（首尔服务器）**，`nginx -t` 通过，`ba.wow211.com` 与 `47.80.22.243` 双入口 `/integrated/market/` 的 `index.html`、`index-C6AGlG3x.css`、`index-CIttk9R2.js` SHA-256 与本地构建逐字节一致。本地 `frontend/trade-web` `npm test`（含 `analysisRecords.test.ts`）与 `npm run build` 通过。未执行真实交易。
