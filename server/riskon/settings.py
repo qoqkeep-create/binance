@@ -44,6 +44,14 @@ SIGNAL_API_KEY = os.getenv("SIGNAL_API_KEY", "").strip()
 SIGNAL_MONITOR_KEY = os.getenv("SIGNAL_MONITOR_KEY", "").strip()
 SIGNAL_MONITOR_SOURCE_URL = os.getenv("SIGNAL_MONITOR_SOURCE_URL", "").strip()
 
+MARKET_PROVIDER = os.getenv("MARKET_PROVIDER", "binance").strip().lower()
+if MARKET_PROVIDER not in {"binance", "bitget"}:
+    raise ImproperlyConfigured("未知行情来源")
+if MARKET_PROVIDER == "bitget" and (
+        (not SIGNAL_MODULE_ONLY and not SHARED_SIGNAL_ENGINE) or MARKET_UNIVERSE_SOURCE_URL or SIGNAL_MONITOR_SOURCE_URL
+        or os.getenv("BINANCE_QUOTE_ASSET", "USDT").upper() != "USDT"):
+    raise ImproperlyConfigured("Bitget 需要本地 USDT 币池和独立或共享信号引擎")
+
 if SIGNAL_MODULE_ONLY:
     # 信号模块（日本独立行情探测机）：只安装行情采集、信号表与信号引擎，
     # 不带交易/账户/推送应用；signal_engine 自备调度器与健康检查命令。

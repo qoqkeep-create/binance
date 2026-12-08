@@ -2,10 +2,11 @@
 import threading
 import time
 
+from django.conf import settings
 from django.core.cache import cache
 from redis.exceptions import RedisError
 
-PAGE_INTERVAL = 8
+PAGE_INTERVAL = 1 if settings.MARKET_PROVIDER == "bitget" else 8
 KEY = "market:signal:deep-budget:v2"
 _STATE_TTL = 7200
 _HEAD_GRACE = 30

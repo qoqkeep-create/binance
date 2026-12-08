@@ -93,6 +93,7 @@ function TerminalApp() {
   const notifyEnabled = useSyncExternalStore(subscribeNotifyEnabled, readNotifyEnabled);
   const [notifyPending, setNotifyPending] = useState(false);
   const [notifyMessage, setNotifyMessage] = useState("");
+  const [notifyErrorDismissed, setNotifyErrorDismissed] = useState(false);
   const signalRuleDialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (!notifyMessage) return;
@@ -167,6 +168,10 @@ function TerminalApp() {
     setRailMode("signals");
     openSignal(row);
   } });
+  useEffect(() => {
+    setNotifyErrorDismissed(false);
+  }, [notifyError]);
+  const visibleNotifyFeedback = notifyMessage || (!notifyErrorDismissed ? notifyError : "");
 
   async function toggleSignalNotifications() {
     if (notifyEnabled) {
@@ -445,7 +450,22 @@ function TerminalApp() {
           <p>翻转当根不计。触线时若均线条件尚未满足，后续 K 线仍可触发。</p>
         </section>
       </dialog>
-      {(notifyMessage || notifyError) && <div className="signal-notify-feedback" role="status">{notifyMessage || notifyError}</div>}
+      {visibleNotifyFeedback && (
+        <div className="signal-notify-feedback" role="status">
+          <span>{visibleNotifyFeedback}</span>
+          <button
+            type="button"
+            className="signal-notify-feedback-close"
+            aria-label="关闭通知提示"
+            onClick={() => {
+              if (notifyMessage) setNotifyMessage("");
+              else setNotifyErrorDismissed(true);
+            }}
+          >
+            <X size={14} aria-hidden="true" />
+          </button>
+        </div>
+      )}
 
       <div className={`workspace${panelVisible ? "" : " without-insight"}`} hidden={activeNav !== "行情"}>
         <aside className="market-rail">

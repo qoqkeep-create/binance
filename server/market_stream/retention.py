@@ -124,12 +124,12 @@ def purge_measure_symbols() -> int:
 def purge_outside_universe(universe) -> int:
     """Delete only reproducible candles and their repair/cache state."""
     from market_stream import history_cache
-    from market_stream.catalog import BUSINESS_UNIVERSE_LIMIT, published_universe, published_universe_for_write
+    from market_stream.catalog import universe_size, published_universe, published_universe_for_write
     from market_stream.core import INTERVAL_MS
     from market_stream.models import MarketHistoryTask, MarketSymbol
 
     selected = set(universe)
-    if len(selected) != BUSINESS_UNIVERSE_LIMIT or published_universe() != universe:
+    if len(selected) != universe_size() or published_universe() != universe:
         return 0
     stored = set(MarketCandle.objects.order_by("symbol").values_list("symbol", flat=True).distinct())
     directory = set(MarketSymbol.objects.values_list("symbol", flat=True))

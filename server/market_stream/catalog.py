@@ -33,6 +33,17 @@ def _amount(value):
 
 
 BUSINESS_UNIVERSE_LIMIT = 50
+BITGET_UNIVERSE_LIMIT = 20
+GOLD = "XAUUSDT"
+
+
+def crypto_universe_limit():
+    return BITGET_UNIVERSE_LIMIT if settings.MARKET_PROVIDER == "bitget" else BUSINESS_UNIVERSE_LIMIT
+
+
+def universe_size():
+    return crypto_universe_limit() + int(settings.MARKET_PROVIDER == "bitget")
+
 
 # 以 USD 锚定的稳定币（含脱锚/算法稳定币）本身是衡量尺度，不是投资标的：
 # 不入目录、不入池、不入库，存量由 retention.purge_measure_symbols 清理。
@@ -67,9 +78,15 @@ def _caps(symbols, coins):
 
 
 def rank_universe(available, coins):
+    if settings.MARKET_PROVIDER == "bitget":
+        available = set(available)
+        if GOLD not in available:
+            return []
+        available.remove(GOLD)
     caps = _caps(available, coins)
     eligible = [symbol for symbol, cap in caps.items() if not is_rank_excluded(symbol) and _amount(cap) > 0]
-    return sorted(eligible, key=lambda symbol: (-_amount(caps[symbol]), symbol))[:BUSINESS_UNIVERSE_LIMIT]
+    ranked = sorted(eligible, key=lambda symbol: (-_amount(caps[symbol]), symbol))[:crypto_universe_limit()]
+    return ranked + [GOLD] if settings.MARKET_PROVIDER == "bitget" else ranked
 
 
 def _active_symbols():
@@ -80,6 +97,10 @@ def _active_symbols():
 def _published_symbols(symbols):
     # Apply the current cutoff to older weekly snapshots before local availability
     # checks, so replicas and candle writers use exactly the same frozen ranks.
+    if settings.MARKET_PROVIDER == "bitget":
+        if len(symbols) != universe_size() or len(set(symbols)) != len(symbols) or symbols[-1] != GOLD:
+            return []
+        return list(symbols) if not any(map(is_rank_excluded, symbols)) else []
     eligible = (symbol for symbol in symbols if not is_rank_excluded(symbol))
     return list(islice(eligible, BUSINESS_UNIVERSE_LIMIT))
 
@@ -131,7 +152,7 @@ def universe_payload():
     if not snapshot or not snapshot.refreshed_at:
         return None
     universe = _published_symbols(snapshot.universe)
-    if len(universe) != BUSINESS_UNIVERSE_LIMIT:
+    if len(universe) != universe_size():
         return None
     return {"quoteAsset": settings.MARKET_QUOTE_ASSET, "symbols": universe,
             "marketCaps": _caps(universe, snapshot.coins), "updatedAt": snapshot.refreshed_at.isoformat()}
@@ -172,11 +193,12 @@ def _sync_universe(source):
 
 
 def _fetch_coins(symbols):
-    query = urlencode({"vs_currency": "usd", "symbols": ",".join(symbol.lower() for symbol in symbols),
-                       "include_tokens": "top", "order": "market_cap_desc", "per_page": 250,
-                       "page": 1, "sparkline": "false"})
+    params = {"vs_currency": "usd", "order": "market_cap_desc", "per_page": 250, "page": 1, "sparkline": "false"}
+    if symbols:
+        params.update(symbols=",".join(symbol.lower() for symbol in symbols), include_tokens="top")
+    query = urlencode(params)
     request = Request("https://api.coingecko.com/api/v3/coins/markets?" + query,
-                      headers={"User-Agent": "BinanceTools/1.0", "Accept": "application/json"})
+                      headers={"User-Agent": "TradeTools/1.0", "Accept": "application/json"})
     for attempt in range(3):
         delay = 60 * (attempt + 1)
         try:
@@ -216,25 +238,27 @@ def refresh_market_caps():
         MarketCapitalization.objects.get_or_create(pk="coingecko")
         snapshot = MarketCapitalization.objects.select_for_update().get(pk="coingecko")
         if snapshot.refreshed_at and now - snapshot.refreshed_at < timedelta(days=7):
-            if snapshot.universe:
+            if len(_published_symbols(snapshot.universe)) == universe_size():
                 return False
             universe = rank_universe(available, snapshot.coins)
-            if len(universe) == BUSINESS_UNIVERSE_LIMIT:
+            if len(universe) == universe_size():
                 snapshot.universe = universe
                 snapshot.save(update_fields=["universe"])
                 _notify_scope_change()
                 return True
-        if snapshot.attempted_at and now - snapshot.attempted_at < timedelta(hours=6):
+        if snapshot.attempted_at and now - snapshot.attempted_at < timedelta(minutes=5 if settings.MARKET_PROVIDER == "bitget" else 360):
             return False
         snapshot.attempted_at = now
         snapshot.save(update_fields=["attempted_at"])
     bases = sorted({coin_symbol(symbol) for symbol in available})
     coins = {}
-    for offset in range(0, len(bases), 50):
-        if offset:
+    # The Bitget pool only needs the highest-cap contracts, not hundreds of long-tail lookups.
+    batches = [None] if settings.MARKET_PROVIDER == "bitget" else [bases[i:i+50] for i in range(0, len(bases), 50)]
+    for index, batch in enumerate(batches):
+        if index:
             # Keep unauthenticated public requests below five per minute.
             time.sleep(13)
-        for item in _fetch_coins(bases[offset:offset + 50]):
+        for item in _fetch_coins(batch):
             if not isinstance(item, dict):
                 raise ValueError("Invalid market capitalization item")
             base = str(item.get("symbol", "")).upper()
@@ -242,7 +266,7 @@ def refresh_market_caps():
             if base in bases and amount > _amount(coins.get(base, {}).get("market_cap")):
                 coins[base] = {"id": str(item.get("id", "")), "market_cap": str(amount)}
     universe = rank_universe(_active_symbols(), coins)
-    if len(universe) != BUSINESS_UNIVERSE_LIMIT:
+    if len(universe) != universe_size():
         raise ValueError("Incomplete weekly market universe")
     # Commit only after every page succeeded. A timeout preserves the last good snapshot.
     with transaction.atomic():

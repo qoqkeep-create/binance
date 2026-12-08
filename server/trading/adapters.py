@@ -9,6 +9,11 @@ from common.trading_mode import TradingMode, normalize_trading_mode
 
 class OrdinaryTradingAdapter:
     def validate_entry(self, client, symbol):
+        from django.conf import settings
+        if settings.MARKET_PROVIDER == "bitget":
+            from market_stream.catalog import published_universe
+            if to_symbol(symbol) not in published_universe():
+                raise BinanceApiError("该合约不在当前 Bitget 交易范围内")
         return None
 
     def filter_symbols(self, client, symbols):

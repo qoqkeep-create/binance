@@ -106,5 +106,8 @@ if (!styles.includes(".maker-pending-prices") || !styles.includes(".maker-waitin
 if (!panel.includes('className="maker-only-badge">只做 Maker</em>') || panel.includes('<strong>{makerPending.makerPrice ? priceScaleFormatter(Number(makerPending.makerPrice)) : "—"}<em>只做 Maker</em></strong>')) {
   throw new Error("Maker-only badge must sit beside the order summary, not the entry price");
 }
+if (!panel.includes("trade-indicator-box") || panel.indexOf("trade-indicator-box") > panel.indexOf("trade-submit") || !panel.includes("checkEntryCondition(isLong, entryIndicators)") || !panel.includes("confirmWarning") || !cssSrc.includes(".trade-indicator-box")) {
+  throw new Error("3m StochRSI/MACD display box must sit above submit button and drive entry condition warning");
+}
 
 console.log("TradePanel v1 contract tests passed");

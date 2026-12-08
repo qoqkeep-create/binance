@@ -62,9 +62,16 @@ def run_history_step(interval=None):
         ).first()
         if run is None:
             return False
-        series = PatternHistorySeries.objects.filter(
+        pending = PatternHistorySeries.objects.filter(
             run=run, symbol__in=symbols, done=False, retry_after_ms__lte=now_ms,
-        ).order_by("pages", "id").first()
+        )
+        if settings.MARKET_PROVIDER == "bitget":
+            # Replaying a cold series once would permanently skip older bars still in flight.
+            from django.db.models import Exists, OuterRef
+            from market_stream.models import MarketHistoryTask
+            pending = pending.filter(Exists(MarketHistoryTask.objects.filter(
+                kind="maintenance", symbol=OuterRef("symbol"), interval=OuterRef("interval"), exhausted=True)))
+        series = pending.order_by("pages", "id").first()
         if series is None:
             return False
         previous_failures = series.failures

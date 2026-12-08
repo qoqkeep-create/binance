@@ -5,7 +5,7 @@ x-python: &python
   build:
     context: .
     dockerfile: deploy/integrated/Dockerfile
-  env_file: /opt/trade-tools-integrated/server.env
+  env_file: ${SIGNAL_ENV_FILE:-/opt/trade-tools-integrated/server.env}
   restart: unless-stopped
   profiles: [pro]
   init: true
@@ -47,9 +47,9 @@ services:
     <<: *python
     environment:
       BACKGROUND_DB_CONNECTION_SECONDS: "60"
-      MARKET_UNIVERSE_SOURCE_URL: ${MARKET_UNIVERSE_SOURCE_URL:-https://ba.wow211.com/integrated/api/market/universe}
+      MARKET_UNIVERSE_SOURCE_URL: ${MARKET_UNIVERSE_SOURCE_URL-https://ba.wow211.com/integrated/api/market/universe}
     command: [python, manage.py, market_stream]
-    mem_limit: 192m
+    mem_limit: ${SIGNAL_WORKER_MEMORY:-192m}
     healthcheck:
       test: [CMD, python, /app/signal_health.py, market]
       interval: 30s
@@ -61,7 +61,7 @@ services:
     environment:
       BACKGROUND_DB_CONNECTION_SECONDS: "60"
     command: [python, manage.py, run_signal_scheduler]
-    mem_limit: 192m
+    mem_limit: ${SIGNAL_WORKER_MEMORY:-192m}
     healthcheck:
       test: [CMD, python, /app/signal_health.py, scheduler]
       interval: 30s
@@ -95,10 +95,10 @@ services:
       driver: json-file
       options: {max-size: 5m, max-file: '2'}
 volumes:
-  # 复用日本既有数据卷（原 project 前缀），切换部署不丢行情数据。
+  # 独立实例必须指定自己的外部卷。旧名称仅供历史部署兼容。
   integrated-mysql:
     external: true
-    name: integrated-quick-3953705_integrated-mysql
+    name: ${SIGNAL_MYSQL_VOLUME:-integrated-quick-3953705_integrated-mysql}
   integrated-redis:
     external: true
-    name: integrated-quick-3953705_integrated-redis
+    name: ${SIGNAL_REDIS_VOLUME:-integrated-quick-3953705_integrated-redis}

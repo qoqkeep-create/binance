@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.urls import path
 
 from common.health import api_health, deep_health
@@ -13,3 +14,7 @@ urlpatterns = [
     path("v1/signal/archive", signal_archive),
     path("v1/signal/config", signal_config),
 ]
+
+if settings.MARKET_PROVIDER == "bitget":
+    from signal_engine.views import bitget_universe
+    urlpatterns.append(path("v1/signal/universe", bitget_universe))

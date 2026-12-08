@@ -21,6 +21,8 @@ logger = logging.getLogger(__name__)
 
 
 def read_selection(signal_type=FIRST_TOUCH_TYPE):
+    if settings.MARKET_PROVIDER == "bitget":
+        return "all"
     if not settings.SIGNAL_MONITOR_SOURCE_URL:
         if signal_type == REVERSAL_TYPE:
             return ()

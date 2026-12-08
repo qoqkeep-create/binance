@@ -162,6 +162,7 @@ def get_binding_binance_credentials(binding: ApiBinding) -> BinanceCredentials:
         api_key=values["api_key"],
         secret_key=values["secret_key"],
         passphrase=values["passphrase"],
+        exchange_account=binding.exchange_account,
         result_observer=BindingHealthObserver(binding),
         trading_mode=binding.trading_mode,
     )

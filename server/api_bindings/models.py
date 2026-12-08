@@ -6,6 +6,7 @@ from common.trading_mode import TradingMode
 class ApiBinding(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="api_bindings")
     trading_mode = models.CharField(max_length=16, choices=TradingMode.choices, default=TradingMode.ORDINARY, db_default="ordinary")
+    exchange_account = models.CharField(max_length=12, default="binance", db_default="binance")
     api_key = models.TextField()
     api_key_fingerprint = models.CharField(
         max_length=64,

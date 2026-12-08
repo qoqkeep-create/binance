@@ -83,6 +83,7 @@ class ApiBindView(APIView):
                             api_key=data["api_key"],
                             secret_key=data["secret_key"],
                             passphrase=data["passphrase"],
+                            exchange_account=data["exchange_account"],
                             trading_mode=mode,
                         )
                     )
@@ -97,6 +98,7 @@ class ApiBindView(APIView):
                         api_key_fingerprint=fingerprint,
                         secret_key=aes_encrypt(data["secret_key"]),
                         passphrase=aes_encrypt(data["passphrase"]),
+                        exchange_account=data["exchange_account"],
                         binance_uid=str(validation.get("uid") or "").strip(),
                         binance_label=str(validation.get("label") or "").strip(),
                         alias=data["alias"],

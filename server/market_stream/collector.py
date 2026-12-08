@@ -277,9 +277,11 @@ class MarketCollector:
             intervals = ("1m", *TRIGGER_INTERVALS)
         else:
             intervals = INTERVAL_MS
-            tasks.extend([asyncio.create_task(self.consume(["!ticker@arr"])),
-                          asyncio.create_task(self.flush()), asyncio.create_task(self.flush_tickers())])
-            tasks.extend(asyncio.create_task(self.backfill("statistics")) for _ in range(6))
+            if settings.MARKET_PROVIDER == "binance":
+                tasks.append(asyncio.create_task(self.consume(["!ticker@arr"])))
+            tasks.extend([asyncio.create_task(self.flush()), asyncio.create_task(self.flush_tickers())])
+            workers = 1 if settings.MARKET_PROVIDER == "bitget" else 6
+            tasks.extend(asyncio.create_task(self.backfill("statistics")) for _ in range(workers))
             tasks.extend([asyncio.create_task(self.warm()), asyncio.create_task(self.daily_ranges())])
         next_discovery = next_seed = 0
         try:
@@ -289,6 +291,8 @@ class MarketCollector:
                     if now >= next_discovery:
                         next_discovery = now + 300
                         await asyncio.to_thread(service.symbols, True)
+                        if settings.MARKET_PROVIDER == "bitget" and not await asyncio.to_thread(published_universe):
+                            await asyncio.to_thread(refresh_market_caps)
                     available = set(await asyncio.to_thread(service.symbols, cached_only=True))
                     ranked = await asyncio.to_thread(published_universe)
                     selected = sorted(available.intersection(ranked))
@@ -302,9 +306,17 @@ class MarketCollector:
                         self.closed_pending = {
                             key: row for key, row in self.closed_pending.items() if key[0] in self.symbol_set
                         }
-                        channels = [f"{symbol.lower()}_perpetual@continuousKline_1m" for symbol in selected]
-                        streams = [asyncio.create_task(self.consume(channels[i:i+80]))
-                                   for i in range(0, len(channels), 80)]
+                        if settings.MARKET_PROVIDER == "bitget":
+                            from market_stream.bitget import stream, ticker_stream
+                            streams = [asyncio.create_task(stream(self, selected[i:i+30]))
+                                       for i in range(0, len(selected), 30)]
+                            if not settings.SIGNAL_MODULE_ONLY:
+                                streams.extend(asyncio.create_task(ticker_stream(self, selected[i:i+30]))
+                                               for i in range(0, len(selected), 30))
+                        else:
+                            channels = [f"{symbol.lower()}_perpetual@continuousKline_1m" for symbol in selected]
+                            streams = [asyncio.create_task(self.consume(channels[i:i+80]))
+                                       for i in range(0, len(channels), 80)]
                         next_seed = 0
                         log.info("Market collector subscribed to %s %s contracts", len(selected), settings.MARKET_QUOTE_ASSET)
                     if ranked and available and now >= next_seed:

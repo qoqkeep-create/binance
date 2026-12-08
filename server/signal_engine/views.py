@@ -27,6 +27,12 @@ def _json_fail(message, code=400, status=400):
     return JsonResponse({"code": code, "message": message, "data": None}, status=status)
 
 
+def _canonical(symbol):
+    if settings.MARKET_PROVIDER == "bitget" and symbol == "XAUUSD":
+        return "XAUUSDT"
+    return symbol
+
+
 def _valid_symbol(symbol):
     return (bool(symbol) and len(symbol) <= 32 and symbol.endswith("USDT")
             and all(char.isalnum() or unicodedata.category(char).startswith("L") for char in symbol))
@@ -37,7 +43,7 @@ def signal_list(request):
     interval = request.GET.get("interval", "1h")
     if interval not in TRIGGER_INTERVALS:
         return _json_fail(SIGNAL_INTERVAL_ERROR)
-    scope = "all" if settings.SIGNAL_MONITOR_SOURCE_URL else ema.load_config()["scope"]
+    scope = "all" if settings.SIGNAL_MONITOR_SOURCE_URL or settings.MARKET_PROVIDER == "bitget" else ema.load_config()["scope"]
     items = []
     if settings.SIGNAL_MODULE_ONLY:
         from signal_engine.patterns import recent_records
@@ -62,7 +68,7 @@ def signal_notification_candidates(request):
 @require_GET
 def signal_history(request):
     """信号验证：单币种单周期历史溯源，返回过去 1 年全部匹配信号。"""
-    symbol = (request.GET.get("symbol") or "").strip().upper()
+    symbol = _canonical((request.GET.get("symbol") or "").strip().upper())
     interval = request.GET.get("interval", "1h")
     if not _valid_symbol(symbol):
         return _json_fail("币种参数不正确，需为 USDT 合约（如 BTCUSDT）")
@@ -81,12 +87,12 @@ def signal_history(request):
 def signal_archive(request):
     from signal_engine.archive import archive_page
 
-    symbol = request.GET.get("symbol", "").strip().upper()
+    symbol = _canonical(request.GET.get("symbol", "").strip().upper())
     interval = request.GET.get("interval", "")
     direction = request.GET.get("direction", "")
     signal_type = request.GET.get("signal_type", "")
     exclusion = request.GET.get("exclude", "")
-    excluded_symbols = exclusion.split(",") if exclusion else []
+    excluded_symbols = [_canonical(item) for item in exclusion.split(",")] if exclusion else []
     cursor = request.GET.get("cursor", "")
     if symbol and not _valid_symbol(symbol):
         return _json_fail("币种参数不正确，需为 USDT 合约")
@@ -135,3 +141,10 @@ def signal_config(request):
         return _json_fail(f"扫描范围必须是 {ema.SCOPES} 之一")
     config = ema.save_config(scope)
     return _json_ok(config, message="扫描范围已更新")
+
+
+@require_GET
+def bitget_universe(request):
+    from market_stream.catalog import published_universe
+    return _json_ok({"provider": "bitget", "product": "USDT-FUTURES",
+                     "symbols": published_universe(), "aliases": {"XAUUSD": "XAUUSDT"}})

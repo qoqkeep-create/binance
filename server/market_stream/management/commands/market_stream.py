@@ -5,7 +5,7 @@ from market_stream.collector import MarketCollector
 
 
 class Command(BaseCommand):
-    help = "Collect public Binance 1m and ticker streams; no private trading operations"
+    help = "Collect public exchange market data; no private trading operations"
 
     def handle(self, *args, **options):
         if not settings.MARKET_STREAM_ENABLED:

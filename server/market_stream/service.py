@@ -8,7 +8,7 @@ from django.db import close_old_connections, connection, transaction
 
 from common.binance import BinanceCredentials, BinanceFuturesClient
 from market_stream import bus, history_cache
-from market_stream.core import (INTERVAL_MS, PRICE_FIELDS, aggregate_bucket, aggregate_complete, bucket_open_time,
+from market_stream.core import (INTERVAL_MS, PREWARM_INTERVALS, PRICE_FIELDS, aggregate_bucket, aggregate_complete, bucket_open_time,
                                 candle_retention_cutoff, rest_candle, wire_candle)
 from market_stream.catalog import is_measure_symbol, published_universe_for_write
 from market_stream.models import MarketCandle, MarketSymbol
@@ -33,6 +33,9 @@ LIVE_PUBLISH_CHUNK_SIZE = 32
 
 
 def public_request(path, query=None, *, budget_priority="background", timeout=None):
+    if settings.MARKET_PROVIDER == "bitget":
+        from market_stream.bitget import public
+        return public(path, query or {})
     client = BinanceFuturesClient(BinanceCredentials("", ""))
     if timeout is not None:
         client.timeout_seconds = timeout
@@ -50,7 +53,11 @@ def symbols(refresh=False, *, cached_only=False):
         return [symbol for symbol in MarketSymbol.objects.filter(active=True, quote_asset=settings.MARKET_QUOTE_ASSET)
                     .order_by("symbol").values_list("symbol", flat=True) if not is_measure_symbol(symbol)]
     if result is None or refresh:
-        info = public_request("/fapi/v1/exchangeInfo")
+        if settings.MARKET_PROVIDER == "bitget":
+            from market_stream.bitget import directory
+            info = directory()
+        else:
+            info = public_request("/fapi/v1/exchangeInfo")
         result = sorted(row["symbol"] for row in info["symbols"] if row.get("status") == "TRADING"
                         and row.get("contractType") == "PERPETUAL" and row.get("quoteAsset") == settings.MARKET_QUOTE_ASSET
                         and not is_measure_symbol(row["symbol"]))
@@ -301,13 +308,21 @@ def repair_minute_gaps(symbol, *, now=None):
         close_old_connections()
 
 
+def candle_page(params, **options):
+    if settings.MARKET_PROVIDER == "bitget":
+        from market_stream.bitget import candles
+        return candles(params["pair"], params["interval"], start=params.get("startTime"),
+                       end=params.get("endTime"), limit=params["limit"])
+    return public_request("/fapi/v1/continuousKlines", params, **options)
+
+
 def _fetch_minutes(symbol, start, end, now):
     from market_stream.catalog import published_universe
 
     universe = published_universe()
     if universe and symbol not in universe:
         return []
-    raw = public_request("/fapi/v1/continuousKlines", {"pair": symbol, "contractType": "PERPETUAL",
+    raw = candle_page({"pair": symbol, "contractType": "PERPETUAL",
         "interval": "1m", "startTime": start, "endTime": end, "limit": 1000})
     rows = [rest_candle(symbol, "1m", row, now) for row in raw if start <= row[0] <= end]
     with transaction.atomic():
@@ -324,7 +339,7 @@ def reaggregate_parent_buckets(symbol, minute_start, minute_end, *, now=None):
     """
     now = int(time.time() * 1000) if now is None else now
     for interval, width in INTERVAL_MS.items():
-        if interval == "1m":
+        if interval == "1m" or (settings.MARKET_PROVIDER == "bitget" and settings.SIGNAL_MODULE_ONLY and interval not in PREWARM_INTERVALS):
             continue
         source_interval = "1h" if interval in HOURLY_AGGREGATED_INTERVALS else "1m"
         first = bucket_open_time(minute_start, interval)
@@ -427,7 +442,8 @@ def aggregate_closed(last):
     end = last["openTime"] + 60000
     periods = [(interval, width, "1h" if interval in HOURLY_AGGREGATED_INTERVALS else "1m")
                for interval, width in INTERVAL_MS.items()
-               if interval != "1m" and bucket_open_time(end, interval) == end]
+               if interval != "1m" and bucket_open_time(end, interval) == end
+               and (settings.MARKET_PROVIDER != "bitget" or not settings.SIGNAL_MODULE_ONLY or interval in PREWARM_INTERVALS)]
     rows_by_source = {}
     for interval, width, source_interval in periods:
         if source_interval not in rows_by_source:

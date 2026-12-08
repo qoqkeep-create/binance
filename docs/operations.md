@@ -1,3 +1,21 @@
+## Bitget 独立信号部署（2026-12-07，北京时间）
+
+经确认，8.216.45.0（日本服务器）删除旧的五个容器、两个旧卷、两个项目网络、旧应用镜像以及整个 `/opt/trade-tools-integrated` 目录（含旧备份和配置）。系统和 SSH 保留。此前记录的旧卷回切步骤已失效。47.80.22.243（首尔服务器）保持原 Binance 交易和信号服务，无本次发布。
+
+8.216.45.0（日本服务器）新目录 `/opt/trade-tools-bitget`，项目名 `tradetools-bitget`，当前版本 `bitget-17ca489b00`。新卷为 `tradetools-bitget-mysql` 和 `tradetools-bitget-redis`。全新密钥由本机生成，仅存于权限 0600 的 `server.env`，无需交易所私钥。配置中显式设置 `SIGNAL_ENV_FILE`、`SIGNAL_MYSQL_VOLUME`、`SIGNAL_REDIS_VOLUME`、`SIGNAL_MODULE_ONLY=true`、`MARKET_PROVIDER=bitget` 和空的 `MARKET_UNIVERSE_SOURCE_URL`、`SIGNAL_MONITOR_SOURCE_URL`。未配置外发通知、交易或配置写入密钥。
+
+在 8.216.45.0（日本服务器）查看状态时使用下方命令。后续升级使用同一项目名和卷，在独立 releases 子目录以仓库根为构建上下文，按版本构建应用镜像，执行迁移后再替换三个应用容器，同步更新 current 和 release.env。旧版 quick_deploy_signal 脚本的路径与卷均不适用。
+
+```sh
+cd /opt/trade-tools-bitget/current
+docker compose --profile pro -p tradetools-bitget --project-directory "$PWD" \
+  --env-file /opt/trade-tools-bitget/server.env --env-file /opt/trade-tools-bitget/release.env -f deploy/integrated/compose.signal.yaml ps
+curl -fsS http://127.0.0.1:8000/v1/signal/universe
+curl -fsS 'http://127.0.0.1:8000/v1/signal/history?symbol=XAUUSD&interval=1h'
+```
+
+8.216.45.0（日本服务器）23:32 验收时 5 个容器健康，51 个标的 × 7 个周期全部取得最新收盘线，357 个维护任务已完成首轮、失败数为零。两种信号均监控 51 个标的。修复历史接口在换线时返回旧快照的问题后，重取并校正 4,794 条记录，复核已有 AVAXUSDT 3m 信号。抽查 BTCUSDT 与 XAUUSDT 各七个周期，开盘时间、开高低收、基础和报价成交量全部与 Bitget 一致。长历史继续按保留窗口回填，未宣称全量历史回算完成。
+
 ## 共享行情复查和清理（2026-12-07，北京时间）
 
 47.80.22.243（首尔服务器）23:01 上线修复版 `2d47616`。15m、1h、4h 补线按新保留天数重新建立维护进度，深度回填每 8 秒最多一页，避开每刻钟收线前 10 秒和后 90 秒。23:16 清理完成，公开市值榜、MarketCandle 实存币种和补线任务三个集合逐个匹配，均为 50 个。8 个容器健康，23:00 和 23:15 均有本机新信号；收尾时可用内存约 1,189 MiB，根分区可用约 20 GiB。该数值是瞬时观测。

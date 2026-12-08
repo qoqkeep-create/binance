@@ -98,7 +98,7 @@ def _read_account(user_id: int, mode: str) -> ReadOnlyAccount | None:
     if not api_key.strip() or (stored and stored != fingerprint) or (mode == 'lead' and not stored):
         return None
     credentials = BinanceCredentials(api_key=api_key, secret_key=aes_decrypt(binding.secret_key),
-        passphrase=aes_decrypt(binding.passphrase), trading_mode=mode)
+        passphrase=aes_decrypt(binding.passphrase), exchange_account=binding.exchange_account, trading_mode=mode)
     return ReadOnlyAccount(binding.pk, fingerprint, binding.created_at,
         build_trading_account_identity(user_id=user_id, binding_id=binding.pk,
             api_key_fingerprint=fingerprint, trading_mode=mode), credentials)

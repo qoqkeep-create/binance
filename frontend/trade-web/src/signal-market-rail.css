@@ -42,7 +42,9 @@
 .signal-grade-dialog p { color: var(--muted); }
 .signal-grade-dialog dl { display: grid; grid-template-columns: auto 1fr; gap: 8px; margin-bottom: 0; }
 .signal-grade-dialog dd { margin: 0; }
-.signal-notify-feedback { position: fixed; top: 66px; right: 14px; max-width: min(360px, calc(100vw - 28px)); padding: 10px 14px; z-index: 20; border: 1px solid var(--line); border-radius: 7px; color: var(--text); background: var(--bg-elevated); font-size: 12px; line-height: 1.6; pointer-events: none; }
+.signal-notify-feedback { position: fixed; top: 66px; right: 14px; display: flex; align-items: flex-start; gap: 10px; max-width: min(360px, calc(100vw - 28px)); padding: 10px 12px 10px 14px; z-index: 20; border: 1px solid var(--line); border-radius: 7px; color: var(--text); background: var(--bg-elevated); font-size: 12px; line-height: 1.6; pointer-events: auto; }
+.signal-notify-feedback-close { display: grid; place-items: center; flex: none; width: 20px; height: 20px; margin: -2px -4px 0 0; padding: 0; border: 0; color: var(--muted-dark); background: transparent; border-radius: 4px; cursor: pointer; }
+.signal-notify-feedback-close:hover { color: var(--text); background: var(--panel-hover); }
 .signal-market-refresh { display: grid; place-items: center; width: 24px; height: 24px; color: var(--muted-dark); background: transparent; border-radius: 4px; }
 .signal-market-refresh:hover { color: var(--text); background: var(--panel-hover); }
 .signal-market-refresh:disabled { cursor: default; }

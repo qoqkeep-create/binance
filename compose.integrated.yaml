@@ -108,7 +108,7 @@ services:
     environment: &signal
       <<: *shared
       SIGNAL_MODULE_ONLY: "true"
-      SIGNAL_MONITOR_SOURCE_URL: https://ba.wow211.com/integrated/api/web/signal-monitor/targets
+      SIGNAL_MONITOR_SOURCE_URL: ${SIGNAL_MONITOR_SOURCE_URL-https://ba.wow211.com/integrated/api/web/signal-monitor/targets}
     ports: ['127.0.0.1:8788:8787']
     mem_limit: 288m
     cpu_shares: 256

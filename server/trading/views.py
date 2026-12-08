@@ -1894,6 +1894,9 @@ class SymbolListView(APIView):
         exchange_ms = 0
         rank_ms = 0
         symbols = list(ALLOWED_TRADING_SYMBOLS)
+        if settings.MARKET_PROVIDER == "bitget":
+            from market_stream.catalog import published_universe
+            symbols = published_universe()
 
         cache.set(self.CACHE_KEY, symbols, timeout=self.CACHE_TTL)
         logger.info(

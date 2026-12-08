@@ -119,6 +119,7 @@ class BinanceCredentials:
         compare=False,
     )
     trading_mode: str = "ordinary"
+    exchange_account: str = "binance"
 
 
 @dataclass(frozen=True)
@@ -576,7 +577,7 @@ def _default_max_leverage() -> int:
 
 
 def _environment_label() -> str:
-    return "Binance Futures 实盘"
+    return "Bitget USDT 永续" if settings.MARKET_PROVIDER == "bitget" else "Binance Futures 实盘"
 
 
 def quantize_up(value: Decimal, step: Decimal) -> Decimal:
@@ -688,8 +689,8 @@ def _normalize_public_instrument(row: dict[str, Any]) -> dict[str, Any]:
         "tickSz": tick_size,
         "minNotional": min_notional,
         "triggerProtect": str(row.get("triggerProtect") or "0"),
-        "lever": str(_default_max_leverage()),
-        "maxLever": str(_default_max_leverage()),
+        "lever": str(row.get("maxLever") or _default_max_leverage()),
+        "maxLever": str(row.get("maxLever") or _default_max_leverage()),
         "baseCcy": str(row.get("baseAsset") or ""),
         "quoteCcy": str(row.get("quoteAsset") or ""),
     }
@@ -898,7 +899,7 @@ def _normalize_public_ticker(row: dict[str, Any]) -> dict[str, Any]:
     return {
         "instId": to_inst_id(symbol),
         "last": str(last_price),
-        "markPx": str(last_price),
+        "markPx": str(row.get("markPrice") or last_price),
         "volCcy24h": str(quote_volume),
     }
 
@@ -1560,6 +1561,12 @@ def _public_json_request(
     *,
     timeout_seconds: Optional[float] = None,
 ) -> Any:
+    if settings.MARKET_PROVIDER == "bitget":
+        from market_stream.bitget import public
+        try:
+            return public(path, query or {})
+        except Exception as exc:
+            raise BinanceApiError("Bitget 公共行情暂时不可用") from exc
     budget_spec = classify_request(
         method="GET",
         path=path,
@@ -1844,6 +1851,17 @@ class BinanceFuturesClient:
         budget_priority: RequestPriority | str | None = None,
         require_shared_budget: bool = False,
     ) -> Any:
+        if settings.MARKET_PROVIDER == "bitget":
+            from common.bitget import Bitget
+            try:
+                result = Bitget(self.credentials).dispatch(method.upper(), path, query or {})
+            except BinanceApiError as exc:
+                self._observe_private_request_result(exc)
+                raise
+            self._observe_private_request_result(None)
+            return result
+        if self.credentials.exchange_account != "binance":
+            raise BinanceApiError("交易所与绑定类型不匹配")
         normalized_method = method.upper()
         if self.credentials.trading_mode == "lead" and signed and not (
             path.startswith("/fapi/") or path.startswith("/sapi/v1/copyTrading/futures/")
@@ -2036,6 +2054,8 @@ class BinanceFuturesClient:
         # posMode 几乎永不变：缓存 10 分钟，避免每条查询路径重复发 accountConfig+balance 两个请求
         backend = _shared_cache_backend()
         cache_key = _account_config_cache_key(self.credentials.api_key)
+        if settings.MARKET_PROVIDER == "bitget":
+            cache_key += ":" + self.credentials.exchange_account
         if not fresh and backend is not None:
             try:
                 cached = backend.get(cache_key)
@@ -2056,8 +2076,8 @@ class BinanceFuturesClient:
             budget_priority=budget_priority,
         )
         balance_rows = balances if isinstance(balances, list) else balances.get("data") or []
-        account_alias = ""
-        if balance_rows:
+        account_alias = str(account_config.get("uid") or "")
+        if balance_rows and not account_alias:
             account_alias = str((balance_rows[0] or {}).get("accountAlias") or "")
 
         row = {
@@ -3544,7 +3564,7 @@ def validate_binance_binding(credentials: BinanceCredentials) -> dict[str, Any]:
     config = rows[0]
     perm = str(config.get("perm") or "").lower()
     if "trade" not in perm:
-        raise BinanceApiError("您绑定的 Binance API 没有合约交易权限，请检查正式环境权限设置")
+        raise BinanceApiError(f"{_environment_label()} API 缺少合约交易权限")
 
     if credentials.trading_mode == "lead":
         from trading.adapters import LeadTradingAdapter

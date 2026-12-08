@@ -129,6 +129,7 @@ export async function deliverNotifyRows(rows: SignalRow[], bootstrap: boolean, n
     saveSeen(entries, now);
   }
   let failed = false;
+  let failureDetail = "";
   for (const row of pending) {
     const id = signalIdentity(row);
     if (!active()) break;
@@ -137,11 +138,15 @@ export async function deliverNotifyRows(rows: SignalRow[], bootstrap: boolean, n
       await deliver(row);
       entries[id] = now;
       saveSeen(entries, now);
-    } catch {
+    } catch (error) {
       failed = true;
+      if (!failureDetail && error instanceof Error && error.message) failureDetail = error.message;
     }
   }
-  if (failed) throw new Error("系统通知发送失败，将自动重试。请检查浏览器和系统的通知设置。");
+  if (failed) {
+    const suffix = failureDetail && failureDetail !== "系统通知发送失败" ? `（${failureDetail}）` : "";
+    throw new Error(`系统通知发送失败，将自动重试。请检查浏览器和系统的通知设置。${suffix}`);
+  }
 }
 
 /** Tabs race at identical poll instants; only the one holding the lock diffs and notifies. */

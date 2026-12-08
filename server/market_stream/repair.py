@@ -22,7 +22,7 @@ LONG_HISTORY_INTERVALS = (*SHARED_YEAR_INTERVALS, "1d")
 
 
 def _paced_history(interval):
-    return settings.SIGNAL_MODULE_ONLY or (settings.SHARED_SIGNAL_ENGINE and interval in SHARED_YEAR_INTERVALS)
+    return settings.SIGNAL_MODULE_ONLY or settings.MARKET_PROVIDER == "bitget" or (settings.SHARED_SIGNAL_ENGINE and interval in SHARED_YEAR_INTERVALS)
 
 
 def _first_gap(times, first, last, width, span_key):
@@ -135,8 +135,12 @@ def fetch_page(symbol, interval, *, start=None, end=None, source_limit=MAX_PAGE_
         params["startTime"] = start
     if end is not None:
         params["endTime"] = end
-    raw = service.public_request("/fapi/v1/continuousKlines", params,
-                                 budget_priority=budget_priority, timeout=timeout)
+    if settings.MARKET_PROVIDER == "bitget":
+        from market_stream.bitget import history
+        rows = history(symbol, interval, start=start, end=end, limit=source_limit, now=now)
+        cutoff = candle_retention_cutoff(now, interval, service.RETENTION_DAYS[interval])
+        return [row for row in rows if row["openTime"] >= cutoff]
+    raw = service.candle_page(params, budget_priority=budget_priority, timeout=timeout)
     if interval == "16h":
         # Binance has no native 16h interval. Two bounded 8h pages produce up to 1500 16h bars.
         if len(raw) == MAX_PAGE_ROWS and (start is None or min(row[0] for row in raw) > start):
@@ -262,7 +266,7 @@ def repair_history(task):
                 rows = _past_page(task, cutoff, end, width)
                 return not rows, deep_budget.PAGE_INTERVAL + 1
             deep_budget.cancel(task)
-            return task.exhausted, 60
+            return task.exhausted or (settings.MARKET_PROVIDER == "bitget" and earliest <= cutoff), 60
     gap = _first_gap(times, earliest, latest, width, span_key)
     if gap:
         start, end = gap
@@ -271,7 +275,7 @@ def repair_history(task):
     if earliest > cutoff and not task.exhausted:
         rows = _fetch(task, start=max(cutoff, earliest - MAX_PAGE_ROWS * width), end=earliest - 1)
         return not any(row["openTime"] < earliest for row in rows), 1
-    return task.exhausted, 60
+    return task.exhausted or (settings.MARKET_PROVIDER == "bitget" and earliest <= cutoff), 60
 
 
 def _past_page(task, start, end, width):

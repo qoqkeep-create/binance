@@ -80,7 +80,7 @@ class LiveScanner:
         else:
             self.live_since, self.starts = patterns.monitored_symbols(_eligible_symbols(scope), now_ms)
         self.reversal_starts = {}
-        if reversal_scope is not None and settings.SIGNAL_MONITOR_SOURCE_URL:
+        if reversal_scope is not None and (settings.SIGNAL_MONITOR_SOURCE_URL or settings.MARKET_PROVIDER == "bitget"):
             from signal_engine.models import PatternMonitoringStart
             if reversal_scope or self.reversal_since is not None or PatternMonitoringStart.objects.filter(signal_type=REVERSAL_TYPE).exists():
                 self.reversal_since, self.reversal_starts = patterns.monitored_symbols(

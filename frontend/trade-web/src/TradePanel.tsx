@@ -3,6 +3,18 @@ import { ChevronRight, ClipboardPaste, Settings2, X } from "lucide-react";
 import { tradeApi, type AccountInfo } from "./lib/tradeApi";
 import { getCopiedPrice } from "./lib/priceClipboard";
 import { priceScaleFormatter } from "./lib/priceFormat";
+import { getKlines, type Candle } from "./lib/binance";
+import { marketRealtime } from "./lib/realtime";
+import { mergeBucketKline, mergeTicker, sourceClosesBucket } from "./lib/candleMerge";
+import {
+  checkEntryCondition,
+  ENTRY_INDICATOR_INTERVAL,
+  ENTRY_INDICATOR_SECONDS,
+  extractEntryIndicators,
+  formatMacdValue,
+  formatStochRsi,
+  type EntryIndicatorSnapshot,
+} from "./lib/entryIndicatorGuard";
 import { StopLossDialog, StrategyDialog } from "./AccountDialogs";
 
 const FEE_RATE = 0.001;
@@ -68,6 +80,10 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
   const [includeFee, setIncludeFee] = useState(readIncludeFee);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [confirmWarning, setConfirmWarning] = useState<string | null>(null);
+  const [entryIndicators, setEntryIndicators] = useState<EntryIndicatorSnapshot>({ stochRsi: null, macd: null, macdCross: null });
+  const indicatorCandlesRef = useRef<Candle[]>([]);
+  const indicatorClosedThroughRef = useRef(0);
   const [stopDialogOpen, setStopDialogOpen] = useState(false);
   const [strategyDialogOpen, setStrategyDialogOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -298,7 +314,63 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
     setMakerNotice("");
     setSubmitError("");
     setMakerBusy(null);
+    setConfirmWarning(null);
   }, [symbol]);
+
+  useEffect(() => {
+    if (!visible || !symbol) return;
+    let active = true;
+    const controller = new AbortController();
+    indicatorCandlesRef.current = [];
+    indicatorClosedThroughRef.current = 0;
+    setEntryIndicators({ stochRsi: null, macd: null, macdCross: null });
+
+    const loadIndicators = () => {
+      void getKlines(symbol, ENTRY_INDICATOR_INTERVAL, 200, controller.signal)
+        .then((rows) => {
+          if (!active) return;
+          indicatorCandlesRef.current = rows;
+          setEntryIndicators(extractEntryIndicators(rows));
+        })
+        .catch(() => { /* keep latest available snapshot */ });
+    };
+
+    loadIndicators();
+    const unsubscribe = marketRealtime.subscribe({
+      symbol,
+      interval: ENTRY_INDICATOR_INTERVAL,
+      handler: (event) => {
+        if (!active) return;
+        if (event.type === "gap") {
+          if (event.symbol === symbol && event.interval === "1m") loadIndicators();
+          return;
+        }
+        if (event.type === "kline") {
+          const incoming = event.candle;
+          const bucket = Math.floor(incoming.time / ENTRY_INDICATOR_SECONDS) * ENTRY_INDICATOR_SECONDS;
+          const bucketClosed = sourceClosesBucket(bucket, ENTRY_INDICATOR_SECONDS, incoming.time, 60, event.closed);
+          if (bucketClosed) indicatorClosedThroughRef.current = Math.max(indicatorClosedThroughRef.current, bucket);
+          else if (bucket <= indicatorClosedThroughRef.current) return;
+          indicatorCandlesRef.current = mergeBucketKline(indicatorCandlesRef.current, incoming, bucket, bucketClosed);
+          setEntryIndicators(extractEntryIndicators(indicatorCandlesRef.current));
+        } else if (event.type === "ticker") {
+          const ts = event.eventTime && event.eventTime > 0 ? event.eventTime : Date.now();
+          const bucket = Math.floor(ts / 1000 / ENTRY_INDICATOR_SECONDS) * ENTRY_INDICATOR_SECONDS;
+          if (bucket <= indicatorClosedThroughRef.current) return;
+          const next = mergeTicker(indicatorCandlesRef.current, event.price, bucket);
+          if (next !== indicatorCandlesRef.current) {
+            indicatorCandlesRef.current = next;
+            setEntryIndicators(extractEntryIndicators(next));
+          }
+        }
+      },
+    });
+    return () => {
+      active = false;
+      controller.abort();
+      unsubscribe();
+    };
+  }, [symbol, visible]);
 
   const blocked = strategyState === "ready" && !strategy ? "尚未启用止盈策略，请先在账户页启用" : "";
 
@@ -343,8 +415,13 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
       <div><span>预估手续费</span><strong>{valid ? `${fmt(fee)} U` : "—"}</strong></div>
       <div><span>止损回撤</span><strong>{valid ? `${fmt(ratio * 100)}%` : "—"}</strong></div>
     </div>
+    <div className="trade-indicator-box" aria-label="3分指标">
+      <span className="trade-indicator-period">3 分</span>
+      <span>stochrsi = <strong>{formatStochRsi(entryIndicators.stochRsi)}</strong></span>
+      <span>macd = <strong>{entryIndicators.macd === null || entryIndicators.macdCross === null ? "—" : `${formatMacdValue(entryIndicators.macd)}（${entryIndicators.macdCross}）`}</strong></span>
+    </div>
     {submitError && <p className="trade-submit-error" role="alert">{submitError}</p>}
-    <button type="button" className={`trade-submit ${isLong ? "is-long" : "is-short"}`} disabled={!valid || !strategy || submitting} onClick={() => { setSubmitError(""); setConfirmOpen(true); }}>
+    <button type="button" className={`trade-submit ${isLong ? "is-long" : "is-short"}`} disabled={!valid || !strategy || submitting} onClick={() => { setSubmitError(""); const check = checkEntryCondition(isLong, entryIndicators); setConfirmWarning(check.ok ? null : check.warningMessage); setConfirmOpen(true); }}>
       {submitting ? "提交中…" : stopInput.trim() === "" ? "输入止损价" : orderType === "market" ? (isLong ? "市价开多" : "市价开空") : (isLong ? "限价挂多" : "限价挂空")}
     </button>
     <button type="button" className="trade-settings-btn" onClick={() => setSettingsOpen((open) => !open)} aria-expanded={settingsOpen}><Settings2 size={13} /> 交易设置</button>
@@ -362,10 +439,12 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
     <StrategyDialog open={strategyDialogOpen} onClose={() => setStrategyDialogOpen(false)} />
     {confirmOpen && <div className="pg-confirm-backdrop">
       <div className="pg-confirm" role="dialog" aria-modal="true">
-        <header><strong>确认{orderType === "market" ? "开仓" : "挂单"}</strong><button type="button" aria-label="关闭" onClick={() => setConfirmOpen(false)}><X size={15} /></button></header>
-        <p>{symbol.replace(/USDT$/, "")}/USDT {isLong ? "开多" : "开空"}{orderType === "limit" && limitInput.trim() !== "" ? `，限价 ${priceScaleFormatter(Number(limitInput))}` : ""}，预估仓位 {fmt(notional)} U，手续费约 {fmt(fee)} U（止损{includeFee ? "含" : "不含"}手续费）；止损价 {stopInput.trim() !== "" ? priceScaleFormatter(Number(stopInput)) : stopInput}，止损金额 {risk} U（回撤 {fmt(ratio * 100)}%），止盈策略「{strategy?.name}」。实际成交与数量以交易所为准，确认继续？</p>
+        <header><strong>确认{orderType === "market" ? "开仓" : "挂单"}</strong><button type="button" aria-label="关闭" onClick={() => { setConfirmOpen(false); setConfirmWarning(null); }}><X size={15} /></button></header>
+        {confirmWarning
+          ? <p className="trade-confirm-warning">{confirmWarning}</p>
+          : <p>{symbol.replace(/USDT$/, "")}/USDT {isLong ? "开多" : "开空"}{orderType === "limit" && limitInput.trim() !== "" ? `，限价 ${priceScaleFormatter(Number(limitInput))}` : ""}，预估仓位 {fmt(notional)} U，手续费约 {fmt(fee)} U（止损{includeFee ? "含" : "不含"}手续费）；止损价 {stopInput.trim() !== "" ? priceScaleFormatter(Number(stopInput)) : stopInput}，止损金额 {risk} U（回撤 {fmt(ratio * 100)}%），止盈策略「{strategy?.name}」。实际成交与数量以交易所为准，确认继续？</p>}
         <footer>
-          <button type="button" onClick={() => setConfirmOpen(false)}>取消</button>
+          <button type="button" onClick={() => { setConfirmOpen(false); setConfirmWarning(null); }}>取消</button>
           <button type="button" className={isLong ? "is-long" : "is-danger"} disabled={submitting} onClick={() => void submitOpen()}>{submitting ? "提交中…" : "确认"}</button>
         </footer>
       </div>
