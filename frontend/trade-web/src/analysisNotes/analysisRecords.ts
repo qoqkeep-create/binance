@@ -1,12 +1,10 @@
 export type AnalysisDirection = "long" | "short";
 
 export const ANALYSIS_INTERVALS = [
-  { value: "5m", label: "5m" },
   { value: "15m", label: "15m" },
   { value: "1h", label: "1H" },
   { value: "4h", label: "4H" },
   { value: "1d", label: "1D" },
-  { value: "1w", label: "1W" },
 ] as const;
 
 export const FIB_RATIO_OPTIONS = [

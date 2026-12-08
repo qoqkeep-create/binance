@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ChevronDown, ChevronUp, ClipboardPaste, Pencil } from "lucide-react";
+import { ChevronDown, ChevronUp, ClipboardPaste, Eye, EyeOff, Pencil } from "lucide-react";
 import { getCopiedPrice } from "../lib/priceClipboard";
 import {
   ANALYSIS_INTERVALS,
@@ -22,11 +22,17 @@ import {
 } from "./analysisRecords";
 import "./analysis-records.css";
 
+export interface PlanChartLines {
+  entry: number | null;
+  stopLoss: number | null;
+  takeProfit: number | null;
+}
+
 interface AnalysisChartOverlayProps {
   symbol: string;
   defaultInterval?: string;
   storageScope?: string | number | null;
-  onEntryPriceChange?: (price: number | null) => void;
+  onPlanLinesChange?: (lines: PlanChartLines | null) => void;
 }
 
 type PanelMode = "collapsed" | "view" | "edit";
@@ -37,15 +43,16 @@ function normalizeInterval(interval?: string): string {
   return "1h";
 }
 
-/** K 线图右上角独立交易计划卡片：每币种保留一条，支持内联展开查看、内联编辑、计划入场位实线联动与盈亏比计算。 */
+/** K 线图右上角独立交易计划卡片：每币种保留一条，支持内联展开查看、内联编辑、清空、眼睛开关控制三条紫色计划线与盈亏比计算。 */
 export default function AnalysisChartOverlay({
   symbol,
   defaultInterval,
   storageScope,
-  onEntryPriceChange,
+  onPlanLinesChange,
 }: AnalysisChartOverlayProps) {
   const [records, setRecords] = useState<AnalysisRecord[]>(() => loadAnalysisRecords(storageScope));
   const [mode, setMode] = useState<PanelMode>("collapsed");
+  const [showLines, setShowLines] = useState(true);
 
   const [interval, setInterval] = useState("1h");
   const [direction, setDirection] = useState<AnalysisDirection>("long");
@@ -71,13 +78,17 @@ export default function AnalysisChartOverlay({
 
   const record = findAnalysisRecord(records, symbol);
 
-  // 将当前有效入场位同步给 K 线图绘制「计划入场位」实线（编辑态实时预览，非编辑态取已保存记录）。
-  const activeEntryPrice = mode === "edit"
-    ? parsePositivePrice(entryPrice)
-    : parsePositivePrice(record?.entryPrice);
+  // 将计划入场位、计划止损位、计划止盈位同步给 K 线图绘制三条紫色实线（受眼睛开关控制）。
+  const activeEntry = showLines ? (mode === "edit" ? parsePositivePrice(entryPrice) : parsePositivePrice(record?.entryPrice)) : null;
+  const activeStop = showLines ? (mode === "edit" ? parsePositivePrice(stopLoss) : parsePositivePrice(record?.stopLoss)) : null;
+  const activeTp = showLines ? (mode === "edit" ? parsePositivePrice(takeProfit) : parsePositivePrice(record?.takeProfit)) : null;
   useEffect(() => {
-    onEntryPriceChange?.(activeEntryPrice);
-  }, [activeEntryPrice, onEntryPriceChange]);
+    if (!showLines || (activeEntry === null && activeStop === null && activeTp === null)) {
+      onPlanLinesChange?.(null);
+      return;
+    }
+    onPlanLinesChange?.({ entry: activeEntry, stopLoss: activeStop, takeProfit: activeTp });
+  }, [showLines, activeEntry, activeStop, activeTp, onPlanLinesChange]);
 
   const savedRR = record
     ? computePlanRiskReward(record.direction, record.entryPrice, record.stopLoss, record.takeProfit)
@@ -136,6 +147,22 @@ export default function AnalysisChartOverlay({
     }
   }
 
+  function handleClear() {
+    const target = symbol.trim().toUpperCase();
+    const next = loadAnalysisRecords(storageScope).filter((item) => item.symbol.toUpperCase() !== target);
+    setRecords(next);
+    saveAnalysisRecords(next, storageScope);
+    setInterval(normalizeInterval(defaultInterval));
+    setDirection("long");
+    setEntryPrice("");
+    setFibExpectation("0.618");
+    setKeyLevel("");
+    setStopLoss("");
+    setTakeProfit("");
+    setError("");
+    setMode("collapsed");
+  }
+
   function handleSave() {
     const draft: AnalysisRecordDraft = {
       symbol,
@@ -182,6 +209,16 @@ export default function AnalysisChartOverlay({
         <div className="analysis-records-overlay-actions">
           <button
             type="button"
+            className={`analysis-records-overlay-btn${showLines ? " active" : ""}`}
+            aria-label={showLines ? "隐藏计划划线" : "显示计划划线"}
+            aria-pressed={showLines}
+            title={showLines ? "隐藏 K 线计划划线" : "显示 K 线计划划线"}
+            onClick={() => setShowLines((visible) => !visible)}
+          >
+            {showLines ? <Eye size={13} aria-hidden="true" /> : <EyeOff size={13} aria-hidden="true" />}
+          </button>
+          <button
+            type="button"
             className={`analysis-records-overlay-btn${mode === "view" ? " active" : ""}`}
             aria-label={mode === "view" ? "收起交易计划" : "展开交易计划"}
             aria-expanded={mode === "view"}
@@ -217,12 +254,12 @@ export default function AnalysisChartOverlay({
               </dd>
             </div>
             <div>
-              <dt>入场位</dt>
-              <dd>{record.entryPrice || "—"}</dd>
-            </div>
-            <div>
               <dt>斐波那契比例</dt>
               <dd>{record.fibExpectation}</dd>
+            </div>
+            <div>
+              <dt>入场位</dt>
+              <dd>{record.entryPrice || "—"}</dd>
             </div>
             <div>
               <dt>压力位/支撑位</dt>
@@ -297,6 +334,18 @@ export default function AnalysisChartOverlay({
           </div>
 
           <label className="analysis-records-inline-row">
+            <span>斐波那契比例</span>
+            <select
+              value={fibExpectation}
+              onChange={(event) => { setFibExpectation(event.target.value); setError(""); }}
+            >
+              {fibOptions.map((ratio) => (
+                <option key={ratio} value={ratio}>{ratio}</option>
+              ))}
+            </select>
+          </label>
+
+          <label className="analysis-records-inline-row">
             <span>入场位</span>
             <div className="analysis-records-input-group">
               <button
@@ -316,18 +365,6 @@ export default function AnalysisChartOverlay({
                 onChange={(event) => { setEntryPrice(sanitizeDecimalInput(event.target.value)); setError(""); }}
               />
             </div>
-          </label>
-
-          <label className="analysis-records-inline-row">
-            <span>斐波那契比例</span>
-            <select
-              value={fibExpectation}
-              onChange={(event) => { setFibExpectation(event.target.value); setError(""); }}
-            >
-              {fibOptions.map((ratio) => (
-                <option key={ratio} value={ratio}>{ratio}</option>
-              ))}
-            </select>
           </label>
 
           <label className="analysis-records-inline-row">
@@ -404,6 +441,17 @@ export default function AnalysisChartOverlay({
           {error && <p className="analysis-records-error" role="alert">{error}</p>}
 
           <div className="analysis-records-inline-footer">
+            <button
+              type="button"
+              className="analysis-records-clear-btn"
+              aria-label="清除全部交易计划数据"
+              title="清除全部数据"
+              onClick={handleClear}
+            >
+              <svg width="14" height="14" viewBox="0 0 1024 1024" aria-hidden="true">
+                <path d="M448 448H224a32 32 0 0 0-32 32v64a32 32 0 0 0 32 32h576a32 32 0 0 0 32-32v-64a32 32 0 0 0-32-32h-224V160a32 32 0 0 0-32-32h-64a32 32 0 0 0-32 32v288z m-64-64V128a64 64 0 0 1 64-64h128a64 64 0 0 1 64 64v256h192a64 64 0 0 1 64 64v128a64 64 0 0 1-64 64v256a64 64 0 0 1-64 64H256a64 64 0 0 1-64-64v-256a64 64 0 0 1-64-64v-128a64 64 0 0 1 64-64h192z m384 256H256v224a32 32 0 0 0 32 32h448a32 32 0 0 0 32-32v-224z m-96 64a32 32 0 0 1 32 32v160h-64v-160a32 32 0 0 1 32-32z m-128 64a32 32 0 0 1 32 32v96h-64v-96a32 32 0 0 1 32-32z m-128 64a32 32 0 0 1 32 32v32h-64v-32a32 32 0 0 1 32-32z" fill="currentColor" />
+              </svg>
+            </button>
             <button
               type="button"
               className="analysis-records-cancel-btn"

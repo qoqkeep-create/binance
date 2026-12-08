@@ -126,13 +126,13 @@ const formatCrosshairTime = (seconds: number) => {
   return `${crosshairWeekdays[d.getDay()]} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
-export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDrawer, chartOverlay, planEntryPrice = null, showTradeLevels = true, tradeContextVisible = true, tradeRevision = 0, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalInterval, signal, focusTime, focusKey }: {
+export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDrawer, chartOverlay, planLines = null, showTradeLevels = true, tradeContextVisible = true, tradeRevision = 0, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalInterval, signal, focusTime, focusKey }: {
   symbol: string;
   insightToggle?: ReactNode;
   tradeToggle?: ReactNode;
   tradeDrawer?: ReactNode;
   chartOverlay?: ReactNode;
-  planEntryPrice?: number | null;
+  planLines?: { entry: number | null; stopLoss: number | null; takeProfit: number | null } | null;
   showTradeLevels?: boolean;
   tradeContextVisible?: boolean;
   tradeRevision?: number;
@@ -179,7 +179,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   const bandRef = useRef<ISeriesApi<"Custom", Time, BandPoint | WhitespaceData<Time>> | null>(null);
   const bandConfigRef = useRef<BandFillConfig>({ fillUpColor: BRAND_GREEN, fillDownColor: "#F63C55", fillOpacity: 0.16 });
   const candleRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
-  const planEntryLineRef = useRef<IPriceLine | null>(null);
+  const planLinesRef = useRef<IPriceLine[]>([]);
   const emaRefs = useRef<Array<ISeriesApi<"Line"> | null>>([null, null, null]);
   const bollUpRef = useRef<ISeriesApi<"Line"> | null>(null);
   const bollMidRef = useRef<ISeriesApi<"Line"> | null>(null);
@@ -1431,31 +1431,44 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     });
   }
 
-  // 计划入场位实线（由独立交易计划模块通过 planEntryPrice 驱动）。
+  // 计划入场位 / 计划止损位 / 计划止盈位三条紫色实线（由独立交易计划模块通过 planLines 驱动）。
   useEffect(() => {
     const series = candleRef.current;
     if (!series) return;
-    if (planEntryLineRef.current) {
-      series.removePriceLine(planEntryLineRef.current);
-      planEntryLineRef.current = null;
+    for (const line of planLinesRef.current) {
+      series.removePriceLine(line);
     }
-    if (planEntryPrice !== null && Number.isFinite(planEntryPrice) && planEntryPrice > 0) {
-      planEntryLineRef.current = series.createPriceLine({
-        price: planEntryPrice,
-        color: "#F59E0B",
-        lineWidth: 1,
-        lineStyle: LineStyle.Solid,
-        axisLabelVisible: true,
-        title: "计划入场位",
-      });
+    planLinesRef.current = [];
+    if (planLines) {
+      const specs: Array<[number | null, string]> = [
+        [planLines.entry, "计划入场位"],
+        [planLines.stopLoss, "计划止损位"],
+        [planLines.takeProfit, "计划止盈位"],
+      ];
+      for (const [price, title] of specs) {
+        if (price !== null && Number.isFinite(price) && price > 0) {
+          planLinesRef.current.push(
+            series.createPriceLine({
+              price,
+              color: "#8B5CF6",
+              lineWidth: 1,
+              lineStyle: LineStyle.Solid,
+              axisLabelVisible: true,
+              title,
+            }),
+          );
+        }
+      }
     }
     return () => {
-      if (planEntryLineRef.current && candleRef.current === series) {
-        series.removePriceLine(planEntryLineRef.current);
-        planEntryLineRef.current = null;
+      if (candleRef.current === series && planLinesRef.current.length > 0) {
+        for (const line of planLinesRef.current) {
+          series.removePriceLine(line);
+        }
+        planLinesRef.current = [];
       }
     };
-  }, [planEntryPrice, symbol, status]);
+  }, [planLines?.entry, planLines?.stopLoss, planLines?.takeProfit, symbol, status]);
 
   return (
     <>
