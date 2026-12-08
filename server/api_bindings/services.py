@@ -26,12 +26,13 @@ def is_deterministic_auth_error(error: Optional[Exception]) -> bool:
 
 
 def _auth_failure_reason(error: BinanceApiError) -> str:
+    label = "Bitget" if settings.MARKET_PROVIDER == "bitget" else "Binance"
     code = str(error.code or "").strip()
     if code in {"-1022", "50113", "50119"}:
-        return "Binance API 签名校验持续失败，请重新检查 Secret Key"
+        return f"{label} API 签名校验持续失败，请重新检查 Secret Key"
     if code in {"-2014", "50110"}:
-        return "Binance API Key 格式或状态持续无效，请重新绑定"
-    return "Binance API 权限、密钥或 IP 白名单持续校验失败，请重新检查绑定"
+        return f"{label} API Key 格式或状态持续无效，请重新绑定"
+    return f"{label} API 权限、密钥或 IP 白名单持续校验失败，请重新检查绑定"
 
 
 def record_binding_exchange_result(binding_id: int, error: Optional[Exception]) -> bool:

@@ -50,6 +50,7 @@ import { useMarketWatchlist } from "./useMarketWatchlist";
 import { EMPTY_EXCLUDED_SYMBOLS, MAX_EXCLUDED_SYMBOLS, isExcludedSymbolList, isUsdtMarketSymbol } from "./lib/marketSymbol";
 import { MARKET_GROUPS, filterExcludedMarkets, isMarketGroup, rankNearDailyExtreme, type DailyRanges, type MarketGroup, type MarketGroups, type RankedMarketRow } from "./lib/marketGroups";
 import { FIRST_TOUCH_NAME, FIRST_TOUCH_DESCRIPTION, MULTIFRAME_DESCRIPTION, MULTIFRAME_NAME, signalRowToMarker, type SignalRow } from "./lib/signals";
+import { isBitgetSite } from "./lib/siteBrand";
 
 type NavItem = "行情" | "历史" | "账户" | "信号" | "引擎" | "记事";
 
@@ -411,7 +412,7 @@ function TerminalApp() {
   return (
     <div className="terminal-shell">
       <header className="topbar">
-        <div className="brand-lockup"><img className="brand-logo" src={`${import.meta.env.BASE_URL}favicon.png`} alt="ORBITAL" /><div><div className="brand-name">ORBITAL</div><div className="brand-sub">MARKET INTELLIGENCE</div></div></div>
+        <div className="brand-lockup"><img className="brand-logo" src={`${import.meta.env.BASE_URL}favicon.png`} alt={isBitgetSite() ? "Bitget" : "ORBITAL"} /><div><div className="brand-name">ORBITAL</div><div className="brand-sub">MARKET INTELLIGENCE</div></div></div>
         <nav className="main-nav" aria-label="主导航" ref={navRef}>
           {(["行情", "信号", "引擎", "历史", "账户", "记事"] as NavItem[]).map((item) => <button key={item} className={`nav-item ${activeNav === item ? "active" : ""}`} onClick={() => setActiveNav(item)}>{item}{item === "信号" && (activeNav !== "信号" || signalView === "types") && <span className="nav-badge">LIVE</span>}</button>)}
         </nav>
@@ -485,10 +486,10 @@ function TerminalApp() {
           <div className="rail-label-row"><span>交易对</span><span>最新价 / {group === "nearHigh" ? "距两年高点" : group === "nearLow" ? "距两年低点" : "24H"}</span></div>
           {group === "watchlist" && watchlist.error && <div className="watchlist-error" role="alert"><span>{watchlist.error}</span><button type="button" onClick={watchlist.retry} disabled={watchlist.loading || watchlist.saving}>重试</button><button type="button" onClick={reloadWatchlist} disabled={watchlist.loading || watchlist.saving}>重新读取</button></div>}
           <div className="market-list">
-            {marketStatus === "loading" && <div className="loading-row" role="status"><RefreshCw size={14} className="spin" /> 正在同步币安合约…</div>}
+            {marketStatus === "loading" && <div className="loading-row" role="status"><RefreshCw size={14} className="spin" /> {isBitgetSite() ? "正在同步 Bitget 合约…" : "正在同步币安合约…"}</div>}
             {marketStatus === "error" && (
               <div className="loading-row">
-                <span role="status">币安行情同步失败</span>
+                <span role="status">{isBitgetSite() ? "Bitget 行情同步失败" : "币安行情同步失败"}</span>
                 <button className="market-retry" type="button" onClick={() => {
                   setMarketStatus("loading");
                   setMarketAttempt((previous) => previous + 1);
@@ -508,7 +509,7 @@ function TerminalApp() {
               </button>
             ))}
           </div>
-          <div className="rail-footer"><div><span className={`status-light ${marketStatus === "ready" ? "is-live" : ""}`} /> Binance Futures</div><span>{activeMarkets.length} 个合约</span></div>
+          <div className="rail-footer"><div><span className={`status-light ${marketStatus === "ready" ? "is-live" : ""}`} /> {isBitgetSite() ? "Bitget Futures" : "Binance Futures"}</div><span>{activeMarkets.length} 个合约</span></div>
           </>}
         </aside>
         <main className="chart-workspace" ref={wsRef}>
@@ -579,7 +580,7 @@ function TerminalApp() {
           ? current.filter((entry) => entry !== symbol)
           : current.length < MAX_EXCLUDED_SYMBOLS ? [...current, symbol] : current)}
         onRetry={retrySync} onClose={() => setExclusionDialogOpen(false)} />}
-      <footer className="statusbar"><span><Wifi size={13} /> 币安 API <strong>{marketStatus === "ready" ? "已同步" : marketStatus === "loading" ? "同步中" : "同步失败"}</strong></span><span><Activity size={13} /> WebSocket <strong className={connection === "live" ? "positive" : ""}>{connectionLabel}</strong></span><span className="statusbar-right">ORBITAL TERMINAL <b>v0.1.0</b></span></footer>
+      <footer className="statusbar"><span><Wifi size={13} /> {isBitgetSite() ? "Bitget API" : "币安 API"} <strong>{marketStatus === "ready" ? "已同步" : marketStatus === "loading" ? "同步中" : "同步失败"}</strong></span><span><Activity size={13} /> WebSocket <strong className={connection === "live" ? "positive" : ""}>{connectionLabel}</strong></span><span className="statusbar-right">ORBITAL TERMINAL <b>v0.1.0</b></span></footer>
     </div>
   );
 }

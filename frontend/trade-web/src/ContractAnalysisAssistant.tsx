@@ -7,6 +7,7 @@ import { isQuoteFresh } from "./lib/analysisSnapshot";
 import type { AnalysisSnapshot, BoxRange, Direction, IndicatorRow, PivotSeries, TopInterval } from "./lib/analysisTypes";
 import "./contract-analysis.css";
 import { usePreference } from "./AccountProvider";
+import { isBitgetSite } from "./lib/siteBrand";
 
 interface AssistantProps {
   symbol: string;
@@ -244,7 +245,7 @@ export default function ContractAnalysisAssistant({ symbol, baseAsset, structure
         <div className="assistant-scroll" ref={scrollRef}>
           <div className="assistant-controls">
             <div className="assistant-period-control"><span>顶部周期</span><div role="group" aria-label="顶部分析周期">{(["2m", "5m", "10m"] as TopInterval[]).map((interval) => <button type="button" key={interval} ref={interval === "2m" ? twoMinuteRef : undefined} aria-pressed={topInterval === interval} className={topInterval === interval ? "active" : ""} onClick={() => setTopInterval(interval)}>{intervalLabels[interval]}</button>)}</div></div>
-            <div className={`assistant-snapshot-status ${quoteStale ? "waiting" : ""}`}><span className="assistant-small-dot" />{loading ? "正在同步市场快照" : quoteStale ? "等待最新报价" : `现价 ${analysisPrice(quote?.price)}`}<span className="assistant-snapshot-time">{snapshot ? `${formatTime(snapshot.fetchedAt)} 北京时间` : "BINANCE 永续"}</span></div>
+            <div className={`assistant-snapshot-status ${quoteStale ? "waiting" : ""}`}><span className="assistant-small-dot" />{loading ? "正在同步市场快照" : quoteStale ? "等待最新报价" : `现价 ${analysisPrice(quote?.price)}`}<span className="assistant-snapshot-time">{snapshot ? `${formatTime(snapshot.fetchedAt)} 北京时间` : (isBitgetSite() ? "BITGET 永续" : "BINANCE 永续")}</span></div>
           </div>
           {error && <div className="assistant-error" role="status"><span>{error}</span><button type="button" onClick={refresh} disabled={loading || refreshing}>重试 <RefreshCw size={12} /></button></div>}
           <div className="assistant-chart-layout">

@@ -45,6 +45,21 @@
   --red: #c12b40;
 }
 
+:root[data-provider="bitget"] {
+  --green: #00d2e6;
+  --action-bg: #00c4d6;
+  --action-text: #042429;
+}
+
+:root[data-provider="bitget"][data-theme="light"] {
+  --green: #009eb0;
+  --action-bg: #008ca0;
+  --action-text: #fff;
+  --action-muted-bg: #4c7379;
+  --control-surface: #eff9fb;
+  --control-line: #c2e2e7;
+}
+
 * { box-sizing: border-box; }
 html, body, #root { margin: 0; min-width: 320px; min-height: 100%; height: 100%; }
 body { background: var(--bg); color: var(--text); }

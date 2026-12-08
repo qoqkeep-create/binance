@@ -4,6 +4,7 @@ import { tradeApi } from "./lib/tradeApi";
 import { canExecuteCapital, capitalExecutionInput, capitalRequestID, clearCapitalRequest, formatCapitalAmount as money, isCapitalAction, maskCapitalAddress, pendingCapitalCollection, sumCapitalAmounts, type CapitalAction, type CapitalPreview } from "./lib/capitalSweep";
 import { CapitalAccountEditor } from "./CapitalAccountEditor";
 import { CapitalTransferHistory } from "./CapitalTransferHistory";
+import { isBitgetSite } from "./lib/siteBrand";
 import "./capital-sweep.css";
 
 type Tab = "move" | "transfer" | "records";
@@ -138,7 +139,7 @@ export function CapitalSweepDialog({ scope, onClose, onUpdated }: { scope: strin
             </div> : <>
               <section className="capital-card"><MoneyRow label="现货账户" value={preview?.spot_available} /><MoneyRow label="本次转出金额" value={preview?.operation_amount} emphasis /></section>
               <section className="capital-card"><div className="capital-section-head"><strong>收款账号</strong>{preview?.account_type === "master" && preview.destination_address && <button type="button" className="capital-text-button" disabled={locked || loading} onClick={() => setEditor(true)}>管理</button>}</div>
-                {preview?.account_type === "master" && !preview.destination_address ? <button type="button" className="capital-add-account" disabled={locked || loading} onClick={() => setEditor(true)}><Plus size={22} /><strong>添加收款账号</strong><span>设置收款网络与地址</span></button> : <div className="capital-recipient"><Wallet size={20} /><div><strong>{preview?.account_type === "sub" ? "所属主账户" : preview?.account_type === "master" ? `${preview.destination_network || "--"} · USDT` : loading ? "正在读取收款账号…" : "暂无法读取收款账号"}</strong><span>{preview?.account_type === "sub" ? "币安站内 · 自动识别所属账号" : preview?.account_type === "master" ? maskCapitalAddress(preview.destination_address || "") : "请重新打开资金面板后重试"}</span></div></div>}
+                {preview?.account_type === "master" && !preview.destination_address ? <button type="button" className="capital-add-account" disabled={locked || loading} onClick={() => setEditor(true)}><Plus size={22} /><strong>添加收款账号</strong><span>设置收款网络与地址</span></button> : <div className="capital-recipient"><Wallet size={20} /><div><strong>{preview?.account_type === "sub" ? "所属主账户" : preview?.account_type === "master" ? `${preview.destination_network || "--"} · USDT` : loading ? "正在读取收款账号…" : "暂无法读取收款账号"}</strong><span>{preview?.account_type === "sub" ? (isBitgetSite() ? "Bitget 站内 · 自动识别所属账号" : "币安站内 · 自动识别所属账号") : preview?.account_type === "master" ? maskCapitalAddress(preview.destination_address || "") : "请重新打开资金面板后重试"}</span></div></div>}
               </section>
               <p className="capital-help">转出金额按现货可用余额计算。子账户转至所属主账户；主账户按设置的网络和地址转出，以交易所最终回执为准。</p>
               {!loading && preview?.status === "ready" && !completed && <p className="capital-help">暂无可转出的现货资金</p>}

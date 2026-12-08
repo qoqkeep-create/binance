@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { X } from "lucide-react";
+import { isBitgetSite } from "./lib/siteBrand";
 import { tradeApi } from "./lib/tradeApi";
 import type { CapitalPreview } from "./lib/capitalSweep";
 import "./capital-details.css";
@@ -70,14 +71,14 @@ export function CapitalAccountEditor({ data, onClose, onSaved }: {
           <option value="">请选择网络</option><option value="BSC">BSC（BEP20）</option><option value="TRX">TRX（TRC20）</option><option value="ETH">ETH（ERC20）</option>
         </select></label>
         <label>Spot 充值地址<input aria-label="Spot 充值地址" autoComplete="off" spellCheck={false} maxLength={128} placeholder="目标主账户 Spot 充值地址" value={address} disabled={busy} onChange={(event) => setAddress(event.target.value)} /></label>
-        <div className="capital-account-help">仅支持 BSC（BEP20）、TRX（TRC20）、ETH（ERC20）。请使用币安 Spot 充值页面显示的地址，并确认地址与所选网络一致。</div>
+        <div className="capital-account-help">仅支持 BSC（BEP20）、TRX（TRC20）、ETH（ERC20）。请使用{isBitgetSite() ? " Bitget " : "币安 "}Spot 充值页面显示的地址，并确认地址与所选网络一致。</div>
         {notice && <div className="capital-details-notice" role="alert">{notice}</div>}
         <footer><button type="button" disabled={busy} onClick={onClose}>取消</button>
           {configured && <button type="button" className="capital-clear" disabled={busy} onClick={() => void save(true)}>清除</button>}
           <button type="submit" className="is-long" disabled={busy || !address || !network}>{busy ? "保存中…" : "保存"}</button>
         </footer>
       </form> : <>
-        <p className="capital-account-help">{data.account_type === "sub" ? "当前是子账户，资金将归集到该账户所属的主账户，无需配置归集账号。" : "暂时无法确认当前 Binance 账户类型，请刷新资金状态后重试。"}</p>
+        <p className="capital-account-help">{data.account_type === "sub" ? "当前是子账户，资金将归集到该账户所属的主账户，无需配置归集账号。" : `暂时无法确认当前 ${isBitgetSite() ? "Bitget" : "Binance"} 账户类型，请刷新资金状态后重试。`}</p>
         <footer><button type="button" className="is-long" onClick={onClose}>知道了</button></footer>
       </>}
     </div>

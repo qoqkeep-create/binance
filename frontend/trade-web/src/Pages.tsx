@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { RefreshCw, X } from "lucide-react";
 import { useAccount } from "./AccountProvider";
+import { isBitgetSite } from "./lib/siteBrand";
 import { AccountRow, StopLossDialog, StrategyDialog, type StrategyRow } from "./AccountDialogs";
 import { CapitalSweepDialog } from "./CapitalSweepDialog";
 import { tradeApi, isLongSide, type PositionStrategyLevel, type HistoryRow, type OrderRow, type AccountInfo, type Profile, type ApiInfo } from "./lib/tradeApi";
@@ -240,12 +241,12 @@ export function AccountPage({ focus, excludedCount, onOpenExcluded }: {
         {api?.status === 1 ? (
           <div className="pg-row"><span>解除绑定将停止实盘交易能力</span><button type="button" className="is-danger" disabled={busy} onClick={() => setConfirmUnbind(true)}>解除绑定</button></div>
         ) : (
-          <div className="pg-row"><span>绑定 Binance Futures 实盘 API 后可交易</span><button type="button" disabled={busy} onClick={() => setBindOpen((open) => !open)}>{bindOpen ? "收起" : "绑定 API"}</button></div>
+          <div className="pg-row"><span>{isBitgetSite() ? "绑定 Bitget USDT 永续实盘 API 后可交易" : "绑定 Binance Futures 实盘 API 后可交易"}</span><button type="button" disabled={busy} onClick={() => setBindOpen((open) => !open)}>{bindOpen ? "收起" : "绑定 API"}</button></div>
         )}
         {bindOpen && api?.status !== 1 && <div className="pg-bind-form">
           <label className="trade-field"><span>API 别名</span><input value={bindForm.alias} onChange={(e) => setBindForm((f) => ({ ...f, alias: e.target.value }))} placeholder="如 主账户" /></label>
-          <label className="trade-field"><span>API Key</span><input value={bindForm.api_key} onChange={(e) => setBindForm((f) => ({ ...f, api_key: e.target.value.trim() }))} placeholder="Binance API Key" /></label>
-          <label className="trade-field"><span>Secret Key</span><input type="password" value={bindForm.secret_key} onChange={(e) => setBindForm((f) => ({ ...f, secret_key: e.target.value.trim() }))} placeholder="Binance Secret Key" /></label>
+          <label className="trade-field"><span>API Key</span><input value={bindForm.api_key} onChange={(e) => setBindForm((f) => ({ ...f, api_key: e.target.value.trim() }))} placeholder={isBitgetSite() ? "Bitget API Key" : "Binance API Key"} /></label>
+          <label className="trade-field"><span>Secret Key</span><input type="password" value={bindForm.secret_key} onChange={(e) => setBindForm((f) => ({ ...f, secret_key: e.target.value.trim() }))} placeholder={isBitgetSite() ? "Bitget Secret Key" : "Binance Secret Key"} /></label>
           <div className="pg-row"><span>服务端将校验权限与 IP 白名单</span><button type="button" disabled={busy || !bindForm.api_key || !bindForm.secret_key} onClick={() => void runBusy(() => tradeApi.apiBind(bindForm), "绑定成功").then(() => setBindOpen(false))}>{busy ? "绑定中…" : "确认绑定"}</button></div>
         </div>}
       </section>
