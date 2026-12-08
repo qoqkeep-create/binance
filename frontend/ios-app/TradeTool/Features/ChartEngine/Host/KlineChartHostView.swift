@@ -512,7 +512,7 @@ final class KlineChartHostView: UIView {
                 blue: CGFloat(color.blue), alpha: CGFloat(color.alpha))
             let isSignal = marker.style == .signalTriangle
             if isSignal { signalLabel = marker.accessibilityLabel }
-            label.font = .systemFont(ofSize: isSignal ? 11 : 7.5, weight: .bold)
+            label.font = .systemFont(ofSize: isSignal ? 14.3 : 7.5, weight: .bold)
             label.textColor = isSignal ? tint : .white
             label.backgroundColor = isSignal ? .clear : tint
             label.frame = frame.offsetBy(dx: -candleMarkerContainer.frame.minX,

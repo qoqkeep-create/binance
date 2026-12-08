@@ -32,8 +32,8 @@ export interface SignalMarkerViewConfig {
 }
 
 interface MarkerBar { index: number; x: number; high: number; low: number }
-const TRIANGLE_HALF_WIDTH = 5;
-const TRIANGLE_HEIGHT = 9;
+const TRIANGLE_HALF_WIDTH = 6.5;
+const TRIANGLE_HEIGHT = 11.7;
 
 function markerPrice(marker: SignalMarker, bar: MarkerBar) {
   if (marker.useDisplayWick && marker.position === "above-candle") return bar.high;
@@ -41,7 +41,7 @@ function markerPrice(marker: SignalMarker, bar: MarkerBar) {
   return marker.price;
 }
 
-/** 黄色三角与显示周期的实际 K 线横向对齐。 */
+/** 蓝色三角与显示周期的实际 K 线横向对齐。 */
 export function createSignalMarkerView(config: SignalMarkerViewConfig) {
   let markers: SignalMarker[] = [];
   let bars = new Map<number, MarkerBar>();
@@ -72,7 +72,7 @@ export function createSignalMarkerView(config: SignalMarkerViewConfig) {
           if (!bar || bar.x < -TRIANGLE_HALF_WIDTH || bar.x > mediaSize.width + TRIANGLE_HALF_WIDTH) continue;
           const y = priceConverter(markerPrice(marker, bar));
           if (y === null) continue;
-          context.fillStyle = "#F0B90B";
+          context.fillStyle = "#385BC6";
           context.beginPath();
           const tipY = marker.position === "below-candle" ? y + 6 : marker.position === "above-candle" ? y - 6 : y;
           const baseY = marker.shape === "triangle-up" ? tipY + TRIANGLE_HEIGHT : tipY - TRIANGLE_HEIGHT;

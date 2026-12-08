@@ -26,7 +26,7 @@ const draw = () => renderer.draw({ useMediaCoordinateSpace: (action: (scope: unk
 draw();
 assert(paths.length === 1, "the actual Unix-timed signal must render when library bars use logical indices and originalData strips the reserved time field");
 assert(paths[0].points.length === 3, "the signal must be a triangle");
-assert(paths[0].color === "#F0B90B", "the signal triangle must be yellow");
+assert(paths[0].color === "#385BC6", "the signal triangle must be blue");
 assert(paths[0].points[0][0] === 21, "triangle tip must use the actual candle x coordinate, never interpolate timestamps");
 assert(marker.visiblePriceRange()?.min === 120, "visible marker price uses the logical range and original timestamp independently");
 marker.setMarkers([{ time: start + 450, price: 300 }]);
@@ -36,7 +36,7 @@ assert(marker.visiblePriceRange() === null, "missing-candle markers must not str
 marker.setMarkers([{ time: start + 900, price: 120, position: "below-candle", shape: "triangle-up" }]);
 draw();
 const upward = paths[paths.length - 1];
-assert(upward.color === "#F0B90B" && upward.points[0][0] === 21, "new-rule triangle stays yellow and centered on its actual candle");
+assert(upward.color === "#385BC6" && upward.points[0][0] === 21, "new-rule triangle stays blue and centered on its actual candle");
 assert(upward.points[0][1] > 80, "the upward tip must sit below the recorded candle low with a visible gap");
 assert(upward.points.slice(1).every((point) => point[1] > upward.points[0][1]), "the triangle base must lie below its tip so the new marker points upward");
 marker.setMarkers([{ time: start + 900, price: 120, position: "above-candle", shape: "triangle-down" }]);

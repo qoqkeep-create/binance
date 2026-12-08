@@ -173,7 +173,7 @@ enum ChartCandleMarkerLayout {
         let price = marker.placement == .above ? candle.highPrice : candle.lowPrice
         let anchorY = (Double(plot.top) + (domain.upper - price) / (domain.upper - domain.lower)
             * Double(plot.height)) / displayScale
-        let size = ChartCandleMarker.sizePoints
+        let size = marker.style == .signalTriangle ? ChartCandleMarker.signalSizePoints : ChartCandleMarker.sizePoints
         let centerY = anchorY + (marker.placement == .above ? -1 : 1) * (size / 2 + ChartCandleMarker.gapPoints)
         guard x.isFinite, centerY.isFinite else { return nil }
         var result = CGRect(x: CGFloat(x - size / 2), y: CGFloat(centerY - size / 2),

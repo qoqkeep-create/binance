@@ -25,6 +25,7 @@ struct ChartCandleMarker: Identifiable, Equatable, Sendable {
     enum Placement: Equatable, Sendable { case above, below }
     enum Style: Equatable, Sendable { case badge, signalTriangle }
     static let sizePoints = 10.0
+    static let signalSizePoints = 15.0
     static let gapPoints = 3.0
 
     let id: String
