@@ -1466,7 +1466,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
         <div className="toolbar-right">
           {tradeToggle}
           <div className="indicator-group" role="group" aria-label="指标开关">
-            <button type="button" className="indicator-master" aria-label="指标设置" title="指标设置" aria-expanded={showSettings} onClick={() => setShowSettings(true)}>
+            <button type="button" className="indicator-master" aria-label="指标设置" title="指标设置" aria-expanded={showSettings} onMouseDown={(e) => e.preventDefault()} onClick={(e) => { e.currentTarget.blur(); setShowSettings(true); }}>
               <SlidersHorizontal size={13} /> 指标
             </button>
             {SUPERTREND_PROFILES.map(({ factor, key, label }) => {
@@ -1474,13 +1474,14 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
               const { period, multiplier } = active ? displayedTrend : settings[key];
               return <button key={factor} type="button" className={`indicator-toggle ${active ? "active" : ""}`}
                 title={`超级趋势 ${label} · ATR ${period} × ${multiplier}`} aria-pressed={active}
-                onClick={() => selectTrend(active ? null : factor)}>{label}</button>;
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={(e) => { e.currentTarget.blur(); selectTrend(active ? null : factor); }}>{label}</button>;
             })}
-            <button type="button" className={`indicator-toggle ${settings.ema.enabled ? "active" : ""}`} aria-label="EMA 均线" title="EMA 均线开关" aria-pressed={settings.ema.enabled} onClick={() => toggleIndicator({ ema: { ...settings.ema, enabled: !settings.ema.enabled } })}>EMA</button>
-            <button type="button" className={`indicator-toggle ${settings.boll.enabled ? "active" : ""}`} aria-label="布林带" title="布林带开关" aria-pressed={settings.boll.enabled} onClick={() => toggleIndicator({ boll: { ...settings.boll, enabled: !settings.boll.enabled } })}>BOLL</button>
-            <button type="button" className={`indicator-toggle ${settings.macd.enabled ? "active" : ""}`} aria-label="MACD" title="MACD 开关" aria-pressed={settings.macd.enabled} onClick={() => toggleIndicator({ macd: { ...settings.macd, enabled: !settings.macd.enabled } })}>MACD</button>
-            <button type="button" className={`indicator-toggle ${settings.stoch.enabled ? "active" : ""}`} aria-label="StochRSI" title="StochRSI 开关" aria-pressed={settings.stoch.enabled} onClick={() => toggleIndicator({ stoch: { ...settings.stoch, enabled: !settings.stoch.enabled } })}>RSI</button>
-            <button type="button" className={`indicator-toggle ${settings.kdj.enabled ? "active" : ""}`} aria-label="KDJ" title="KDJ 开关" aria-pressed={settings.kdj.enabled} onClick={() => toggleIndicator({ kdj: { ...settings.kdj, enabled: !settings.kdj.enabled } })}>KDJ</button>
+            <button type="button" className={`indicator-toggle ${settings.ema.enabled ? "active" : ""}`} aria-label="EMA 均线" title="EMA 均线开关" aria-pressed={settings.ema.enabled} onMouseDown={(e) => e.preventDefault()} onClick={(e) => { e.currentTarget.blur(); toggleIndicator({ ema: { ...settings.ema, enabled: !settings.ema.enabled } }); }}>EMA</button>
+            <button type="button" className={`indicator-toggle ${settings.boll.enabled ? "active" : ""}`} aria-label="布林带" title="布林带开关" aria-pressed={settings.boll.enabled} onMouseDown={(e) => e.preventDefault()} onClick={(e) => { e.currentTarget.blur(); toggleIndicator({ boll: { ...settings.boll, enabled: !settings.boll.enabled } }); }}>BOLL</button>
+            <button type="button" className={`indicator-toggle ${settings.macd.enabled ? "active" : ""}`} aria-label="MACD" title="MACD 开关" aria-pressed={settings.macd.enabled} onMouseDown={(e) => e.preventDefault()} onClick={(e) => { e.currentTarget.blur(); toggleIndicator({ macd: { ...settings.macd, enabled: !settings.macd.enabled } }); }}>MACD</button>
+            <button type="button" className={`indicator-toggle ${settings.stoch.enabled ? "active" : ""}`} aria-label="StochRSI" title="StochRSI 开关" aria-pressed={settings.stoch.enabled} onMouseDown={(e) => e.preventDefault()} onClick={(e) => { e.currentTarget.blur(); toggleIndicator({ stoch: { ...settings.stoch, enabled: !settings.stoch.enabled } }); }}>RSI</button>
+            <button type="button" className={`indicator-toggle ${settings.kdj.enabled ? "active" : ""}`} aria-label="KDJ" title="KDJ 开关" aria-pressed={settings.kdj.enabled} onMouseDown={(e) => e.preventDefault()} onClick={(e) => { e.currentTarget.blur(); toggleIndicator({ kdj: { ...settings.kdj, enabled: !settings.kdj.enabled } }); }}>KDJ</button>
           </div>
           {insightToggle}
         </div>

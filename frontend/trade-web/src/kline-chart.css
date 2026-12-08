@@ -70,7 +70,7 @@
   background: var(--line);
 }
 
-/* 指标开关（ST/EMA/BOLL/MACD/RSI）：普通显示＝未启用，加粗变绿＝启用。 */
+/* 指标开关（ST/EMA/BOLL/MACD/RSI/KDJ）：未启用弱化显示，启用绿底白字强对比。 */
 .indicator-toggle {
   position: relative;
   display: inline-flex;
@@ -79,11 +79,23 @@
   padding: 0 8px;
   border: 0;
   background: transparent;
-  color: var(--muted);
+  color: var(--muted-dark);
+  opacity: 0.72;
   font: 11px var(--font-ui);
 }
-.indicator-toggle:hover { color: var(--text); }
-.indicator-toggle.active { color: var(--green); font-weight: 600; }
+.indicator-toggle:hover { color: var(--text); opacity: 1; }
+.indicator-group .indicator-toggle.active,
+.indicator-group .indicator-toggle.active:hover {
+  height: 28px;
+  margin: 0 1px;
+  border-radius: 4px;
+  background: var(--action-bg);
+  color: #ffffff;
+  font-weight: 600;
+  opacity: 1;
+}
+.indicator-group .indicator-toggle.active::before,
+.indicator-group .indicator-toggle.active + .indicator-toggle::before { content: none; }
 
 :root[data-theme="light"] .chart-toolbar {
   background: var(--panel);
@@ -101,9 +113,6 @@
 :root[data-theme="light"] .timeframe.active::after,
 :root[data-theme="light"] .timeframe-group .timeframe.active::before,
 :root[data-theme="light"] .timeframe-group .timeframe.active + .timeframe::before { content: none; }
-:root[data-theme="light"] .chart-toolbar .indicator-toggle.active {
-  color: var(--action-bg);
-}
 :root[data-theme="light"] .chart-toolbar .position-tool-trigger.is-active,
 :root[data-theme="light"] .chart-toolbar .position-tool-trigger.is-active:hover:not(:disabled) {
   background: var(--action-bg);
@@ -114,7 +123,8 @@
   outline-offset: -2px;
 }
 :root[data-theme="light"] .timeframe-group .timeframe.active:focus-visible,
-:root[data-theme="light"] .chart-toolbar .position-tool-trigger.is-active:focus-visible {
+:root[data-theme="light"] .chart-toolbar .position-tool-trigger.is-active:focus-visible,
+:root[data-theme="light"] .indicator-group .indicator-toggle.active:focus-visible {
   outline-color: #ffffff;
   outline-offset: -3px;
 }
