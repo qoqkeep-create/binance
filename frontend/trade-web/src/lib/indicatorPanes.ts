@@ -1,4 +1,4 @@
-import { LineSeries, type IChartApi, type ISeriesApi, type Time, type WhitespaceData } from "lightweight-charts";
+import { LineSeries, type IChartApi, type IPrimitivePaneRenderer, type IPrimitivePaneView, type ISeriesApi, type ISeriesPrimitive, type Time, type WhitespaceData } from "lightweight-charts";
 import type { IndicatorSettings } from "./indicatorSettings";
 import { createMacdHistogramView, type MacdBarPoint, type MacdHistogramConfig } from "./macdHistogram.js";
 
@@ -22,6 +22,41 @@ function addIndicatorPane(chart: IChartApi) {
   return pane.paneIndex();
 }
 
+function attachStochBand(series: Line) {
+  const renderer: IPrimitivePaneRenderer = {
+    draw(target) {
+      const y80 = series.priceToCoordinate(80);
+      const y20 = series.priceToCoordinate(20);
+      if (y80 === null || y20 === null) return;
+      target.useMediaCoordinateSpace(({ context, mediaSize }) => {
+        const top = Math.min(y80, y20);
+        const bottom = Math.max(y80, y20);
+        const height = bottom - top;
+        if (height <= 0 || mediaSize.width <= 0) return;
+        context.save();
+        context.fillStyle = "rgba(167, 139, 250, 0.14)";
+        context.fillRect(0, top, mediaSize.width, height);
+        context.strokeStyle = "rgba(167, 139, 250, 0.72)";
+        context.lineWidth = 1;
+        context.setLineDash([4, 4]);
+        for (const y of [top, bottom]) {
+          const crisp = Math.round(y) + 0.5;
+          context.beginPath();
+          context.moveTo(0, crisp);
+          context.lineTo(mediaSize.width, crisp);
+          context.stroke();
+        }
+        context.restore();
+      });
+    },
+  };
+  const view: IPrimitivePaneView = {
+    zOrder: () => "bottom",
+    renderer: () => renderer,
+  };
+  (series as Partial<Line>).attachPrimitive?.({ paneViews: () => [view] } as ISeriesPrimitive<Time>);
+}
+
 export function syncIndicatorPanes(chart: IChartApi, panes: IndicatorPanes, settings: IndicatorSettings, macdConfig: MacdHistogramConfig) {
   if (PANE_ORDER.every((key) => Boolean(panes[key]) === settings[key].enabled)) return false;
   for (const key of PANE_ORDER) {
@@ -42,8 +77,10 @@ export function syncIndicatorPanes(chart: IChartApi, panes: IndicatorPanes, sett
   }
   if (settings.stoch.enabled && !panes.stoch) {
     const index = addIndicatorPane(chart);
+    const d = chart.addSeries(LineSeries, oscillatorOptions, index);
+    attachStochBand(d);
     panes.stoch = {
-      d: chart.addSeries(LineSeries, oscillatorOptions, index),
+      d,
       k: chart.addSeries(LineSeries, oscillatorOptions, index),
     };
   }
