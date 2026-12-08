@@ -307,16 +307,6 @@ export default function AnalysisChartOverlay({
           </button>
           <button
             type="button"
-            className={`analysis-records-overlay-btn${mode === "view" ? " active" : ""}`}
-            aria-label={mode === "view" ? "收起交易计划" : "展开交易计划"}
-            aria-expanded={mode === "view"}
-            title={mode === "view" ? "收起交易计划" : "展开交易计划"}
-            onClick={toggleView}
-          >
-            {mode === "view" ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}
-          </button>
-          <button
-            type="button"
             className={`analysis-records-overlay-btn${mode === "edit" ? " active" : ""}`}
             aria-label="编辑交易计划"
             aria-expanded={mode === "edit"}
@@ -324,6 +314,16 @@ export default function AnalysisChartOverlay({
             onClick={openEdit}
           >
             <Pencil size={12} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className={`analysis-records-overlay-btn${mode === "view" ? " active" : ""}`}
+            aria-label={mode === "view" ? "收起交易计划" : "展开交易计划"}
+            aria-expanded={mode === "view"}
+            title={mode === "view" ? "收起交易计划" : "展开交易计划"}
+            onClick={toggleView}
+          >
+            {mode === "view" ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}
           </button>
         </div>
       </div>

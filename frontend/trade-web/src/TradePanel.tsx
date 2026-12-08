@@ -16,6 +16,8 @@ import {
   type EntryIndicatorSnapshot,
 } from "./lib/entryIndicatorGuard";
 import { StopLossDialog, StrategyDialog } from "./AccountDialogs";
+import { useAccount } from "./AccountProvider";
+import { findAnalysisRecord, loadAnalysisRecords, subscribeAnalysisRecords } from "./analysisNotes/analysisRecords";
 
 const FEE_RATE = 0.001;
 const MAKER_KEYS = {
@@ -69,6 +71,7 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
   onLimitSubmitted?: () => void;
   stopPriceRequest?: { value: string; at: number } | null;
 }) {
+  const { user } = useAccount();
   const [account, setAccount] = useState<AccountInfo | null>(null);
   const [strategy, setStrategy] = useState<StrategyRow | null>(null);
   const [strategyState, setStrategyState] = useState<"loading" | "ready" | "error">("loading");
@@ -180,6 +183,12 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
   }), [symbol, stopInput, risk, strategy, orderType, limitInput, maker.market, includeFee]);
 
   async function submitOpen() {
+    if (!findAnalysisRecord(loadAnalysisRecords(user?.id), symbol)) {
+      setConfirmOpen(false);
+      setConfirmWarning(null);
+      setSubmitError("没有交易计划，无法开仓");
+      return;
+    }
     setSubmitting(true);
     if (!attemptKeyRef.current) {
       attemptKeyRef.current = `web-${orderType}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
@@ -317,6 +326,12 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
     setConfirmWarning(null);
   }, [symbol]);
 
+  useEffect(() => subscribeAnalysisRecords(user?.id, () => {
+    if (findAnalysisRecord(loadAnalysisRecords(user?.id), symbol)) {
+      setSubmitError((current) => (current === "没有交易计划，无法开仓" ? "" : current));
+    }
+  }), [symbol, user?.id]);
+
   useEffect(() => {
     if (!visible || !symbol) return;
     let active = true;
@@ -421,7 +436,7 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
       <span>macd = <strong>{entryIndicators.macd === null || entryIndicators.macdCross === null ? "—" : `${formatMacdValue(entryIndicators.macd)}（${entryIndicators.macdCross}）`}</strong></span>
     </div>
     {submitError && <p className="trade-submit-error" role="alert">{submitError}</p>}
-    <button type="button" className={`trade-submit ${isLong ? "is-long" : "is-short"}`} disabled={!valid || !strategy || submitting} onClick={() => { setSubmitError(""); const check = checkEntryCondition(isLong, entryIndicators); setConfirmWarning(check.ok ? null : check.warningMessage); setConfirmOpen(true); }}>
+    <button type="button" className={`trade-submit ${isLong ? "is-long" : "is-short"}`} disabled={!valid || !strategy || submitting} onClick={() => { setSubmitError(""); if (!findAnalysisRecord(loadAnalysisRecords(user?.id), symbol)) { setSubmitError("没有交易计划，无法开仓"); return; } const check = checkEntryCondition(isLong, entryIndicators); setConfirmWarning(check.ok ? null : check.warningMessage); setConfirmOpen(true); }}>
       {submitting ? "提交中…" : stopInput.trim() === "" ? "输入止损价" : orderType === "market" ? (isLong ? "市价开多" : "市价开空") : (isLong ? "限价挂多" : "限价挂空")}
     </button>
     <button type="button" className="trade-settings-btn" onClick={() => setSettingsOpen((open) => !open)} aria-expanded={settingsOpen}><Settings2 size={13} /> 交易设置</button>

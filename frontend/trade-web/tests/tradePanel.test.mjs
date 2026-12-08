@@ -109,5 +109,8 @@ if (!panel.includes('className="maker-only-badge">只做 Maker</em>') || panel.i
 if (!panel.includes("trade-indicator-box") || panel.indexOf("trade-indicator-box") > panel.indexOf("trade-submit") || !panel.includes("checkEntryCondition(isLong, entryIndicators)") || !panel.includes("confirmWarning") || !cssSrc.includes(".trade-indicator-box")) {
   throw new Error("3m StochRSI/MACD display box must sit above submit button and drive entry condition warning");
 }
+if (!panel.includes("没有交易计划，无法开仓") || !panel.includes("findAnalysisRecord(loadAnalysisRecords(user?.id), symbol)")) {
+  throw new Error("Opening a position without a saved trade plan must be blocked with 没有交易计划，无法开仓");
+}
 
 console.log("TradePanel v1 contract tests passed");
