@@ -34,27 +34,61 @@ export interface StochLevels {
 }
 
 export function computeStochLevels(
-  data: ReadonlyArray<{ time: Time; value?: number | null }>,
-  visibleRange: { from: number; to: number } | null,
+  kData: ReadonlyArray<{ time: Time; value?: number | null }>,
+  dData?: ReadonlyArray<{ time: Time; value?: number | null }>,
 ): StochLevels {
   let current: StochLevelPoint | null = null;
-  for (let i = data.length - 1; i >= 0; i--) {
-    const val = data[i]?.value;
+  for (let i = kData.length - 1; i >= 0; i--) {
+    const val = kData[i]?.value;
     if (typeof val === "number" && Number.isFinite(val)) {
-      current = { time: data[i].time, value: val };
+      current = { time: kData[i].time, value: val };
       break;
     }
   }
-  const start = visibleRange ? Math.max(0, Math.floor(visibleRange.from)) : 0;
-  const end = visibleRange ? Math.min(data.length - 1, Math.ceil(visibleRange.to)) : data.length - 1;
+  if (!kData.length) return { high: null, low: null, current: null };
+
+  // 按时间对齐 %D 数值，定位最近一次金叉（%K 上穿 %D）与最近一次死叉（%K 下穿 %D）。
+  const dByTime = new Map<Time, number>();
+  if (dData) {
+    for (const item of dData) {
+      if (item && typeof item.value === "number" && Number.isFinite(item.value)) {
+        dByTime.set(item.time, item.value);
+      }
+    }
+  }
+
+  let lastGoldenIdx = -1;
+  let lastDeathIdx = -1;
+  let prevK: number | null = null;
+  let prevD: number | null = null;
+  for (let i = 0; i < kData.length; i++) {
+    const kVal = kData[i]?.value;
+    const dVal = dByTime.get(kData[i]?.time);
+    if (typeof kVal !== "number" || !Number.isFinite(kVal) || typeof dVal !== "number") continue;
+    if (prevK !== null && prevD !== null) {
+      if (prevK <= prevD && kVal > dVal) lastGoldenIdx = i;
+      if (prevK >= prevD && kVal < dVal) lastDeathIdx = i;
+    }
+    prevK = kVal;
+    prevD = dVal;
+  }
+
+  const highStart = lastGoldenIdx >= 0 ? lastGoldenIdx : 0;
   let high: StochLevelPoint | null = null;
-  let low: StochLevelPoint | null = null;
-  for (let i = start; i <= end; i++) {
-    const item = data[i];
+  for (let i = highStart; i < kData.length; i++) {
+    const item = kData[i];
     if (!item || typeof item.value !== "number" || !Number.isFinite(item.value)) continue;
     if (!high || item.value >= high.value) high = { time: item.time, value: item.value };
+  }
+
+  const lowStart = lastDeathIdx >= 0 ? lastDeathIdx : 0;
+  let low: StochLevelPoint | null = null;
+  for (let i = lowStart; i < kData.length; i++) {
+    const item = kData[i];
+    if (!item || typeof item.value !== "number" || !Number.isFinite(item.value)) continue;
     if (!low || item.value <= low.value) low = { time: item.time, value: item.value };
   }
+
   return { high, low, current };
 }
 
@@ -63,15 +97,17 @@ export function layoutStochLabels<T extends { targetY: number }>(
   paneHeight: number,
   boxHeight = 16,
   gap = 2,
+  minTop = 2,
 ): Array<T & { top: number }> {
-  const maxTop = Math.max(2, paneHeight - boxHeight - 2);
-  const clamp = (y: number) => Math.max(2, Math.min(maxTop, y));
+  const safeMinTop = Math.min(minTop, Math.max(2, paneHeight - boxHeight - 2));
+  const maxTop = Math.max(safeMinTop, paneHeight - boxHeight - 2);
+  const clamp = (y: number) => Math.max(safeMinTop, Math.min(maxTop, y));
   const sorted = items
     .map((item, idx) => ({ item, idx, top: clamp(item.targetY - boxHeight / 2) }))
     .sort((a, b) => a.item.targetY - b.item.targetY || a.idx - b.idx);
   for (let i = 1; i < sorted.length; i++) {
-    const minTop = sorted[i - 1].top + boxHeight + gap;
-    if (sorted[i].top < minTop) sorted[i].top = minTop;
+    const needed = sorted[i - 1].top + boxHeight + gap;
+    if (sorted[i].top < needed) sorted[i].top = needed;
   }
   if (sorted.length > 0 && sorted[sorted.length - 1].top > maxTop) {
     sorted[sorted.length - 1].top = maxTop;
@@ -136,16 +172,16 @@ function attachStochBand(series: Line) {
   (series as Partial<Line>).attachPrimitive?.({ paneViews: () => [view] } as ISeriesPrimitive<Time>);
 }
 
-function attachStochLevels(chart: IChartApi, kSeries: Line) {
+function attachStochLevels(chart: IChartApi, dSeries: Line, kSeries: Line) {
   const renderer: IPrimitivePaneRenderer = {
     draw(target) {
-      const rawData = typeof kSeries.data === "function" ? kSeries.data() : [];
-      if (!rawData.length) return;
+      const rawK = typeof kSeries.data === "function" ? kSeries.data() : [];
+      if (!rawK.length) return;
+      const rawD = typeof dSeries.data === "function" ? dSeries.data() : [];
       const timeScale = typeof chart.timeScale === "function" ? chart.timeScale() : null;
-      const visibleRange = timeScale?.getVisibleLogicalRange?.() ?? null;
       const levels = computeStochLevels(
-        rawData as ReadonlyArray<{ time: Time; value?: number | null }>,
-        visibleRange,
+        rawK as ReadonlyArray<{ time: Time; value?: number | null }>,
+        rawD as ReadonlyArray<{ time: Time; value?: number | null }>,
       );
       const isLightTheme =
         typeof document !== "undefined" && document.documentElement?.dataset?.theme === "light";
@@ -197,7 +233,8 @@ function attachStochLevels(chart: IChartApi, kSeries: Line) {
         context.textBaseline = "middle";
         context.textAlign = "center";
 
-        const laidOut = layoutStochLabels(positioned, mediaSize.height, boxHeight, 2);
+        const minTop = mediaSize.height >= 78 ? 26 : 2;
+        const laidOut = layoutStochLabels(positioned, mediaSize.height, boxHeight, 2, minTop);
         const boxRight = mediaSize.width - rightMargin;
         const maxTextWidth = Math.max(
           context.measureText("高 100.0").width,
@@ -277,7 +314,7 @@ export function syncIndicatorPanes(chart: IChartApi, panes: IndicatorPanes, sett
     const d = chart.addSeries(LineSeries, oscillatorOptions, index);
     const k = chart.addSeries(LineSeries, oscillatorOptions, index);
     attachStochBand(d);
-    attachStochLevels(chart, k);
+    attachStochLevels(chart, d, k);
     panes.stoch = { d, k };
   }
   if (settings.kdj.enabled && !panes.kdj) {
