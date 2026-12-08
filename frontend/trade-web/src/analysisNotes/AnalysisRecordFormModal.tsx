@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import {
+  ANALYSIS_INTERVALS,
   formatRecordSymbol,
   sanitizeDecimalInput,
   validateAnalysisDraft,
@@ -14,16 +15,24 @@ interface AnalysisRecordFormModalProps {
   open: boolean;
   symbols: ReadonlyArray<string>;
   defaultSymbol: string;
+  defaultInterval?: string;
   initialRecord?: AnalysisRecord | null;
   nested?: boolean;
   onClose: () => void;
   onSubmit: (draft: AnalysisRecordDraft) => void;
 }
 
+function normalizeDefaultInterval(interval?: string): string {
+  const raw = (interval ?? "").trim().toLowerCase();
+  if (ANALYSIS_INTERVALS.some((item) => item.value === raw)) return raw;
+  return "1h";
+}
+
 export default function AnalysisRecordFormModal({
   open,
   symbols,
   defaultSymbol,
+  defaultInterval,
   initialRecord = null,
   nested = false,
   onClose,
@@ -37,9 +46,10 @@ export default function AnalysisRecordFormModal({
       if (sym) unique.add(sym);
     }
     return [...unique];
-  }, [symbols, defaultSymbol, initialRecord]);
+  }, [symbols, defaultSymbol, initialRecord?.symbol]);
 
   const [symbol, setSymbol] = useState("");
+  const [interval, setInterval] = useState("1h");
   const [direction, setDirection] = useState<AnalysisDirection>("long");
   const [fibExpectation, setFibExpectation] = useState("");
   const [keyLevel, setKeyLevel] = useState("");
@@ -47,10 +57,19 @@ export default function AnalysisRecordFormModal({
   const [takeProfit, setTakeProfit] = useState("");
   const [error, setError] = useState("");
 
+  // 仅在弹窗从关闭切换为打开（或切换编辑目标）时初始化表单，避免行情 500ms 刷新导致输入被重置。
+  const initializedForRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      initializedForRef.current = null;
+      return;
+    }
+    const sessionKey = initialRecord ? `edit:${initialRecord.id}` : "create";
+    if (initializedForRef.current === sessionKey) return;
+    initializedForRef.current = sessionKey;
     if (initialRecord) {
       setSymbol(initialRecord.symbol);
+      setInterval(normalizeDefaultInterval(initialRecord.interval));
       setDirection(initialRecord.direction);
       setFibExpectation(initialRecord.fibExpectation);
       setKeyLevel(initialRecord.keyLevel);
@@ -58,6 +77,7 @@ export default function AnalysisRecordFormModal({
       setTakeProfit(initialRecord.takeProfit);
     } else {
       setSymbol(defaultSymbol || symbolOptions[0] || "BTCUSDT");
+      setInterval(normalizeDefaultInterval(defaultInterval));
       setDirection("long");
       setFibExpectation("");
       setKeyLevel("");
@@ -65,7 +85,7 @@ export default function AnalysisRecordFormModal({
       setTakeProfit("");
     }
     setError("");
-  }, [open, initialRecord, defaultSymbol, symbolOptions]);
+  }, [open, initialRecord, defaultSymbol, defaultInterval, symbolOptions]);
 
   useEffect(() => {
     if (!open) return;
@@ -86,6 +106,7 @@ export default function AnalysisRecordFormModal({
   function handleSave() {
     const draft: AnalysisRecordDraft = {
       symbol,
+      interval,
       direction,
       fibExpectation,
       keyLevel,
@@ -137,6 +158,23 @@ export default function AnalysisRecordFormModal({
               ))}
             </select>
           </label>
+
+          <div className="analysis-records-field">
+            <span>周期</span>
+            <div className="analysis-records-intervals" role="group" aria-label="分析周期">
+              {ANALYSIS_INTERVALS.map((item) => (
+                <button
+                  key={item.value}
+                  type="button"
+                  className={interval === item.value ? "active" : ""}
+                  aria-pressed={interval === item.value}
+                  onClick={() => { setInterval(item.value); setError(""); }}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </div>
 
           <div className="analysis-records-field">
             <span>方向</span>

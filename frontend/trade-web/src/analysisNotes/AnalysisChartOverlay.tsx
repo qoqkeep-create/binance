@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ChevronDown, ChevronUp, Pencil } from "lucide-react";
 import {
   findAnalysisRecord,
+  formatRecordInterval,
   formatRecordSymbol,
   loadAnalysisRecords,
   saveAnalysisRecords,
@@ -16,6 +17,7 @@ import "./analysis-records.css";
 interface AnalysisChartOverlayProps {
   symbol: string;
   symbols: ReadonlyArray<string>;
+  defaultInterval?: string;
   storageScope?: string | number | null;
 }
 
@@ -23,6 +25,7 @@ interface AnalysisChartOverlayProps {
 export default function AnalysisChartOverlay({
   symbol,
   symbols,
+  defaultInterval,
   storageScope,
 }: AnalysisChartOverlayProps) {
   const [records, setRecords] = useState<AnalysisRecord[]>(() => loadAnalysisRecords(storageScope));
@@ -59,7 +62,8 @@ export default function AnalysisChartOverlay({
     >
       <div className="analysis-records-overlay-bar">
         <span className="analysis-records-overlay-title">
-          <strong>{formatRecordSymbol(record.symbol)} 分析</strong>
+          <strong>{formatRecordSymbol(record.symbol)}</strong>
+          <span className="analysis-records-period">{formatRecordInterval(record.interval)}</span>
           <em className={`analysis-records-side ${record.direction === "long" ? "is-long" : "is-short"}`}>
             {record.direction === "long" ? "做多" : "做空"}
           </em>
@@ -90,6 +94,10 @@ export default function AnalysisChartOverlay({
       {expanded && (
         <dl className="analysis-records-overlay-body">
           <div>
+            <dt>周期</dt>
+            <dd>{formatRecordInterval(record.interval)}</dd>
+          </div>
+          <div>
             <dt>方向</dt>
             <dd className={record.direction === "long" ? "is-long" : "is-short"}>
               {record.direction === "long" ? "做多" : "做空"}
@@ -119,6 +127,7 @@ export default function AnalysisChartOverlay({
       open={editing}
       symbols={symbols}
       defaultSymbol={symbol}
+      defaultInterval={defaultInterval}
       initialRecord={record}
       onClose={() => setEditing(false)}
       onSubmit={handleSave}

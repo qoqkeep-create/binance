@@ -1,8 +1,18 @@
 export type AnalysisDirection = "long" | "short";
 
+export const ANALYSIS_INTERVALS = [
+  { value: "5m", label: "5m" },
+  { value: "15m", label: "15m" },
+  { value: "1h", label: "1H" },
+  { value: "4h", label: "4H" },
+  { value: "1d", label: "1D" },
+  { value: "1w", label: "1W" },
+] as const;
+
 export interface AnalysisRecord {
   id: string;
   symbol: string;
+  interval: string;
   direction: AnalysisDirection;
   fibExpectation: string;
   keyLevel: string;
@@ -13,6 +23,7 @@ export interface AnalysisRecord {
 
 export interface AnalysisRecordDraft {
   symbol: string;
+  interval: string;
   direction: AnalysisDirection;
   fibExpectation: string;
   keyLevel: string;
@@ -37,6 +48,7 @@ export function sanitizeDecimalInput(raw: string): string {
 
 export function validateAnalysisDraft(draft: AnalysisRecordDraft): string | null {
   if (!draft.symbol.trim()) return "请选择币种";
+  if (!draft.interval.trim()) return "请选择周期";
   if (draft.direction !== "long" && draft.direction !== "short") return "请选择做多或做空";
   const fields: Array<[string, string]> = [
     ["斐波那契测量预期", draft.fibExpectation],
@@ -60,6 +72,7 @@ export function createAnalysisRecord(draft: AnalysisRecordDraft, now = new Date(
   return {
     id: `ar-${now.getTime()}-${rand}`,
     symbol: draft.symbol.trim().toUpperCase(),
+    interval: draft.interval.trim(),
     direction: draft.direction,
     fibExpectation: draft.fibExpectation.trim(),
     keyLevel: draft.keyLevel.trim(),
@@ -108,19 +121,31 @@ export function loadAnalysisRecords(scope?: string | number | null): AnalysisRec
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    const valid = parsed.filter(
-      (item): item is AnalysisRecord =>
-        Boolean(item)
-        && typeof item === "object"
-        && typeof (item as AnalysisRecord).id === "string"
-        && typeof (item as AnalysisRecord).symbol === "string"
-        && ((item as AnalysisRecord).direction === "long" || (item as AnalysisRecord).direction === "short")
-        && typeof (item as AnalysisRecord).fibExpectation === "string"
-        && typeof (item as AnalysisRecord).keyLevel === "string"
-        && typeof (item as AnalysisRecord).stopLoss === "string"
-        && typeof (item as AnalysisRecord).takeProfit === "string"
-        && typeof (item as AnalysisRecord).createdAt === "string",
-    );
+    const valid = parsed
+      .filter(
+        (item): item is Record<string, unknown> =>
+          Boolean(item)
+          && typeof item === "object"
+          && typeof (item as AnalysisRecord).id === "string"
+          && typeof (item as AnalysisRecord).symbol === "string"
+          && ((item as AnalysisRecord).direction === "long" || (item as AnalysisRecord).direction === "short")
+          && typeof (item as AnalysisRecord).fibExpectation === "string"
+          && typeof (item as AnalysisRecord).keyLevel === "string"
+          && typeof (item as AnalysisRecord).stopLoss === "string"
+          && typeof (item as AnalysisRecord).takeProfit === "string"
+          && typeof (item as AnalysisRecord).createdAt === "string",
+      )
+      .map((item) => ({
+        id: item.id as string,
+        symbol: item.symbol as string,
+        interval: typeof item.interval === "string" && item.interval.trim() ? item.interval.trim() : "1h",
+        direction: item.direction as AnalysisDirection,
+        fibExpectation: item.fibExpectation as string,
+        keyLevel: item.keyLevel as string,
+        stopLoss: item.stopLoss as string,
+        takeProfit: item.takeProfit as string,
+        createdAt: item.createdAt as string,
+      }));
     return dedupeBySymbol(valid);
   } catch {
     return [];
@@ -163,4 +188,9 @@ export function subscribeAnalysisRecords(
 
 export function formatRecordSymbol(symbol: string): string {
   return symbol.endsWith("USDT") ? `${symbol.slice(0, -4)}/USDT` : symbol;
+}
+
+export function formatRecordInterval(interval: string): string {
+  const found = ANALYSIS_INTERVALS.find((item) => item.value === interval);
+  return found ? found.label : interval.toUpperCase();
 }

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { ClipboardList, Pencil, Plus, Trash2, X } from "lucide-react";
 import {
+  formatRecordInterval,
   formatRecordSymbol,
   loadAnalysisRecords,
   saveAnalysisRecords,
@@ -16,6 +17,7 @@ import "./analysis-records.css";
 interface AnalysisRecordsButtonProps {
   symbols: ReadonlyArray<string>;
   defaultSymbol: string;
+  defaultInterval?: string;
   storageScope?: string | number | null;
 }
 
@@ -34,6 +36,7 @@ function formatRecordTime(iso: string): string {
 export default function AnalysisRecordsButton({
   symbols,
   defaultSymbol,
+  defaultInterval,
   storageScope,
 }: AnalysisRecordsButtonProps) {
   const [listOpen, setListOpen] = useState(false);
@@ -129,6 +132,7 @@ export default function AnalysisRecordsButton({
                   <li key={record.id} className="analysis-records-card">
                     <div className="analysis-records-card-top">
                       <span className="analysis-records-symbol">{formatRecordSymbol(record.symbol)}</span>
+                      <span className="analysis-records-period">{formatRecordInterval(record.interval)}</span>
                       <span className={`analysis-records-side ${record.direction === "long" ? "is-long" : "is-short"}`}>
                         {record.direction === "long" ? "做多" : "做空"}
                       </span>
@@ -186,6 +190,7 @@ export default function AnalysisRecordsButton({
       open={formOpen}
       symbols={symbols}
       defaultSymbol={defaultSymbol}
+      defaultInterval={defaultInterval}
       initialRecord={editingRecord}
       nested={listOpen}
       onClose={() => { setFormOpen(false); setEditingRecord(null); }}

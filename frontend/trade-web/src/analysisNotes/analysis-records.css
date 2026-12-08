@@ -150,6 +150,15 @@
   font: 700 13px var(--font-ui);
   color: var(--text);
 }
+.analysis-records-period {
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--muted);
+  font: 600 10px/1.2 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
 .analysis-records-side {
   padding: 2px 7px;
   border-radius: 4px;
@@ -340,6 +349,29 @@
 .analysis-records-field input:focus {
   outline: none;
   border-color: var(--action-bg);
+}
+
+.analysis-records-intervals {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+}
+.analysis-records-intervals button {
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--muted);
+  font: 600 11px var(--font-ui);
+}
+.analysis-records-intervals button:hover {
+  border-color: var(--line-bright);
+  color: var(--text);
+}
+.analysis-records-intervals button.active {
+  border-color: var(--action-bg);
+  background: color-mix(in srgb, var(--action-bg) 16%, transparent);
+  color: var(--green);
 }
 
 .analysis-records-direction {
