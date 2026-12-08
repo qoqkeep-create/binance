@@ -2537,3 +2537,9 @@ Web 静态版本 **`trade-web-20261201-signal-ema144-5c28919`** 已原子部署�
 源码提交 **`cf37219`**（已推送 GitHub `codex/integrated-ios`）。① 经只读排查 **47.80.22.243（首尔服务器）** 历史订单，确认此前 200U 止损加仓后亏 325U 的订单（ID=60 OGUSDT、ID=11 ETHUSDT）均为平台单（`origin=web`），根因是 `_reconcile_single_order_protection` 加仓后只替换数量未按止损额度重算收紧止损价；现已统一平台单与手动仓规则：仓位缩小时不重算止损价仅同步数量，仓位增大时按开仓时 `stop_loss_amount`＋最新均价＋最新总仓位重算止损价并只收紧不放宽，超额亏损统一触发紧急市价退出。② 保持 10 秒巡检周期不变，新增 `schedule_protection_retry`（锁忙跳过后 2 秒补跑一次）。③ 放开手动仓及绑定自动止盈策略单的一键保本：手动仓浮盈走 `move_external_stop_loss` 复用 `_protect` 幂等 journal，浮亏挂保本止盈单；策略单浮盈保留策略只移止损，浮亏前端弹窗提示并取消自动止盈策略后挂保本止盈单。
 
 同源部署与验收：首尔 **47.80.22.243（首尔服务器）** 后端发布 **`integrated-quick-cf37219`**（`/integrated/v1/health` database／migrations／scheduler 全 true，无迁移、未替换基础设施），Web 静态版本发布 **`trade-web-20261208-unified-be-cf37219`**（`ba.wow211.com` 与 `47.80.22.243` 双入口 `/integrated/market/` 的 `index.html`、`index-BGqjXFx5.css`、`index-D3a9hHCC.js` SHA-256 与本地构建逐字节一致）。本地 `frontend/trade-web` `npm test`、`npm run build`、隔离 SQLite `positions.tests`＋`positions.test_external_api`＋`trading.test_external_positions` 158 项全通过。未执行真实交易。
+
+## StochRSI 高低点与当前值虚线及圆角标签发布（2026-12-08，北京时间）
+
+源码提交 **`658a47a`**（已推送 GitHub `codex/integrated-ios`）。在 [indicatorPanes.ts](file:///Users/apple/work/TradeTools-Binance-iOS/frontend/trade-web/src/lib/indicatorPanes.ts) 中新增 StochRSI 副图 overlay（`computeStochLevels`、`layoutStochLabels`、`attachStochLevels`）：为当前可视区内的最近高点（紫色虚线＋紫色圆角框）、最近低点（灰色虚线＋灰色圆角框）与当前数值（浅紫色虚线＋浅紫色圆角框）绘制向右延伸至右侧标尺条左侧的水平虚线与圆角数值框，具备纵向防重叠与视窗边界拦截（K 线右移时标签始终停在右侧数字标尺左侧）。
+
+部署与验收：Web 静态版本 **`trade-web-20261208-stoch-levels-658a47a`** 已原子部署到 **47.80.22.243（首尔服务器）**，`nginx -t` 通过，`ba.wow211.com` 与 `47.80.22.243` 双入口 `/integrated/market/` 的 `index.html`、`index-BGqjXFx5.css`、`index-Dc8th3qy.js` SHA-256 与本地构建逐字节一致。本地 `frontend/trade-web` `npm test`（含新增 StochRSI 极值与标签防重叠测试）及 `npm run build` 通过。未执行真实交易。
