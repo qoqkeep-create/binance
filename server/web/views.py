@@ -1,3 +1,7 @@
+import logging
+import os
+from decimal import Decimal, InvalidOperation
+
 from django.db import transaction
 from django.utils import timezone
 from rest_framework.views import APIView
@@ -50,3 +54,57 @@ class WebSettingsView(APIView):
             row.version += 1
             row.save(update_fields=["settings", "version", "updated_at"])
         return ok(_payload(row))
+
+
+logger = logging.getLogger(__name__)
+DEFAULT_PLAN_ENTRY_ECHOBELL_URL = "https://hook.echobell.one/t/xfmu23scaz09stmilef4"
+
+
+class PlanEntryAlertView(APIView):
+    """Forward trade-plan entry price arrival alerts to EchoBell."""
+
+    def post(self, request):
+        payload = request_data_mapping(request)
+        if payload is None:
+            return fail("请求参数必须是对象")
+        symbol = str(payload.get("symbol") or "").strip().upper()
+        if not symbol:
+            return fail("symbol 不能为空")
+        raw_entry = str(payload.get("entry_price") or "").strip()
+        try:
+            entry_val = Decimal(raw_entry)
+        except (InvalidOperation, TypeError):
+            entry_val = Decimal("0")
+        if entry_val <= 0:
+            return fail("entry_price 必须大于 0")
+
+        direction = str(payload.get("direction") or "long").strip().lower()
+        side_label = "做空" if direction == "short" else "做多"
+        interval = str(payload.get("interval") or "").strip().upper() or "-"
+        current_price = str(payload.get("current_price") or "").strip() or raw_entry
+        stop_loss = str(payload.get("stop_loss") or "").strip() or "-"
+        take_profit = str(payload.get("take_profit") or "").strip() or "-"
+        display_symbol = f"{symbol[:-4]}/USDT" if symbol.endswith("USDT") else symbol
+
+        channel_url = os.getenv("PLAN_ENTRY_ECHOBELL_URL", "").strip() or DEFAULT_PLAN_ENTRY_ECHOBELL_URL
+        title = f"{display_symbol} 到达计划入场位 {raw_entry}"
+        body = (
+            f"方向：{side_label}｜周期：{interval}｜现价：{current_price}｜"
+            f"入场：{raw_entry}｜止损：{stop_loss}｜止盈：{take_profit}"
+        )
+        try:
+            from positions.profit_alerts import EchobellRejected, send_echobell
+
+            send_echobell({"title": title, "body": body}, channel_url=channel_url)
+        except EchobellRejected:
+            logger.warning("plan entry echobell rejected user=%s symbol=%s", getattr(request.user, "id", None), symbol)
+            return fail("EchoBell 通知被拒绝")
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "plan entry echobell failed user=%s symbol=%s err=%s",
+                getattr(request.user, "id", None),
+                symbol,
+                type(exc).__name__,
+            )
+            return fail("EchoBell 通知发送失败")
+        return ok({"sent": True, "symbol": symbol, "entry_price": raw_entry})

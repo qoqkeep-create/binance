@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
-import { ChevronDown, ChevronUp, ClipboardPaste, Eye, EyeOff, Pencil } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Bell, BellOff, ChevronDown, ChevronUp, ClipboardPaste, Eye, EyeOff, Pencil } from "lucide-react";
+import { getAccessToken } from "../lib/account";
 import { getCopiedPrice } from "../lib/priceClipboard";
+import { apiPath } from "../lib/runtime";
 import {
   ANALYSIS_INTERVALS,
   FIB_RATIO_OPTIONS,
@@ -9,11 +11,14 @@ import {
   formatRecordInterval,
   formatRecordSymbol,
   formatRiskReward,
+  hasReachedEntryPrice,
   loadAnalysisRecords,
+  markRecordNotified,
   parsePositivePrice,
   sanitizeDecimalInput,
   saveAnalysisRecords,
   subscribeAnalysisRecords,
+  toggleRecordNotify,
   upsertAnalysisRecord,
   validateAnalysisDraft,
   type AnalysisDirection,
@@ -32,6 +37,7 @@ interface AnalysisChartOverlayProps {
   symbol: string;
   defaultInterval?: string;
   storageScope?: string | number | null;
+  priceMap?: Record<string, number>;
   onPlanLinesChange?: (lines: PlanChartLines | null) => void;
 }
 
@@ -48,11 +54,15 @@ export default function AnalysisChartOverlay({
   symbol,
   defaultInterval,
   storageScope,
+  priceMap,
   onPlanLinesChange,
 }: AnalysisChartOverlayProps) {
   const [records, setRecords] = useState<AnalysisRecord[]>(() => loadAnalysisRecords(storageScope));
   const [mode, setMode] = useState<PanelMode>("collapsed");
   const [showLines, setShowLines] = useState(true);
+  const [pendingNotify, setPendingNotify] = useState(false);
+  const prevPricesRef = useRef<Record<string, number>>({});
+  const inFlightRef = useRef<Set<string>>(new Set());
 
   const [interval, setInterval] = useState("1h");
   const [direction, setDirection] = useState<AnalysisDirection>("long");
@@ -73,10 +83,66 @@ export default function AnalysisChartOverlay({
   // 切换币种时收起面板，避免编辑中的输入被行情 500ms 刷新重置。
   useEffect(() => {
     setMode("collapsed");
+    setPendingNotify(false);
     setError("");
   }, [symbol]);
 
   const record = findAnalysisRecord(records, symbol);
+  const notifyOn = record ? Boolean(record.notifyEnabled) : pendingNotify;
+
+  // 监控全部已开启铃铛通知且填了入场位的币种：价格到达计划入场位时自动发送 EchoBell 通知。
+  useEffect(() => {
+    if (!priceMap) return;
+    for (const item of records) {
+      const sym = item.symbol.toUpperCase();
+      const current = priceMap[sym];
+      if (typeof current !== "number" || !Number.isFinite(current) || current <= 0) continue;
+      const prev = prevPricesRef.current[sym] ?? null;
+      prevPricesRef.current[sym] = current;
+
+      if (!item.notifyEnabled) continue;
+      const target = parsePositivePrice(item.entryPrice);
+      if (target === null) continue;
+      if (item.notifiedEntryPrice === item.entryPrice) continue;
+      const flightKey = `${sym}:${item.entryPrice}`;
+      if (inFlightRef.current.has(flightKey)) continue;
+      if (!hasReachedEntryPrice(prev, current, target)) continue;
+
+      inFlightRef.current.add(flightKey);
+      const token = getAccessToken();
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        accept: "application/json",
+      };
+      if (token) headers.Authorization = `Bearer ${token}`;
+      void fetch(apiPath("/web/plan-entry-alert"), {
+        method: "POST",
+        headers,
+        credentials: "include",
+        body: JSON.stringify({
+          symbol: sym,
+          direction: item.direction,
+          interval: item.interval,
+          entry_price: item.entryPrice,
+          current_price: String(current),
+          stop_loss: item.stopLoss,
+          take_profit: item.takeProfit,
+        }),
+      })
+        .then((res) => {
+          if (!res.ok) return;
+          const updated = markRecordNotified(loadAnalysisRecords(storageScope), sym, item.entryPrice);
+          setRecords(updated);
+          saveAnalysisRecords(updated, storageScope);
+        })
+        .catch(() => {
+          // 通知发送失败不中断行情界面
+        })
+        .finally(() => {
+          inFlightRef.current.delete(flightKey);
+        });
+    }
+  }, [priceMap, records, storageScope]);
 
   // 将计划入场位、计划止损位、计划止盈位同步给 K 线图绘制三条紫色实线（受眼睛开关控制）。
   const activeEntry = showLines ? (mode === "edit" ? parsePositivePrice(entryPrice) : parsePositivePrice(record?.entryPrice)) : null;
@@ -163,6 +229,16 @@ export default function AnalysisChartOverlay({
     setMode("collapsed");
   }
 
+  function toggleNotify() {
+    if (record) {
+      const next = toggleRecordNotify(loadAnalysisRecords(storageScope), symbol);
+      setRecords(next);
+      saveAnalysisRecords(next, storageScope);
+      return;
+    }
+    setPendingNotify((enabled) => !enabled);
+  }
+
   function handleSave() {
     const draft: AnalysisRecordDraft = {
       symbol,
@@ -179,9 +255,10 @@ export default function AnalysisChartOverlay({
       setError(validationError);
       return;
     }
-    const next = upsertAnalysisRecord(loadAnalysisRecords(storageScope), draft);
+    const next = upsertAnalysisRecord(loadAnalysisRecords(storageScope), draft, new Date(), pendingNotify);
     setRecords(next);
     saveAnalysisRecords(next, storageScope);
+    setPendingNotify(false);
     setError("");
     setMode("view");
   }
@@ -207,6 +284,16 @@ export default function AnalysisChartOverlay({
           )}
         </span>
         <div className="analysis-records-overlay-actions">
+          <button
+            type="button"
+            className={`analysis-records-overlay-btn${notifyOn ? " active" : ""}`}
+            aria-label={notifyOn ? "关闭入场位通知" : "开启入场位通知"}
+            aria-pressed={notifyOn}
+            title={notifyOn ? "已开启入场位 EchoBell 通知，点击关闭" : "开启入场位 EchoBell 通知"}
+            onClick={toggleNotify}
+          >
+            {notifyOn ? <Bell size={12} aria-hidden="true" /> : <BellOff size={12} aria-hidden="true" />}
+          </button>
           <button
             type="button"
             className={`analysis-records-overlay-btn${showLines ? " active" : ""}`}

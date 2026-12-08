@@ -7,7 +7,10 @@ import {
   formatRecordInterval,
   formatRecordSymbol,
   formatRiskReward,
+  hasReachedEntryPrice,
+  markRecordNotified,
   sanitizeDecimalInput,
+  toggleRecordNotify,
   upsertAnalysisRecord,
   validateAnalysisDraft,
 } from "../src/analysisNotes/analysisRecords.js";
@@ -109,6 +112,33 @@ assert(
   && updatedBtc.fibExpectation === "0.382"
   && updatedBtc.direction === "short",
   "upsert must overwrite existing symbol record in place",
+);
+
+// 入场位到达检测与通知去重逻辑
+assert(hasReachedEntryPrice(96000, 95000, 95000) === true, "falling across entry must trigger");
+assert(hasReachedEntryPrice(94000, 95200, 95000) === true, "rising across entry must trigger");
+assert(hasReachedEntryPrice(null, 95000, 95000) === true, "exact match must trigger");
+assert(hasReachedEntryPrice(96000, 95500, 95000) === false, "not yet reached must not trigger");
+assert(hasReachedEntryPrice(null, 96000, 95000) === false, "initial price away from entry must not trigger");
+
+let notifyList = toggleRecordNotify(list, "BTCUSDT");
+assert(findAnalysisRecord(notifyList, "BTCUSDT")?.notifyEnabled === true, "toggle must enable notify");
+notifyList = markRecordNotified(notifyList, "BTCUSDT", "96500");
+assert(findAnalysisRecord(notifyList, "BTCUSDT")?.notifiedEntryPrice === "96500", "markRecordNotified must persist entry");
+notifyList = upsertAnalysisRecord(notifyList, {
+  symbol: "BTCUSDT",
+  interval: "4h",
+  direction: "short",
+  entryPrice: "97000",
+  fibExpectation: "0.382",
+  keyLevel: "97500",
+  stopLoss: "99000",
+  takeProfit: "91000",
+});
+assert(
+  findAnalysisRecord(notifyList, "BTCUSDT")?.notifyEnabled === true
+  && findAnalysisRecord(notifyList, "BTCUSDT")?.notifiedEntryPrice === "",
+  "updating entryPrice must preserve notifyEnabled and reset notifiedEntryPrice",
 );
 
 console.log("analysisRecords: validation, normalization and storage scope tests passed");

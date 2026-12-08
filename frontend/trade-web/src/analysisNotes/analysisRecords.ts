@@ -31,6 +31,8 @@ export interface AnalysisRecord {
   keyLevel: string;
   stopLoss: string;
   takeProfit: string;
+  notifyEnabled?: boolean;
+  notifiedEntryPrice?: string;
   createdAt: string;
 }
 
@@ -125,16 +127,70 @@ export function createAnalysisRecord(draft: AnalysisRecordDraft, now = new Date(
   };
 }
 
+/** 判断实时价格是否到达或跨越了计划入场位。 */
+export function hasReachedEntryPrice(
+  prevPrice: number | null,
+  currentPrice: number,
+  entryPrice: number,
+): boolean {
+  if (!Number.isFinite(currentPrice) || currentPrice <= 0 || !Number.isFinite(entryPrice) || entryPrice <= 0) {
+    return false;
+  }
+  if (Math.abs(currentPrice - entryPrice) <= 1e-12) return true;
+  if (prevPrice === null || !Number.isFinite(prevPrice) || prevPrice <= 0) return false;
+  return (prevPrice > entryPrice && currentPrice <= entryPrice)
+    || (prevPrice < entryPrice && currentPrice >= entryPrice);
+}
+
 /** 每个币种只保留一条分析记录；同币种再次录入或编辑时直接覆盖更新。 */
 export function upsertAnalysisRecord(
   records: ReadonlyArray<AnalysisRecord>,
   draft: AnalysisRecordDraft,
   now = new Date(),
+  defaultNotifyEnabled = false,
 ): AnalysisRecord[] {
   const created = createAnalysisRecord(draft, now);
   const existing = records.find((item) => item.symbol.toUpperCase() === created.symbol);
-  const nextRecord: AnalysisRecord = existing ? { ...created, id: existing.id } : created;
+  const notifyEnabled = existing ? Boolean(existing.notifyEnabled) : defaultNotifyEnabled;
+  const entryChanged = !existing || existing.entryPrice !== created.entryPrice;
+  const nextRecord: AnalysisRecord = existing
+    ? {
+      ...created,
+      id: existing.id,
+      notifyEnabled,
+      notifiedEntryPrice: entryChanged ? "" : (existing.notifiedEntryPrice ?? ""),
+    }
+    : { ...created, notifyEnabled, notifiedEntryPrice: "" };
   return [nextRecord, ...records.filter((item) => item.symbol.toUpperCase() !== created.symbol)];
+}
+
+export function toggleRecordNotify(
+  records: ReadonlyArray<AnalysisRecord>,
+  symbol: string,
+): AnalysisRecord[] {
+  const target = symbol.trim().toUpperCase();
+  return records.map((item) => {
+    if (item.symbol.toUpperCase() !== target) return item;
+    const nextEnabled = !item.notifyEnabled;
+    return {
+      ...item,
+      notifyEnabled: nextEnabled,
+      notifiedEntryPrice: nextEnabled ? "" : (item.notifiedEntryPrice ?? ""),
+    };
+  });
+}
+
+export function markRecordNotified(
+  records: ReadonlyArray<AnalysisRecord>,
+  symbol: string,
+  entryPrice: string,
+): AnalysisRecord[] {
+  const target = symbol.trim().toUpperCase();
+  return records.map((item) =>
+    item.symbol.toUpperCase() === target
+      ? { ...item, notifiedEntryPrice: entryPrice }
+      : item,
+  );
 }
 
 export function findAnalysisRecord(
@@ -188,6 +244,8 @@ export function loadAnalysisRecords(scope?: string | number | null): AnalysisRec
         keyLevel: item.keyLevel as string,
         stopLoss: item.stopLoss as string,
         takeProfit: item.takeProfit as string,
+        notifyEnabled: Boolean(item.notifyEnabled),
+        notifiedEntryPrice: typeof item.notifiedEntryPrice === "string" ? item.notifiedEntryPrice : "",
         createdAt: item.createdAt as string,
       }));
     return dedupeBySymbol(valid);
