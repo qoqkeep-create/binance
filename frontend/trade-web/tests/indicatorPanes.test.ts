@@ -111,38 +111,16 @@ assert(layout[1].getStretchFactor() === 18, "regular updates must preserve a use
 select();
 console.log("indicator panes: eight combinations, order, removal and remount passed");
 
-// StochRSI level calculation (high since latest golden cross, low since latest death cross) & label layout checks.
+// StochRSI level calculation (current value only) & label layout checks.
 const kSample = [
-  { time: 1 as never, value: 98.0 }, // early high before later crosses
+  { time: 1 as never, value: 98.0 },
   { time: 2 as never, value: 80.0 },
-  { time: 3 as never, value: 30.0 }, // death cross (k drops below d)
-  { time: 4 as never, value: 12.5 }, // low after death cross #1
-  { time: 5 as never, value: 45.0 }, // golden cross #1 (k rises above d)
-  { time: 6 as never, value: 78.0 }, // high after golden cross #1
-  { time: 7 as never, value: 40.0 }, // death cross #2
-  { time: 8 as never, value: 0.6 },  // low after latest death cross
-  { time: 9 as never, value: 14.0 }, // golden cross #2 (latest golden cross)
+  { time: 3 as never, value: 14.0 },
+  { time: 4 as never, value: null },
 ];
-const dSample = [
-  { time: 1 as never, value: 90.0 },
-  { time: 2 as never, value: 85.0 },
-  { time: 3 as never, value: 50.0 },
-  { time: 4 as never, value: 25.0 },
-  { time: 5 as never, value: 35.0 },
-  { time: 6 as never, value: 65.0 },
-  { time: 7 as never, value: 55.0 },
-  { time: 8 as never, value: 10.0 },
-  { time: 9 as never, value: 8.0 },
-];
-const crossLevels = computeStochLevels(kSample, dSample);
-assert(crossLevels.high?.value === 14.0 && crossLevels.high.time === (9 as never), "high must come from latest golden cross onward");
-assert(crossLevels.low?.value === 0.6 && crossLevels.low.time === (8 as never), "low must come from latest death cross onward");
-assert(crossLevels.current?.value === 14.0 && crossLevels.current.time === (9 as never), "current must pick latest valid point");
-
-// Before golden cross #2 (at index 7..8), high should be 78.0 (after golden cross #1, not the ancient 98.0)
-const beforeSecondGolden = computeStochLevels(kSample.slice(0, 8), dSample.slice(0, 8));
-assert(beforeSecondGolden.high?.value === 78.0 && beforeSecondGolden.high.time === (6 as never), "high must ignore peaks before latest golden cross");
-assert(beforeSecondGolden.low?.value === 0.6 && beforeSecondGolden.low.time === (8 as never), "low must track minimum after latest death cross");
+const currentLevels = computeStochLevels(kSample);
+assert(currentLevels.current?.value === 14.0 && currentLevels.current.time === (3 as never), "current must pick latest valid point");
+assert(computeStochLevels([]).current === null, "empty series must yield null current");
 
 const laid = layoutStochLabels(
   [{ id: "a", targetY: 10 }, { id: "b", targetY: 12 }, { id: "c", targetY: 98 }],

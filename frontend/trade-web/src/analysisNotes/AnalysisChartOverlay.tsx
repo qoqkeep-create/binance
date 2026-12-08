@@ -49,7 +49,7 @@ function normalizeInterval(interval?: string): string {
   return "1h";
 }
 
-/** K 线图右上角独立交易计划卡片：每币种保留一条，支持内联展开查看、内联编辑、清空、眼睛开关控制三条紫色计划线与盈亏比计算。 */
+/** K 线图右上角独立交易计划卡片：每币种保留一条，支持内联展开查看、内联编辑、清空、眼睛开关控制计划线与盈亏比计算。 */
 export default function AnalysisChartOverlay({
   symbol,
   defaultInterval,
@@ -225,6 +225,7 @@ export default function AnalysisChartOverlay({
     setKeyLevel("");
     setStopLoss("");
     setTakeProfit("");
+    setPendingNotify(false);
     setError("");
     setMode("collapsed");
   }
@@ -276,7 +277,7 @@ export default function AnalysisChartOverlay({
             <>
               <span className="analysis-records-period">{formatRecordInterval(record.interval)}</span>
               <em className={`analysis-records-side ${record.direction === "long" ? "is-long" : "is-short"}`}>
-                {record.direction === "long" ? "做多" : "做空"}
+                {record.direction === "long" ? "多" : "空"}
               </em>
             </>
           ) : (
@@ -336,8 +337,10 @@ export default function AnalysisChartOverlay({
             </div>
             <div>
               <dt>方向</dt>
-              <dd className={record.direction === "long" ? "is-long" : "is-short"}>
-                {record.direction === "long" ? "做多" : "做空"}
+              <dd>
+                <span className={`analysis-records-side ${record.direction === "long" ? "is-long" : "is-short"}`}>
+                  {record.direction === "long" ? "多" : "空"}
+                </span>
               </dd>
             </div>
             <div>
@@ -407,7 +410,7 @@ export default function AnalysisChartOverlay({
                 aria-pressed={direction === "long"}
                 onClick={() => { setDirection("long"); setError(""); }}
               >
-                做多
+                多
               </button>
               <button
                 type="button"
@@ -415,7 +418,7 @@ export default function AnalysisChartOverlay({
                 aria-pressed={direction === "short"}
                 onClick={() => { setDirection("short"); setError(""); }}
               >
-                做空
+                空
               </button>
             </div>
           </div>

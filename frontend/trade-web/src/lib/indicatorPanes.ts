@@ -1,5 +1,5 @@
 import { LineSeries, type IChartApi, type IPrimitivePaneRenderer, type IPrimitivePaneView, type ISeriesApi, type ISeriesPrimitive, type Time, type WhitespaceData } from "lightweight-charts";
-import type { IndicatorSettings } from "./indicatorSettings";
+import { BRAND_GREEN, type IndicatorSettings } from "./indicatorSettings.js";
 import { createMacdHistogramView, type MacdBarPoint, type MacdHistogramConfig } from "./macdHistogram.js";
 
 type Line = ISeriesApi<"Line">;
@@ -28,68 +28,19 @@ export interface StochLevelPoint {
 }
 
 export interface StochLevels {
-  high: StochLevelPoint | null;
-  low: StochLevelPoint | null;
   current: StochLevelPoint | null;
 }
 
 export function computeStochLevels(
   kData: ReadonlyArray<{ time: Time; value?: number | null }>,
-  dData?: ReadonlyArray<{ time: Time; value?: number | null }>,
 ): StochLevels {
-  let current: StochLevelPoint | null = null;
   for (let i = kData.length - 1; i >= 0; i--) {
     const val = kData[i]?.value;
     if (typeof val === "number" && Number.isFinite(val)) {
-      current = { time: kData[i].time, value: val };
-      break;
+      return { current: { time: kData[i].time, value: val } };
     }
   }
-  if (!kData.length) return { high: null, low: null, current: null };
-
-  // 按时间对齐 %D 数值，定位最近一次金叉（%K 上穿 %D）与最近一次死叉（%K 下穿 %D）。
-  const dByTime = new Map<Time, number>();
-  if (dData) {
-    for (const item of dData) {
-      if (item && typeof item.value === "number" && Number.isFinite(item.value)) {
-        dByTime.set(item.time, item.value);
-      }
-    }
-  }
-
-  let lastGoldenIdx = -1;
-  let lastDeathIdx = -1;
-  let prevK: number | null = null;
-  let prevD: number | null = null;
-  for (let i = 0; i < kData.length; i++) {
-    const kVal = kData[i]?.value;
-    const dVal = dByTime.get(kData[i]?.time);
-    if (typeof kVal !== "number" || !Number.isFinite(kVal) || typeof dVal !== "number") continue;
-    if (prevK !== null && prevD !== null) {
-      if (prevK <= prevD && kVal > dVal) lastGoldenIdx = i;
-      if (prevK >= prevD && kVal < dVal) lastDeathIdx = i;
-    }
-    prevK = kVal;
-    prevD = dVal;
-  }
-
-  const highStart = lastGoldenIdx >= 0 ? lastGoldenIdx : 0;
-  let high: StochLevelPoint | null = null;
-  for (let i = highStart; i < kData.length; i++) {
-    const item = kData[i];
-    if (!item || typeof item.value !== "number" || !Number.isFinite(item.value)) continue;
-    if (!high || item.value >= high.value) high = { time: item.time, value: item.value };
-  }
-
-  const lowStart = lastDeathIdx >= 0 ? lastDeathIdx : 0;
-  let low: StochLevelPoint | null = null;
-  for (let i = lowStart; i < kData.length; i++) {
-    const item = kData[i];
-    if (!item || typeof item.value !== "number" || !Number.isFinite(item.value)) continue;
-    if (!low || item.value <= low.value) low = { time: item.time, value: item.value };
-  }
-
-  return { high, low, current };
+  return { current: null };
 }
 
 export function layoutStochLabels<T extends { targetY: number }>(
@@ -172,46 +123,28 @@ function attachStochBand(series: Line) {
   (series as Partial<Line>).attachPrimitive?.({ paneViews: () => [view] } as ISeriesPrimitive<Time>);
 }
 
-function attachStochLevels(chart: IChartApi, dSeries: Line, kSeries: Line) {
+function attachStochLevels(chart: IChartApi, kSeries: Line) {
   const renderer: IPrimitivePaneRenderer = {
     draw(target) {
       const rawK = typeof kSeries.data === "function" ? kSeries.data() : [];
       if (!rawK.length) return;
-      const rawD = typeof dSeries.data === "function" ? dSeries.data() : [];
       const timeScale = typeof chart.timeScale === "function" ? chart.timeScale() : null;
       const levels = computeStochLevels(
         rawK as ReadonlyArray<{ time: Time; value?: number | null }>,
-        rawD as ReadonlyArray<{ time: Time; value?: number | null }>,
       );
+      if (!levels.current) return;
       const isLightTheme =
         typeof document !== "undefined" && document.documentElement?.dataset?.theme === "light";
       const specs = [
-        levels.high && {
-          point: levels.high,
-          label: `高 ${levels.high.value.toFixed(1)}`,
-          lineColor: "#8B5CF6",
-          borderColor: "#8B5CF6",
-          bgColor: isLightTheme ? "rgba(124, 58, 237, 0.14)" : "rgba(124, 58, 237, 0.22)",
-          textColor: isLightTheme ? "#6D28D9" : "#DDD6FE",
-        },
-        levels.low && {
-          point: levels.low,
-          label: `低 ${levels.low.value.toFixed(1)}`,
-          lineColor: "#787B86",
-          borderColor: "#787B86",
-          bgColor: isLightTheme ? "rgba(107, 114, 128, 0.14)" : "rgba(107, 114, 128, 0.22)",
-          textColor: isLightTheme ? "#4B5563" : "#D1D5DB",
-        },
-        levels.current && {
+        {
           point: levels.current,
           label: `现 ${levels.current.value.toFixed(1)}`,
-          lineColor: isLightTheme ? "#A78BFA" : "#C4B5FD",
-          borderColor: isLightTheme ? "#A78BFA" : "#C4B5FD",
-          bgColor: isLightTheme ? "rgba(167, 139, 250, 0.14)" : "rgba(196, 181, 253, 0.18)",
-          textColor: isLightTheme ? "#7C3AED" : "#EDE9FE",
+          lineColor: BRAND_GREEN,
+          borderColor: BRAND_GREEN,
+          bgColor: isLightTheme ? "rgba(0, 168, 143, 0.14)" : "rgba(0, 168, 143, 0.18)",
+          textColor: isLightTheme ? "#007A68" : BRAND_GREEN,
         },
-      ].filter((item): item is NonNullable<typeof item> => Boolean(item));
-      if (!specs.length) return;
+      ];
 
       target.useMediaCoordinateSpace(({ context, mediaSize }) => {
         if (mediaSize.width <= 0 || mediaSize.height <= 0) return;
@@ -237,7 +170,7 @@ function attachStochLevels(chart: IChartApi, dSeries: Line, kSeries: Line) {
         const laidOut = layoutStochLabels(positioned, mediaSize.height, boxHeight, 2, minTop);
         const boxRight = mediaSize.width - rightMargin;
         const maxTextWidth = Math.max(
-          context.measureText("高 100.0").width,
+          context.measureText("现 100.0").width,
           ...laidOut.map((item) => context.measureText(item.label).width),
         );
         const uniformBoxWidth = Math.ceil(maxTextWidth + paddingX * 2);
@@ -314,7 +247,7 @@ export function syncIndicatorPanes(chart: IChartApi, panes: IndicatorPanes, sett
     const d = chart.addSeries(LineSeries, oscillatorOptions, index);
     const k = chart.addSeries(LineSeries, oscillatorOptions, index);
     attachStochBand(d);
-    attachStochLevels(chart, d, k);
+    attachStochLevels(chart, k);
     panes.stoch = { d, k };
   }
   if (settings.kdj.enabled && !panes.kdj) {

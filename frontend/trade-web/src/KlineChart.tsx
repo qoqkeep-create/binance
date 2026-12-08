@@ -1431,7 +1431,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     });
   }
 
-  // 计划入场位 / 计划止损位 / 计划止盈位三条紫色实线（由独立交易计划模块通过 planLines 驱动）。
+  // 计划入场位（紫色）与计划止损位 / 计划止盈位（当前风格绿）实线与右轴底框（由独立交易计划模块通过 planLines 驱动）。
   useEffect(() => {
     const series = candleRef.current;
     if (!series) return;
@@ -1440,17 +1440,19 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
     }
     planLinesRef.current = [];
     if (planLines) {
-      const specs: Array<[number | null, string]> = [
-        [planLines.entry, "计划入场位"],
-        [planLines.stopLoss, "计划止损位"],
-        [planLines.takeProfit, "计划止盈位"],
+      const specs: Array<[number | null, string, string]> = [
+        [planLines.entry, "计划入场位", "#8B5CF6"],
+        [planLines.stopLoss, "计划止损位", BRAND_GREEN],
+        [planLines.takeProfit, "计划止盈位", BRAND_GREEN],
       ];
-      for (const [price, title] of specs) {
+      for (const [price, title, color] of specs) {
         if (price !== null && Number.isFinite(price) && price > 0) {
           planLinesRef.current.push(
             series.createPriceLine({
               price,
-              color: "#8B5CF6",
+              color,
+              axisLabelColor: color,
+              axisLabelTextColor: tradeAxisTextColor(color),
               lineWidth: 1,
               lineStyle: LineStyle.Solid,
               axisLabelVisible: true,

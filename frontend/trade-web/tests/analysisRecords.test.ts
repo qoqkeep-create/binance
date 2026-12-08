@@ -80,6 +80,7 @@ const record = createAnalysisRecord(
 );
 
 assert(record.symbol === "BTCUSDT" && record.entryPrice === "95000" && record.fibExpectation === "0.618", "created record fields must be stored");
+assert(record.notifyEnabled === false, "new analysis record must default notifyEnabled to false");
 
 // 每个币种只保留一条记录：同币种再次写入时覆盖旧记录并保留原 id。
 let list = upsertAnalysisRecord([], {

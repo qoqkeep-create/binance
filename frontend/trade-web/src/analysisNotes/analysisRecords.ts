@@ -123,6 +123,8 @@ export function createAnalysisRecord(draft: AnalysisRecordDraft, now = new Date(
     keyLevel: draft.keyLevel.trim(),
     stopLoss: draft.stopLoss.trim(),
     takeProfit: draft.takeProfit.trim(),
+    notifyEnabled: false,
+    notifiedEntryPrice: "",
     createdAt: now.toISOString(),
   };
 }
