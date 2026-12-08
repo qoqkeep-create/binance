@@ -12,7 +12,7 @@ try {
     "--target", "ES2020", "--module", "ESNext", "--moduleResolution", "Bundler",
     "--lib", "ES2020,DOM", "--skipLibCheck", "--outDir", output,
     "tests/indicatorPanes.test.ts",
-    "tests/contractAnalysis.test.ts", "tests/analysisIndicators.test.ts", "tests/chartIndicators.test.ts", "tests/chartPointer.test.ts", "tests/accountPreferences.test.ts", "tests/networkReliability.test.ts", "tests/candleMerge.test.ts", "tests/priceFormat.test.ts", "tests/positionTools.test.ts", "tests/positionPnl.test.ts", "tests/colorFormat.test.ts", "tests/marketWatchlist.test.ts", "tests/signals.test.ts", "tests/marketRanking.test.ts", "tests/signalConfig.test.ts", "tests/signalMarkerView.test.ts", "tests/signalFocus.test.ts", "tests/signalNotifications.test.ts", "tests/capitalSweep.test.ts", "tests/entryIndicatorGuard.test.ts",
+    "tests/contractAnalysis.test.ts", "tests/analysisIndicators.test.ts", "tests/chartIndicators.test.ts", "tests/chartPointer.test.ts", "tests/accountPreferences.test.ts", "tests/networkReliability.test.ts", "tests/candleMerge.test.ts", "tests/priceFormat.test.ts", "tests/positionTools.test.ts", "tests/fibTools.test.ts", "tests/positionPnl.test.ts", "tests/colorFormat.test.ts", "tests/marketWatchlist.test.ts", "tests/signals.test.ts", "tests/marketRanking.test.ts", "tests/signalConfig.test.ts", "tests/signalMarkerView.test.ts", "tests/signalFocus.test.ts", "tests/signalNotifications.test.ts", "tests/capitalSweep.test.ts", "tests/entryIndicatorGuard.test.ts",
   ], { cwd: root, stdio: "inherit" });
   writeFileSync(join(output, "package.json"), '{"type":"module"}');
   symlinkSync(join(root, "node_modules"), join(output, "node_modules"), "dir");
@@ -27,6 +27,7 @@ try {
   execFileSync(process.execPath, [join(output, "tests/priceFormat.test.js")], { stdio: "inherit" });
   execFileSync(process.execPath, [join(output, "tests/positionPnl.test.js")], { stdio: "inherit" });
   execFileSync(process.execPath, [join(output, "tests/positionTools.test.js")], { stdio: "inherit" });
+  execFileSync(process.execPath, [join(output, "tests/fibTools.test.js")], { stdio: "inherit" });
   execFileSync(process.execPath, [join(output, "tests/colorFormat.test.js")], { stdio: "inherit" });
   execFileSync(process.execPath, [join(output, "tests/marketWatchlist.test.js")], { stdio: "inherit" });
   execFileSync(process.execPath, [join(output, "tests/marketRanking.test.js")], { stdio: "inherit" });

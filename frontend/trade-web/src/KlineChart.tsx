@@ -259,6 +259,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   const [axisW, setAxisW] = useState(0);
   const [activePositionTool, setActivePositionTool] = useState<PositionDirection | null>(null);
   const [activeLineTool, setActiveLineTool] = useState<ChartLineOrientation | null>(null);
+  const [activeFibTool, setActiveFibTool] = useState(false);
   const [clearToolsTick, setClearToolsTick] = useState(0);
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
   const viewModeRef = useRef<"auto" | "manual">("auto");
@@ -1439,13 +1440,24 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
           </div>
           <span className="divider" aria-hidden="true" />
           <div className="chart-tool-group" role="group" aria-label="划线工具">
-            <button type="button" className={`position-tool-trigger long ${activePositionTool === "long" ? "is-active" : ""}`} aria-label="多头测量" title="多头测量" aria-pressed={activePositionTool === "long"} disabled={status !== "ready"} onClick={() => { setActiveLineTool(null); setActivePositionTool((current) => current === "long" ? null : "long"); }}><TrendingUp size={16} /></button>
+            <button type="button" className={`position-tool-trigger long ${activePositionTool === "long" ? "is-active" : ""}`} aria-label="多头测量" title="多头测量" aria-pressed={activePositionTool === "long"} disabled={status !== "ready"} onClick={() => { setActiveLineTool(null); setActiveFibTool(false); setActivePositionTool((current) => current === "long" ? null : "long"); }}><TrendingUp size={16} /></button>
             <span className="tool-sep" aria-hidden="true" />
-            <button type="button" className={`position-tool-trigger short ${activePositionTool === "short" ? "is-active" : ""}`} aria-label="空头测量" title="空头测量" aria-pressed={activePositionTool === "short"} disabled={status !== "ready"} onClick={() => { setActiveLineTool(null); setActivePositionTool((current) => current === "short" ? null : "short"); }}><TrendingDown size={16} /></button>
+            <button type="button" className={`position-tool-trigger short ${activePositionTool === "short" ? "is-active" : ""}`} aria-label="空头测量" title="空头测量" aria-pressed={activePositionTool === "short"} disabled={status !== "ready"} onClick={() => { setActiveLineTool(null); setActiveFibTool(false); setActivePositionTool((current) => current === "short" ? null : "short"); }}><TrendingDown size={16} /></button>
             <span className="tool-sep" aria-hidden="true" />
-            <button type="button" className={`position-tool-trigger guide-line ${activeLineTool === "horizontal" ? "is-active" : ""}`} aria-label="横线工具" title="横线工具" aria-pressed={activeLineTool === "horizontal"} disabled={status !== "ready"} onClick={() => { setActivePositionTool(null); setActiveLineTool((current) => current === "horizontal" ? null : "horizontal"); }}><Minus size={16} /></button>
+            <button type="button" className={`position-tool-trigger guide-line ${activeLineTool === "horizontal" ? "is-active" : ""}`} aria-label="横线工具" title="横线工具" aria-pressed={activeLineTool === "horizontal"} disabled={status !== "ready"} onClick={() => { setActivePositionTool(null); setActiveFibTool(false); setActiveLineTool((current) => current === "horizontal" ? null : "horizontal"); }}><Minus size={16} /></button>
             <span className="tool-sep" aria-hidden="true" />
-            <button type="button" className={`position-tool-trigger guide-line ${activeLineTool === "vertical" ? "is-active" : ""}`} aria-label="竖线工具" title="竖线工具" aria-pressed={activeLineTool === "vertical"} disabled={status !== "ready"} onClick={() => { setActivePositionTool(null); setActiveLineTool((current) => current === "vertical" ? null : "vertical"); }}><MoveVertical size={16} /></button>
+            <button type="button" className={`position-tool-trigger guide-line ${activeLineTool === "vertical" ? "is-active" : ""}`} aria-label="竖线工具" title="竖线工具" aria-pressed={activeLineTool === "vertical"} disabled={status !== "ready"} onClick={() => { setActivePositionTool(null); setActiveFibTool(false); setActiveLineTool((current) => current === "vertical" ? null : "vertical"); }}><MoveVertical size={16} /></button>
+            <span className="tool-sep" aria-hidden="true" />
+            <button type="button" className={`position-tool-trigger fib ${activeFibTool ? "is-active" : ""}`} aria-label="斐波那契回撤" title="斐波那契回撤" aria-pressed={activeFibTool} disabled={status !== "ready"} onClick={() => { setActivePositionTool(null); setActiveLineTool(null); setActiveFibTool((current) => !current); }}>
+              <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
+                <line x1="2" y1="3.5" x2="16" y2="3.5" />
+                <line x1="2" y1="7.2" x2="16" y2="7.2" />
+                <line x1="2" y1="10.8" x2="16" y2="10.8" />
+                <line x1="2" y1="14.5" x2="16" y2="14.5" />
+                <circle cx="5.2" cy="3.5" r="1.4" fill="currentColor" />
+                <circle cx="12.8" cy="14.5" r="1.4" fill="currentColor" />
+              </svg>
+            </button>
             <span className="tool-sep" aria-hidden="true" />
             <button type="button" className="chart-tool-clear" aria-label="一键清除所有划线工具" title="一键清除所有划线工具" disabled={status !== "ready"} onClick={() => setClearConfirmOpen(true)}><svg width="16" height="16" viewBox="0 0 1024 1024" aria-hidden="true"><path d="M448 448H224a32 32 0 0 0-32 32v64a32 32 0 0 0 32 32h576a32 32 0 0 0 32-32v-64a32 32 0 0 0-32-32h-224V160a32 32 0 0 0-32-32h-64a32 32 0 0 0-32 32v288z m-64-64V128a64 64 0 0 1 64-64h128a64 64 0 0 1 64 64v256h192a64 64 0 0 1 64 64v128a64 64 0 0 1-64 64v256a64 64 0 0 1-64 64H256a64 64 0 0 1-64-64v-256a64 64 0 0 1-64-64v-128a64 64 0 0 1 64-64h192z m384 256H256v224a32 32 0 0 0 32 32h448a32 32 0 0 0 32-32v-224z m-96 64a32 32 0 0 1 32 32v160h-64v-160a32 32 0 0 1 32-32z m-128 64a32 32 0 0 1 32 32v96h-64v-96a32 32 0 0 1 32-32z m-128 64a32 32 0 0 1 32 32v32h-64v-32a32 32 0 0 1 32-32z" fill="currentColor" /></svg></button>
           </div>
@@ -1478,7 +1490,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
         </div>}
       </div>
       {tradeDrawer}
-      <div className={`kline-stage${activePositionTool || activeLineTool ? " is-drawing" : ""}`} data-chart-theme={theme} style={{ "--position-tool-main-height": mainPaneHeight > 0 ? `${mainPaneHeight}px` : "100%" } as CSSProperties}>
+      <div className={`kline-stage${activePositionTool || activeLineTool || activeFibTool ? " is-drawing" : ""}`} data-chart-theme={theme} style={{ "--position-tool-main-height": mainPaneHeight > 0 ? `${mainPaneHeight}px` : "100%" } as CSSProperties}>
         <div className="kline-symbol" aria-hidden="true"><strong>{symbol.replace(/USDT$/, "")}<span>/USDT</span></strong></div>
         {status === "loading" && <div className="kline-loading" role="status" aria-label="K 线加载中"><span className="kline-bars" aria-hidden="true"><i /><i /><i /><i /></span></div>}
         {status === "ready" && signalFocusStatus !== "idle" && <div className="chart-widget-notice" role="status">
@@ -1500,7 +1512,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
             <button type="button" onClick={() => { void copyCurrentPrice(); setClickMenu(null); }}>复制当前价格</button>
         </div>}
         <button type="button" className={`view-mode ${viewMode === "auto" ? "active" : ""}`} style={{ "--view-mode-axis-width": `${axisW || 70}px` } as CSSProperties} aria-pressed={viewMode === "auto"} title={viewMode === "auto" ? "自动缩放已开启，点击切为手动" : "当前手动缩放，点击切为自动"} onClick={() => { if (viewMode === "auto") { viewModeRef.current = "manual"; setViewMode("manual"); viewModeApplyRef.current("manual"); } else { viewModeApplyRef.current("auto"); resetView(); } }}>自动</button>
-        {status === "ready" && <PositionToolOverlay currentPrice={candlesRef.current[candlesRef.current.length - 1]?.close ?? 0} readOnly={false} activeTool={activePositionTool} onActiveToolChange={setActivePositionTool} activeLineTool={activeLineTool} onActiveLineToolChange={setActiveLineTool} api={chartRef.current} clearSignal={clearToolsTick} tradeLayerRef={showTradeLevels ? tradeLayerRef : undefined} />}
+        {status === "ready" && <PositionToolOverlay currentPrice={candlesRef.current[candlesRef.current.length - 1]?.close ?? 0} readOnly={false} activeTool={activePositionTool} onActiveToolChange={setActivePositionTool} activeLineTool={activeLineTool} onActiveLineToolChange={setActiveLineTool} activeFibTool={activeFibTool} onActiveFibToolChange={setActiveFibTool} api={chartRef.current} clearSignal={clearToolsTick} tradeLayerRef={showTradeLevels ? tradeLayerRef : undefined} />}
         {crosshair && (() => {
           const base = candlesRef.current[candlesRef.current.length - 1]?.close ?? crosshair.price;
           const pct = base > 0 ? (crosshair.price - base) / base * 100 : 0;

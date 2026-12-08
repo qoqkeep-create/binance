@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
-import { ChevronDown, Trash2 } from "lucide-react";
+import { ArrowUpDown, ChevronDown, Settings, Trash2 } from "lucide-react";
 import type { IChartApi, ISeriesApi, Logical } from "lightweight-charts";
 import {
   calculatePositionMetrics,
@@ -10,10 +10,24 @@ import {
   type PositionTool,
   type PositionToolDefaults,
 } from "./lib/positionTools";
+import {
+  cloneFibStyle,
+  computeFibBands,
+  computeFibLevels,
+  createDefaultFibStyle,
+  formatFibLevelValue,
+  hexToRgba,
+  normalizeFibStyle,
+  sanitizeFibTool,
+  type FibStyleSettings,
+  type FibTool,
+} from "./lib/fibTools";
+import FibSettingsDialog from "./FibSettingsDialog";
 import { listenChartPointer } from "./lib/chartPointer";
 import { priceScaleFormatter } from "./lib/priceFormat";
 import { BRAND_GREEN } from "./lib/indicatorSettings";
 import "./position-tools.css";
+import "./fib-tools.css";
 
 interface PositionToolOverlayProps {
   currentPrice: number;
@@ -22,6 +36,8 @@ interface PositionToolOverlayProps {
   onActiveToolChange: (tool: PositionDirection | null) => void;
   activeLineTool: ChartLineOrientation | null;
   onActiveLineToolChange: (tool: ChartLineOrientation | null) => void;
+  activeFibTool?: boolean;
+  onActiveFibToolChange?: (active: boolean) => void;
   api: IChartApi | null;
   clearSignal?: number;
   tradeLayerRef?: MutableRefObject<HTMLDivElement | null>;
@@ -37,6 +53,11 @@ type MoveDrag = { id: string; startTime: number; startPrice: number; origin: Pos
 const toolsPreferenceFallback: PositionToolState = { defaults: defaultPositionToolDefaults, positions: [] };
 const LOCAL_STORAGE_KEY = "trade-web-position-tools-v2";
 const LINE_STORAGE_KEY = "trade-web-chart-lines-v1";
+const FIB_STORAGE_KEY = "trade-web-fib-tools-v1";
+const FIB_STYLE_KEY = "trade-web-fib-style-v1";
+type FibDraft = Omit<FibTool, "id" | "createdAt">;
+type FibHandle = "start" | "end";
+type FibMoveDrag = { id: string; startTime: number; startPrice: number; origin: FibTool };
 const LINE_COLORS = [BRAND_GREEN, "#F6465D", "#2D7FF9", "#F5B942", "#FFFFFF", "#A78BFA", "#F06292"];
 const LINE_COLOR_NAMES: Record<string, string> = { [BRAND_GREEN]: "绿", "#F6465D": "红", "#2D7FF9": "蓝", "#F5B942": "金", "#FFFFFF": "白", "#A78BFA": "紫", "#F06292": "粉" };
 const normalizeLineColor = (color: string) => color.toUpperCase() === "#2EBD85" ? BRAND_GREEN : color;
@@ -109,6 +130,30 @@ function readLineDefaults(): LineDefaults {
   } catch { return fallback; }
 }
 function saveLineDefaults(next: LineDefaults) { try { window.localStorage.setItem(LINE_DEFAULTS_KEY, JSON.stringify(next)); } catch { /* keep session value */ } }
+function readLocalFibTools(): FibTool[] {
+  try {
+    const raw = window.localStorage.getItem(FIB_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.slice(-24).map(sanitizeFibTool).filter((item): item is FibTool => item !== null);
+  } catch {
+    return [];
+  }
+}
+function readFibDefaultStyle(): FibStyleSettings {
+  try {
+    const raw = window.localStorage.getItem(FIB_STYLE_KEY);
+    if (!raw) return createDefaultFibStyle();
+    return normalizeFibStyle(JSON.parse(raw));
+  } catch {
+    return createDefaultFibStyle();
+  }
+}
+function saveFibDefaultStyle(style: FibStyleSettings) {
+  try { window.localStorage.setItem(FIB_STYLE_KEY, JSON.stringify(style)); } catch { /* ignore storage errors */ }
+}
+function newFibId() { return `fib-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`; }
 
 // Preventing the primary pointer press suppresses its compatibility mousedown.
 function toolPress(start: (event: React.MouseEvent) => void) {
@@ -177,9 +222,20 @@ function toolMinDistance(window: CandleWindowEstimate | null): number | undefine
   return Math.max(0.00000001, Math.min(window.avgRange, (window.visibleHigh - window.visibleLow) * 0.08));
 }
 
-export default function PositionToolOverlay({ currentPrice, readOnly = false, activeTool, onActiveToolChange, activeLineTool, onActiveLineToolChange, api, clearSignal = 0, tradeLayerRef }: PositionToolOverlayProps) {
+export default function PositionToolOverlay({ currentPrice, readOnly = false, activeTool, onActiveToolChange, activeLineTool, onActiveLineToolChange, activeFibTool = false, onActiveFibToolChange, api, clearSignal = 0, tradeLayerRef }: PositionToolOverlayProps) {
   const [toolState, setToolState] = useState<PositionToolState>(() => readLocalToolState());
   const [chartLines, setChartLines] = useState<ChartLine[]>(() => readLocalChartLines());
+  const [fibTools, setFibTools] = useState<FibTool[]>(() => readLocalFibTools());
+  const [fibDefaultStyle, setFibDefaultStyle] = useState<FibStyleSettings>(() => readFibDefaultStyle());
+  const [fibDraft, setFibDraft] = useState<FibDraft | null>(null);
+  const [fibHandleDrag, setFibHandleDrag] = useState<{ id: string; handle: FibHandle } | null>(null);
+  const [fibMoveDrag, setFibMoveDrag] = useState<FibMoveDrag | null>(null);
+  const [selectedFibId, setSelectedFibId] = useState<string | null>(null);
+  const [hoveredFibId, setHoveredFibId] = useState<string | null>(null);
+  const [fibSettings, setFibSettings] = useState<{ id: string; originalStyle: FibStyleSettings } | null>(null);
+  const fibDefaultStyleRef = useRef(fibDefaultStyle);
+  fibDefaultStyleRef.current = fibDefaultStyle;
+  const fibPressPxRef = useRef<{ x: number; y: number } | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [dragHandle, setDragHandle] = useState<{ id: string; handle: ResizeHandle } | null>(null);
   const [moveDrag, setMoveDrag] = useState<MoveDrag | null>(null);
@@ -194,11 +250,26 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
   const surfaceRef = useRef<HTMLDivElement>(null);
   // 按下时的视口像素：松开位移 ≤4px 仍视为单击，避免鼠标抖动落成一两根K线的小框。
   const pressPxRef = useRef<{ x: number; y: number } | null>(null);
-  const liveRef = useRef<{ draft: Draft | null; dragHandle: { id: string; handle: ResizeHandle } | null; moveDrag: MoveDrag | null; lineDrag: { id: string; orientation: ChartLineOrientation } | null; activeTool: PositionDirection | null; activeLineTool: ChartLineOrientation | null; readOnly: boolean; positions: PositionTool[] }>({ draft: null, dragHandle: null, moveDrag: null, lineDrag: null, activeTool: null, activeLineTool: null, readOnly: false, positions: [] });
-  liveRef.current = { draft, dragHandle, moveDrag, lineDrag, activeTool, activeLineTool, readOnly, positions: toolState.positions };
+  const liveRef = useRef<{
+    draft: Draft | null;
+    dragHandle: { id: string; handle: ResizeHandle } | null;
+    moveDrag: MoveDrag | null;
+    lineDrag: { id: string; orientation: ChartLineOrientation } | null;
+    fibDraft: FibDraft | null;
+    fibHandleDrag: { id: string; handle: FibHandle } | null;
+    fibMoveDrag: FibMoveDrag | null;
+    activeTool: PositionDirection | null;
+    activeLineTool: ChartLineOrientation | null;
+    activeFibTool: boolean;
+    readOnly: boolean;
+    positions: PositionTool[];
+    fibTools: FibTool[];
+  }>({ draft: null, dragHandle: null, moveDrag: null, lineDrag: null, fibDraft: null, fibHandleDrag: null, fibMoveDrag: null, activeTool: null, activeLineTool: null, activeFibTool: false, readOnly: false, positions: [], fibTools: [] });
+  liveRef.current = { draft, dragHandle, moveDrag, lineDrag, fibDraft, fibHandleDrag, fibMoveDrag, activeTool, activeLineTool, activeFibTool, readOnly, positions: toolState.positions, fibTools };
   const defaults = toolState.defaults;
   const selectedPosition = toolState.positions.find((position) => position.id === selectedId) ?? null;
   const selectedMetrics = selectedPosition ? calculatePositionMetrics(selectedPosition, currentPrice, defaults) : null;
+  const selectedFib = fibTools.find((item) => item.id === selectedFibId) ?? null;
 
   const candleSeries: ISeriesApi<"Candlestick"> | undefined = api?.panes()[0]?.getSeries().find((s): s is ISeriesApi<"Candlestick"> => s.seriesType() === "Candlestick");
   const timeScale = api?.timeScale();
@@ -279,9 +350,14 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
     if (!clearSignal) return;
     setToolState((state) => ({ ...state, positions: [] }));
     setChartLines([]);
+    setFibTools([]);
     setSelectedId(null);
     setHoveredPositionId(null);
     setSelectedLineId(null);
+    setSelectedFibId(null);
+    setHoveredFibId(null);
+    setFibSettings(null);
+    setFibDraft(null);
     setLineMenu(null);
     setDraft(null);
   }, [clearSignal]);
@@ -292,13 +368,33 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
   useEffect(() => {
     try { window.localStorage.setItem(LINE_STORAGE_KEY, JSON.stringify(chartLines)); } catch { /* storage can be unavailable in private contexts */ }
   }, [chartLines]);
+  useEffect(() => {
+    try { window.localStorage.setItem(FIB_STORAGE_KEY, JSON.stringify(fibTools)); } catch { /* storage can be unavailable in private contexts */ }
+  }, [fibTools]);
 
   useEffect(() => {
-    if (!activeTool && !activeLineTool) return;
-    const handleKey = (event: KeyboardEvent) => { if (event.key === "Escape") { onActiveToolChange(null); onActiveLineToolChange(null); setDraft(null); setLineMenu(null); } };
+    if (!activeTool && !activeLineTool && !activeFibTool && !selectedFibId) return;
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onActiveToolChange(null);
+        onActiveLineToolChange(null);
+        onActiveFibToolChange?.(false);
+        setDraft(null);
+        setFibDraft(null);
+        fibPressPxRef.current = null;
+        setLineMenu(null);
+        if (!fibSettings) setSelectedFibId(null);
+      } else if ((event.key === "Delete" || event.key === "Backspace") && selectedFibId && !fibSettings) {
+        const target = event.target;
+        if (target instanceof HTMLElement && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
+        event.preventDefault();
+        setFibTools((items) => items.filter((item) => item.id !== selectedFibId));
+        setSelectedFibId(null);
+      }
+    };
     document.addEventListener("keydown", handleKey);
     return () => document.removeEventListener("keydown", handleKey);
-  }, [activeTool, activeLineTool, onActiveToolChange, onActiveLineToolChange]);
+  }, [activeTool, activeLineTool, activeFibTool, selectedFibId, fibSettings, onActiveToolChange, onActiveLineToolChange, onActiveFibToolChange]);
 
   function pixelPoint(event: { clientX: number; clientY: number }) {
     const rect = surfaceRef.current?.getBoundingClientRect();
@@ -342,22 +438,60 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
       if (event.button !== 0 || !(target instanceof Element)) return;
       // These controls own their press, including ones that stop propagation at the target.
       if (target.closest(".position-tool-trigger")) return;
-      if (target.closest(".pane-hide-indicator, .kline-click-menu, .position-tool-resize-handle, .position-tool-edge, .position-tool-line, .position-tool-detail, .chart-line-tool, .chart-line-editor, .pos-label.is-manual-tp")) return;
+      if (target.closest(".pane-hide-indicator, .kline-click-menu, .position-tool-resize-handle, .position-tool-edge, .position-tool-line, .position-tool-detail, .chart-line-tool, .chart-line-editor, .fib-tool-handle, .fib-tool-band, .fib-tool-level, .fib-settings-backdrop, .pos-label.is-manual-tp")) return;
       const live = liveRef.current;
       const stage = surfaceRef.current?.closest(".kline-stage");
       if (!stage?.contains(target) || !inSurface(event)) {
-        if (live.activeTool || live.activeLineTool) {
+        if (live.activeTool || live.activeLineTool || live.activeFibTool) {
           onActiveToolChange(null);
           onActiveLineToolChange(null);
+          onActiveFibToolChange?.(false);
           setDraft(null);
+          setFibDraft(null);
+          fibPressPxRef.current = null;
         }
         setSelectedId(null);
+        setSelectedFibId(null);
         clearLineSelection();
         return;
       }
       if (target.closest("button, input, select, textarea, a")) return;
       const point = dataPoint(event);
       if (!point) return;
+      if (live.activeFibTool) {
+        event.preventDefault();
+        setSelectedId(null);
+        clearLineSelection();
+        if (!live.fibDraft) {
+          fibPressPxRef.current = { x: event.clientX, y: event.clientY };
+          setFibDraft({
+            startTime: point.t,
+            startPrice: point.p,
+            endTime: point.t,
+            endPrice: point.p,
+            style: cloneFibStyle(fibDefaultStyleRef.current),
+          });
+        } else {
+          // 两次点击完成绘制：第 2 次点击落点 2（level 0）。
+          const minSpan = timeGrid()?.interval ?? 60;
+          const endTime = point.t === live.fibDraft.startTime ? live.fibDraft.startTime + minSpan : point.t;
+          const completed: FibTool = {
+            id: newFibId(),
+            startTime: live.fibDraft.startTime,
+            startPrice: live.fibDraft.startPrice,
+            endTime,
+            endPrice: point.p,
+            style: cloneFibStyle(live.fibDraft.style),
+            createdAt: Date.now(),
+          };
+          setFibTools((items) => [...items.slice(-23), completed]);
+          setSelectedFibId(completed.id);
+          setFibDraft(null);
+          fibPressPxRef.current = null;
+          onActiveFibToolChange?.(false);
+        }
+        return;
+      }
       if (live.activeLineTool) {
         event.preventDefault();
         const preset = lineDefaultsRef.current;
@@ -386,10 +520,12 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
       if (hit) {
         event.preventDefault();
         setSelectedId(hit.id);
+        setSelectedFibId(null);
         clearLineSelection();
         setMoveDrag({ id: hit.id, startTime: point.t, startPrice: point.p, origin: hit });
       } else {
         setSelectedId(null);
+        setSelectedFibId(null);
         setSelectedLineId(null);
         setLineMenu(null);
       }
@@ -414,11 +550,11 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
 
   function handlePointerMove(event: MouseEvent) {
     const live = liveRef.current;
-    if (!live.dragHandle && !live.moveDrag && !live.lineDrag && !live.draft) {
+    if (!live.dragHandle && !live.moveDrag && !live.lineDrag && !live.draft && !live.fibDraft && !live.fibHandleDrag && !live.fibMoveDrag) {
       const touch = "pointerType" in event && event.pointerType === "touch";
       const target = event.target;
       const stage = surfaceRef.current?.closest(".kline-stage");
-      const canHover = !touch && !live.activeTool && !live.activeLineTool
+      const canHover = !touch && !live.activeTool && !live.activeLineTool && !live.activeFibTool
         && target instanceof Element && stage?.contains(target) && inSurface(event)
         && !target.closest(".position-tool-detail, .chart-line-editor, .kline-click-menu, .pane-hide-indicator");
       // The handles and edge hit areas extend six pixels outside the box.
@@ -428,6 +564,40 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
     }
     setHoveredPositionId(null);
     const point = dataPoint(event);
+    if (live.fibHandleDrag) {
+      if (!point) return;
+      const drag = live.fibHandleDrag;
+      setFibTools((items) => items.map((item) => item.id === drag.id
+        ? (drag.handle === "start" ? { ...item, startTime: point.t, startPrice: point.p } : { ...item, endTime: point.t, endPrice: point.p })
+        : item));
+      return;
+    }
+    if (live.fibMoveDrag) {
+      if (!point) return;
+      const origin = live.fibMoveDrag.origin;
+      const dt = point.t - live.fibMoveDrag.startTime;
+      const dp = point.p - live.fibMoveDrag.startPrice;
+      setFibTools((items) => items.map((item) => item.id === live.fibMoveDrag!.id
+        ? {
+          ...origin,
+          startTime: origin.startTime + dt,
+          endTime: origin.endTime + dt,
+          startPrice: Math.max(0.00000001, origin.startPrice + dp),
+          endPrice: Math.max(0.00000001, origin.endPrice + dp),
+        }
+        : item));
+      return;
+    }
+    if (live.fibDraft) {
+      const press = fibPressPxRef.current;
+      if (press && (Math.abs(event.clientX - press.x) > 6 || Math.abs(event.clientY - press.y) > 6)) {
+        fibPressPxRef.current = null;
+      }
+      if (point) {
+        setFibDraft((prev) => prev ? { ...prev, endTime: point.t, endPrice: point.p } : prev);
+      }
+      return;
+    }
     if (live.dragHandle) {
       if (!point) return;
       const minSpan = timeGrid()?.interval ?? 60;
@@ -474,6 +644,37 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
     if (live.dragHandle) { setDragHandle(null); return; }
     if (live.lineDrag) { setLineDrag(null); document.body.style.cursor = ""; return; }
     if (live.moveDrag) { setMoveDrag(null); return; }
+    if (live.fibHandleDrag) { setFibHandleDrag(null); return; }
+    if (live.fibMoveDrag) { setFibMoveDrag(null); return; }
+    if (live.fibDraft) {
+      const press = fibPressPxRef.current;
+      if (press) {
+        // 第 1 次点击松开且未明显拖动：保留草稿，等待第 2 次点击落终点。
+        fibPressPxRef.current = null;
+        return;
+      }
+      // 拖动超过 6px 后松开：按拖拽终点完成绘制。
+      const point = dataPoint(event);
+      const endTimeRaw = point ? point.t : live.fibDraft.endTime;
+      const endPrice = point ? point.p : live.fibDraft.endPrice;
+      if (endTimeRaw === live.fibDraft.startTime && endPrice === live.fibDraft.startPrice) return;
+      const minSpan = timeGrid()?.interval ?? 60;
+      const endTime = endTimeRaw === live.fibDraft.startTime ? live.fibDraft.startTime + minSpan : endTimeRaw;
+      const completed: FibTool = {
+        id: newFibId(),
+        startTime: live.fibDraft.startTime,
+        startPrice: live.fibDraft.startPrice,
+        endTime,
+        endPrice,
+        style: cloneFibStyle(live.fibDraft.style),
+        createdAt: Date.now(),
+      };
+      setFibTools((items) => [...items.slice(-23), completed]);
+      setSelectedFibId(completed.id);
+      setFibDraft(null);
+      onActiveFibToolChange?.(false);
+      return;
+    }
     if (!live.draft) return;
     if (!inSurface(event)) { pressPxRef.current = null; setDraft(null); onActiveToolChange(null); return; }
     const press = pressPxRef.current;
@@ -508,6 +709,7 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
     event.stopPropagation();
     event.preventDefault();
     setSelectedId(id);
+    setSelectedFibId(null);
     clearLineSelection();
     setDragHandle({ id, handle });
   }
@@ -516,9 +718,157 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
   const renderedPositions = previewPosition ? [...toolState.positions, previewPosition] : toolState.positions;
   const selectedLine = chartLines.find((line) => line.id === selectedLineId) ?? null;
 
+  function openFibSettings(fib: FibTool) {
+    setSelectedFibId(fib.id);
+    setSelectedId(null);
+    clearLineSelection();
+    setFibSettings({ id: fib.id, originalStyle: cloneFibStyle(fib.style) });
+  }
+  function updateFibStyle(id: string, style: FibStyleSettings) {
+    setFibTools((items) => items.map((item) => (item.id === id ? { ...item, style: cloneFibStyle(style) } : item)));
+  }
+  function toggleFibReverse(fib: FibTool) {
+    const nextStyle: FibStyleSettings = { ...cloneFibStyle(fib.style), reverse: !fib.style.reverse };
+    updateFibStyle(fib.id, nextStyle);
+  }
+  function deleteFib(id: string) {
+    setFibTools((items) => items.filter((item) => item.id !== id));
+    if (selectedFibId === id) setSelectedFibId(null);
+    if (fibSettings?.id === id) setFibSettings(null);
+  }
+  function beginFibMove(event: React.MouseEvent, fib: FibTool) {
+    if (liveRef.current.activeFibTool || liveRef.current.activeTool || liveRef.current.activeLineTool) return;
+    event.stopPropagation();
+    event.preventDefault();
+    setSelectedFibId(fib.id);
+    setSelectedId(null);
+    clearLineSelection();
+    if (readOnly) return;
+    const point = dataPoint(event);
+    if (!point) return;
+    setFibMoveDrag({ id: fib.id, startTime: point.t, startPrice: point.p, origin: fib });
+  }
+  function beginFibHandle(event: React.MouseEvent, id: string, handle: FibHandle) {
+    if (liveRef.current.fibDraft) return;
+    event.stopPropagation();
+    event.preventDefault();
+    setSelectedFibId(id);
+    setSelectedId(null);
+    clearLineSelection();
+    setFibHandleDrag({ id, handle });
+  }
+  const previewFib: FibTool | null = fibDraft ? { ...fibDraft, id: "__fib_draft__", createdAt: 0 } : null;
+  const renderedFibs = previewFib ? [...fibTools, previewFib] : fibTools;
+  const surfaceWidth = surfaceRef.current?.clientWidth ?? 0;
+
   return <div className="position-tool-layer">
-    <div className={`position-tool-surface ${activeTool ? "is-drawing" : ""}`} ref={surfaceRef}>
+    <div className={`position-tool-surface ${activeTool || activeFibTool ? "is-drawing" : ""}`} ref={surfaceRef}>
       {tradeLayerRef && <div className="chart-trade-layer" ref={tradeLayerRef} />}
+      {renderedFibs.map((fib) => {
+        const x1 = timeToX(fib.startTime);
+        const x2 = timeToX(fib.endTime);
+        const y1 = priceToY(fib.startPrice);
+        const y2 = priceToY(fib.endPrice);
+        if (x1 === null || x2 === null || y1 === null || y2 === null) return null;
+        const isDraft = fib.id === "__fib_draft__";
+        const selected = fib.id === selectedFibId;
+        const showHandles = !isDraft && !readOnly && (selected || hoveredFibId === fib.id);
+        const leftRaw = Math.min(x1, x2);
+        const rightRaw = Math.max(x1, x2);
+        const extend = fib.style.extendMode;
+        const lineLeft = extend === "left" || extend === "both" ? 0 : leftRaw;
+        const lineRight = extend === "right" || extend === "both" ? Math.max(surfaceWidth, rightRaw) : Math.max(rightRaw, leftRaw + 12);
+        const lineWidthPx = Math.max(12, lineRight - lineLeft);
+        const labelInsideLeft = extend === "left" || extend === "both" || lineLeft < 115;
+        const computedLevels = computeFibLevels(fib);
+        const computedBands = fib.style.showBackground ? computeFibBands(computedLevels) : [];
+        const borderStyle = fib.style.levelLineStyle;
+        const trendDash = fib.style.trendLineStyle === "dashed" ? "5 5" : fib.style.trendLineStyle === "dotted" ? "2 4" : undefined;
+
+        return (
+          <div
+            key={fib.id}
+            className={`fib-tool-drawing ${selected ? "is-selected" : ""}`}
+            onMouseEnter={() => { if (!isDraft) setHoveredFibId(fib.id); }}
+            onMouseLeave={() => { if (!isDraft) setHoveredFibId((cur) => cur === fib.id ? null : cur); }}
+          >
+            {computedBands.map((band) => {
+              const by1 = priceToY(band.fromPrice);
+              const by2 = priceToY(band.toPrice);
+              if (by1 === null || by2 === null) return null;
+              const top = Math.min(by1, by2);
+              const height = Math.abs(by2 - by1);
+              if (height < 0.5) return null;
+              return (
+                <div
+                  key={`${band.fromValue}-${band.toValue}`}
+                  className="fib-tool-band"
+                  style={{
+                    left: `${lineLeft}px`,
+                    width: `${lineWidthPx}px`,
+                    top: `${top}px`,
+                    height: `${height}px`,
+                    background: hexToRgba(band.color, fib.style.backgroundOpacity),
+                    pointerEvents: isDraft ? "none" : "auto",
+                  }}
+                  {...(isDraft ? {} : toolPress((event) => beginFibMove(event, fib)))}
+                  onDoubleClick={(event) => {
+                    if (isDraft || readOnly) return;
+                    event.stopPropagation();
+                    openFibSettings(fib);
+                  }}
+                />
+              );
+            })}
+            {fib.style.showTrendLine && (
+              <svg className="fib-tool-trend-svg" aria-hidden="true">
+                <line
+                  x1={x1}
+                  y1={y1}
+                  x2={x2}
+                  y2={y2}
+                  stroke={fib.style.trendLineColor}
+                  strokeWidth={fib.style.trendLineWidth}
+                  strokeDasharray={trendDash}
+                />
+              </svg>
+            )}
+            {computedLevels.map((level) => {
+              const ly = priceToY(level.price);
+              if (ly === null) return null;
+              const levelText = formatFibLevelValue(level.value);
+              const labelText = fib.style.showPrices ? `${levelText} (${priceScaleFormatter(level.price)})` : levelText;
+              return (
+                <div
+                  key={level.id}
+                  className="fib-tool-level"
+                  style={{
+                    left: `${lineLeft}px`,
+                    width: `${lineWidthPx}px`,
+                    top: `${ly}px`,
+                    borderTop: `${fib.style.levelLineWidth}px ${borderStyle} ${level.color}`,
+                    pointerEvents: isDraft ? "none" : "auto",
+                  }}
+                  {...(isDraft ? {} : toolPress((event) => beginFibMove(event, fib)))}
+                  onDoubleClick={(event) => {
+                    if (isDraft || readOnly) return;
+                    event.stopPropagation();
+                    openFibSettings(fib);
+                  }}
+                >
+                  <span className={`fib-tool-label ${labelInsideLeft ? "is-inside-left" : "is-outside-left"}`} style={{ color: level.color }}>
+                    {labelText}
+                  </span>
+                </div>
+              );
+            })}
+            {showHandles && <>
+              <button type="button" className="fib-tool-handle" style={{ left: `${x1}px`, top: `${y1}px` }} aria-label="调整斐波那契起点" {...toolPress((event) => beginFibHandle(event, fib.id, "start"))} />
+              <button type="button" className="fib-tool-handle" style={{ left: `${x2}px`, top: `${y2}px` }} aria-label="调整斐波那契终点" {...toolPress((event) => beginFibHandle(event, fib.id, "end"))} />
+            </>}
+          </div>
+        );
+      })}
       {chartLines.map((line) => {
         const coordinate = line.orientation === "horizontal" && line.price !== undefined ? priceToY(line.price) : line.time !== undefined ? timeToX(line.time) : null;
         if (coordinate === null) return null;
@@ -531,6 +881,7 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
           event.stopPropagation();
           setSelectedLineId(line.id);
           setSelectedId(null);
+          setSelectedFibId(null);
           if (readOnly) return;
           const point = dataPoint(event);
           if (!point) return;
@@ -594,7 +945,33 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
         {lineMenu?.id === selectedLine.id && lineMenu.kind === "color" && <div className="chart-line-menu chart-line-color-menu"><span>颜色</span><div className="chart-line-options">{LINE_COLORS.map((color) => <button key={color} type="button" className={selectedLine.color === color ? "is-active" : ""} aria-label={`选择颜色 ${color}`} onClick={() => changeLineStyle(selectedLine.id, { color })}><span className="pd-line-sample pd-line-sample-lg" style={{ borderTopWidth: `${selectedLine.lineWidth}px`, borderTopStyle: selectedLine.lineStyle === "dashed" ? "dashed" : selectedLine.lineStyle === "dotted" ? "dotted" : "solid", borderTopColor: color }} />{LINE_COLOR_NAMES[color]}</button>)}</div></div>}
       </div>}
       {selectedPosition && selectedMetrics && <div className="chart-line-editor position-tool-detail"><span className="chart-line-editor-item is-title">{selectedPosition.direction === "long" ? "多头计划" : "空头计划"}</span><span className="chart-line-editor-item">入场 {formatPrice(selectedMetrics.entryPrice)}</span><span className="chart-line-editor-item">止盈 {formatPrice(selectedMetrics.targetPrice)}</span><span className="chart-line-editor-item">止损 {formatPrice(selectedMetrics.stopPrice)}</span><span className="chart-line-editor-item">RR {selectedMetrics.riskReward.toFixed(2)}</span><button type="button" aria-label="删除测量工具" onClick={() => { setToolState((state) => ({ ...state, positions: state.positions.filter((item) => item.id !== selectedPosition.id) })); setSelectedId(null); }}><Trash2 size={13} /></button></div>}
+      {selectedFib && !readOnly && <div className="chart-line-editor chart-line-editor-center" onPointerDown={(event) => event.stopPropagation()}>
+        <span className="chart-line-editor-item is-title">斐波那契回撤</span>
+        <button type="button" aria-label="斐波那契样式设置" title="样式设置" onClick={() => openFibSettings(selectedFib)}><Settings size={14} />样式</button>
+        <button type="button" aria-label="翻转斐波那契方向" title="翻转方向" onClick={() => toggleFibReverse(selectedFib)}><ArrowUpDown size={14} />翻转</button>
+        <button type="button" className="chart-line-delete" aria-label="删除斐波那契" title="删除" onClick={() => deleteFib(selectedFib.id)}><Trash2 size={14} /></button>
+      </div>}
     </div>
+    {fibSettings && (() => {
+      const targetFib = fibTools.find((item) => item.id === fibSettings.id);
+      if (!targetFib) return null;
+      return (
+        <FibSettingsDialog
+          initialStyle={targetFib.style}
+          onPreview={(nextStyle) => updateFibStyle(fibSettings.id, nextStyle)}
+          onConfirm={(nextStyle) => {
+            updateFibStyle(fibSettings.id, nextStyle);
+            setFibDefaultStyle(nextStyle);
+            saveFibDefaultStyle(nextStyle);
+            setFibSettings(null);
+          }}
+          onCancel={() => {
+            updateFibStyle(fibSettings.id, fibSettings.originalStyle);
+            setFibSettings(null);
+          }}
+        />
+      );
+    })()}
     <div className="chart-line-axis-layer">{chartLines.map((line) => {
       if (line.orientation !== "horizontal" || line.price === undefined) return null;
       const y = priceToY(line.price);
