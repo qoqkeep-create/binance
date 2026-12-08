@@ -653,9 +653,15 @@ function BreakEvenDialog({ row, markPrice, onClose, onDone }: { row: PositionRow
 
   const withFeeDisabled = busy !== null || withFeeUnavailable;
   const confirmDisabled = busy !== null || (selectedMode === "with_fee" && withFeeDisabled);
+  const hasRunningStrategy = row.strategy_status === 1;
   return <div className="pg-confirm-backdrop"><div className="pg-confirm" role="dialog" aria-modal="true" aria-label="设置保本损">
     <header><strong>设置保本损</strong><button type="button" aria-label="关闭" onClick={onClose}><X size={15} /></button></header>
     <p>{row.symbol.replace(/USDT$/, "")}/USDT {long ? "多单" : "空单"} · 现价 {fmt(markPrice, 4)}</p>
+    {hasRunningStrategy && pnl <= 0 && <div className="tp-be-warning" role="status">
+      <strong>当前已绑定自动止盈策略：</strong>
+      <p>浮亏保本挂止盈单将取消当前自动止盈策略！</p>
+    </div>}
+    {hasRunningStrategy && pnl > 0 && <p className="positions-dock-notice">浮盈保本仅移动止损位，不影响自动止盈策略继续运行。</p>}
     <div className="be-metrics">
       <div><span>当前浮盈</span><strong className={pnl >= 0 ? "pd-up" : "pd-down"}>{signedPnl(pnl)} U</strong></div>
       <div><span>预估总手续费</span><strong>-{fmt(fee)} U</strong></div>

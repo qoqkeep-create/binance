@@ -9,6 +9,7 @@ from functools import wraps
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.executors.pool import ThreadPoolExecutor
 from apscheduler.triggers.cron import CronTrigger
+from apscheduler.triggers.date import DateTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 from django.conf import settings
 from django.db import close_old_connections
@@ -83,6 +84,35 @@ def _reconcile_external_positions_job(trading_mode="ordinary"):
         reconcile_external_positions(trading_mode=trading_mode)
     except Exception as e:
         logger.error("定时手动仓保护失败 mode=%s: %s", trading_mode, safe_error_summary(e))
+
+
+def schedule_protection_retry(job_key: str, *, trading_mode: str = "ordinary", delay_seconds: int = 2) -> bool:
+    """Schedule a one-shot quick retry when a protection scan skips a busy account lock."""
+    if _scheduler is None or not _scheduler.running:
+        return False
+    job_map = {
+        "order_protection": _reconcile_order_protection_job,
+        "external_positions": _reconcile_external_positions_job,
+    }
+    func = job_map.get(job_key)
+    if func is None:
+        return False
+    executor = "lead" if trading_mode == "lead" else "default"
+    try:
+        _scheduler.add_job(
+            func,
+            trigger=DateTrigger(run_date=datetime.now() + timedelta(seconds=delay_seconds)),
+            id=f"{job_key}_busy_retry_{trading_mode}",
+            kwargs={"trading_mode": trading_mode},
+            executor=executor,
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+        )
+        return True
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("schedule_protection_retry failed key=%s mode=%s err=%s", job_key, trading_mode, safe_error_summary(exc))
+        return False
 
 
 @_with_database_connections

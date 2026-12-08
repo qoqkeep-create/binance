@@ -754,7 +754,17 @@ def _previous_stop_identities(order):
     return ids - {None, ""}, client_ids - {None, ""}
 
 
-def _protect(order, client, pos_mode, position, *, closing=False, exit_reason=None):
+def _protect(
+    order,
+    client,
+    pos_mode,
+    position,
+    *,
+    closing=False,
+    exit_reason=None,
+    position_reduced=False,
+    override_stop_price=None,
+):
     previous_journal = dict(order.external_stop_request)
     previous_price = order.current_stop_price
     previous_algo_id = str(order.binance_stop_market_order_id or "")
@@ -776,15 +786,22 @@ def _protect(order, client, pos_mode, position, *, closing=False, exit_reason=No
         if not closing:
             _mark_risk_configuration_required(order, reason="over_budget", notional=notional)
         return
-    price = amount_stop_price(
-        order.side,
-        entry,
-        quantity * positive(position.get("ctVal", "1")),
-        order.stop_loss_amount,
-        tick,
-    )
-    budget_price = price
-    price = tighter_price(order.side, price, order.current_stop_price)
+    if position_reduced and order.current_stop_price and finite_decimal(order.current_stop_price) > 0:
+        # 仓位缩小时不重算止损价，沿用当前止损价，仅更新止损单数量匹配剩余仓位。
+        price = positive(order.current_stop_price)
+        budget_price = price
+    else:
+        price = amount_stop_price(
+            order.side,
+            entry,
+            quantity * positive(position.get("ctVal", "1")),
+            order.stop_loss_amount,
+            tick,
+        )
+        budget_price = price
+        price = tighter_price(order.side, price, order.current_stop_price)
+    if override_stop_price is not None and finite_decimal(override_stop_price) > 0:
+        price = tighter_price(order.side, price, override_stop_price)
     working_type = (
         order.external_stop_request.get("floor_working_type", "CONTRACT_PRICE")
         if order.current_stop_price and price == order.current_stop_price
@@ -1201,10 +1218,16 @@ def reconcile_external_order(order, client, pos_mode, position):
             position = _target(order, client)
             if position is None:
                 return
+        previous_size = abs(
+            finite_decimal(
+                order.exchange_size if order.exchange_size is not None else order.size or "0"
+            )
+        )
         quantity, entry = (
             abs(finite_decimal(position["pos"])),
             positive(position["avgPx"]),
         )
+        position_reduced = previous_size > 0 and quantity + Decimal("0.00000001") < previous_size
         order.exchange_size, order.open_price = quantity, entry
         # Track the live full quantity so a gradually filled position is not
         # frozen at its partial adoption size; close zeroes exchange_size, so
@@ -1222,7 +1245,15 @@ def reconcile_external_order(order, client, pos_mode, position):
         # Missing/malformed PnL must never be normalized to zero.
         floating_loss = max(-finite_decimal(position.get("rawUpl")), Decimal("0"))
         exit_reason = "loss_exceeded" if floating_loss > order.stop_loss_amount and not closing else None
-        _protect(order, client, pos_mode, position, closing=closing, exit_reason=exit_reason)
+        _protect(
+            order,
+            client,
+            pos_mode,
+            position,
+            closing=closing,
+            exit_reason=exit_reason,
+            position_reduced=position_reduced,
+        )
     except Exception as exc:
         _save_error(
             order,
@@ -1423,8 +1454,56 @@ def adopt_external_position_snapshot(user, account, rows):
     )
 
 
+def move_external_stop_loss(
+    order,
+    client,
+    candidate,
+    current_price,
+    *,
+    pos_mode,
+    position,
+) -> bool:
+    """Tighten a manual position's stop-loss (e.g. break-even) via the external protection journal."""
+    rules = _get_instrument_trade_rules(to_inst_id(order.symbol))
+    tick = positive(rules["tickSz"])
+    target = (
+        (positive(candidate) / tick).to_integral_value(
+            rounding=ROUND_CEILING if order.side == 0 else ROUND_FLOOR,
+        )
+        * tick
+    )
+    if target <= 0:
+        return False
+    current_px = positive(current_price)
+    if order.side == 0 and target >= current_px:
+        return False
+    if order.side == 1 and target <= current_px:
+        return False
+    current_stop = finite_decimal(order.current_stop_price or order.stop_loss_price or "0")
+    if current_stop > 0:
+        if order.side == 0 and target <= current_stop:
+            return False
+        if order.side == 1 and target >= current_stop:
+            return False
+    _protect(
+        order,
+        client,
+        pos_mode,
+        position,
+        closing=False,
+        exit_reason=None,
+        override_stop_price=target,
+    )
+    order.refresh_from_db(fields=["stop_loss_price", "current_stop_price"])
+    updated_stop = finite_decimal(order.current_stop_price or order.stop_loss_price or "0")
+    if order.side == 0:
+        return updated_stop >= target
+    return updated_stop > 0 and updated_stop <= target
+
+
 def reconcile_external_positions(*, trading_mode=TradingMode.ORDINARY):
     processed = 0
+    skipped_busy = False
     with distributed_cache_lock(
         f"external-position-scan:{trading_mode}", timeout=120
     ) as locked:
@@ -1441,6 +1520,7 @@ def reconcile_external_positions(*, trading_mode=TradingMode.ORDINARY):
                     continue
                 with user_trading_activity_lock(account.identity) as account_locked:
                     if not account_locked:
+                        skipped_busy = True
                         logger.info(
                             "external position scan skipped lock busy user=%s mode=%s",
                             binding.user_id, trading_mode,
@@ -1463,4 +1543,8 @@ def reconcile_external_positions(*, trading_mode=TradingMode.ORDINARY):
                     trading_mode,
                     safe_error_summary(exc),
                 )
+    if skipped_busy:
+        from trading.scheduler import schedule_protection_retry
+
+        schedule_protection_retry("external_positions", trading_mode=trading_mode, delay_seconds=2)
     return processed

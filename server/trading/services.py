@@ -2929,6 +2929,17 @@ def _reconcile_single_order_protection(
     current_price = _parse_decimal(
         (pos_row or {}).get("last") or (pos_row or {}).get("markPx") or "0"
     )
+    previous_tracked_size = abs(
+        order.exchange_size if order.exchange_size is not None else order.size or Decimal("0")
+    )
+    position_increased = (
+        previous_tracked_size > 0
+        and exchange_size > previous_tracked_size + POSITION_SIZE_TOLERANCE
+    )
+    position_reduced = (
+        previous_tracked_size > 0
+        and exchange_size + POSITION_SIZE_TOLERANCE < previous_tracked_size
+    )
     _sync_order_exchange_size(order, exchange_size, current_price=current_price)
     if abs(exchange_size - order.size) > POSITION_SIZE_TOLERANCE:
         logger.info(
@@ -2942,6 +2953,61 @@ def _reconcile_single_order_protection(
     stop_price = order.current_stop_price or order.stop_loss_price
     if not stop_price or stop_price <= 0:
         return repaired
+
+    # 统一规则：
+    # - 仓位缩小时不重算止损价，仅更新止损单数量；
+    # - 仓位增大（或已有加仓且本轮未减仓）时，按开仓时止损额度 + 最新均价 + 最新总仓位重算止损价，
+    #   仅在更收紧时移动（只收紧不放宽）；若浮亏已超额度则立即触发保护退出。
+    should_recompute_stop = position_increased or (
+        order.has_manual_addition and not position_reduced
+    )
+    if should_recompute_stop:
+        exchange_entry = _parse_decimal((pos_row or {}).get("avgPx") or "0")
+        ct_val = _parse_decimal((pos_row or {}).get("ctVal") or "1")
+        if ct_val <= 0:
+            ct_val = Decimal("1")
+        effective_entry = exchange_entry if exchange_entry > 0 else order.open_price
+        if position_increased and exchange_entry > 0:
+            entry_updates: list[str] = []
+            if order.open_price != exchange_entry:
+                order.open_price = exchange_entry
+                entry_updates.append("open_price")
+            next_notional = exchange_size * ct_val * exchange_entry
+            if order.position_amount != next_notional:
+                order.position_amount = next_notional
+                entry_updates.append("position_amount")
+            if entry_updates:
+                order.save(update_fields=entry_updates)
+        risk_budget = _parse_decimal(order.stop_loss_amount)
+        if risk_budget > 0 and effective_entry and effective_entry > 0:
+            rules = _get_instrument_trade_rules(to_inst_id(order.symbol))
+            tick = rules["tickSz"] if rules["tickSz"] > 0 else Decimal("0.00000001")
+            from trading.external_positions import amount_stop_price, tighter_price
+
+            budget_stop = amount_stop_price(
+                order.side,
+                effective_entry,
+                exchange_size * ct_val,
+                risk_budget,
+                tick,
+            )
+            tighter = tighter_price(order.side, budget_stop, stop_price)
+            if tighter and tighter > 0 and tighter != stop_price:
+                order.current_stop_price = tighter
+                order.save(update_fields=["current_stop_price"])
+                stop_price = tighter
+                record_operation(
+                    order,
+                    action="stop_protection",
+                    status="info",
+                    message=(
+                        f"检测到加仓，止损已按 {risk_budget.normalize():f} USDT "
+                        f"重算收紧至 {tighter.normalize():f}（持仓数量 {exchange_size.normalize():f}）"
+                    ),
+                )
+            raw_upl = _parse_decimal((pos_row or {}).get("upl") or "0")
+            if raw_upl < -risk_budget:
+                return repaired + _emergency_close_unprotected_position(order, snapshot, stop_price)
     strategy_snapshot = None
     if order.strategy_snapshot_id:
         strategy_snapshot = OrderStrategySnapshot.objects.filter(
@@ -3076,6 +3142,7 @@ def reconcile_open_orders_protection(*, trading_mode=TradingMode.ORDINARY, user_
             return 0
 
         repaired = 0
+        skipped_busy = False
         try:
             orders = list(
                 Order.objects.select_related("user")
@@ -3104,6 +3171,7 @@ def reconcile_open_orders_protection(*, trading_mode=TradingMode.ORDINARY, user_
                 )
                 with user_trading_activity_lock(account_identity) as account_locked:
                     if not account_locked:
+                        skipped_busy = True
                         logger.info(
                             "protection account reconcile skipped because mutation lock is busy user=%s",
                             user_id,
@@ -3153,3 +3221,7 @@ def reconcile_open_orders_protection(*, trading_mode=TradingMode.ORDINARY, user_
             return repaired
         finally:
             cache.delete(cache_lock_key)
+            if skipped_busy:
+                from trading.scheduler import schedule_protection_retry
+
+                schedule_protection_retry("order_protection", trading_mode=trading_mode, delay_seconds=2)

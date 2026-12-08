@@ -1899,7 +1899,7 @@ class PositionApiTests(APITestCase):
         self.assertEqual(self.order.strategy_status, Order.STRATEGY_STATUS_RUNNING)
         self.assertTrue(self.order.strategy_snapshot_id)
 
-    def test_manual_take_profit_and_break_even_rejected_while_strategy_running(self):
+    def test_manual_take_profit_rejected_while_strategy_running(self):
         resp = self.client.post(
             "/v1/position/take-profit",
             {"position_id": self.order.id, "take_profit_price": "120", "order_type": "limit"},
@@ -1907,15 +1907,54 @@ class PositionApiTests(APITestCase):
         )
         self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("止盈策略", resp.data["message"])
-        resp = self.client.post(
-            "/v1/position/break-even-stop",
-            {"position_id": self.order.id, "mode": "with_fee"},
-            format="json",
-        )
-        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("止盈策略", resp.data["message"])
         self.order.refresh_from_db()
         self.assertEqual(self.order.strategy_status, Order.STRATEGY_STATUS_RUNNING)
+
+    @patch("positions.views._move_stop_loss", return_value=True)
+    @patch("positions.views.get_user_binance_credentials")
+    @patch("positions.views.BinanceFuturesClient")
+    def test_break_even_profit_keeps_running_strategy(self, mock_client_cls, mock_creds, mock_move_stop):
+        mock_creds.return_value = {"api_key": "k", "secret_key": "s", "passphrase": ""}
+        client = mock_client_cls.return_value
+        client.get_account_config.return_value = {"data": [{"posMode": "long_short_mode"}]}
+        client.get_positions.return_value = {
+            "data": [{"instId": "BTC-USDT-SWAP", "posSide": "long", "pos": "1", "avgPx": "100", "markPx": "110", "upl": "10", "ctVal": "1"}]
+        }
+        resp = self.client.post(
+            "/v1/position/break-even-stop",
+            {"position_id": self.order.id, "mode": "without_fee"},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data["data"]["type"], "stop")
+        mock_move_stop.assert_called_once()
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.strategy_status, Order.STRATEGY_STATUS_RUNNING)
+
+    @patch("positions.views._cancel_running_strategy_on_manual_take_profit", return_value=True)
+    @patch("positions.views.BinanceAlgoClient.create_take_profit", return_value="bet-001")
+    @patch("positions.views.get_user_binance_credentials")
+    @patch("positions.views.BinanceFuturesClient")
+    def test_break_even_loss_cancels_running_strategy_and_places_tp(
+        self, mock_client_cls, mock_creds, mock_create_tp, mock_cancel_strategy
+    ):
+        mock_creds.return_value = {"api_key": "k", "secret_key": "s", "passphrase": ""}
+        client = mock_client_cls.return_value
+        client.get_account_config.return_value = {"data": [{"posMode": "long_short_mode"}]}
+        client.get_positions.return_value = {
+            "data": [{"instId": "BTC-USDT-SWAP", "posSide": "long", "pos": "1", "avgPx": "100", "markPx": "95", "upl": "-5", "ctVal": "1"}]
+        }
+        resp = self.client.post(
+            "/v1/position/break-even-stop",
+            {"position_id": self.order.id, "mode": "without_fee"},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data["data"]["type"], "take_profit")
+        self.assertTrue(resp.data["data"]["strategy_cancelled"])
+        self.assertIn("自动止盈策略已取消", resp.data["message"])
+        mock_create_tp.assert_called_once()
+        mock_cancel_strategy.assert_called_once()
 
     @patch("positions.views.get_user_binance_credentials")
     @patch("positions.views.BinanceFuturesClient")

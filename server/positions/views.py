@@ -3129,10 +3129,6 @@ class BreakEvenStopView(APIView):
         order = _scoped_order_queryset(request.user, trading_mode=request_trading_mode(request), status=0).filter(id=position_id).first()
         if not order:
             return fail("该订单已完成平仓，已同步最新状态")
-        if order.position_origin == Order.ORIGIN_EXTERNAL:
-            return fail("手动仓由强制止损保护管理，暂不支持保本操作")
-        if order.strategy_status == Order.STRATEGY_STATUS_RUNNING and order.strategy_snapshot_id:
-            return fail("已绑定止盈策略，保本入口不可用；止盈策略不可手动取消")
 
         credentials = get_user_binance_credentials(request.user, trading_mode=request_trading_mode(request))
         if not credentials:
@@ -3210,7 +3206,7 @@ class BreakEvenStopView(APIView):
                     action="break_even_take_profit",
                 )
                 try:
-                    _cancel_running_strategy_on_manual_take_profit(
+                    strategy_cancelled = _cancel_running_strategy_on_manual_take_profit(
                         order,
                         client,
                         request.user,
@@ -3252,12 +3248,13 @@ class BreakEvenStopView(APIView):
                 # 手动保本止盈同样覆盖自动止盈策略，止损保持不动
                 _invalidate_position_list_cache(request.user, order.api_key_fingerprint or "", trading_mode=order.trading_mode)
                 return ok(
-                    message="保本止盈已挂单",
+                    message="保本止盈已挂单" + ("，自动止盈策略已取消" if strategy_cancelled else ""),
                     data={
                         "type": "take_profit",
                         "take_profit_price": format(target_tp, "f"),
                         "mode": mode,
                         "estimated_total_fee": format(total_fee, "f"),
+                        "strategy_cancelled": strategy_cancelled,
                     },
                 )
 
@@ -3269,14 +3266,26 @@ class BreakEvenStopView(APIView):
                 fee_price_delta = total_fee / position_scale
                 target_stop = avg_price + fee_price_delta if order.side == 0 else avg_price - fee_price_delta
 
-            moved = _move_stop_loss(
-                client,
-                order,
-                target_stop,
-                current_price,
-                pos_mode=pos_mode,
-                positions=pos_rows,
-            )
+            if order.position_origin == Order.ORIGIN_EXTERNAL:
+                from trading.external_positions import move_external_stop_loss
+
+                moved = move_external_stop_loss(
+                    order,
+                    client,
+                    target_stop,
+                    current_price,
+                    pos_mode=pos_mode,
+                    position=row,
+                )
+            else:
+                moved = _move_stop_loss(
+                    client,
+                    order,
+                    target_stop,
+                    current_price,
+                    pos_mode=pos_mode,
+                    positions=pos_rows,
+                )
             if not moved:
                 return fail("当前止损已高于或等于目标保本位，无需调整")
 
@@ -3312,6 +3321,8 @@ class BreakEvenStopView(APIView):
                 + safe_error_summary(exc, include_type=False),
             )
             return fail(safe_error_summary(exc, include_type=False))
+        except ValueError as exc:
+            return fail(str(exc))
 
 
 class ManualTakeProfitView(APIView):

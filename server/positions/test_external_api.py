@@ -217,15 +217,115 @@ class ExternalPositionApiTests(APITestCase):
         self.assertEqual(self.order.binance_stop_market_order_id, "manual-protection")
         self.exchange.cancel_algo_order.assert_not_called()
 
-    def test_manual_break_even_cannot_bypass_external_stop_state(self):
+    @patch("trading.external_positions.move_external_stop_loss", return_value=True)
+    def test_manual_break_even_profit_uses_external_stop_journal(self, mock_move_external):
         response = self.client.post(
             "/v1/position/break-even-stop",
             {"position_id": self.order.id, "mode": "without_fee"},
             format="json",
         )
-        self.assertEqual(response.status_code, 400)
-        self.assertIn("手动仓", response.data["message"])
-        self.exchange.get_positions.assert_not_called()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["data"]["type"], "stop")
+        mock_move_external.assert_called_once()
+
+    @patch("positions.views.BinanceAlgoClient.create_take_profit", return_value="bet-ext-1")
+    def test_manual_break_even_loss_places_tp_without_touching_external_stop(self, mock_create_tp):
+        self.order.binance_stop_market_order_id = "manual-protection"
+        self.order.save(update_fields=["binance_stop_market_order_id"])
+        self.exchange.get_positions.return_value = {
+            "data": [{
+                "instId": "BTC-USDT-SWAP",
+                "posSide": "long",
+                "pos": "1",
+                "avgPx": "100",
+                "markPx": "96",
+                "last": "96",
+                "upl": "-4",
+                "ctVal": "1",
+                "lever": "10",
+            }]
+        }
+        response = self.client.post(
+            "/v1/position/break-even-stop",
+            {"position_id": self.order.id, "mode": "without_fee"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["data"]["type"], "take_profit")
+        mock_create_tp.assert_called_once()
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.binance_stop_market_order_id, "manual-protection")
+        self.assertEqual(self.order.manual_take_profit_algo_id, "bet-ext-1")
+
+    @patch("trading.services._get_instrument_trade_rules", return_value={"tickSz": Decimal("0.01"), "lotSz": Decimal("0.001"), "minSz": Decimal("0.001")})
+    @patch("trading.services._rebuild_take_profit_for_remaining_position", return_value=False)
+    @patch("trading.services._reconcile_stop_loss_protection", return_value=(1, False))
+    def test_web_order_addition_tightens_stop_and_reduction_keeps_stop(
+        self, mock_reconcile_stop, mock_rebuild_tp, mock_rules
+    ):
+        from trading.services import ProtectionAccountSnapshot, _reconcile_single_order_protection
+
+        web_order = Order.objects.create(
+            user=self.user,
+            trading_mode="ordinary",
+            api_key_fingerprint=self.order.api_key_fingerprint,
+            position_origin=Order.ORIGIN_WEB,
+            binance_order_id="web-add-1",
+            symbol="BTCUSDT",
+            side=0,
+            open_price=Decimal("100"),
+            size=Decimal("10"),
+            exchange_size=Decimal("10"),
+            position_amount=Decimal("1000"),
+            leverage=10,
+            stop_loss_price=Decimal("80"),
+            current_stop_price=Decimal("80"),
+            stop_loss_amount=Decimal("200"),
+            status=0,
+        )
+        snapshot = ProtectionAccountSnapshot(
+            client=self.exchange,
+            pos_mode="long_short_mode",
+            positions=[{
+                "instId": "BTC-USDT-SWAP",
+                "posSide": "long",
+                "pos": "20",
+                "avgPx": "95",
+                "last": "96",
+                "markPx": "96",
+                "upl": "20",
+                "ctVal": "1",
+            }],
+            algo_map={},
+            close_trade_rows={},
+        )
+        _reconcile_single_order_protection(web_order, snapshot)
+        web_order.refresh_from_db()
+        # 加仓到 20、均价 95、止损额度 200 -> 95 - 200/20 = 85，严格收紧于 80
+        self.assertEqual(web_order.open_price, Decimal("95"))
+        self.assertEqual(web_order.current_stop_price, Decimal("85.00"))
+        self.assertEqual(mock_reconcile_stop.call_args.kwargs["stop_price"], Decimal("85.00"))
+
+        # 减仓到 10、均价仍 95 -> 不重算放宽止损价，保持 85.00
+        snapshot_reduced = ProtectionAccountSnapshot(
+            client=self.exchange,
+            pos_mode="long_short_mode",
+            positions=[{
+                "instId": "BTC-USDT-SWAP",
+                "posSide": "long",
+                "pos": "10",
+                "avgPx": "95",
+                "last": "96",
+                "markPx": "96",
+                "upl": "10",
+                "ctVal": "1",
+            }],
+            algo_map={},
+            close_trade_rows={},
+        )
+        _reconcile_single_order_protection(web_order, snapshot_reduced)
+        web_order.refresh_from_db()
+        self.assertEqual(web_order.current_stop_price, Decimal("85.00"))
 
     def test_legacy_open_reconcilers_and_fee_helpers_ignore_manual_position(self):
         self.assertEqual(reconcile_stale_open_orders(), 0)
