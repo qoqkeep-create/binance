@@ -46,7 +46,6 @@ import { useSignalConfigurations } from "./useSignalDetection";
 import { useSignalNotifier } from "./useSignalNotifier";
 import { readNotifyEnabled, subscribeNotifyEnabled, writeNotifyEnabled } from "./lib/signalNotifications";
 import MarketWatchlistDialog from "./MarketWatchlistDialog";
-import AnalysisRecordsButton from "./analysisNotes/AnalysisRecordsButton";
 import AnalysisChartOverlay from "./analysisNotes/AnalysisChartOverlay";
 import { useMarketWatchlist } from "./useMarketWatchlist";
 import { EMPTY_EXCLUDED_SYMBOLS, MAX_EXCLUDED_SYMBOLS, isExcludedSymbolList, isUsdtMarketSymbol } from "./lib/marketSymbol";
@@ -409,11 +408,7 @@ function TerminalApp() {
 
   if (hydrating || !user) return <AccountGate loading={hydrating} />;
 
-  const analysisSymbolList = markets.all.map((row) => row.symbol);
-  const tradeToggle = <>
-    <AnalysisRecordsButton symbols={analysisSymbolList} defaultSymbol={selectedSymbol} defaultInterval={chartPreference.interval} storageScope={user?.id} />
-    <button type="button" className={`chart-trade-toggle ${dockOpen ? "active" : ""}`} aria-label={dockOpen ? "收起交易抽屉" : "打开交易抽屉"} aria-expanded={dockOpen} title={dockOpen ? "收起交易抽屉" : "打开交易抽屉"} onClick={() => setDockOpen((open) => !open)}><ArrowLeftRight size={12} aria-hidden="true" />交易 {dockOpen ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}</button>
-  </>;
+  const tradeToggle = <button type="button" className={`chart-trade-toggle ${dockOpen ? "active" : ""}`} aria-label={dockOpen ? "收起交易抽屉" : "打开交易抽屉"} aria-expanded={dockOpen} title={dockOpen ? "收起交易抽屉" : "打开交易抽屉"} onClick={() => setDockOpen((open) => !open)}><ArrowLeftRight size={12} aria-hidden="true" />交易 {dockOpen ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}</button>;
   const tradeDrawer = <PositionsDock key={user?.id} active={activeNav === "行情" && !showAssistant} tradeRevision={tradeRevision} rows={dockPositions} prices={priceMap} open={dockOpen} onToggle={() => setDockOpen((open) => !open)} onOpenSymbol={setSelectedSymbol} onChanged={refreshChartTrading} selectedSymbol={selectedSymbol} manualTpEdit={manualTpEdit} onManualTpEditClose={() => setManualTpEdit(null)} />;
   return (
     <div className="terminal-shell">
@@ -517,7 +512,7 @@ function TerminalApp() {
           </>}
         </aside>
         <main className="chart-workspace" ref={wsRef}>
-          <div className="chart-underlay" inert={showAssistant || undefined}>{selectedSymbol ? <KlineChart symbol={selectedSymbol} tradeContextVisible={activeNav === "行情"} tradeRevision={tradeRevision} markers={signalMarkers} signal={chartSignal?.row} focusTime={signalMarkers[0]?.time} focusKey={chartSignal?.key} tradeToggle={tradeToggle} tradeDrawer={tradeDrawer} chartOverlay={<AnalysisChartOverlay symbol={selectedSymbol} symbols={analysisSymbolList} defaultInterval={chartPreference.interval} storageScope={user?.id} />} insightToggle={!showAssistant && <button className="insight-toggle" type="button" aria-label={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} title={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} aria-pressed={showInsightPanel} onClick={() => setShowInsightPanel((show) => !show)}>{showInsightPanel ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}</button>} theme={theme} onSymbolChange={setSelectedSymbol} onStopPrice={(p) => setStopPriceRequest({ value: priceScaleFormatter(p), at: Date.now() })} onEditManualTakeProfit={(row, price) => setManualTpEdit({ row, price, at: Date.now() })} markPrice={priceMap[selectedSymbol]} /> : <>
+          <div className="chart-underlay" inert={showAssistant || undefined}>{selectedSymbol ? <KlineChart symbol={selectedSymbol} tradeContextVisible={activeNav === "行情"} tradeRevision={tradeRevision} markers={signalMarkers} signal={chartSignal?.row} focusTime={signalMarkers[0]?.time} focusKey={chartSignal?.key} tradeToggle={tradeToggle} tradeDrawer={tradeDrawer} chartOverlay={<AnalysisChartOverlay symbol={selectedSymbol} defaultInterval={chartPreference.interval} storageScope={user?.id} />} insightToggle={!showAssistant && <button className="insight-toggle" type="button" aria-label={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} title={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} aria-pressed={showInsightPanel} onClick={() => setShowInsightPanel((show) => !show)}>{showInsightPanel ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}</button>} theme={theme} onSymbolChange={setSelectedSymbol} onStopPrice={(p) => setStopPriceRequest({ value: priceScaleFormatter(p), at: Date.now() })} onEditManualTakeProfit={(row, price) => setManualTpEdit({ row, price, at: Date.now() })} markPrice={priceMap[selectedSymbol]} /> : <>
             {tradeDrawer}
             <div className="excluded-market-empty">
               <p>{marketStatus === "loading" ? "正在同步行情…" : "暂无可显示的币种"}</p>
