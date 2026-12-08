@@ -147,27 +147,32 @@ function attachStochLevels(chart: IChartApi, kSeries: Line) {
         rawData as ReadonlyArray<{ time: Time; value?: number | null }>,
         visibleRange,
       );
+      const isLightTheme =
+        typeof document !== "undefined" && document.documentElement?.dataset?.theme === "light";
       const specs = [
         levels.high && {
           point: levels.high,
-          label: `高 ${levels.high.value.toFixed(2)}`,
+          label: `高 ${levels.high.value.toFixed(1)}`,
           lineColor: "#8B5CF6",
-          bgColor: "#7C3AED",
-          textColor: "#FFFFFF",
+          borderColor: "#8B5CF6",
+          bgColor: isLightTheme ? "rgba(124, 58, 237, 0.14)" : "rgba(124, 58, 237, 0.22)",
+          textColor: isLightTheme ? "#6D28D9" : "#DDD6FE",
         },
         levels.low && {
           point: levels.low,
-          label: `低 ${levels.low.value.toFixed(2)}`,
+          label: `低 ${levels.low.value.toFixed(1)}`,
           lineColor: "#787B86",
-          bgColor: "#6B7280",
-          textColor: "#FFFFFF",
+          borderColor: "#787B86",
+          bgColor: isLightTheme ? "rgba(107, 114, 128, 0.14)" : "rgba(107, 114, 128, 0.22)",
+          textColor: isLightTheme ? "#4B5563" : "#D1D5DB",
         },
         levels.current && {
           point: levels.current,
-          label: `现 ${levels.current.value.toFixed(2)}`,
-          lineColor: "#C4B5FD",
-          bgColor: "#C4B5FD",
-          textColor: "#2E1065",
+          label: `现 ${levels.current.value.toFixed(1)}`,
+          lineColor: isLightTheme ? "#A78BFA" : "#C4B5FD",
+          borderColor: isLightTheme ? "#A78BFA" : "#C4B5FD",
+          bgColor: isLightTheme ? "rgba(167, 139, 250, 0.14)" : "rgba(196, 181, 253, 0.18)",
+          textColor: isLightTheme ? "#7C3AED" : "#EDE9FE",
         },
       ].filter((item): item is NonNullable<typeof item> => Boolean(item));
       if (!specs.length) return;
@@ -175,7 +180,7 @@ function attachStochLevels(chart: IChartApi, kSeries: Line) {
       target.useMediaCoordinateSpace(({ context, mediaSize }) => {
         if (mediaSize.width <= 0 || mediaSize.height <= 0) return;
         const boxHeight = 16;
-        const paddingX = 5;
+        const paddingX = 6;
         const rightMargin = 4;
         const positioned = specs
           .map((spec) => {
@@ -190,16 +195,19 @@ function attachStochLevels(chart: IChartApi, kSeries: Line) {
         context.save();
         context.font = "600 10px 'PingFang SC', 'Microsoft YaHei', sans-serif";
         context.textBaseline = "middle";
-        context.textAlign = "left";
+        context.textAlign = "center";
 
         const laidOut = layoutStochLabels(positioned, mediaSize.height, boxHeight, 2);
         const boxRight = mediaSize.width - rightMargin;
+        const maxTextWidth = Math.max(
+          context.measureText("高 100.0").width,
+          ...laidOut.map((item) => context.measureText(item.label).width),
+        );
+        const uniformBoxWidth = Math.ceil(maxTextWidth + paddingX * 2);
+        // 所有文字框统一等宽，并始终被拦在右侧数据标尺左侧，不超出视窗。
+        const boxX = Math.max(2, boxRight - uniformBoxWidth);
 
         for (const item of laidOut) {
-          const textWidth = context.measureText(item.label).width;
-          const boxWidth = Math.ceil(textWidth + paddingX * 2);
-          // 无论 K 线如何右移，圆角文字框始终被拦在右侧数据标尺左侧，不超出视窗。
-          const boxX = Math.max(2, boxRight - boxWidth);
           const crispY = Math.round(item.targetY) + 0.5;
           const startX =
             item.rawX === null
@@ -225,12 +233,15 @@ function attachStochLevels(chart: IChartApi, kSeries: Line) {
             context.fill();
           }
 
-          drawRoundedRect(context, boxX, item.top, boxWidth, boxHeight, 4);
+          drawRoundedRect(context, boxX + 0.5, item.top + 0.5, uniformBoxWidth - 1, boxHeight - 1, 4);
           context.fillStyle = item.bgColor;
           context.fill();
+          context.strokeStyle = item.borderColor;
+          context.lineWidth = 1;
+          context.stroke();
 
           context.fillStyle = item.textColor;
-          context.fillText(item.label, boxX + paddingX, item.top + boxHeight / 2 + 0.5);
+          context.fillText(item.label, boxX + uniformBoxWidth / 2, item.top + boxHeight / 2 + 0.5);
         }
         context.restore();
       });
