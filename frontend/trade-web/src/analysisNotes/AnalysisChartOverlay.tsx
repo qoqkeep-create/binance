@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { ChevronDown, ChevronUp, Pencil } from "lucide-react";
+import { ChevronDown, ChevronUp, ClipboardPaste, Pencil } from "lucide-react";
+import { getCopiedPrice } from "../lib/priceClipboard";
 import {
   ANALYSIS_INTERVALS,
   FIB_RATIO_OPTIONS,
@@ -117,6 +118,22 @@ export default function AnalysisChartOverlay({
   function toggleView() {
     setError("");
     setMode((current) => (current === "view" ? "collapsed" : "view"));
+  }
+
+  async function pasteNumeric(setter: (value: string) => void) {
+    let raw = "";
+    try {
+      if (navigator.clipboard?.readText) {
+        raw = await navigator.clipboard.readText();
+      }
+    } catch {
+      // 浏览器未授权剪贴板时回退到图表内复制的最近价格
+    }
+    const cleaned = sanitizeDecimalInput(raw || getCopiedPrice() || "");
+    if (cleaned) {
+      setter(cleaned);
+      setError("");
+    }
   }
 
   function handleSave() {
@@ -281,13 +298,24 @@ export default function AnalysisChartOverlay({
 
           <label className="analysis-records-inline-row">
             <span>入场位</span>
-            <input
-              type="text"
-              inputMode="decimal"
-              placeholder="输入入场价"
-              value={entryPrice}
-              onChange={(event) => { setEntryPrice(sanitizeDecimalInput(event.target.value)); setError(""); }}
-            />
+            <div className="analysis-records-input-group">
+              <button
+                type="button"
+                className="analysis-records-paste-btn"
+                aria-label="粘贴入场位"
+                title="粘贴"
+                onClick={() => void pasteNumeric(setEntryPrice)}
+              >
+                <ClipboardPaste size={12} aria-hidden="true" />
+              </button>
+              <input
+                type="text"
+                inputMode="decimal"
+                placeholder="输入入场价"
+                value={entryPrice}
+                onChange={(event) => { setEntryPrice(sanitizeDecimalInput(event.target.value)); setError(""); }}
+              />
+            </div>
           </label>
 
           <label className="analysis-records-inline-row">
@@ -304,35 +332,68 @@ export default function AnalysisChartOverlay({
 
           <label className="analysis-records-inline-row">
             <span>压力位/支撑位</span>
-            <input
-              type="text"
-              inputMode="decimal"
-              placeholder="输入数值"
-              value={keyLevel}
-              onChange={(event) => { setKeyLevel(sanitizeDecimalInput(event.target.value)); setError(""); }}
-            />
+            <div className="analysis-records-input-group">
+              <button
+                type="button"
+                className="analysis-records-paste-btn"
+                aria-label="粘贴压力位/支撑位"
+                title="粘贴"
+                onClick={() => void pasteNumeric(setKeyLevel)}
+              >
+                <ClipboardPaste size={12} aria-hidden="true" />
+              </button>
+              <input
+                type="text"
+                inputMode="decimal"
+                placeholder="输入数值"
+                value={keyLevel}
+                onChange={(event) => { setKeyLevel(sanitizeDecimalInput(event.target.value)); setError(""); }}
+              />
+            </div>
           </label>
 
           <label className="analysis-records-inline-row">
             <span>止损位</span>
-            <input
-              type="text"
-              inputMode="decimal"
-              placeholder="输入数值"
-              value={stopLoss}
-              onChange={(event) => { setStopLoss(sanitizeDecimalInput(event.target.value)); setError(""); }}
-            />
+            <div className="analysis-records-input-group">
+              <button
+                type="button"
+                className="analysis-records-paste-btn"
+                aria-label="粘贴止损位"
+                title="粘贴"
+                onClick={() => void pasteNumeric(setStopLoss)}
+              >
+                <ClipboardPaste size={12} aria-hidden="true" />
+              </button>
+              <input
+                type="text"
+                inputMode="decimal"
+                placeholder="输入数值"
+                value={stopLoss}
+                onChange={(event) => { setStopLoss(sanitizeDecimalInput(event.target.value)); setError(""); }}
+              />
+            </div>
           </label>
 
           <label className="analysis-records-inline-row">
             <span>预期止盈位</span>
-            <input
-              type="text"
-              inputMode="decimal"
-              placeholder="输入数值"
-              value={takeProfit}
-              onChange={(event) => { setTakeProfit(sanitizeDecimalInput(event.target.value)); setError(""); }}
-            />
+            <div className="analysis-records-input-group">
+              <button
+                type="button"
+                className="analysis-records-paste-btn"
+                aria-label="粘贴预期止盈位"
+                title="粘贴"
+                onClick={() => void pasteNumeric(setTakeProfit)}
+              >
+                <ClipboardPaste size={12} aria-hidden="true" />
+              </button>
+              <input
+                type="text"
+                inputMode="decimal"
+                placeholder="输入数值"
+                value={takeProfit}
+                onChange={(event) => { setTakeProfit(sanitizeDecimalInput(event.target.value)); setError(""); }}
+              />
+            </div>
           </label>
 
           <div className="analysis-records-rr-summary">

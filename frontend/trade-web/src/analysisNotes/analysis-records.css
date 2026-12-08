@@ -229,9 +229,33 @@
   font: 11px/1.2 var(--font-ui);
   white-space: nowrap;
 }
+.analysis-records-input-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.analysis-records-paste-btn {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--muted);
+  transition: border-color .15s, color .15s, background .15s;
+}
+.analysis-records-paste-btn:hover {
+  border-color: var(--green);
+  color: var(--green);
+  background: color-mix(in srgb, var(--green) 12%, var(--bg));
+}
 .analysis-records-inline-row input,
 .analysis-records-inline-row select {
   width: 100%;
+  min-width: 0;
   height: 26px;
   padding: 0 7px;
   border: 1px solid var(--line);
