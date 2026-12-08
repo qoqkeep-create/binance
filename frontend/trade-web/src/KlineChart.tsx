@@ -3,9 +3,9 @@ import type { CSSProperties, ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ArrowLeftRight, Eye, Minus, MoveVertical, SlidersHorizontal, TrendingDown, TrendingUp } from "lucide-react";
 import {
-  createChart, ColorType, CrosshairMode,
+  createChart, ColorType, CrosshairMode, LineStyle,
   CandlestickSeries, LineSeries,
-  type IChartApi, type ISeriesApi, type ISeriesPrimitive, type Logical, type Time as ChartTime,
+  type IChartApi, type IPriceLine, type ISeriesApi, type ISeriesPrimitive, type Logical, type Time as ChartTime,
   type AutoscaleInfoProvider, type CandlestickData, type LineData, type WhitespaceData,
 } from "lightweight-charts";
 import { useAccount, usePreference } from "./AccountProvider";
@@ -126,12 +126,13 @@ const formatCrosshairTime = (seconds: number) => {
   return `${crosshairWeekdays[d.getDay()]} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
-export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDrawer, chartOverlay, showTradeLevels = true, tradeContextVisible = true, tradeRevision = 0, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalInterval, signal, focusTime, focusKey }: {
+export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDrawer, chartOverlay, planEntryPrice = null, showTradeLevels = true, tradeContextVisible = true, tradeRevision = 0, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalInterval, signal, focusTime, focusKey }: {
   symbol: string;
   insightToggle?: ReactNode;
   tradeToggle?: ReactNode;
   tradeDrawer?: ReactNode;
   chartOverlay?: ReactNode;
+  planEntryPrice?: number | null;
   showTradeLevels?: boolean;
   tradeContextVisible?: boolean;
   tradeRevision?: number;
@@ -178,6 +179,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   const bandRef = useRef<ISeriesApi<"Custom", Time, BandPoint | WhitespaceData<Time>> | null>(null);
   const bandConfigRef = useRef<BandFillConfig>({ fillUpColor: BRAND_GREEN, fillDownColor: "#F63C55", fillOpacity: 0.16 });
   const candleRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
+  const planEntryLineRef = useRef<IPriceLine | null>(null);
   const emaRefs = useRef<Array<ISeriesApi<"Line"> | null>>([null, null, null]);
   const bollUpRef = useRef<ISeriesApi<"Line"> | null>(null);
   const bollMidRef = useRef<ISeriesApi<"Line"> | null>(null);
@@ -1428,6 +1430,32 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       } };
     });
   }
+
+  // 计划入场位实线（由独立交易计划模块通过 planEntryPrice 驱动）。
+  useEffect(() => {
+    const series = candleRef.current;
+    if (!series) return;
+    if (planEntryLineRef.current) {
+      series.removePriceLine(planEntryLineRef.current);
+      planEntryLineRef.current = null;
+    }
+    if (planEntryPrice !== null && Number.isFinite(planEntryPrice) && planEntryPrice > 0) {
+      planEntryLineRef.current = series.createPriceLine({
+        price: planEntryPrice,
+        color: "#F59E0B",
+        lineWidth: 1,
+        lineStyle: LineStyle.Solid,
+        axisLabelVisible: true,
+        title: "计划入场位",
+      });
+    }
+    return () => {
+      if (planEntryLineRef.current && candleRef.current === series) {
+        series.removePriceLine(planEntryLineRef.current);
+        planEntryLineRef.current = null;
+      }
+    };
+  }, [planEntryPrice, symbol, status]);
 
   return (
     <>

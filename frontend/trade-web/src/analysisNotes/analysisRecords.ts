@@ -9,11 +9,26 @@ export const ANALYSIS_INTERVALS = [
   { value: "1w", label: "1W" },
 ] as const;
 
+export const FIB_RATIO_OPTIONS = [
+  "0.236",
+  "0.382",
+  "0.5",
+  "0.618",
+  "0.786",
+  "0.886",
+  "1.0",
+  "1.272",
+  "1.618",
+  "2.0",
+  "2.618",
+] as const;
+
 export interface AnalysisRecord {
   id: string;
   symbol: string;
   interval: string;
   direction: AnalysisDirection;
+  entryPrice: string;
   fibExpectation: string;
   keyLevel: string;
   stopLoss: string;
@@ -25,6 +40,7 @@ export interface AnalysisRecordDraft {
   symbol: string;
   interval: string;
   direction: AnalysisDirection;
+  entryPrice: string;
   fibExpectation: string;
   keyLevel: string;
   stopLoss: string;
@@ -46,12 +62,40 @@ export function sanitizeDecimalInput(raw: string): string {
   return `${cleaned.slice(0, dot + 1)}${cleaned.slice(dot + 1).replace(/\./g, "")}`;
 }
 
+export function parsePositivePrice(raw: string | null | undefined): number | null {
+  const trimmed = (raw ?? "").trim();
+  if (!trimmed) return null;
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+export function computePlanRiskReward(
+  direction: AnalysisDirection,
+  entryPrice: string,
+  stopLoss: string,
+  takeProfit: string,
+): number | null {
+  const entry = parsePositivePrice(entryPrice);
+  const stop = parsePositivePrice(stopLoss);
+  const tp = parsePositivePrice(takeProfit);
+  if (entry === null || stop === null || tp === null) return null;
+  const risk = direction === "long" ? entry - stop : stop - entry;
+  const reward = direction === "long" ? tp - entry : entry - tp;
+  if (risk <= 0 || reward <= 0) return null;
+  return reward / risk;
+}
+
+export function formatRiskReward(rr: number | null): string {
+  return rr === null ? "—" : `1 : ${rr.toFixed(2)}`;
+}
+
 export function validateAnalysisDraft(draft: AnalysisRecordDraft): string | null {
   if (!draft.symbol.trim()) return "请选择币种";
   if (!draft.interval.trim()) return "请选择周期";
   if (draft.direction !== "long" && draft.direction !== "short") return "请选择做多或做空";
+  if (!draft.fibExpectation.trim()) return "请选择斐波那契比例";
   const fields: Array<[string, string]> = [
-    ["斐波那契测量预期", draft.fibExpectation],
+    ["入场位", draft.entryPrice],
     ["压力位/支撑位", draft.keyLevel],
     ["止损位", draft.stopLoss],
     ["预期止盈位", draft.takeProfit],
@@ -74,6 +118,7 @@ export function createAnalysisRecord(draft: AnalysisRecordDraft, now = new Date(
     symbol: draft.symbol.trim().toUpperCase(),
     interval: draft.interval.trim(),
     direction: draft.direction,
+    entryPrice: draft.entryPrice.trim(),
     fibExpectation: draft.fibExpectation.trim(),
     keyLevel: draft.keyLevel.trim(),
     stopLoss: draft.stopLoss.trim(),
@@ -140,6 +185,7 @@ export function loadAnalysisRecords(scope?: string | number | null): AnalysisRec
         symbol: item.symbol as string,
         interval: typeof item.interval === "string" && item.interval.trim() ? item.interval.trim() : "1h",
         direction: item.direction as AnalysisDirection,
+        entryPrice: typeof item.entryPrice === "string" ? item.entryPrice : "",
         fibExpectation: item.fibExpectation as string,
         keyLevel: item.keyLevel as string,
         stopLoss: item.stopLoss as string,

@@ -2,10 +2,14 @@ import { useEffect, useState } from "react";
 import { ChevronDown, ChevronUp, Pencil } from "lucide-react";
 import {
   ANALYSIS_INTERVALS,
+  FIB_RATIO_OPTIONS,
+  computePlanRiskReward,
   findAnalysisRecord,
   formatRecordInterval,
   formatRecordSymbol,
+  formatRiskReward,
   loadAnalysisRecords,
+  parsePositivePrice,
   sanitizeDecimalInput,
   saveAnalysisRecords,
   subscribeAnalysisRecords,
@@ -21,6 +25,7 @@ interface AnalysisChartOverlayProps {
   symbol: string;
   defaultInterval?: string;
   storageScope?: string | number | null;
+  onEntryPriceChange?: (price: number | null) => void;
 }
 
 type PanelMode = "collapsed" | "view" | "edit";
@@ -31,18 +36,20 @@ function normalizeInterval(interval?: string): string {
   return "1h";
 }
 
-/** K 线图右上角独立交易计划卡片：每币种保留一条，支持内联展开查看与内联编辑。 */
+/** K 线图右上角独立交易计划卡片：每币种保留一条，支持内联展开查看、内联编辑、计划入场位实线联动与盈亏比计算。 */
 export default function AnalysisChartOverlay({
   symbol,
   defaultInterval,
   storageScope,
+  onEntryPriceChange,
 }: AnalysisChartOverlayProps) {
   const [records, setRecords] = useState<AnalysisRecord[]>(() => loadAnalysisRecords(storageScope));
   const [mode, setMode] = useState<PanelMode>("collapsed");
 
   const [interval, setInterval] = useState("1h");
   const [direction, setDirection] = useState<AnalysisDirection>("long");
-  const [fibExpectation, setFibExpectation] = useState("");
+  const [entryPrice, setEntryPrice] = useState("");
+  const [fibExpectation, setFibExpectation] = useState("0.618");
   const [keyLevel, setKeyLevel] = useState("");
   const [stopLoss, setStopLoss] = useState("");
   const [takeProfit, setTakeProfit] = useState("");
@@ -63,6 +70,23 @@ export default function AnalysisChartOverlay({
 
   const record = findAnalysisRecord(records, symbol);
 
+  // 将当前有效入场位同步给 K 线图绘制「计划入场位」实线（编辑态实时预览，非编辑态取已保存记录）。
+  const activeEntryPrice = mode === "edit"
+    ? parsePositivePrice(entryPrice)
+    : parsePositivePrice(record?.entryPrice);
+  useEffect(() => {
+    onEntryPriceChange?.(activeEntryPrice);
+  }, [activeEntryPrice, onEntryPriceChange]);
+
+  const savedRR = record
+    ? computePlanRiskReward(record.direction, record.entryPrice, record.stopLoss, record.takeProfit)
+    : null;
+  const draftRR = computePlanRiskReward(direction, entryPrice, stopLoss, takeProfit);
+
+  const fibOptions = fibExpectation && !FIB_RATIO_OPTIONS.includes(fibExpectation as (typeof FIB_RATIO_OPTIONS)[number])
+    ? [fibExpectation, ...FIB_RATIO_OPTIONS]
+    : [...FIB_RATIO_OPTIONS];
+
   function openEdit() {
     if (mode === "edit") {
       setMode(record ? "view" : "collapsed");
@@ -72,14 +96,16 @@ export default function AnalysisChartOverlay({
     if (record) {
       setInterval(normalizeInterval(record.interval));
       setDirection(record.direction);
-      setFibExpectation(record.fibExpectation);
+      setEntryPrice(record.entryPrice);
+      setFibExpectation(record.fibExpectation || "0.618");
       setKeyLevel(record.keyLevel);
       setStopLoss(record.stopLoss);
       setTakeProfit(record.takeProfit);
     } else {
       setInterval(normalizeInterval(defaultInterval));
       setDirection("long");
-      setFibExpectation("");
+      setEntryPrice("");
+      setFibExpectation("0.618");
       setKeyLevel("");
       setStopLoss("");
       setTakeProfit("");
@@ -98,6 +124,7 @@ export default function AnalysisChartOverlay({
       symbol,
       interval,
       direction,
+      entryPrice,
       fibExpectation,
       keyLevel,
       stopLoss,
@@ -173,7 +200,11 @@ export default function AnalysisChartOverlay({
               </dd>
             </div>
             <div>
-              <dt>斐波那契测量预期</dt>
+              <dt>入场位</dt>
+              <dd>{record.entryPrice || "—"}</dd>
+            </div>
+            <div>
+              <dt>斐波那契比例</dt>
               <dd>{record.fibExpectation}</dd>
             </div>
             <div>
@@ -187,6 +218,10 @@ export default function AnalysisChartOverlay({
             <div>
               <dt>预期止盈位</dt>
               <dd>{record.takeProfit}</dd>
+            </div>
+            <div className="analysis-records-rr-row">
+              <dt>盈亏比</dt>
+              <dd className={savedRR !== null ? "is-rr" : ""}>{formatRiskReward(savedRR)}</dd>
             </div>
           </dl>
         ) : (
@@ -245,14 +280,26 @@ export default function AnalysisChartOverlay({
           </div>
 
           <label className="analysis-records-inline-row">
-            <span>斐波那契测量预期</span>
+            <span>入场位</span>
             <input
               type="text"
               inputMode="decimal"
-              placeholder="输入数值"
-              value={fibExpectation}
-              onChange={(event) => { setFibExpectation(sanitizeDecimalInput(event.target.value)); setError(""); }}
+              placeholder="输入入场价"
+              value={entryPrice}
+              onChange={(event) => { setEntryPrice(sanitizeDecimalInput(event.target.value)); setError(""); }}
             />
+          </label>
+
+          <label className="analysis-records-inline-row">
+            <span>斐波那契比例</span>
+            <select
+              value={fibExpectation}
+              onChange={(event) => { setFibExpectation(event.target.value); setError(""); }}
+            >
+              {fibOptions.map((ratio) => (
+                <option key={ratio} value={ratio}>{ratio}</option>
+              ))}
+            </select>
           </label>
 
           <label className="analysis-records-inline-row">
@@ -287,6 +334,11 @@ export default function AnalysisChartOverlay({
               onChange={(event) => { setTakeProfit(sanitizeDecimalInput(event.target.value)); setError(""); }}
             />
           </label>
+
+          <div className="analysis-records-rr-summary">
+            <span>盈亏比</span>
+            <strong className={draftRR !== null ? "is-rr" : ""}>{formatRiskReward(draftRR)}</strong>
+          </div>
 
           {error && <p className="analysis-records-error" role="alert">{error}</p>}
 

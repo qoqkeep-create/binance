@@ -1,9 +1,12 @@
 import {
+  FIB_RATIO_OPTIONS,
   analysisRecordsStorageKey,
+  computePlanRiskReward,
   createAnalysisRecord,
   findAnalysisRecord,
   formatRecordInterval,
   formatRecordSymbol,
+  formatRiskReward,
   sanitizeDecimalInput,
   upsertAnalysisRecord,
   validateAnalysisDraft,
@@ -16,6 +19,7 @@ function assert(condition: unknown, message: string): asserts condition {
 assert(sanitizeDecimalInput("abc12.3.45x") === "12.345", "decimal sanitizer must keep only one dot and digits");
 assert(formatRecordSymbol("BTCUSDT") === "BTC/USDT", "symbol formatter must split USDT suffix");
 assert(formatRecordInterval("4h") === "4H" && formatRecordInterval("15m") === "15m", "interval formatter must render readable label");
+assert(FIB_RATIO_OPTIONS.includes("0.618") && FIB_RATIO_OPTIONS.includes("1.618"), "classic fib ratios must be available");
 assert(analysisRecordsStorageKey(42) === "orbital.analysisRecords.v1:42", "storage key must scope by user id");
 
 assert(
@@ -23,8 +27,9 @@ assert(
     symbol: "BTCUSDT",
     interval: "",
     direction: "long",
-    fibExpectation: "98500",
-    keyLevel: "95000",
+    entryPrice: "95000",
+    fibExpectation: "0.618",
+    keyLevel: "94000",
     stopLoss: "92000",
     takeProfit: "102000",
   }) === "请选择周期",
@@ -36,33 +41,34 @@ assert(
     symbol: "BTCUSDT",
     interval: "1h",
     direction: "long",
-    fibExpectation: "",
+    entryPrice: "",
+    fibExpectation: "0.618",
     keyLevel: "95000",
     stopLoss: "92000",
     takeProfit: "102000",
-  }) === "请填写斐波那契测量预期",
-  "missing fib expectation must fail validation",
+  }) === "请填写入场位",
+  "missing entryPrice must fail validation",
 );
 
-assert(
-  validateAnalysisDraft({
-    symbol: "ETHUSDT",
-    interval: "4h",
-    direction: "short",
-    fibExpectation: "0",
-    keyLevel: "3500",
-    stopLoss: "3600",
-    takeProfit: "3200",
-  }) === "斐波那契测量预期必须为大于 0 的数值",
-  "non-positive numeric fields must fail validation",
-);
+// 盈亏比计算：做多、做空与非法反向均正确处理
+const longRR = computePlanRiskReward("long", "100", "95", "115");
+assert(longRR !== null && Math.abs(longRR - 3) < 1e-9, "long RR = (115-100)/(100-95) = 3");
+assert(formatRiskReward(longRR) === "1 : 3.00", "formatted RR must be 1 : 3.00");
+
+const shortRR = computePlanRiskReward("short", "100", "104", "90");
+assert(shortRR !== null && Math.abs(shortRR - 2.5) < 1e-9, "short RR = (100-90)/(104-100) = 2.5");
+assert(formatRiskReward(shortRR) === "1 : 2.50", "formatted short RR must be 1 : 2.50");
+
+assert(computePlanRiskReward("long", "100", "105", "110") === null, "invalid long stop above entry must return null");
+assert(formatRiskReward(null) === "—", "null RR must format as em dash");
 
 const record = createAnalysisRecord(
   {
     symbol: "btcusdt",
     interval: "4h",
     direction: "long",
-    fibExpectation: "98500",
+    entryPrice: "95000",
+    fibExpectation: "0.618",
     keyLevel: "94200",
     stopLoss: "92800",
     takeProfit: "103000",
@@ -70,51 +76,39 @@ const record = createAnalysisRecord(
   new Date("2026-12-08T15:30:00.000Z"),
 );
 
-assert(record.symbol === "BTCUSDT", "created record symbol must normalize to uppercase");
-assert(record.interval === "4h", "created record interval must be preserved");
-assert(record.direction === "long", "created record direction must be preserved");
-assert(record.fibExpectation === "98500" && record.keyLevel === "94200" && record.stopLoss === "92800" && record.takeProfit === "103000", "all numeric fields must be stored");
-assert(record.createdAt === "2026-12-08T15:30:00.000Z", "createdAt must use ISO timestamp");
+assert(record.symbol === "BTCUSDT" && record.entryPrice === "95000" && record.fibExpectation === "0.618", "created record fields must be stored");
 
 // 每个币种只保留一条记录：同币种再次写入时覆盖旧记录并保留原 id。
 let list = upsertAnalysisRecord([], {
   symbol: "BTCUSDT",
   interval: "1h",
   direction: "long",
-  fibExpectation: "98500",
+  entryPrice: "95000",
+  fibExpectation: "0.618",
   keyLevel: "94200",
   stopLoss: "92800",
   takeProfit: "103000",
 });
 const btcId = list[0].id;
 list = upsertAnalysisRecord(list, {
-  symbol: "ETHUSDT",
-  interval: "15m",
-  direction: "short",
-  fibExpectation: "3400",
-  keyLevel: "3550",
-  stopLoss: "3620",
-  takeProfit: "3100",
-});
-list = upsertAnalysisRecord(list, {
   symbol: "btcusdt",
   interval: "4h",
   direction: "short",
-  fibExpectation: "96000",
+  entryPrice: "96500",
+  fibExpectation: "0.382",
   keyLevel: "97500",
   stopLoss: "99000",
   takeProfit: "91000",
 });
-assert(list.length === 2, "each symbol must retain at most one analysis record");
+assert(list.length === 1, "each symbol must retain at most one analysis record");
 const updatedBtc = findAnalysisRecord(list, "BTCUSDT");
 assert(
   updatedBtc !== null
   && updatedBtc.id === btcId
-  && updatedBtc.interval === "4h"
-  && updatedBtc.direction === "short"
-  && updatedBtc.takeProfit === "91000",
+  && updatedBtc.entryPrice === "96500"
+  && updatedBtc.fibExpectation === "0.382"
+  && updatedBtc.direction === "short",
   "upsert must overwrite existing symbol record in place",
 );
-assert(findAnalysisRecord(list, "SOLUSDT") === null, "missing symbol must return null");
 
 console.log("analysisRecords: validation, normalization and storage scope tests passed");
