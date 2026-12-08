@@ -2525,3 +2525,9 @@ Web 静态版本 **`trade-web-20261201-signal-ema144-5c28919`** 已原子部署�
 源码提交 **`b71075d`**。调整 `frontend/trade-web` 中 K 线图工具栏「交易」按钮（`.chart-trade-toggle`）视觉状态：未点开时使用浅绿色底填充配绿色文字（深色模式 `var(--green)` 16% 底＋`var(--green)` 字，浅色模式 `var(--action-bg)` 12% 底＋`var(--action-bg)` 字）；点击打开后切换为与上方主导航选中状态（`.nav-item.active`）完全一致的深绿色实心填充（`background: var(--action-bg)`，`color: var(--action-text)`），并移除 `kline-chart.css` 对浅色激活态文字颜色的覆盖以保证对比度。
 
 部署与验收：已推送 GitHub `codex/integrated-ios`，静态版本 **`trade-web-20261208-trade-toggle-b71075d`** 已原子部署到 **47.80.22.243（首尔服务器）**（上一版 `trade-web-20261208-stoch-2d2fcce` 保留回退）。`frontend/trade-web` 的 `npm test`、`npm run build`、`nginx -t` 及 `/integrated/v1/health` 通过；`ba.wow211.com` 与 `47.80.22.243` 双入口 `/integrated/market/` 的 `index.html`、`index-C4QzlMsT.css`、`index-BblzVhxX.js` SHA-256 与本地构建逐字节一致。未执行真实交易。
+
+## 一键保本交互与止盈覆盖提示发布（2026-12-08，北京时间）
+
+源码提交 **`b755940`**（并随同源前端 **`607007e`** 推送到 GitHub `codex/integrated-ios`）。① 后端 [views.py](file:///Users/apple/work/TradeTools-Binance-iOS/server/positions/views.py) 在 `/v1/position/list` 增加 `manual_take_profit_source`（识别 `clientAlgoId` 及 `TradeOperationLog` 中的保本止盈 `bet` 与手动止盈 `mtp`）和 `break_even_set` 字段，零数据库表结构变更。② Web 前端 [PositionsDock.tsx](file:///Users/apple/work/TradeTools-Binance-iOS/frontend/trade-web/src/PositionsDock.tsx) 将保本弹窗改为「点选选项 + 点击确定执行」；已设置保本的持仓显示「已设置保本」，点击弹窗展示「已挂止损单：价格（盈亏）」与「已挂止盈单：价格（盈亏）」；当由一键保本挂了止盈单后再点击「设置止盈」，弹窗上方展示保本止盈信息及覆盖提示。
+
+部署与验收：首尔 **47.80.22.243（首尔服务器）** 后端通过干净 worktree 发布 **`integrated-quick-b755940`**（`/integrated/v1/health` database／migrations／scheduler 全 true，无迁移、未替换基础设施）；Web 前端已包含在最新同源版本 **`seoul-20261208205251`**（`ba.wow211.com` 与 `47.80.22.243` 双入口返回 `index-CCsFfE3p.js` / `index-BGqjXFx5.css`）。本地 `frontend/trade-web` `npm test`、`npm run build` 及隔离 SQLite `positions.tests` 85 项通过。未执行真实交易。
