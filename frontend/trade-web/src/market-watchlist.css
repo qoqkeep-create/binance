@@ -22,12 +22,6 @@ button.watchlist-result-symbol:hover strong { color: var(--green); }
 .watchlist-add.is-added:hover:not(:disabled) { color: var(--red); border-color: var(--red); background: color-mix(in srgb, var(--red) 8%, transparent); }
 .watchlist-add:disabled { cursor: default; }
 .watchlist-add:disabled:not(.is-added) { opacity: .5; }
-.market-exclusion-dialog h2 svg, .market-exclusion-dialog .watchlist-add:not(.is-added) { color: var(--red); }
-.market-exclusion-dialog .watchlist-add:not(.is-added) { border-color: var(--red); background: color-mix(in srgb, var(--red) 8%, transparent); }
-.market-exclusion-dialog .watchlist-add:not(.is-added):hover:not(:disabled) { background: color-mix(in srgb, var(--red) 16%, transparent); }
-.market-exclusion-dialog .watchlist-add.is-added:hover:not(:disabled) { color: var(--text); border-color: var(--line-bright); background: var(--panel-hover); }
-.excluded-market-empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 12px; color: var(--muted); }
-.excluded-market-empty p { margin: 0; }
 .watchlist-error { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--red); font: 11px/1.5 var(--font-ui); }
 .watchlist-error > span { flex: 1 1 100%; }
 .market-watchlist-dialog .watchlist-error { padding: 0 20px 12px; }

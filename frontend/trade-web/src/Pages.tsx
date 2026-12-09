@@ -145,10 +145,8 @@ export function HistoryPage() {
   </div>;
 }
 
-export function AccountPage({ focus, excludedCount, onOpenExcluded }: {
+export function AccountPage({ focus }: {
   focus?: { kind: "stop-loss" | "strategy"; at: number } | null;
-  excludedCount: number;
-  onOpenExcluded: () => void;
 }) {
   const { user } = useAccount();
   const [info, setInfo] = useState<AccountInfo | null>(null);
@@ -220,7 +218,6 @@ export function AccountPage({ focus, excludedCount, onOpenExcluded }: {
     <header className="pg-head"><h2>账户</h2><button type="button" className="pg-refresh" onClick={() => void load(true)} aria-label="刷新余额"><RefreshCw size={14} /></button></header>
     {state === "loading" && <div className="pg-empty"><RefreshCw size={14} className="spin" /> 正在加载账户…</div>}
     {state === "error" && <ErrorNote message={error} onRetry={() => void load(false)} />}
-    <section className="pg-card"><AccountRow label="排除币种" value={`${excludedCount} 个`} onClick={onOpenExcluded} ariaLabel="查看排除币种" /></section>
     {state === "ready" && <>
       <section className="pg-card pg-balance">
         <span>合约余额 (U)</span>

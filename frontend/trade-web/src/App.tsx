@@ -48,8 +48,8 @@ import { readNotifyEnabled, subscribeNotifyEnabled, writeNotifyEnabled } from ".
 import MarketWatchlistDialog from "./MarketWatchlistDialog";
 import AnalysisChartOverlay, { type PlanChartLines } from "./analysisNotes/AnalysisChartOverlay";
 import { useMarketWatchlist } from "./useMarketWatchlist";
-import { EMPTY_EXCLUDED_SYMBOLS, MAX_EXCLUDED_SYMBOLS, isExcludedSymbolList, isUsdtMarketSymbol } from "./lib/marketSymbol";
-import { MARKET_GROUPS, filterExcludedMarkets, isMarketGroup, rankNearDailyExtreme, type DailyRanges, type MarketGroup, type MarketGroups, type RankedMarketRow } from "./lib/marketGroups";
+import { isUsdtMarketSymbol } from "./lib/marketSymbol";
+import { MARKET_GROUPS, isMarketGroup, rankNearDailyExtreme, type DailyRanges, type MarketGroup, type MarketGroups, type RankedMarketRow } from "./lib/marketGroups";
 import { FIRST_TOUCH_NAME, FIRST_TOUCH_DESCRIPTION, signalRowToMarker, type SignalRow } from "./lib/signals";
 import { isBitgetSite } from "./lib/siteBrand";
 
@@ -81,15 +81,12 @@ const isNav = (value: unknown): value is NavItem => value === "行情" || value 
 const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
 
 function TerminalApp() {
-  const { hydrating, user, syncStatus, error: settingsError, retrySync } = useAccount();
+  const { hydrating, user } = useAccount();
   const [theme, setTheme] = usePreference<"dark" | "light">("theme", document.documentElement.dataset.theme === "light" ? "light" : "dark", isTheme);
   const [activeNav, setActiveNav] = usePreference<NavItem>("activeNav", "行情", isNav);
   const [group, setGroup] = usePreference<MarketGroup>("marketGroup", "top20", isMarketGroup);
   const watchlist = useMarketWatchlist(user?.id ?? null);
   const [watchlistDialogOpen, setWatchlistDialogOpen] = useState(false);
-  const [exclusionDialogOpen, setExclusionDialogOpen] = useState(false);
-  const [excludedSymbols, setExcludedSymbols] = usePreference("excludedSymbols", EMPTY_EXCLUDED_SYMBOLS, isExcludedSymbolList);
-  const excluded = useMemo(() => new Set(excludedSymbols), [excludedSymbols]);
   const [railMode, setRailMode] = useState<"markets" | "signals">("markets");
   const [signalView, setSignalView] = useState<SignalView>("types");
   const notifyEnabled = useSyncExternalStore(subscribeNotifyEnabled, readNotifyEnabled);
@@ -103,15 +100,13 @@ function TerminalApp() {
     return () => window.clearTimeout(timer);
   }, [notifyMessage]);
   const [marketCatalog, setMarketCatalog] = useState<MarketGroups>({ top20: [], all: [] });
-  const markets = useMemo(() => filterExcludedMarkets(marketCatalog, excluded), [marketCatalog, excluded]);
+  const markets = marketCatalog;
   const [dailyRanges, setDailyRanges] = useState<DailyRanges>({});
   const [dailyRangesStatus, setDailyRangesStatus] = useState<"loading" | "ready" | "error">("loading");
   const extremeGroup = group === "nearHigh" || group === "nearLow";
   const [preferredSymbol, saveSelectedSymbol] = usePreference("selectedSymbol", "BTCUSDT", isUsdtMarketSymbol);
-  const selectedSymbol = excluded.has(preferredSymbol) ? (markets.top20[0] ?? markets.all[0])?.symbol ?? "" : preferredSymbol;
-  const setSelectedSymbol = useCallback((symbol: string) => {
-    if (!excluded.has(symbol)) saveSelectedSymbol(symbol);
-  }, [excluded, saveSelectedSymbol]);
+  const selectedSymbol = preferredSymbol;
+  const setSelectedSymbol = saveSelectedSymbol;
   const [chartPreference, setChartPreference] = usePreference<{ interval: string }>("chart", { interval: "15m" });
   const [planLines, setPlanLines] = useState<PlanChartLines | null>(null);
   const [signalTarget, setSignalTarget] = useState<{ row: SignalRow; key: number } | null>(null);
@@ -157,7 +152,6 @@ function TerminalApp() {
   }
 
   function openSignal(row: SignalRow) {
-    if (excluded.has(row.symbol)) return;
     setSelectedSymbol(row.symbol);
     setChartPreference((previous) => ({ ...previous, interval: row.interval }));
     setSignalTarget((previous) => ({ row, key: (previous?.key ?? 0) + 1 }));
@@ -166,7 +160,6 @@ function TerminalApp() {
 
   const [notifyConfigs] = useSignalConfigurations();
   const notifyError = useSignalNotifier({ enabled: notifyEnabled, markets, watchlistSymbols: watchlist.symbols, configs: notifyConfigs, onOpen: (row) => {
-    if (excluded.has(row.symbol)) return;
     setActiveNav("行情");
     setRailMode("signals");
     openSignal(row);
@@ -249,7 +242,7 @@ function TerminalApp() {
     const timers = markets.top20.slice(0, 5).map((row, index) =>
       window.setTimeout(() => prefetchKlines(row.symbol, chartPreference.interval), 400 + index * 250));
     return () => timers.forEach((timer) => window.clearTimeout(timer));
-  }, [marketStatus, chartPreference.interval, excluded]);
+  }, [marketStatus, chartPreference.interval]);
 
   useEffect(() => {
     if (!user || activeNav !== "行情" || railMode !== "markets" || !extremeGroup) return;
@@ -476,7 +469,7 @@ function TerminalApp() {
               <button type="button" aria-pressed={railMode === "signals"} onClick={() => setRailMode("signals")}><Radio size={14} aria-hidden="true" />信号</button>
             </div>
           </div>
-          {railMode === "signals" ? <SignalMarketRail notificationActions={notificationActions} excluded={excluded} markets={markets} watchlistSymbols={watchlist.symbols} active={activeNav === "行情"} selectedSymbol={selectedSymbol} selectedInterval={chartPreference.interval} onOpenSignal={openSignal} onOpenExternal={(symbol) => { if (excluded.has(symbol)) return; setSignalTarget(null); setSelectedSymbol(symbol); setShowAssistant(false); }} onOpenArchive={() => { setSignalView("archive"); setActiveNav("信号"); }} /> : <>
+          {railMode === "signals" ? <SignalMarketRail notificationActions={notificationActions} markets={markets} watchlistSymbols={watchlist.symbols} active={activeNav === "行情"} selectedSymbol={selectedSymbol} selectedInterval={chartPreference.interval} onOpenSignal={openSignal} onOpenExternal={(symbol) => { setSignalTarget(null); setSelectedSymbol(symbol); setShowAssistant(false); }} onOpenArchive={() => { setSignalView("archive"); setActiveNav("信号"); }} /> : <>
           <div className="market-tabs" role="group" aria-label="行情分类">
             {MARKET_GROUPS.map(([key, label]) => (
               <button key={key} type="button" className={group === key ? "active" : ""} aria-pressed={group === key} onClick={() => setGroup(key)}>{label}</button>
@@ -513,14 +506,7 @@ function TerminalApp() {
           </>}
         </aside>
         <main className="chart-workspace" ref={wsRef}>
-          <div className="chart-underlay" inert={showAssistant || undefined}>{selectedSymbol ? <KlineChart symbol={selectedSymbol} tradeContextVisible={activeNav === "行情"} tradeRevision={tradeRevision} markers={signalMarkers} signal={chartSignal?.row} focusTime={signalMarkers[0]?.time} focusKey={chartSignal?.key} tradeToggle={tradeToggle} tradeDrawer={tradeDrawer} planLines={planLines} chartOverlay={<AnalysisChartOverlay symbol={selectedSymbol} defaultInterval={chartPreference.interval} storageScope={user?.id} priceMap={priceMap} onPlanLinesChange={setPlanLines} />} insightToggle={!showAssistant && <button className="insight-toggle" type="button" aria-label={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} title={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} aria-pressed={showInsightPanel} onClick={() => setShowInsightPanel((show) => !show)}>{showInsightPanel ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}</button>} theme={theme} onSymbolChange={setSelectedSymbol} onStopPrice={(p) => setStopPriceRequest({ value: priceScaleFormatter(p), at: Date.now() })} onEditManualTakeProfit={(row, price) => setManualTpEdit({ row, price, at: Date.now() })} markPrice={priceMap[selectedSymbol]} /> : <>
-            {tradeDrawer}
-            <div className="excluded-market-empty">
-              <p>{marketStatus === "loading" ? "正在同步行情…" : "暂无可显示的币种"}</p>
-              <button type="button" className="chart-trade-toggle" onClick={() => setExclusionDialogOpen(true)}>管理排除币种</button>
-              {tradeToggle}
-            </div>
-          </>}</div>
+          <div className="chart-underlay" inert={showAssistant || undefined}><KlineChart symbol={selectedSymbol} tradeContextVisible={activeNav === "行情"} tradeRevision={tradeRevision} markers={signalMarkers} signal={chartSignal?.row} focusTime={signalMarkers[0]?.time} focusKey={chartSignal?.key} tradeToggle={tradeToggle} tradeDrawer={tradeDrawer} planLines={planLines} chartOverlay={<AnalysisChartOverlay symbol={selectedSymbol} defaultInterval={chartPreference.interval} storageScope={user?.id} priceMap={priceMap} onPlanLinesChange={setPlanLines} />} insightToggle={!showAssistant && <button className="insight-toggle" type="button" aria-label={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} title={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} aria-pressed={showInsightPanel} onClick={() => setShowInsightPanel((show) => !show)}>{showInsightPanel ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}</button>} theme={theme} onSymbolChange={setSelectedSymbol} onStopPrice={(p) => setStopPriceRequest({ value: priceScaleFormatter(p), at: Date.now() })} onEditManualTakeProfit={(row, price) => setManualTpEdit({ row, price, at: Date.now() })} markPrice={priceMap[selectedSymbol]} /></div>
           {selectedSymbol && showAssistant && <ContractAnalysisAssistant key={selectedSymbol} symbol={selectedSymbol} baseAsset={selected?.baseAsset ?? selectedSymbol.replace(/USDT$/, "")} structuresContainer={structuresContainer} returnFocusTo={assistantOpener.current} onClose={() => setShowAssistant(false)} />}
         </main>
         {panelVisible && <aside className="insight-panel" ref={setStructuresContainer} aria-label={showAssistant ? undefined : "盘面面板"} aria-labelledby={showAssistant ? "assistant-structures-title" : undefined}>
@@ -569,17 +555,11 @@ function TerminalApp() {
         </aside>}
       </div>
       {activeNav === "历史" && <div className="pg-scroll"><HistoryPage /></div>}
-      {activeNav === "账户" && <div className="pg-scroll"><AccountPage focus={accountFocus} excludedCount={excludedSymbols.length} onOpenExcluded={() => setExclusionDialogOpen(true)} /></div>}
+      {activeNav === "账户" && <div className="pg-scroll"><AccountPage focus={accountFocus} /></div>}
       {activeNav === "记事" && <div className="pg-scroll"><NotesPage /></div>}
-      {activeNav === "信号" && <SignalPage key={excludedSymbols.join(",")} excluded={excluded} theme={theme} view={signalView} onViewChange={setSignalView} onOpenSymbol={(symbol, interval) => { if (excluded.has(symbol)) return; setSelectedSymbol(symbol); setChartPreference((previous) => ({ ...previous, interval })); setActiveNav("行情"); }} />}
+      {activeNav === "信号" && <SignalPage theme={theme} view={signalView} onViewChange={setSignalView} onOpenSymbol={(symbol, interval) => { setSelectedSymbol(symbol); setChartPreference((previous) => ({ ...previous, interval })); setActiveNav("行情"); }} />}
       {activeNav === "引擎" && <section className="empty-state"><div className="empty-orbit"><Cpu size={34} /></div><h1>引擎模块即将上线</h1><p>信号引擎将在这里管理扫描规则与自定义配置。切换回行情查看实时盘面。</p><button onClick={() => setActiveNav("行情")}><LayoutDashboard size={15} /> 返回行情</button></section>}
       {watchlistDialogOpen && <MarketWatchlistDialog markets={markets.all} symbols={watchlist.symbols} loading={watchlist.loading} saving={watchlist.saving} error={watchlist.error} onToggle={(symbol) => { void watchlist.toggle(symbol); }} onSelect={(symbol) => { setSelectedSymbol(symbol); setWatchlistDialogOpen(false); }} onRetry={watchlist.retry} onReload={reloadWatchlist} onClose={() => setWatchlistDialogOpen(false)} />}
-      {exclusionDialogOpen && <MarketWatchlistDialog mode="exclude" markets={marketCatalog.all} symbols={excludedSymbols}
-        loading={syncStatus === "loading"} saving={syncStatus === "syncing"} error={syncStatus === "error" ? settingsError : null}
-        onToggle={(symbol) => setExcludedSymbols((current) => current.includes(symbol)
-          ? current.filter((entry) => entry !== symbol)
-          : current.length < MAX_EXCLUDED_SYMBOLS ? [...current, symbol] : current)}
-        onRetry={retrySync} onClose={() => setExclusionDialogOpen(false)} />}
       <footer className="statusbar"><span><Wifi size={13} /> {isBitgetSite() ? "Bitget API" : "币安 API"} <strong>{marketStatus === "ready" ? "已同步" : marketStatus === "loading" ? "同步中" : "同步失败"}</strong></span><span><Activity size={13} /> WebSocket <strong className={connection === "live" ? "positive" : ""}>{connectionLabel}</strong></span><span className="statusbar-right">ORBITAL TERMINAL <b>v0.1.0</b></span></footer>
     </div>
   );

@@ -35,13 +35,12 @@ function isProgress(value: unknown): value is ArchiveProgress {
     && [p.covered_from_ms, p.covered_to_ms, p.window_from_ms, p.window_to_ms].every(positiveTimeOrNull);
 }
 
-export async function fetchSignalArchive(filters: ArchiveFilters, cursor: string | null, signal: AbortSignal, excluded?: ReadonlySet<string>): Promise<ArchivePage> {
+export async function fetchSignalArchive(filters: ArchiveFilters, cursor: string | null, signal: AbortSignal): Promise<ArchivePage> {
   const params = new URLSearchParams({ limit: "50" });
   if (filters.symbol) params.set("symbol", filters.symbol);
   if (filters.interval) params.set("interval", filters.interval);
   if (filters.direction) params.set("direction", filters.direction);
   if (cursor) params.set("cursor", cursor);
-  if (excluded?.size) params.set("exclude", [...excluded].join(","));
   const response = await fetch(`${v1Path("/signal/archive")}?${params}`, {
     headers: { accept: "application/json" }, signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
   });
@@ -54,5 +53,5 @@ export async function fetchSignalArchive(filters: ArchiveFilters, cursor: string
     if (!row || typeof row !== "object" || !("interval" in row) || typeof row.interval !== "string") throw new Error("历史信号周期异常");
     return validateSignalRows([row], row.interval);
   });
-  return { items: excluded?.size ? items.filter((row: SignalRow) => !excluded.has(row.symbol)) : items, progress: data.progress, next_cursor: data.next_cursor };
+  return { items, progress: data.progress, next_cursor: data.next_cursor };
 }

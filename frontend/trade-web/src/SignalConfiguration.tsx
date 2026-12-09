@@ -25,12 +25,11 @@ function formatChange(value: number) {
   return `${value >= 0 ? "+" : ""}${value.toFixed(2)}%`;
 }
 
-export default function SignalConfiguration({ signalType, excluded, onOpenSymbol }: {
+export default function SignalConfiguration({ signalType, onOpenSymbol }: {
   signalType: string;
-  excluded: ReadonlySet<string>;
   onOpenSymbol: (symbol: string, interval: string) => void;
 }) {
-  const { config, updateConfig, groups, loading, error, retry } = useSignalDetection(signalType, excluded);
+  const { config, updateConfig, groups, loading, error, retry } = useSignalDetection(signalType);
   const [dialog, setDialog] = useState<"periods" | "targets" | null>(null);
   const fixed = fixedSignalPeriods(signalType);
   const selectedPeriods = PERIODS.filter((period) => config.intervals.includes(period.value));

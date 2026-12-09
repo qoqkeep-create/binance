@@ -1,5 +1,5 @@
 import { getMarketDailyRanges, getMarketGroups, type MarketRow } from "../src/lib/binance.js";
-import { MARKET_GROUPS, filterExcludedMarkets, rankNearDailyExtreme } from "../src/lib/marketGroups.js";
+import { MARKET_GROUPS, rankNearDailyExtreme } from "../src/lib/marketGroups.js";
 
 function assert(condition: unknown, message: string): asserts condition { if (!condition) throw new Error(message); }
 function equal(actual: unknown, expected: unknown, message: string) {
@@ -35,10 +35,6 @@ try {
   caps = Object.fromEntries(symbols.map((symbol, index) => [symbol, String(1000000 - index)]));
   const complete = await getMarketGroups();
   equal(complete.top20.map((row) => row.symbol), symbols.slice(0, 20), "the cutoff is twenty ranked active contracts, regardless of ticker order");
-  const eligible = filterExcludedMarkets(complete, new Set([symbols[0], symbols[3]]));
-  equal(eligible.top20.map((row) => row.symbol), symbols.filter((_, index) => index !== 0 && index !== 3).slice(0, 20), "cap ranking fills vacancies after account exclusions");
-  equal(eligible.all.length, 22, "market filters only receive eligible contracts");
-  equal(filterExcludedMarkets(complete, new Set(symbols)), { all: [], top20: [] }, "all markets can be excluded");
 
   caps = {};
   const unavailable = await getMarketGroups();

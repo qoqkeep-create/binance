@@ -18,12 +18,6 @@ export function rankMarketCap(rows: MarketRow[]): MarketRow[] {
     .slice(0, 20).map((row, index) => ({ ...row, rank: index + 1 }));
 }
 
-export function filterExcludedMarkets(groups: MarketGroups, excluded: ReadonlySet<string>): MarketGroups {
-  if (!excluded.size) return groups;
-  const all = groups.all.filter((row) => !excluded.has(row.symbol));
-  return { all, top20: rankMarketCap(all) };
-}
-
 export function rankNearDailyExtreme(rows: MarketRow[], ranges: DailyRanges, group: "nearHigh" | "nearLow"): RankedMarketRow[] {
   return rows.flatMap((row) => {
     const range = ranges[row.symbol];

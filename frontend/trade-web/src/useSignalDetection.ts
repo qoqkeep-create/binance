@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAccount, usePreference } from "./AccountProvider";
 import { getMarketGroups, type MarketRow } from "./lib/binance";
-import { filterExcludedMarkets, type MarketGroups } from "./lib/marketGroups";
+import { type MarketGroups } from "./lib/marketGroups";
 import { marketRealtime } from "./lib/realtime";
 import { fixedSignalPeriods, getSignalDetectionConfig, isSignalConfigurations, normalizeSignalIntervals, normalizeSignalTargetGroups, selectSignalTargets, type SignalConfigurations, type SignalDetectionConfig } from "./lib/signalConfig";
 import { useMarketWatchlist } from "./useMarketWatchlist";
@@ -10,7 +10,7 @@ export function useSignalConfigurations() {
   return usePreference<SignalConfigurations>("signalConfigs", {}, isSignalConfigurations);
 }
 
-export function useSignalDetection(type: string, excluded: ReadonlySet<string>) {
+export function useSignalDetection(type: string) {
   const { user, hydrating } = useAccount();
   const [configs, setConfigs] = useSignalConfigurations();
   const config = useMemo(() => getSignalDetectionConfig(configs, type), [configs, type]);
@@ -59,7 +59,7 @@ export function useSignalDetection(type: string, excluded: ReadonlySet<string>) 
   }, [setConfigs, type]);
   const scoped = snapshot.owner === user?.id;
   const catalog = scoped ? snapshot.markets : null;
-  const markets = useMemo(() => catalog && filterExcludedMarkets(catalog, excluded), [catalog, excluded]);
+  const markets = catalog;
   const requiresWatchlist = config.targetGroups.includes("watchlist");
   const marketLoading = hydrating || !scoped || (!markets && !snapshot.error);
   const marketError = scoped ? snapshot.error : null;

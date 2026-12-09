@@ -15,14 +15,13 @@ const EXTERNAL_TYPE = "__external__";
 const WATCH_TYPE = "__watch__";
 const isWatchlist = (value: unknown): value is string[] => Array.isArray(value) && value.every((entry) => typeof entry === "string");
 
-export default function SignalMarketRail({ notificationActions, active, selectedSymbol, selectedInterval, markets, watchlistSymbols, excluded, onOpenSignal, onOpenExternal, onOpenArchive }: {
+export default function SignalMarketRail({ notificationActions, active, selectedSymbol, selectedInterval, markets, watchlistSymbols, onOpenSignal, onOpenExternal, onOpenArchive }: {
   notificationActions: SignalNotificationActions;
   active: boolean;
   selectedSymbol: string;
   selectedInterval: string;
   markets: { all: MarketRow[]; top20: MarketRow[] };
   watchlistSymbols: readonly string[];
-  excluded: ReadonlySet<string>;
   onOpenSignal: (row: SignalRow) => void;
   onOpenExternal: (symbol: string) => void;
   onOpenArchive: () => void;
@@ -37,8 +36,7 @@ export default function SignalMarketRail({ notificationActions, active, selected
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   const [visible, setVisible] = useState(!document.hidden);
   const isExternal = type === EXTERNAL_TYPE;
-  const externalFeed = useExternalSignals(active && visible && isExternal, attempt);
-  const external = { ...externalFeed, items: externalFeed.items?.filter((row) => !excluded.has(row.symbol)) ?? null };
+  const external = useExternalSignals(active && visible && isExternal, attempt);
   const clock = useSignalClock(active && visible);
   const now = Math.max(clock, updatedAt ?? 0);
   const [configs] = useSignalConfigurations();
@@ -96,11 +94,10 @@ export default function SignalMarketRail({ notificationActions, active, selected
     return () => { controller.abort(); window.clearTimeout(timer); };
   }, [active, visible, attempt, intervalKey, targetGroupsKey]);
 
-  const eligible = useMemo(() => items.filter((row) => !excluded.has(row.symbol)), [items, excluded]);
-  const recent = useMemo(() => signalsWithinRetentionWindow(eligible, now), [eligible, now]);
-  const watchRows = useMemo(() => recentOrWatchedSignals(eligible, watched, now, (row) =>
+  const recent = useMemo(() => signalsWithinRetentionWindow(items, now), [items, now]);
+  const watchRows = useMemo(() => recentOrWatchedSignals(items, watched, now, (row) =>
     scopes.some((scope) => scope.type === row.signal_type && scope.periods.includes(row.interval) && scope.symbols.has(row.symbol))),
-    [eligible, watched, now, scopes]);
+    [items, watched, now, scopes]);
   const rows = useMemo(() => {
     if (isWatchMode) return filterRecentSignals(watchRows, "all", interval);
     return filterRecentSignals(recent, type, activeIntervals.includes(interval) ? interval : "all").filter((row) => targetSymbols.has(row.symbol) && activeIntervals.includes(row.interval));

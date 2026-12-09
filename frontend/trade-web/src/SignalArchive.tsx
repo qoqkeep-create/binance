@@ -12,7 +12,7 @@ const date = new Intl.DateTimeFormat("zh-CN", dateOptions);
 const datetime = new Intl.DateTimeFormat("zh-CN", { ...dateOptions, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const emptyCursors: (string | null)[] = [null];
 
-export default function SignalArchive({ theme, navigation, excluded }: { theme: "light" | "dark"; navigation: ReactNode; excluded: ReadonlySet<string> }) {
+export default function SignalArchive({ theme, navigation }: { theme: "light" | "dark"; navigation: ReactNode }) {
   const [filters, setFilters] = useState<ArchiveFilters>(allArchiveSignals);
   const [draft, setDraft] = useState<ArchiveFilters>(allArchiveSignals);
   const [inputError, setInputError] = useState("");
@@ -36,7 +36,7 @@ export default function SignalArchive({ theme, navigation, excluded }: { theme: 
       return;
     }
     const request = new AbortController();
-    fetchSignalArchive(filters, cursor, request.signal, excluded)
+    fetchSignalArchive(filters, cursor, request.signal)
       .then((result) => {
         if (request.signal.aborted) return;
         if (!cursor) firstPage.current = result;
@@ -45,7 +45,7 @@ export default function SignalArchive({ theme, navigation, excluded }: { theme: 
       .catch((cause: unknown) => { if (!request.signal.aborted) setError(cause instanceof Error ? cause.message : "读取历史信号失败"); })
       .finally(() => { if (!request.signal.aborted) setLoading(false); });
     return () => request.abort();
-  }, [filters, cursor, attempt, excluded]);
+  }, [filters, cursor, attempt]);
 
   useEffect(() => {
     if (selected) goBack.current?.focus();
@@ -62,10 +62,6 @@ export default function SignalArchive({ theme, navigation, excluded }: { theme: 
     event.preventDefault();
     try {
       const normalized = { ...draft, symbol: archiveSymbol(draft.symbol) };
-      if (excluded.has(normalized.symbol)) {
-        setInputError("该币种已排除，可在账户中恢复显示。");
-        return;
-      }
       setInputError("");
       setDraft(normalized);
       firstPage.current = null;
