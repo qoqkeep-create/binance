@@ -1,8 +1,15 @@
 import type { Candle } from "./binance.js";
 import { buildChartIndicators } from "./chartIndicators.js";
 
-export const ENTRY_INDICATOR_INTERVAL = "3m";
-export const ENTRY_INDICATOR_SECONDS = 180;
+export const ENTRY_INDICATOR_INTERVALS = [
+  { value: "3m", label: "3 分钟", seconds: 180 },
+  { value: "15m", label: "15 分钟", seconds: 900 },
+  { value: "1h", label: "1 小时", seconds: 3600 },
+  { value: "4h", label: "4 小时", seconds: 14_400 },
+] as const;
+
+export type EntryIndicatorInterval = (typeof ENTRY_INDICATOR_INTERVALS)[number]["value"];
+export type EntryIndicatorMap = Record<EntryIndicatorInterval, EntryIndicatorSnapshot>;
 
 export type MacdCrossState = "金叉" | "死叉";
 
@@ -19,8 +26,8 @@ export type ReversalCandleOption = "yes" | "no";
 export type FibChecklistOption = "0.5" | "0.618" | "0.786";
 
 export interface EntryChecklistState {
-  stoch: boolean;
-  macd: boolean;
+  stochIntervals: EntryIndicatorInterval[];
+  macdIntervals: EntryIndicatorInterval[];
   keyLevels: KeyLevelOption[];
   reversalCandle: ReversalCandleOption | null;
   fibLevels: FibChecklistOption[];
@@ -40,10 +47,19 @@ export const REVERSAL_CANDLE_OPTIONS: ReadonlyArray<{ id: ReversalCandleOption; 
 
 export const FIB_CHECKLIST_OPTIONS: readonly FibChecklistOption[] = ["0.5", "0.618", "0.786"];
 
+export function createEmptyEntryIndicatorMap(): EntryIndicatorMap {
+  return {
+    "3m": { stochRsi: null, macd: null, macdCross: null },
+    "15m": { stochRsi: null, macd: null, macdCross: null },
+    "1h": { stochRsi: null, macd: null, macdCross: null },
+    "4h": { stochRsi: null, macd: null, macdCross: null },
+  };
+}
+
 export function createEmptyEntryChecklist(): EntryChecklistState {
   return {
-    stoch: false,
-    macd: false,
+    stochIntervals: [],
+    macdIntervals: [],
     keyLevels: [],
     reversalCandle: null,
     fibLevels: [],
@@ -52,8 +68,8 @@ export function createEmptyEntryChecklist(): EntryChecklistState {
 
 export function countEntryChecklistDone(state: EntryChecklistState): number {
   let done = 0;
-  if (state.stoch) done += 1;
-  if (state.macd) done += 1;
+  if (state.stochIntervals.length > 0) done += 1;
+  if (state.macdIntervals.length > 0) done += 1;
   if (state.keyLevels.length > 0) done += 1;
   if (state.reversalCandle !== null) done += 1;
   if (state.fibLevels.length > 0) done += 1;

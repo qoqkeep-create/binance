@@ -2,8 +2,8 @@ import type { Candle } from "../src/lib/binance.js";
 import {
   countEntryChecklistDone,
   createEmptyEntryChecklist,
-  ENTRY_INDICATOR_INTERVAL,
-  ENTRY_INDICATOR_SECONDS,
+  createEmptyEntryIndicatorMap,
+  ENTRY_INDICATOR_INTERVALS,
   extractEntryIndicators,
   formatMacdValue,
   formatStochRsi,
@@ -22,8 +22,13 @@ function assertEqual<T>(actual: T, expected: T, message: string) {
   }
 }
 
-assertEqual(ENTRY_INDICATOR_INTERVAL, "3m", "interval");
-assertEqual(ENTRY_INDICATOR_SECONDS, 180, "seconds");
+assertEqual(
+  ENTRY_INDICATOR_INTERVALS.map((item) => item.value).join(","),
+  "3m,15m,1h,4h",
+  "intervals",
+);
+const emptyMap = createEmptyEntryIndicatorMap();
+assertEqual(Object.keys(emptyMap).join(","), "3m,15m,1h,4h", "empty map keys");
 
 const empty = extractEntryIndicators([]);
 assertEqual(empty.stochRsi, null, "empty stochRsi");
@@ -61,8 +66,8 @@ const checklist = createEmptyEntryChecklist();
 assertEqual(countEntryChecklistDone(checklist), 0, "empty checklist count");
 assertEqual(isEntryChecklistComplete(checklist), false, "empty checklist incomplete");
 
-checklist.stoch = true;
-checklist.macd = true;
+checklist.stochIntervals = ["3m", "15m"];
+checklist.macdIntervals = ["1h"];
 checklist.keyLevels = ["ema144"];
 checklist.reversalCandle = "yes";
 assertEqual(countEntryChecklistDone(checklist), 4, "4/5 checklist count");
@@ -77,4 +82,4 @@ assertEqual(formatStochRsi(56), "56.00", "format stoch 56");
 assertEqual(formatMacdValue(null), "—", "format macd null");
 assertEqual(formatMacdValue(0.000045), "0.000045", "format macd small");
 
-console.log("entryIndicatorGuard: 3m StochRSI/MACD extraction, bias and 5-item checklist checks passed");
+console.log("entryIndicatorGuard: multi-interval StochRSI/MACD extraction, bias and 5-item checklist checks passed");

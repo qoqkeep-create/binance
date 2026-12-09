@@ -9,8 +9,8 @@ import { mergeBucketKline, mergeTicker, sourceClosesBucket } from "./lib/candleM
 import {
   countEntryChecklistDone,
   createEmptyEntryChecklist,
-  ENTRY_INDICATOR_INTERVAL,
-  ENTRY_INDICATOR_SECONDS,
+  createEmptyEntryIndicatorMap,
+  ENTRY_INDICATOR_INTERVALS,
   extractEntryIndicators,
   FIB_CHECKLIST_OPTIONS,
   formatMacdValue,
@@ -21,7 +21,8 @@ import {
   REVERSAL_CANDLE_OPTIONS,
   stochRsiBias,
   type EntryChecklistState,
-  type EntryIndicatorSnapshot,
+  type EntryIndicatorInterval,
+  type EntryIndicatorMap,
   type FibChecklistOption,
   type KeyLevelOption,
 } from "./lib/entryIndicatorGuard";
@@ -97,9 +98,19 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
   const [checklistDraft, setChecklistDraft] = useState<EntryChecklistState>(createEmptyEntryChecklist);
   const [checklistOpen, setChecklistOpen] = useState(false);
   const [checklistPendingOpen, setChecklistPendingOpen] = useState(false);
-  const [entryIndicators, setEntryIndicators] = useState<EntryIndicatorSnapshot>({ stochRsi: null, macd: null, macdCross: null });
-  const indicatorCandlesRef = useRef<Candle[]>([]);
-  const indicatorClosedThroughRef = useRef(0);
+  const [entryIndicators, setEntryIndicators] = useState<EntryIndicatorMap>(createEmptyEntryIndicatorMap);
+  const indicatorCandlesRef = useRef<Record<EntryIndicatorInterval, Candle[]>>({
+    "3m": [],
+    "15m": [],
+    "1h": [],
+    "4h": [],
+  });
+  const indicatorClosedThroughRef = useRef<Record<EntryIndicatorInterval, number>>({
+    "3m": 0,
+    "15m": 0,
+    "1h": 0,
+    "4h": 0,
+  });
   const [stopDialogOpen, setStopDialogOpen] = useState(false);
   const [strategyDialogOpen, setStrategyDialogOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -350,8 +361,8 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
 
   function openChecklistModal(continueOpen: boolean) {
     setChecklistDraft({
-      stoch: checklist.stoch,
-      macd: checklist.macd,
+      stochIntervals: [...checklist.stochIntervals],
+      macdIntervals: [...checklist.macdIntervals],
       keyLevels: [...checklist.keyLevels],
       reversalCandle: checklist.reversalCandle,
       fibLevels: [...checklist.fibLevels],
@@ -368,8 +379,8 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
   function confirmChecklistModal() {
     if (!isEntryChecklistComplete(checklistDraft)) return;
     setChecklist({
-      stoch: checklistDraft.stoch,
-      macd: checklistDraft.macd,
+      stochIntervals: [...checklistDraft.stochIntervals],
+      macdIntervals: [...checklistDraft.macdIntervals],
       keyLevels: [...checklistDraft.keyLevels],
       reversalCandle: checklistDraft.reversalCandle,
       fibLevels: [...checklistDraft.fibLevels],
@@ -380,6 +391,24 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
     if (shouldContinue) {
       setConfirmOpen(true);
     }
+  }
+
+  function toggleStochInterval(interval: EntryIndicatorInterval) {
+    setChecklistDraft((prev) => ({
+      ...prev,
+      stochIntervals: prev.stochIntervals.includes(interval)
+        ? prev.stochIntervals.filter((item) => item !== interval)
+        : [...prev.stochIntervals, interval],
+    }));
+  }
+
+  function toggleMacdInterval(interval: EntryIndicatorInterval) {
+    setChecklistDraft((prev) => ({
+      ...prev,
+      macdIntervals: prev.macdIntervals.includes(interval)
+        ? prev.macdIntervals.filter((item) => item !== interval)
+        : [...prev.macdIntervals, interval],
+    }));
   }
 
   function toggleKeyLevel(option: KeyLevelOption) {
@@ -410,24 +439,27 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
     if (!visible || !symbol) return;
     let active = true;
     const controller = new AbortController();
-    indicatorCandlesRef.current = [];
-    indicatorClosedThroughRef.current = 0;
-    setEntryIndicators({ stochRsi: null, macd: null, macdCross: null });
+    indicatorCandlesRef.current = { "3m": [], "15m": [], "1h": [], "4h": [] };
+    indicatorClosedThroughRef.current = { "3m": 0, "15m": 0, "1h": 0, "4h": 0 };
+    setEntryIndicators(createEmptyEntryIndicatorMap());
 
     const loadIndicators = () => {
-      void getKlines(symbol, ENTRY_INDICATOR_INTERVAL, 200, controller.signal)
-        .then((rows) => {
-          if (!active) return;
-          indicatorCandlesRef.current = rows;
-          setEntryIndicators(extractEntryIndicators(rows));
-        })
-        .catch(() => { /* keep latest available snapshot */ });
+      for (const spec of ENTRY_INDICATOR_INTERVALS) {
+        void getKlines(symbol, spec.value, 200, controller.signal)
+          .then((rows) => {
+            if (!active) return;
+            indicatorCandlesRef.current[spec.value] = rows;
+            const snapshot = extractEntryIndicators(rows);
+            setEntryIndicators((prev) => ({ ...prev, [spec.value]: snapshot }));
+          })
+          .catch(() => { /* keep latest available snapshot */ });
+      }
     };
 
     loadIndicators();
     const unsubscribe = marketRealtime.subscribe({
       symbol,
-      interval: ENTRY_INDICATOR_INTERVAL,
+      interval: "1m",
       handler: (event) => {
         if (!active) return;
         if (event.type === "gap") {
@@ -436,20 +468,38 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
         }
         if (event.type === "kline") {
           const incoming = event.candle;
-          const bucket = Math.floor(incoming.time / ENTRY_INDICATOR_SECONDS) * ENTRY_INDICATOR_SECONDS;
-          const bucketClosed = sourceClosesBucket(bucket, ENTRY_INDICATOR_SECONDS, incoming.time, 60, event.closed);
-          if (bucketClosed) indicatorClosedThroughRef.current = Math.max(indicatorClosedThroughRef.current, bucket);
-          else if (bucket <= indicatorClosedThroughRef.current) return;
-          indicatorCandlesRef.current = mergeBucketKline(indicatorCandlesRef.current, incoming, bucket, bucketClosed);
-          setEntryIndicators(extractEntryIndicators(indicatorCandlesRef.current));
+          const updates: Partial<EntryIndicatorMap> = {};
+          for (const spec of ENTRY_INDICATOR_INTERVALS) {
+            const bucket = Math.floor(incoming.time / spec.seconds) * spec.seconds;
+            const bucketClosed = sourceClosesBucket(bucket, spec.seconds, incoming.time, 60, event.closed);
+            if (bucketClosed) {
+              indicatorClosedThroughRef.current[spec.value] = Math.max(indicatorClosedThroughRef.current[spec.value], bucket);
+            } else if (bucket <= indicatorClosedThroughRef.current[spec.value]) {
+              continue;
+            }
+            const nextRows = mergeBucketKline(indicatorCandlesRef.current[spec.value], incoming, bucket, bucketClosed);
+            indicatorCandlesRef.current[spec.value] = nextRows;
+            updates[spec.value] = extractEntryIndicators(nextRows);
+          }
+          if (Object.keys(updates).length > 0) {
+            setEntryIndicators((prev) => ({ ...prev, ...updates }));
+          }
         } else if (event.type === "ticker") {
           const ts = event.eventTime && event.eventTime > 0 ? event.eventTime : Date.now();
-          const bucket = Math.floor(ts / 1000 / ENTRY_INDICATOR_SECONDS) * ENTRY_INDICATOR_SECONDS;
-          if (bucket <= indicatorClosedThroughRef.current) return;
-          const next = mergeTicker(indicatorCandlesRef.current, event.price, bucket);
-          if (next !== indicatorCandlesRef.current) {
-            indicatorCandlesRef.current = next;
-            setEntryIndicators(extractEntryIndicators(next));
+          const sec = Math.floor(ts / 1000);
+          const updates: Partial<EntryIndicatorMap> = {};
+          for (const spec of ENTRY_INDICATOR_INTERVALS) {
+            const bucket = Math.floor(sec / spec.seconds) * spec.seconds;
+            if (bucket <= indicatorClosedThroughRef.current[spec.value]) continue;
+            const currentRows = indicatorCandlesRef.current[spec.value];
+            const nextRows = mergeTicker(currentRows, event.price, bucket);
+            if (nextRows !== currentRows) {
+              indicatorCandlesRef.current[spec.value] = nextRows;
+              updates[spec.value] = extractEntryIndicators(nextRows);
+            }
+          }
+          if (Object.keys(updates).length > 0) {
+            setEntryIndicators((prev) => ({ ...prev, ...updates }));
           }
         }
       },
@@ -551,8 +601,6 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
     <StopLossDialog open={stopDialogOpen} onClose={() => setStopDialogOpen(false)} onSaved={() => void load()} />
     <StrategyDialog open={strategyDialogOpen} onClose={() => setStrategyDialogOpen(false)} />
     {checklistOpen && (() => {
-      const stochBias = stochRsiBias(entryIndicators.stochRsi);
-      const macdSuggestion = macdBias(entryIndicators.macdCross);
       const doneCount = countEntryChecklistDone(checklistDraft);
       const draftComplete = doneCount === 5;
       const biasClass = (bias: string) => bias === "建议做多" ? "is-long" : bias === "建议做空" ? "is-short" : "is-neutral";
@@ -565,36 +613,52 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
             </header>
             <div className="trade-checklist-body">
               <div className="trade-checklist-section">
-                <span className="trade-checklist-title">1. 3 分钟 StochRSI</span>
-                <label className="trade-checklist-option trade-checklist-option-wide">
-                  <span className="trade-checklist-metric">
-                    <span>3 分钟 stochrsi</span>
-                    <strong>{formatStochRsi(entryIndicators.stochRsi)}</strong>
-                    <em className={`trade-checklist-bias ${biasClass(stochBias)}`}>{stochBias}</em>
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={checklistDraft.stoch}
-                    onChange={(event) => setChecklistDraft((prev) => ({ ...prev, stoch: event.target.checked }))}
-                  />
-                </label>
+                <span className="trade-checklist-title">1. StochRSI（至少选一个周期）</span>
+                <div className="trade-checklist-rows">
+                  {ENTRY_INDICATOR_INTERVALS.map((spec) => {
+                    const snap = entryIndicators[spec.value];
+                    const bias = stochRsiBias(snap.stochRsi);
+                    return (
+                      <label key={`stoch-${spec.value}`} className="trade-checklist-option trade-checklist-option-wide">
+                        <span className="trade-checklist-metric">
+                          <span className="trade-checklist-tf">{spec.label}</span>
+                          <strong>{formatStochRsi(snap.stochRsi)}</strong>
+                          <em className={`trade-checklist-bias ${biasClass(bias)}`}>{bias}</em>
+                        </span>
+                        <input
+                          type="checkbox"
+                          checked={checklistDraft.stochIntervals.includes(spec.value)}
+                          onChange={() => toggleStochInterval(spec.value)}
+                        />
+                      </label>
+                    );
+                  })}
+                </div>
               </div>
 
               <div className="trade-checklist-section">
-                <span className="trade-checklist-title">2. MACD</span>
-                <label className="trade-checklist-option trade-checklist-option-wide">
-                  <span className="trade-checklist-metric">
-                    <span>macd</span>
-                    <strong>{entryIndicators.macdCross ?? "—"}</strong>
-                    <span className="trade-checklist-subval">{formatMacdValue(entryIndicators.macd)}</span>
-                    <em className={`trade-checklist-bias ${biasClass(macdSuggestion)}`}>{macdSuggestion}</em>
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={checklistDraft.macd}
-                    onChange={(event) => setChecklistDraft((prev) => ({ ...prev, macd: event.target.checked }))}
-                  />
-                </label>
+                <span className="trade-checklist-title">2. MACD（至少选一个周期）</span>
+                <div className="trade-checklist-rows">
+                  {ENTRY_INDICATOR_INTERVALS.map((spec) => {
+                    const snap = entryIndicators[spec.value];
+                    const bias = macdBias(snap.macdCross);
+                    return (
+                      <label key={`macd-${spec.value}`} className="trade-checklist-option trade-checklist-option-wide">
+                        <span className="trade-checklist-metric">
+                          <span className="trade-checklist-tf">{spec.label}</span>
+                          <strong>{snap.macdCross ?? "—"}</strong>
+                          <span className="trade-checklist-subval">{formatMacdValue(snap.macd)}</span>
+                          <em className={`trade-checklist-bias ${biasClass(bias)}`}>{bias}</em>
+                        </span>
+                        <input
+                          type="checkbox"
+                          checked={checklistDraft.macdIntervals.includes(spec.value)}
+                          onChange={() => toggleMacdInterval(spec.value)}
+                        />
+                      </label>
+                    );
+                  })}
+                </div>
               </div>
 
               <div className="trade-checklist-section">
