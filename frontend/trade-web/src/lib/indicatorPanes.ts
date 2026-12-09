@@ -124,104 +124,95 @@ function attachStochBand(series: Line) {
 }
 
 function attachStochLevels(chart: IChartApi, kSeries: Line) {
-  const renderer: IPrimitivePaneRenderer = {
+  const getCurrentPoint = () => {
+    const rawK = typeof kSeries.data === "function" ? kSeries.data() : [];
+    if (!rawK.length) return null;
+    return computeStochLevels(rawK as ReadonlyArray<{ time: Time; value?: number | null }>).current;
+  };
+
+  const paneRenderer: IPrimitivePaneRenderer = {
     draw(target) {
-      const rawK = typeof kSeries.data === "function" ? kSeries.data() : [];
-      if (!rawK.length) return;
+      const current = getCurrentPoint();
+      if (!current) return;
       const timeScale = typeof chart.timeScale === "function" ? chart.timeScale() : null;
-      const levels = computeStochLevels(
-        rawK as ReadonlyArray<{ time: Time; value?: number | null }>,
-      );
-      if (!levels.current) return;
-      const isLightTheme =
-        typeof document !== "undefined" && document.documentElement?.dataset?.theme === "light";
-      const specs = [
-        {
-          point: levels.current,
-          label: `现 ${levels.current.value.toFixed(1)}`,
-          lineColor: BRAND_GREEN,
-          borderColor: BRAND_GREEN,
-          bgColor: isLightTheme ? "rgba(0, 168, 143, 0.14)" : "rgba(0, 168, 143, 0.18)",
-          textColor: isLightTheme ? "#007A68" : BRAND_GREEN,
-        },
-      ];
 
       target.useMediaCoordinateSpace(({ context, mediaSize }) => {
         if (mediaSize.width <= 0 || mediaSize.height <= 0) return;
-        const boxHeight = 16;
-        const paddingX = 6;
-        const rightMargin = 4;
-        const positioned = specs
-          .map((spec) => {
-            const y = kSeries.priceToCoordinate(spec.point.value);
-            if (y === null || !Number.isFinite(y)) return null;
-            const rawX = timeScale?.timeToCoordinate?.(spec.point.time) ?? null;
-            return { ...spec, targetY: y, rawX };
-          })
-          .filter((item): item is NonNullable<typeof item> => item !== null);
-        if (!positioned.length) return;
+        const y = kSeries.priceToCoordinate(current.value);
+        if (y === null || !Number.isFinite(y)) return;
+        const rawX = timeScale?.timeToCoordinate?.(current.time) ?? null;
+        const crispY = Math.round(y) + 0.5;
+        const startX =
+          rawX === null
+            ? 0
+            : Math.max(0, Math.min(rawX, mediaSize.width));
 
         context.save();
-        context.font = "600 10px 'PingFang SC', 'Microsoft YaHei', sans-serif";
-        context.textBaseline = "middle";
-        context.textAlign = "center";
-
-        const minTop = mediaSize.height >= 78 ? 26 : 2;
-        const laidOut = layoutStochLabels(positioned, mediaSize.height, boxHeight, 2, minTop);
-        const boxRight = mediaSize.width - rightMargin;
-        const maxTextWidth = Math.max(
-          context.measureText("现 100.0").width,
-          ...laidOut.map((item) => context.measureText(item.label).width),
-        );
-        const uniformBoxWidth = Math.ceil(maxTextWidth + paddingX * 2);
-        // 所有文字框统一等宽，并始终被拦在右侧数据标尺左侧，不超出视窗。
-        const boxX = Math.max(2, boxRight - uniformBoxWidth);
-
-        for (const item of laidOut) {
-          const crispY = Math.round(item.targetY) + 0.5;
-          const startX =
-            item.rawX === null
-              ? 0
-              : Math.max(0, Math.min(item.rawX, boxX));
-
-          if (startX < boxX) {
-            context.save();
-            context.strokeStyle = item.lineColor;
-            context.lineWidth = 1;
-            context.setLineDash([4, 3]);
-            context.beginPath();
-            context.moveTo(startX, crispY);
-            context.lineTo(boxX, crispY);
-            context.stroke();
-            context.restore();
-          }
-
-          if (item.rawX !== null && item.rawX >= 0 && item.rawX <= boxX) {
-            context.beginPath();
-            context.fillStyle = item.lineColor;
-            context.arc(item.rawX, crispY, 2.5, 0, Math.PI * 2);
-            context.fill();
-          }
-
-          drawRoundedRect(context, boxX + 0.5, item.top + 0.5, uniformBoxWidth - 1, boxHeight - 1, 4);
-          context.fillStyle = item.bgColor;
-          context.fill();
-          context.strokeStyle = item.borderColor;
+        if (startX < mediaSize.width) {
+          context.strokeStyle = BRAND_GREEN;
           context.lineWidth = 1;
+          context.setLineDash([4, 3]);
+          context.beginPath();
+          context.moveTo(startX, crispY);
+          context.lineTo(mediaSize.width, crispY);
           context.stroke();
+        }
 
-          context.fillStyle = item.textColor;
-          context.fillText(item.label, boxX + uniformBoxWidth / 2, item.top + boxHeight / 2 + 0.5);
+        if (rawX !== null && rawX >= 0 && rawX <= mediaSize.width) {
+          context.beginPath();
+          context.fillStyle = BRAND_GREEN;
+          context.arc(rawX, crispY, 2.5, 0, Math.PI * 2);
+          context.fill();
         }
         context.restore();
       });
     },
   };
-  const view: IPrimitivePaneView = {
-    zOrder: () => "top",
-    renderer: () => renderer,
+
+  const axisRenderer: IPrimitivePaneRenderer = {
+    draw(target) {
+      const current = getCurrentPoint();
+      if (!current) return;
+      target.useMediaCoordinateSpace(({ context, mediaSize }) => {
+        if (mediaSize.width <= 0 || mediaSize.height <= 0) return;
+        const y = kSeries.priceToCoordinate(current.value);
+        if (y === null || !Number.isFinite(y)) return;
+
+        const boxHeight = 18;
+        const marginX = 3;
+        const boxWidth = Math.max(24, mediaSize.width - marginX * 2);
+        const boxTop = Math.max(1, Math.min(mediaSize.height - boxHeight - 1, Math.round(y - boxHeight / 2)));
+
+        context.save();
+        drawRoundedRect(context, marginX + 0.5, boxTop + 0.5, boxWidth - 1, boxHeight - 1, 3);
+        context.fillStyle = "#EDE9FE";
+        context.fill();
+        context.strokeStyle = "#8B5CF6";
+        context.lineWidth = 1;
+        context.stroke();
+
+        context.font = "600 11px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+        context.fillStyle = "#4C1D95";
+        context.textBaseline = "middle";
+        context.textAlign = "center";
+        context.fillText(current.value.toFixed(2), marginX + boxWidth / 2, boxTop + boxHeight / 2 + 0.5);
+        context.restore();
+      });
+    },
   };
-  (kSeries as Partial<Line>).attachPrimitive?.({ paneViews: () => [view] } as ISeriesPrimitive<Time>);
+
+  const paneView: IPrimitivePaneView = {
+    zOrder: () => "top",
+    renderer: () => paneRenderer,
+  };
+  const axisView: IPrimitivePaneView = {
+    zOrder: () => "top",
+    renderer: () => axisRenderer,
+  };
+  (kSeries as Partial<Line>).attachPrimitive?.({
+    paneViews: () => [paneView],
+    priceAxisPaneViews: () => [axisView],
+  } as ISeriesPrimitive<Time>);
 }
 
 export function syncIndicatorPanes(chart: IChartApi, panes: IndicatorPanes, settings: IndicatorSettings, macdConfig: MacdHistogramConfig) {
