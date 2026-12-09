@@ -501,7 +501,9 @@ button { color: inherit; border: 0; cursor: pointer; }
 .trade-type-row button:hover { color: var(--text); }
 .trade-type-row button.active { font-weight: 600; color: var(--text); }
 .trade-type-row button.active::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 2px; height: 2px; border-radius: 1px; background: var(--green); }
+.trade-settings-anchor { position: relative; }
 .trade-settings-btn { display: flex; gap: 6px; align-items: center; justify-content: center; width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--muted); font: 12px var(--font-ui); }
+.trade-settings-popover { position: fixed; right: 15px; bottom: 72px; z-index: 70; width: min(296px, calc(100vw - 24px)); overflow-y: auto; box-shadow: 0 12px 32px rgba(0, 0, 0, .38); }
 .trade-settings { display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; }
 .trade-maker-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 26px; color: var(--muted); font: 13px var(--font-ui); }
 .trade-maker-row.is-fixed strong { color: var(--text); font-weight: 500; }

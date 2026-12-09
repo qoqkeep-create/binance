@@ -93,6 +93,9 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
   const [maker, setMaker] = useState<MakerPrefs>(readMakerPrefs);
   const [includeFee, setIncludeFee] = useState(readIncludeFee);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsPos, setSettingsPos] = useState<{ right: number; bottom: number; maxHeight: number } | null>(null);
+  const settingsBtnRef = useRef<HTMLButtonElement>(null);
+  const settingsPopoverRef = useRef<HTMLDivElement>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [checklist, setChecklist] = useState<EntryChecklistState>(createEmptyEntryChecklist);
   const [checklistDraft, setChecklistDraft] = useState<EntryChecklistState>(createEmptyEntryChecklist);
@@ -349,6 +352,39 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
   }, [makerPending, completeMaker, symbol]);
 
   useEffect(() => {
+    if (!settingsOpen) return;
+    const syncPos = () => {
+      const rect = settingsBtnRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      setSettingsPos({
+        right: Math.max(8, window.innerWidth - rect.right),
+        bottom: Math.max(12, window.innerHeight - rect.top + 8),
+        maxHeight: Math.max(180, rect.top - 16),
+      });
+    };
+    syncPos();
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (settingsPopoverRef.current?.contains(target) || settingsBtnRef.current?.contains(target)) return;
+      setSettingsOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSettingsOpen(false);
+    };
+    window.addEventListener("resize", syncPos);
+    window.addEventListener("scroll", syncPos, true);
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("resize", syncPos);
+      window.removeEventListener("scroll", syncPos, true);
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [settingsOpen]);
+
+  useEffect(() => {
     setMakerPending(null);
     setMakerNotice("");
     setSubmitError("");
@@ -600,17 +636,26 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
     >
       {submitting ? "提交中…" : stopInput.trim() === "" ? "输入止损价" : orderType === "market" ? (isLong ? "市价开多" : "市价开空") : (isLong ? "限价挂多" : "限价挂空")}
     </button>
-    <button type="button" className="trade-settings-btn" onClick={() => setSettingsOpen((open) => !open)} aria-expanded={settingsOpen}><Settings2 size={13} /> 交易设置</button>
-    {settingsOpen && <div className="pg-confirm-backdrop" onClick={() => setSettingsOpen(false)}>
-      <div className="pg-confirm" role="dialog" aria-modal="true" aria-label="交易设置" onClick={(event) => event.stopPropagation()}>
-        <header><strong>交易设置</strong><button type="button" aria-label="关闭" onClick={() => setSettingsOpen(false)}><X size={15} /></button></header>
-        <label className="trade-maker-row"><span>市价开仓用 Maker</span><input type="checkbox" checked={maker.market} onChange={(event) => setMakerPref("market", event.target.checked)} /></label>
-        <label className="trade-maker-row"><span>限价开仓用 Maker</span><input type="checkbox" checked={maker.limit} onChange={(event) => setMakerPref("limit", event.target.checked)} /></label>
-        <label className="trade-maker-row"><span>预挂止盈用 Maker</span><input type="checkbox" checked={maker.takeProfit} onChange={(event) => setMakerPref("takeProfit", event.target.checked)} /></label>
-        <div className="trade-maker-row is-fixed"><span>止损</span><strong>触发后市价</strong></div>
-        <footer><button type="button" onClick={() => setSettingsOpen(false)}>完成</button></footer>
-      </div>
-    </div>}
+    <div className="trade-settings-anchor">
+      <button ref={settingsBtnRef} type="button" className="trade-settings-btn" onClick={() => setSettingsOpen((open) => !open)} aria-expanded={settingsOpen}><Settings2 size={13} /> 交易设置</button>
+      {settingsOpen && (
+        <div
+          ref={settingsPopoverRef}
+          className="pg-confirm trade-settings-popover"
+          role="dialog"
+          aria-modal="false"
+          aria-label="交易设置"
+          style={settingsPos ? { right: `${settingsPos.right}px`, bottom: `${settingsPos.bottom}px`, maxHeight: `${settingsPos.maxHeight}px` } : undefined}
+        >
+          <header><strong>交易设置</strong><button type="button" aria-label="关闭" onClick={() => setSettingsOpen(false)}><X size={15} /></button></header>
+          <label className="trade-maker-row"><span>市价开仓用 Maker</span><input type="checkbox" checked={maker.market} onChange={(event) => setMakerPref("market", event.target.checked)} /></label>
+          <label className="trade-maker-row"><span>限价开仓用 Maker</span><input type="checkbox" checked={maker.limit} onChange={(event) => setMakerPref("limit", event.target.checked)} /></label>
+          <label className="trade-maker-row"><span>预挂止盈用 Maker</span><input type="checkbox" checked={maker.takeProfit} onChange={(event) => setMakerPref("takeProfit", event.target.checked)} /></label>
+          <div className="trade-maker-row is-fixed"><span>止损</span><strong>触发后市价</strong></div>
+          <footer><button type="button" onClick={() => setSettingsOpen(false)}>完成</button></footer>
+        </div>
+      )}
+    </div>
     <StopLossDialog open={stopDialogOpen} onClose={() => setStopDialogOpen(false)} onSaved={() => void load()} />
     <StrategyDialog open={strategyDialogOpen} onClose={() => setStrategyDialogOpen(false)} />
     {checklistOpen && (() => {
