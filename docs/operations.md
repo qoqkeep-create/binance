@@ -2,6 +2,10 @@
 
 47.80.22.243（首尔服务器）上线 Web 静态版本 `trade-web-20261209-checklist-right-9745d92`，复用同源提交 `9745d92` 构建产物。六项静态资源在服务器与本地构建包 SHA-256 逐一校验一致，`https://47.80.22.243/integrated/market/` 返回新入口资源（`assets/index-YnN4P5JK.js`、`assets/index-D8HWUm6a.css`）并响应 200。
 
+## Web 交易设置无遮罩上方浮层发布（2026-12-10，北京时间）
+
+47.80.22.243（首尔服务器）上线 Web 静态版本 `trade-web-20261210-settings-popover-74dc794`（同源提交 `74dc794`）。交易设置面板改为点击「交易设置」按钮后在按钮上方靠右展示的无遮罩浮层，支持点击外部或按 `Esc` 关闭。六项静态资源与本地构建包 SHA-256 逐一校验一致，`https://47.80.22.243/integrated/market/` 响应 200 并返回新入口资源。
+
 ## 交易计划网页增加 5 分钟周期发布（2026-12-10，北京时间）
 
 47.80.22.243（首尔服务器）更新交易计划静态站点 `/opt/trade-tools-integrated/web/trade-plan-20261210-v12`（`/opt/trade-tools-integrated/web/plan` 软链已原子切换，保留 `v11` 可回退）。新建计划的时间周期下拉框、计划列表周期筛选与 `timeframeLabels` 均新增 `5m`（5 分钟），`app.js`、`index.html`、`styles.css` 三项资源 SHA-256 与本地一致，`https://47.80.22.243/plan/` 响应 200 并包含新选项。
