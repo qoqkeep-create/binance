@@ -1,3 +1,7 @@
+## Web 开仓信息校验弹窗右侧停靠发布（2026-12-09，北京时间）
+
+47.80.22.243（首尔服务器）上线 Web 静态版本 `trade-web-20261209-checklist-right-9745d92`，复用同源提交 `9745d92` 构建产物。六项静态资源在服务器与本地构建包 SHA-256 逐一校验一致，`https://47.80.22.243/integrated/market/` 返回新入口资源（`assets/index-YnN4P5JK.js`、`assets/index-D8HWUm6a.css`）并响应 200。
+
 ## Web 3 分钟开仓指标显示与条件提醒发布（2026-12-08，北京时间）
 
 47.80.22.243（首尔服务器）上线 Web 静态版本 `trade-web-20261208-entry-indicators-52cde5f`，复用同源提交 `52cde5f` 构建产物。六项静态资源在服务器与本地构建包 SHA-256 逐一校验一致，`https://47.80.22.243/integrated/market/` 返回新入口资源并响应 200。
