@@ -1,8 +1,7 @@
 import type { MarketRow } from "./binance.js";
 
 export const MARKET_GROUPS = [
-  ["watchlist", "自选"], ["top20", "市值前 20"], ["gainers", "涨幅榜"],
-  ["losers", "跌幅榜"], ["nearHigh", "顶部"], ["nearLow", "底部"],
+  ["watchlist", "自选"], ["all", "全部"],
 ] as const;
 
 export type MarketGroup = typeof MARKET_GROUPS[number][0];

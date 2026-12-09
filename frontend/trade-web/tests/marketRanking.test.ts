@@ -45,7 +45,7 @@ try {
   globalThis.fetch = originalFetch;
 }
 
-equal(MARKET_GROUPS.map(([, label]) => label), ["自选", "市值前 20", "涨幅榜", "跌幅榜", "顶部", "底部"], "market group order");
+equal(MARKET_GROUPS.map(([, label]) => label), ["自选", "全部"], "market group order");
 const row = (symbol: string, lastPrice: number): MarketRow => ({ symbol, baseAsset: symbol, lastPrice, priceChangePercent: 0, quoteVolume: 0, lowPrice: 0, highPrice: 0, volume: 0 });
 const quotes = [row("LIMIT", 95), row("NEAR", 99), row("BREAK", 102), row("OUT", 94.99), row("MISS", 100), row("LOW", 21), row("BELOW", 19), row("ZERO", 0), row("OVERLAP", 20.6)];
 const ranges = Object.fromEntries(quotes.filter(({ symbol }) => symbol !== "MISS").map(({ symbol }) => [symbol, { high: symbol === "OVERLAP" ? "21" : "100", low: "20" }]));
