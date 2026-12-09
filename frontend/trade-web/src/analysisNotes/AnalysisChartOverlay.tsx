@@ -15,6 +15,7 @@ import {
   loadAnalysisRecords,
   markRecordNotified,
   parsePositivePrice,
+  removeAnalysisRecord,
   sanitizeDecimalInput,
   saveAnalysisRecords,
   subscribeAnalysisRecords,
@@ -214,10 +215,6 @@ export default function AnalysisChartOverlay({
   }
 
   function handleClear() {
-    const target = symbol.trim().toUpperCase();
-    const next = loadAnalysisRecords(storageScope).filter((item) => item.symbol.toUpperCase() !== target);
-    setRecords(next);
-    saveAnalysisRecords(next, storageScope);
     setInterval(normalizeInterval(defaultInterval));
     setDirection("long");
     setEntryPrice("");
@@ -225,9 +222,7 @@ export default function AnalysisChartOverlay({
     setKeyLevel("");
     setStopLoss("");
     setTakeProfit("");
-    setPendingNotify(false);
     setError("");
-    setMode("collapsed");
   }
 
   function toggleNotify() {
@@ -241,6 +236,17 @@ export default function AnalysisChartOverlay({
   }
 
   function handleSave() {
+    const allPricesEmpty =
+      !entryPrice.trim() && !keyLevel.trim() && !stopLoss.trim() && !takeProfit.trim();
+    if (allPricesEmpty) {
+      const next = removeAnalysisRecord(loadAnalysisRecords(storageScope), symbol);
+      setRecords(next);
+      saveAnalysisRecords(next, storageScope);
+      setPendingNotify(false);
+      setError("");
+      setMode("collapsed");
+      return;
+    }
     const draft: AnalysisRecordDraft = {
       symbol,
       interval,

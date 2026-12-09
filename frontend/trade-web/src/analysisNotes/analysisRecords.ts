@@ -195,6 +195,14 @@ export function markRecordNotified(
   );
 }
 
+export function removeAnalysisRecord(
+  records: ReadonlyArray<AnalysisRecord>,
+  symbol: string,
+): AnalysisRecord[] {
+  const target = symbol.trim().toUpperCase();
+  return records.filter((item) => item.symbol.toUpperCase() !== target);
+}
+
 export function findAnalysisRecord(
   records: ReadonlyArray<AnalysisRecord>,
   symbol: string | null | undefined,

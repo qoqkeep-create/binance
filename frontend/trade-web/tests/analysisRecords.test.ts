@@ -9,6 +9,7 @@ import {
   formatRiskReward,
   hasReachedEntryPrice,
   markRecordNotified,
+  removeAnalysisRecord,
   sanitizeDecimalInput,
   toggleRecordNotify,
   upsertAnalysisRecord,
@@ -141,5 +142,8 @@ assert(
   && findAnalysisRecord(notifyList, "BTCUSDT")?.notifiedEntryPrice === "",
   "updating entryPrice must preserve notifyEnabled and reset notifiedEntryPrice",
 );
+
+const afterRemove = removeAnalysisRecord(notifyList, "btcusdt");
+assert(findAnalysisRecord(afterRemove, "BTCUSDT") === null && afterRemove.length === 0, "removeAnalysisRecord must remove symbol record");
 
 console.log("analysisRecords: validation, normalization and storage scope tests passed");
