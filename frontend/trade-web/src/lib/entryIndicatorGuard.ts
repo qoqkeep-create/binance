@@ -12,22 +12,26 @@ export type EntryIndicatorInterval = (typeof ENTRY_INDICATOR_INTERVALS)[number][
 export type EntryIndicatorMap = Record<EntryIndicatorInterval, EntryIndicatorSnapshot>;
 
 export type MacdCrossState = "金叉" | "死叉";
+export type MacdZeroZone = "0 轴上方" | "0 轴下方";
 
 export interface EntryIndicatorSnapshot {
   stochRsi: number | null;
   macd: number | null;
   macdCross: MacdCrossState | null;
+  macdZone: MacdZeroZone | null;
 }
 
-export type IndicatorBias = "建议做多" | "建议做空" | "无偏向";
+export type IndicatorBias = "建议做多" | "建议做空" | "无偏向" | "持续观察";
 
 export type KeyLevelOption = "ema144" | "ema55" | "ema21" | "manual";
 export type ReversalCandleOption = "yes" | "no";
 export type FibChecklistOption = "0.5" | "0.618" | "0.786";
 
 export interface EntryChecklistState {
+  orderInterval: EntryIndicatorInterval | null;
   stochIntervals: EntryIndicatorInterval[];
   macdIntervals: EntryIndicatorInterval[];
+  keyLevelIntervals: EntryIndicatorInterval[];
   keyLevels: KeyLevelOption[];
   reversalCandle: ReversalCandleOption | null;
   fibLevels: FibChecklistOption[];
@@ -49,17 +53,19 @@ export const FIB_CHECKLIST_OPTIONS: readonly FibChecklistOption[] = ["0.5", "0.6
 
 export function createEmptyEntryIndicatorMap(): EntryIndicatorMap {
   return {
-    "3m": { stochRsi: null, macd: null, macdCross: null },
-    "15m": { stochRsi: null, macd: null, macdCross: null },
-    "1h": { stochRsi: null, macd: null, macdCross: null },
-    "4h": { stochRsi: null, macd: null, macdCross: null },
+    "3m": { stochRsi: null, macd: null, macdCross: null, macdZone: null },
+    "15m": { stochRsi: null, macd: null, macdCross: null, macdZone: null },
+    "1h": { stochRsi: null, macd: null, macdCross: null, macdZone: null },
+    "4h": { stochRsi: null, macd: null, macdCross: null, macdZone: null },
   };
 }
 
 export function createEmptyEntryChecklist(): EntryChecklistState {
   return {
+    orderInterval: null,
     stochIntervals: [],
     macdIntervals: [],
+    keyLevelIntervals: [],
     keyLevels: [],
     reversalCandle: null,
     fibLevels: [],
@@ -67,17 +73,24 @@ export function createEmptyEntryChecklist(): EntryChecklistState {
 }
 
 export function countEntryChecklistDone(state: EntryChecklistState): number {
+  const required = state.orderInterval;
   let done = 0;
-  if (state.stochIntervals.length > 0) done += 1;
-  if (state.macdIntervals.length > 0) done += 1;
-  if (state.keyLevels.length > 0) done += 1;
+  if (state.stochIntervals.length > 0 && (!required || state.stochIntervals.includes(required))) done += 1;
+  if (state.macdIntervals.length > 0 && (!required || state.macdIntervals.includes(required))) done += 1;
+  if (
+    state.keyLevels.length > 0
+    && state.keyLevelIntervals.length > 0
+    && (!required || state.keyLevelIntervals.includes(required))
+  ) {
+    done += 1;
+  }
   if (state.reversalCandle !== null) done += 1;
   if (state.fibLevels.length > 0) done += 1;
   return done;
 }
 
 export function isEntryChecklistComplete(state: EntryChecklistState): boolean {
-  return countEntryChecklistDone(state) === 5;
+  return state.orderInterval !== null && countEntryChecklistDone(state) === 5;
 }
 
 export function stochRsiBias(value: number | null): IndicatorBias {
@@ -87,26 +100,33 @@ export function stochRsiBias(value: number | null): IndicatorBias {
   return "无偏向";
 }
 
-export function macdBias(cross: MacdCrossState | null): IndicatorBias {
-  if (cross === "金叉") return "建议做多";
-  if (cross === "死叉") return "建议做空";
-  return "无偏向";
+export function macdBias(cross: MacdCrossState | null, zone: MacdZeroZone | null): IndicatorBias {
+  if (zone === "0 轴上方" && cross === "死叉") return "建议做多";
+  if (zone === "0 轴下方" && cross === "金叉") return "建议做空";
+  return "持续观察";
 }
 
 export function extractEntryIndicators(candles: Candle[]): EntryIndicatorSnapshot {
   if (!candles.length) {
-    return { stochRsi: null, macd: null, macdCross: null };
+    return { stochRsi: null, macd: null, macdCross: null, macdZone: null };
   }
   const indicators = buildChartIndicators(candles);
   const lastIndex = indicators.times.length - 1;
   const stochRsi = indicators.stoch[lastIndex]?.k ?? null;
   const macdPoint = indicators.macd[lastIndex];
   const macd = macdPoint?.histogram ?? null;
-  const macdCross: MacdCrossState | null =
-    macdPoint && macdPoint.dif !== null && macdPoint.dea !== null
-      ? (macdPoint.dif >= macdPoint.dea ? "金叉" : "死叉")
-      : null;
-  return { stochRsi, macd, macdCross };
+  const hasDifDea = macdPoint && macdPoint.dif !== null && macdPoint.dea !== null;
+  const macdCross: MacdCrossState | null = hasDifDea
+    ? (macdPoint.dif! >= macdPoint.dea! ? "金叉" : "死叉")
+    : null;
+  const macdZone: MacdZeroZone | null = hasDifDea
+    ? (macdPoint.dif! >= 0 && macdPoint.dea! >= 0
+      ? "0 轴上方"
+      : macdPoint.dif! < 0 && macdPoint.dea! < 0
+        ? "0 轴下方"
+        : (macdPoint.dif! + macdPoint.dea! >= 0 ? "0 轴上方" : "0 轴下方"))
+    : null;
+  return { stochRsi, macd, macdCross, macdZone };
 }
 
 export function formatStochRsi(value: number | null): string {
