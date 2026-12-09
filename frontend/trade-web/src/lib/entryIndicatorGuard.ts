@@ -12,9 +12,69 @@ export interface EntryIndicatorSnapshot {
   macdCross: MacdCrossState | null;
 }
 
-export interface EntryConditionCheck {
-  ok: boolean;
-  warningMessage: string | null;
+export type IndicatorBias = "建议做多" | "建议做空" | "无偏向";
+
+export type KeyLevelOption = "ema144" | "ema55" | "ema21" | "manual";
+export type ReversalCandleOption = "yes" | "no";
+export type FibChecklistOption = "0.5" | "0.618" | "0.786";
+
+export interface EntryChecklistState {
+  stoch: boolean;
+  macd: boolean;
+  keyLevels: KeyLevelOption[];
+  reversalCandle: ReversalCandleOption | null;
+  fibLevels: FibChecklistOption[];
+}
+
+export const KEY_LEVEL_OPTIONS: ReadonlyArray<{ id: KeyLevelOption; label: string }> = [
+  { id: "ema144", label: "ema144" },
+  { id: "ema55", label: "ema55" },
+  { id: "ema21", label: "ema21" },
+  { id: "manual", label: "手动支撑位/压力位" },
+];
+
+export const REVERSAL_CANDLE_OPTIONS: ReadonlyArray<{ id: ReversalCandleOption; label: string }> = [
+  { id: "yes", label: "有" },
+  { id: "no", label: "无" },
+];
+
+export const FIB_CHECKLIST_OPTIONS: readonly FibChecklistOption[] = ["0.5", "0.618", "0.786"];
+
+export function createEmptyEntryChecklist(): EntryChecklistState {
+  return {
+    stoch: false,
+    macd: false,
+    keyLevels: [],
+    reversalCandle: null,
+    fibLevels: [],
+  };
+}
+
+export function countEntryChecklistDone(state: EntryChecklistState): number {
+  let done = 0;
+  if (state.stoch) done += 1;
+  if (state.macd) done += 1;
+  if (state.keyLevels.length > 0) done += 1;
+  if (state.reversalCandle !== null) done += 1;
+  if (state.fibLevels.length > 0) done += 1;
+  return done;
+}
+
+export function isEntryChecklistComplete(state: EntryChecklistState): boolean {
+  return countEntryChecklistDone(state) === 5;
+}
+
+export function stochRsiBias(value: number | null): IndicatorBias {
+  if (value === null || !Number.isFinite(value)) return "无偏向";
+  if (value < 20) return "建议做多";
+  if (value > 80) return "建议做空";
+  return "无偏向";
+}
+
+export function macdBias(cross: MacdCrossState | null): IndicatorBias {
+  if (cross === "金叉") return "建议做多";
+  if (cross === "死叉") return "建议做空";
+  return "无偏向";
 }
 
 export function extractEntryIndicators(candles: Candle[]): EntryIndicatorSnapshot {
@@ -42,23 +102,4 @@ export function formatMacdValue(value: number | null): string {
   const abs = Math.abs(value);
   if (abs > 0 && abs < 0.0001) return value.toFixed(6);
   return value.toFixed(4);
-}
-
-export function checkEntryCondition(isLong: boolean, snapshot: EntryIndicatorSnapshot): EntryConditionCheck {
-  if (snapshot.stochRsi === null || snapshot.macd === null || snapshot.macdCross === null) {
-    return { ok: true, warningMessage: null };
-  }
-  const stochOk = isLong ? snapshot.stochRsi < 20 : snapshot.stochRsi > 80;
-  const macdOk = isLong ? snapshot.macdCross === "死叉" : snapshot.macdCross === "金叉";
-  if (stochOk && macdOk) {
-    return { ok: true, warningMessage: null };
-  }
-  const threshold = isLong ? 20 : 80;
-  const cmp = snapshot.stochRsi < threshold ? `<${threshold}` : snapshot.stochRsi === threshold ? `=${threshold}` : `>${threshold}`;
-  const stochText = formatStochRsi(snapshot.stochRsi);
-  const macdText = formatMacdValue(snapshot.macd);
-  return {
-    ok: false,
-    warningMessage: `当前不符合开仓条件。stochrsi=${stochText}${cmp} macd =${macdText}（${snapshot.macdCross}），确认要开仓吗？`,
-  };
 }

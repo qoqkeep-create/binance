@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, ClipboardPaste, Settings2, X } from "lucide-react";
+import { Check, ChevronRight, ClipboardPaste, Settings2, X } from "lucide-react";
 import { tradeApi, type AccountInfo } from "./lib/tradeApi";
 import { getCopiedPrice } from "./lib/priceClipboard";
 import { priceScaleFormatter } from "./lib/priceFormat";
@@ -7,13 +7,23 @@ import { getKlines, type Candle } from "./lib/binance";
 import { marketRealtime } from "./lib/realtime";
 import { mergeBucketKline, mergeTicker, sourceClosesBucket } from "./lib/candleMerge";
 import {
-  checkEntryCondition,
+  countEntryChecklistDone,
+  createEmptyEntryChecklist,
   ENTRY_INDICATOR_INTERVAL,
   ENTRY_INDICATOR_SECONDS,
   extractEntryIndicators,
+  FIB_CHECKLIST_OPTIONS,
   formatMacdValue,
   formatStochRsi,
+  isEntryChecklistComplete,
+  KEY_LEVEL_OPTIONS,
+  macdBias,
+  REVERSAL_CANDLE_OPTIONS,
+  stochRsiBias,
+  type EntryChecklistState,
   type EntryIndicatorSnapshot,
+  type FibChecklistOption,
+  type KeyLevelOption,
 } from "./lib/entryIndicatorGuard";
 import { StopLossDialog, StrategyDialog } from "./AccountDialogs";
 import { useAccount } from "./AccountProvider";
@@ -83,7 +93,10 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
   const [includeFee, setIncludeFee] = useState(readIncludeFee);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [confirmWarning, setConfirmWarning] = useState<string | null>(null);
+  const [checklist, setChecklist] = useState<EntryChecklistState>(createEmptyEntryChecklist);
+  const [checklistDraft, setChecklistDraft] = useState<EntryChecklistState>(createEmptyEntryChecklist);
+  const [checklistOpen, setChecklistOpen] = useState(false);
+  const [checklistPendingOpen, setChecklistPendingOpen] = useState(false);
   const [entryIndicators, setEntryIndicators] = useState<EntryIndicatorSnapshot>({ stochRsi: null, macd: null, macdCross: null });
   const indicatorCandlesRef = useRef<Candle[]>([]);
   const indicatorClosedThroughRef = useRef(0);
@@ -185,8 +198,12 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
   async function submitOpen() {
     if (!findAnalysisRecord(loadAnalysisRecords(user?.id), symbol)) {
       setConfirmOpen(false);
-      setConfirmWarning(null);
       setSubmitError("没有交易计划，无法开仓");
+      return;
+    }
+    if (!isEntryChecklistComplete(checklist)) {
+      setConfirmOpen(false);
+      openChecklistModal(true);
       return;
     }
     setSubmitting(true);
@@ -214,6 +231,8 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
         } else {
           setConfirmOpen(false);
           attemptKeyRef.current = null;
+          setChecklist(createEmptyEntryChecklist());
+          setChecklistDraft(createEmptyEntryChecklist());
           if (orderType === "limit") onLimitSubmitted?.();
           if (hasConfirmedPosition(data)) showOpenSuccess(symbol, data?.position_id);
         }
@@ -323,8 +342,63 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
     setMakerNotice("");
     setSubmitError("");
     setMakerBusy(null);
-    setConfirmWarning(null);
+    setChecklist(createEmptyEntryChecklist());
+    setChecklistDraft(createEmptyEntryChecklist());
+    setChecklistOpen(false);
+    setChecklistPendingOpen(false);
   }, [symbol]);
+
+  function openChecklistModal(continueOpen: boolean) {
+    setChecklistDraft({
+      stoch: checklist.stoch,
+      macd: checklist.macd,
+      keyLevels: [...checklist.keyLevels],
+      reversalCandle: checklist.reversalCandle,
+      fibLevels: [...checklist.fibLevels],
+    });
+    setChecklistPendingOpen(continueOpen);
+    setChecklistOpen(true);
+  }
+
+  function closeChecklistModal() {
+    setChecklistOpen(false);
+    setChecklistPendingOpen(false);
+  }
+
+  function confirmChecklistModal() {
+    if (!isEntryChecklistComplete(checklistDraft)) return;
+    setChecklist({
+      stoch: checklistDraft.stoch,
+      macd: checklistDraft.macd,
+      keyLevels: [...checklistDraft.keyLevels],
+      reversalCandle: checklistDraft.reversalCandle,
+      fibLevels: [...checklistDraft.fibLevels],
+    });
+    const shouldContinue = checklistPendingOpen;
+    setChecklistOpen(false);
+    setChecklistPendingOpen(false);
+    if (shouldContinue) {
+      setConfirmOpen(true);
+    }
+  }
+
+  function toggleKeyLevel(option: KeyLevelOption) {
+    setChecklistDraft((prev) => ({
+      ...prev,
+      keyLevels: prev.keyLevels.includes(option)
+        ? prev.keyLevels.filter((item) => item !== option)
+        : [...prev.keyLevels, option],
+    }));
+  }
+
+  function toggleFibLevel(option: FibChecklistOption) {
+    setChecklistDraft((prev) => ({
+      ...prev,
+      fibLevels: prev.fibLevels.includes(option)
+        ? prev.fibLevels.filter((item) => item !== option)
+        : [...prev.fibLevels, option],
+    }));
+  }
 
   useEffect(() => subscribeAnalysisRecords(user?.id, () => {
     if (findAnalysisRecord(loadAnalysisRecords(user?.id), symbol)) {
@@ -430,13 +504,37 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
       <div><span>预估手续费</span><strong>{valid ? `${fmt(fee)} U` : "—"}</strong></div>
       <div><span>止损回撤</span><strong>{valid ? `${fmt(ratio * 100)}%` : "—"}</strong></div>
     </div>
-    <div className="trade-indicator-box" aria-label="3分指标">
-      <span className="trade-indicator-period">3 分</span>
-      <span>stochrsi = <strong>{formatStochRsi(entryIndicators.stochRsi)}</strong></span>
-      <span>macd = <strong>{entryIndicators.macd === null || entryIndicators.macdCross === null ? "—" : `${formatMacdValue(entryIndicators.macd)}（${entryIndicators.macdCross}）`}</strong></span>
-    </div>
+    <button
+      type="button"
+      className={`trade-checklist-row${isEntryChecklistComplete(checklist) ? " is-complete" : ""}`}
+      onClick={() => openChecklistModal(false)}
+      aria-label="开仓信息校验"
+    >
+      <span>开仓信息校验</span>
+      <span className="trade-checklist-status">
+        <span className={`trade-checklist-box${isEntryChecklistComplete(checklist) ? " is-checked" : ""}`} aria-hidden="true">
+          {isEntryChecklistComplete(checklist) && <Check size={11} strokeWidth={3} />}
+        </span>
+      </span>
+    </button>
     {submitError && <p className="trade-submit-error" role="alert">{submitError}</p>}
-    <button type="button" className={`trade-submit ${isLong ? "is-long" : "is-short"}`} disabled={!valid || !strategy || submitting} onClick={() => { setSubmitError(""); if (!findAnalysisRecord(loadAnalysisRecords(user?.id), symbol)) { setSubmitError("没有交易计划，无法开仓"); return; } const check = checkEntryCondition(isLong, entryIndicators); setConfirmWarning(check.ok ? null : check.warningMessage); setConfirmOpen(true); }}>
+    <button
+      type="button"
+      className={`trade-submit ${isLong ? "is-long" : "is-short"}`}
+      disabled={!valid || !strategy || submitting}
+      onClick={() => {
+        setSubmitError("");
+        if (!findAnalysisRecord(loadAnalysisRecords(user?.id), symbol)) {
+          setSubmitError("没有交易计划，无法开仓");
+          return;
+        }
+        if (!isEntryChecklistComplete(checklist)) {
+          openChecklistModal(true);
+          return;
+        }
+        setConfirmOpen(true);
+      }}
+    >
       {submitting ? "提交中…" : stopInput.trim() === "" ? "输入止损价" : orderType === "market" ? (isLong ? "市价开多" : "市价开空") : (isLong ? "限价挂多" : "限价挂空")}
     </button>
     <button type="button" className="trade-settings-btn" onClick={() => setSettingsOpen((open) => !open)} aria-expanded={settingsOpen}><Settings2 size={13} /> 交易设置</button>
@@ -452,14 +550,129 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
     </div>}
     <StopLossDialog open={stopDialogOpen} onClose={() => setStopDialogOpen(false)} onSaved={() => void load()} />
     <StrategyDialog open={strategyDialogOpen} onClose={() => setStrategyDialogOpen(false)} />
+    {checklistOpen && (() => {
+      const stochBias = stochRsiBias(entryIndicators.stochRsi);
+      const macdSuggestion = macdBias(entryIndicators.macdCross);
+      const doneCount = countEntryChecklistDone(checklistDraft);
+      const draftComplete = doneCount === 5;
+      const biasClass = (bias: string) => bias === "建议做多" ? "is-long" : bias === "建议做空" ? "is-short" : "is-neutral";
+      return (
+        <div className="pg-confirm-backdrop" onClick={closeChecklistModal}>
+          <div className="pg-confirm trade-checklist-dialog" role="dialog" aria-modal="true" aria-label="开仓信息校验" onClick={(event) => event.stopPropagation()}>
+            <header>
+              <strong>开仓信息校验</strong>
+              <button type="button" aria-label="关闭" onClick={closeChecklistModal}><X size={15} /></button>
+            </header>
+            <div className="trade-checklist-body">
+              <div className="trade-checklist-section">
+                <span className="trade-checklist-title">1. 3 分钟 StochRSI</span>
+                <label className="trade-checklist-option trade-checklist-option-wide">
+                  <span className="trade-checklist-metric">
+                    <span>3 分钟 stochrsi</span>
+                    <strong>{formatStochRsi(entryIndicators.stochRsi)}</strong>
+                    <em className={`trade-checklist-bias ${biasClass(stochBias)}`}>{stochBias}</em>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={checklistDraft.stoch}
+                    onChange={(event) => setChecklistDraft((prev) => ({ ...prev, stoch: event.target.checked }))}
+                  />
+                </label>
+              </div>
+
+              <div className="trade-checklist-section">
+                <span className="trade-checklist-title">2. MACD</span>
+                <label className="trade-checklist-option trade-checklist-option-wide">
+                  <span className="trade-checklist-metric">
+                    <span>macd</span>
+                    <strong>{entryIndicators.macdCross ?? "—"}</strong>
+                    <span className="trade-checklist-subval">{formatMacdValue(entryIndicators.macd)}</span>
+                    <em className={`trade-checklist-bias ${biasClass(macdSuggestion)}`}>{macdSuggestion}</em>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={checklistDraft.macd}
+                    onChange={(event) => setChecklistDraft((prev) => ({ ...prev, macd: event.target.checked }))}
+                  />
+                </label>
+              </div>
+
+              <div className="trade-checklist-section">
+                <span className="trade-checklist-title">3. 关键位置（至少选一项）</span>
+                <div className="trade-checklist-grid">
+                  {KEY_LEVEL_OPTIONS.map((item) => (
+                    <label key={item.id} className="trade-checklist-option">
+                      <span>{item.label}</span>
+                      <input
+                        type="checkbox"
+                        checked={checklistDraft.keyLevels.includes(item.id)}
+                        onChange={() => toggleKeyLevel(item.id)}
+                      />
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div className="trade-checklist-section">
+                <span className="trade-checklist-title">4. 反转 K 线（必选一项）</span>
+                <div className="trade-checklist-grid trade-checklist-grid-2">
+                  {REVERSAL_CANDLE_OPTIONS.map((item) => (
+                    <label key={item.id} className="trade-checklist-option">
+                      <span>{item.label}</span>
+                      <input
+                        type="checkbox"
+                        checked={checklistDraft.reversalCandle === item.id}
+                        onChange={() => setChecklistDraft((prev) => ({
+                          ...prev,
+                          reversalCandle: prev.reversalCandle === item.id ? null : item.id,
+                        }))}
+                      />
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div className="trade-checklist-section">
+                <span className="trade-checklist-title">5. 斐波那契（至少选一项）</span>
+                <div className="trade-checklist-grid trade-checklist-grid-3">
+                  {FIB_CHECKLIST_OPTIONS.map((ratioOption) => (
+                    <label key={ratioOption} className="trade-checklist-option">
+                      <span>{ratioOption}</span>
+                      <input
+                        type="checkbox"
+                        checked={checklistDraft.fibLevels.includes(ratioOption)}
+                        onChange={() => toggleFibLevel(ratioOption)}
+                      />
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <p className="trade-checklist-hint">
+                {draftComplete ? "已完成全部 5 项校验，点击确定继续" : `每项至少勾选一个（已完成 ${doneCount} / 5）`}
+              </p>
+            </div>
+            <footer>
+              <button type="button" onClick={closeChecklistModal}>取消</button>
+              <button
+                type="button"
+                className="is-long"
+                disabled={!draftComplete}
+                onClick={confirmChecklistModal}
+              >
+                确定
+              </button>
+            </footer>
+          </div>
+        </div>
+      );
+    })()}
     {confirmOpen && <div className="pg-confirm-backdrop">
       <div className="pg-confirm" role="dialog" aria-modal="true">
-        <header><strong>确认{orderType === "market" ? "开仓" : "挂单"}</strong><button type="button" aria-label="关闭" onClick={() => { setConfirmOpen(false); setConfirmWarning(null); }}><X size={15} /></button></header>
-        {confirmWarning
-          ? <p className="trade-confirm-warning">{confirmWarning}</p>
-          : <p>{symbol.replace(/USDT$/, "")}/USDT {isLong ? "开多" : "开空"}{orderType === "limit" && limitInput.trim() !== "" ? `，限价 ${priceScaleFormatter(Number(limitInput))}` : ""}，预估仓位 {fmt(notional)} U，手续费约 {fmt(fee)} U（止损{includeFee ? "含" : "不含"}手续费）；止损价 {stopInput.trim() !== "" ? priceScaleFormatter(Number(stopInput)) : stopInput}，止损金额 {risk} U（回撤 {fmt(ratio * 100)}%），止盈策略「{strategy?.name}」。实际成交与数量以交易所为准，确认继续？</p>}
+        <header><strong>确认{orderType === "market" ? "开仓" : "挂单"}</strong><button type="button" aria-label="关闭" onClick={() => setConfirmOpen(false)}><X size={15} /></button></header>
+        <p>{symbol.replace(/USDT$/, "")}/USDT {isLong ? "开多" : "开空"}{orderType === "limit" && limitInput.trim() !== "" ? `，限价 ${priceScaleFormatter(Number(limitInput))}` : ""}，预估仓位 {fmt(notional)} U，手续费约 {fmt(fee)} U（止损{includeFee ? "含" : "不含"}手续费）；止损价 {stopInput.trim() !== "" ? priceScaleFormatter(Number(stopInput)) : stopInput}，止损金额 {risk} U（回撤 {fmt(ratio * 100)}%），止盈策略「{strategy?.name}」。实际成交与数量以交易所为准，确认继续？</p>
         <footer>
-          <button type="button" onClick={() => { setConfirmOpen(false); setConfirmWarning(null); }}>取消</button>
+          <button type="button" onClick={() => setConfirmOpen(false)}>取消</button>
           <button type="button" className={isLong ? "is-long" : "is-danger"} disabled={submitting} onClick={() => void submitOpen()}>{submitting ? "提交中…" : "确认"}</button>
         </footer>
       </div>

@@ -1,11 +1,15 @@
 import type { Candle } from "../src/lib/binance.js";
 import {
-  checkEntryCondition,
+  countEntryChecklistDone,
+  createEmptyEntryChecklist,
   ENTRY_INDICATOR_INTERVAL,
   ENTRY_INDICATOR_SECONDS,
   extractEntryIndicators,
   formatMacdValue,
   formatStochRsi,
+  isEntryChecklistComplete,
+  macdBias,
+  stochRsiBias,
 } from "../src/lib/entryIndicatorGuard.js";
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -25,9 +29,6 @@ const empty = extractEntryIndicators([]);
 assertEqual(empty.stochRsi, null, "empty stochRsi");
 assertEqual(empty.macd, null, "empty macd");
 assertEqual(empty.macdCross, null, "empty macdCross");
-const emptyCheck = checkEntryCondition(true, empty);
-assertEqual(emptyCheck.ok, true, "empty check ok");
-assertEqual(emptyCheck.warningMessage, null, "empty check warning");
 
 const candles: Candle[] = Array.from({ length: 80 }, (_, index) => {
   const base = 100 + Math.sin(index / 5) * 4 + index * 0.1;
@@ -45,52 +46,35 @@ assert(typeof snapshot.stochRsi === "number", "stochRsi should be computed");
 assert(typeof snapshot.macd === "number", "macd should be computed");
 assert(snapshot.macdCross === "金叉" || snapshot.macdCross === "死叉", "macdCross should be 金叉 or 死叉");
 
-const longOk = checkEntryCondition(true, { stochRsi: 18.5, macd: -0.25, macdCross: "死叉" });
-assertEqual(longOk.ok, true, "long ok");
-assertEqual(longOk.warningMessage, null, "long ok warning");
+assertEqual(stochRsiBias(null), "无偏向", "stoch null bias");
+assertEqual(stochRsiBias(18.5), "建议做多", "stoch < 20 bias");
+assertEqual(stochRsiBias(20), "无偏向", "stoch == 20 bias");
+assertEqual(stochRsiBias(56), "无偏向", "stoch middle bias");
+assertEqual(stochRsiBias(80), "无偏向", "stoch == 80 bias");
+assertEqual(stochRsiBias(82.1), "建议做空", "stoch > 80 bias");
 
-const longHighStoch = checkEntryCondition(true, { stochRsi: 25, macd: -0.25, macdCross: "死叉" });
-assertEqual(longHighStoch.ok, false, "long high stoch");
-assertEqual(
-  longHighStoch.warningMessage,
-  "当前不符合开仓条件。stochrsi=25.00>20 macd =-0.2500（死叉），确认要开仓吗？",
-  "long high stoch msg",
-);
+assertEqual(macdBias("金叉"), "建议做多", "macd golden cross bias");
+assertEqual(macdBias("死叉"), "建议做空", "macd death cross bias");
+assertEqual(macdBias(null), "无偏向", "macd null bias");
 
-const longWrongMacd = checkEntryCondition(true, { stochRsi: 15, macd: 0.12, macdCross: "金叉" });
-assertEqual(longWrongMacd.ok, false, "long wrong macd");
-assertEqual(
-  longWrongMacd.warningMessage,
-  "当前不符合开仓条件。stochrsi=15.00<20 macd =0.1200（金叉），确认要开仓吗？",
-  "long wrong macd msg",
-);
+const checklist = createEmptyEntryChecklist();
+assertEqual(countEntryChecklistDone(checklist), 0, "empty checklist count");
+assertEqual(isEntryChecklistComplete(checklist), false, "empty checklist incomplete");
 
-const shortOk = checkEntryCondition(false, { stochRsi: 82.1, macd: 0.35, macdCross: "金叉" });
-assertEqual(shortOk.ok, true, "short ok");
-assertEqual(shortOk.warningMessage, null, "short ok warning");
+checklist.stoch = true;
+checklist.macd = true;
+checklist.keyLevels = ["ema144"];
+checklist.reversalCandle = "yes";
+assertEqual(countEntryChecklistDone(checklist), 4, "4/5 checklist count");
+assertEqual(isEntryChecklistComplete(checklist), false, "4/5 checklist incomplete");
 
-const shortLowStoch = checkEntryCondition(false, { stochRsi: 56, macd: -0.1, macdCross: "死叉" });
-assertEqual(shortLowStoch.ok, false, "short low stoch");
-assertEqual(
-  shortLowStoch.warningMessage,
-  "当前不符合开仓条件。stochrsi=56.00<80 macd =-0.1000（死叉），确认要开仓吗？",
-  "short low stoch msg",
-);
-
-const shortWrongMacd = checkEntryCondition(false, { stochRsi: 88.8, macd: -0.05, macdCross: "死叉" });
-assertEqual(shortWrongMacd.ok, false, "short wrong macd");
-assertEqual(
-  shortWrongMacd.warningMessage,
-  "当前不符合开仓条件。stochrsi=88.80>80 macd =-0.0500（死叉），确认要开仓吗？",
-  "short wrong macd msg",
-);
-
-assertEqual(checkEntryCondition(true, { stochRsi: 20, macd: -0.1, macdCross: "死叉" }).ok, false, "long boundary 20");
-assertEqual(checkEntryCondition(false, { stochRsi: 80, macd: 0.1, macdCross: "金叉" }).ok, false, "short boundary 80");
+checklist.fibLevels = ["0.618"];
+assertEqual(countEntryChecklistDone(checklist), 5, "5/5 checklist count");
+assertEqual(isEntryChecklistComplete(checklist), true, "5/5 checklist complete");
 
 assertEqual(formatStochRsi(null), "—", "format stoch null");
 assertEqual(formatStochRsi(56), "56.00", "format stoch 56");
 assertEqual(formatMacdValue(null), "—", "format macd null");
 assertEqual(formatMacdValue(0.000045), "0.000045", "format macd small");
 
-console.log("entryIndicatorGuard: 3m StochRSI/MACD extraction and entry guard checks passed");
+console.log("entryIndicatorGuard: 3m StochRSI/MACD extraction, bias and 5-item checklist checks passed");
