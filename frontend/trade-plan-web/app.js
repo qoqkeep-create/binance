@@ -3,7 +3,7 @@ const AUTH_KEY = 'trade-plan.auth.v1';
 const LEGACY_KEYS = { plans: 'trade-plan.records.v1', experiences: 'trade-plan.experiences.v1' };
 const MAX_IMAGES = 5;
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
-const timeframeLabels = { '3m': '3 分钟', '15m': '15 分钟', '1h': '1 小时', '4h': '4 小时', '1d': '1 天' };
+const timeframeLabels = { '3m': '3 分钟', '5m': '5 分钟', '15m': '15 分钟', '1h': '1 小时', '4h': '4 小时', '1d': '1 天' };
 
 let auth = loadAuth();
 let plans = [];
