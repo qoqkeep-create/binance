@@ -1,3 +1,7 @@
+## 2026-12-09：Web 开仓信息校验弹窗右侧停靠与 K 线穿透操作
+
+`frontend/trade-web` 的「开仓信息校验」弹窗（`.trade-checklist-dialog`）此前使用居中模态遮罩，打开后会遮挡中央 K 线图且阻止对图表的拖动、缩放与周期切换。现将弹窗外层 `.pg-confirm-backdrop.trade-checklist-backdrop` 设为 `justify-content: flex-end; align-items: center; background: transparent; pointer-events: none;`，使弹窗紧贴视口右侧边缘（`margin: 0; border-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0;`）且不拦截弹窗外区域的指针事件，用户可在保持校验弹窗打开的同时直接穿透操作后方 K 线图；弹窗本体保留 `pointer-events: auto` 与 `aria-modal="false"`，并移除遮罩点击关闭，避免操作 K 线时误关弹窗。`tradePanel.test.mjs` 新增右侧贴边与指针穿透契约断言，`npm test` 与 `npm run build` 通过。纯前端布局与交互改动，不涉及后端、交易与资金链路。
+
 ## 2026-12-02：交易抽屉取消按钮不换行、页签标题栏统一高度
 
 委托卡片的「取消／撤单」点击后文案换成「处理中…」，按钮宽度变大而在 104px 的操作列里折行，整行高度从 38px 撑到两行；持仓页签顶部有盈亏汇总＋三个批量平仓按钮（高 43px），委托与历史页签顶部只有 28px 的页签，切换时抽屉内容区上下跳动。`styles.css` 给 `.order-action` 加 `white-space: nowrap` 与 `min-width: 60px`，并把委托卡片操作列由 104／96／96／84px 提到 128／122／122／112px（含 700px 断点，卡片表头同步），保证「取消」→「处理中…」宽度不变、不换行；`.positions-dock-topbar` 的 `min-height` 由 36px 提到 43px，即持仓页签的自然高度，三个页签共用同一条标题栏高度，`.positions-dock-body` 改用 `flex: 1 1 auto` 撑满剩余空间，不再写死 `calc(100% - 36px)`；≤900px 窄屏断点去掉原来的两行包裹（汇总整宽换行），页签固定、汇总与批量按钮改单行横向滚动（隐藏滚动条），宽窄屏下三个页签标题栏都恒为 43px。`transactionDrawer.test.mjs` 新增标题栏高度、主体弹性填充、按钮 nowrap／最小宽度、操作列宽与窄屏单行契约断言。纯布局样式，未提交任何撤单／追单指令，交易与资金链路零改动。发布与线上验证见[运维](operations.md)。

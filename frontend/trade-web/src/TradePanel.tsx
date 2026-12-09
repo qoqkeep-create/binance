@@ -620,8 +620,8 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
       const requiredLabel = ENTRY_INDICATOR_INTERVALS.find((item) => item.value === requiredInterval)?.label ?? "";
       const biasClass = (bias: string) => bias === "建议做多" ? "is-long" : bias === "建议做空" ? "is-short" : "is-neutral";
       return (
-        <div className="pg-confirm-backdrop" onClick={closeChecklistModal}>
-          <div className="pg-confirm trade-checklist-dialog" role="dialog" aria-modal="true" aria-label="开仓信息校验" onClick={(event) => event.stopPropagation()}>
+        <div className="pg-confirm-backdrop trade-checklist-backdrop">
+          <div className="pg-confirm trade-checklist-dialog" role="dialog" aria-modal="false" aria-label="开仓信息校验">
             <header>
               <strong>开仓信息校验</strong>
               <button type="button" aria-label="关闭" onClick={closeChecklistModal}><X size={15} /></button>

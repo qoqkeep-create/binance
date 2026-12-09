@@ -106,8 +106,11 @@ if (!styles.includes(".maker-pending-prices") || !styles.includes(".maker-waitin
 if (!panel.includes('className="maker-only-badge">只做 Maker</em>') || panel.includes('<strong>{makerPending.makerPrice ? priceScaleFormatter(Number(makerPending.makerPrice)) : "—"}<em>只做 Maker</em></strong>')) {
   throw new Error("Maker-only badge must sit beside the order summary, not the entry price");
 }
-if (!panel.includes("trade-checklist-row") || panel.indexOf("trade-checklist-row") > panel.indexOf("trade-submit") || panel.includes("trade-indicator-box") || panel.includes("checkEntryCondition") || !panel.includes("trade-checklist-dialog") || !panel.includes("开仓信息校验") || !cssSrc.includes(".trade-checklist-row")) {
+if (!panel.includes("trade-checklist-row") || panel.indexOf("trade-checklist-row") > panel.indexOf("trade-submit") || panel.includes("trade-indicator-box") || panel.includes("checkEntryCondition") || !panel.includes("trade-checklist-dialog") || !panel.includes("trade-checklist-backdrop") || !panel.includes('aria-modal="false"') || !panel.includes("开仓信息校验") || !cssSrc.includes(".trade-checklist-row")) {
   throw new Error("开仓信息校验 trigger row must replace the inline 3m indicator card above submit button and open the 5-item checklist dialog");
+}
+if (!cssSrc.includes(".pg-confirm-backdrop.trade-checklist-backdrop { justify-content: flex-end; align-items: center; background: transparent; pointer-events: none; }") || !cssSrc.includes("pointer-events: auto;") || !cssSrc.includes("border-right: 0;")) {
+  throw new Error("开仓信息校验 dialog must dock flush to the right edge and allow pointer passthrough to the chart behind it");
 }
 if (!panel.includes("没有交易计划，无法开仓") || !panel.includes("findAnalysisRecord(loadAnalysisRecords(user?.id), symbol)")) {
   throw new Error("Opening a position without a saved trade plan must be blocked with 没有交易计划，无法开仓");

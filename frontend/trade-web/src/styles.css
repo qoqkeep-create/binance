@@ -689,7 +689,8 @@ html[data-theme="light"] .pg-close-btn { color: var(--green); }
 .trade-checklist-status { display: inline-flex; align-items: center; }
 .trade-checklist-box { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border: 1.5px solid var(--line-bright); border-radius: 4px; background: var(--bg-elevated); color: #fff; transition: border-color .15s, background .15s; }
 .trade-checklist-box.is-checked { border-color: var(--green); background: var(--green); }
-.trade-checklist-dialog { width: min(500px, 94vw); }
+.pg-confirm-backdrop.trade-checklist-backdrop { justify-content: flex-end; align-items: center; background: transparent; pointer-events: none; }
+.trade-checklist-dialog { width: min(500px, 94vw); margin: 0; border-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; pointer-events: auto; box-shadow: -8px 0 32px rgba(0, 0, 0, .42); }
 .trade-checklist-body { display: flex; flex-direction: column; gap: 12px; max-height: min(68vh, 600px); overflow-y: auto; padding-right: 2px; scrollbar-width: thin; }
 .trade-checklist-order-tf { display: flex; flex-direction: column; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .trade-checklist-tf-group { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
