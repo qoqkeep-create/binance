@@ -4,7 +4,9 @@ import {
   createEmptyEntryChecklist,
   createEmptyEntryIndicatorMap,
   ENTRY_INDICATOR_INTERVALS,
+  evaluateEntryChecklist,
   extractEntryIndicators,
+  FIB_CHECKLIST_OPTIONS,
   formatMacdValue,
   formatStochRsi,
   isEntryChecklistComplete,
@@ -94,4 +96,52 @@ assertEqual(formatStochRsi(56), "56.00", "format stoch 56");
 assertEqual(formatMacdValue(null), "—", "format macd null");
 assertEqual(formatMacdValue(0.000045), "0.000045", "format macd small");
 
-console.log("entryIndicatorGuard: multi-interval StochRSI/MACD extraction, bias and 5-item checklist checks passed");
+assertEqual(
+  FIB_CHECKLIST_OPTIONS.join(","),
+  "小于 0.5,0.5,0.618,0.786,大于 0.786",
+  "fib options include <0.5 and >0.786",
+);
+
+const scoreIndicators = createEmptyEntryIndicatorMap();
+scoreIndicators["15m"] = { stochRsi: 12.5, macd: -0.02, macdCross: "死叉", macdZone: "0 轴上方" };
+
+// S-grade full long confluence: 20 + 20 + 25 + 15 + 20 = 100
+const perfectLong = createEmptyEntryChecklist();
+perfectLong.orderInterval = "15m";
+perfectLong.stochIntervals = ["15m"];
+perfectLong.macdIntervals = ["15m"];
+perfectLong.keyLevelIntervals = ["15m"];
+perfectLong.keyLevels = ["ema144", "manual"];
+perfectLong.reversalCandle = "yes";
+perfectLong.fibLevels = ["0.618"];
+const perfectEval = evaluateEntryChecklist(perfectLong, scoreIndicators, "long");
+assertEqual(perfectEval.complete, true, "perfect eval complete");
+assertEqual(perfectEval.score, 100, "perfect long score");
+assertEqual(perfectEval.grade, "S", "perfect long grade");
+assertEqual(perfectEval.level, "strong", "perfect long level");
+assertEqual(perfectEval.warnings.length, 0, "perfect long has no warnings");
+
+// Direction conflict caps grade at caution even with strong structure
+const conflictShort = evaluateEntryChecklist(perfectLong, scoreIndicators, "short");
+assertEqual(conflictShort.score, 60, "conflicting short loses stoch and macd points");
+assertEqual(conflictShort.level, "caution", "conflicting short capped at caution");
+assert(conflictShort.warnings.length >= 2, "conflicting short emits warnings");
+
+// Weak setup (<0.5 + >0.786 + no reversal + ema21)
+const weakLong = createEmptyEntryChecklist();
+weakLong.orderInterval = "15m";
+weakLong.stochIntervals = ["15m"];
+weakLong.macdIntervals = ["15m"];
+weakLong.keyLevelIntervals = ["15m"];
+weakLong.keyLevels = ["ema21"];
+weakLong.reversalCandle = "no";
+weakLong.fibLevels = ["小于 0.5", "大于 0.786"];
+scoreIndicators["15m"] = { stochRsi: 52, macd: 0.01, macdCross: "死叉", macdZone: "0 轴下方" };
+const weakEval = evaluateEntryChecklist(weakLong, scoreIndicators, "long");
+assertEqual(weakEval.complete, true, "weak eval complete");
+assert(weakEval.score < 55, `weak setup should score below 55, got ${weakEval.score}`);
+assertEqual(weakEval.level, "avoid", "weak setup should be avoid");
+assert(weakEval.warnings.some((w) => w.includes("小于 0.5")), "warns on < 0.5");
+assert(weakEval.warnings.some((w) => w.includes("大于 0.786")), "warns on > 0.786");
+
+console.log("entryIndicatorGuard: multi-interval StochRSI/MACD extraction, bias, fib options and scoring checks passed");

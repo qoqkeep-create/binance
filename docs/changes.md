@@ -1,3 +1,7 @@
+## 2026-12-10：Web 开仓信息校验周期筛选、斐波那契扩展、评分机制与 StochRSI 20/80 固定标签
+
+`frontend/trade-web` 完成四项优化：① `entryIndicatorGuard.ts` 的斐波那契校验选项新增 `小于 0.5` 与 `大于 0.786`（共 5 项：`小于 0.5`、`0.5`、`0.618`、`0.786`、`大于 0.786`），并新增百分制综合评分与建议引擎 `evaluateEntryChecklist`（StochRSI 20 分、MACD 20 分、关键位置 25 分含多重共振加分、反转 K 线 15 分、斐波那契 20 分；按开仓多空方向自动校验指标冲突并输出 S/A/B/C 评级、分项得分明细、操作建议与风险扣分项）。② `TradePanel.tsx` 的「开仓信息校验」弹窗顶部「开单周期」改为分类筛选器，下方 1. StochRSI、2. MACD、3. 关键位置仅展示当前选中开单周期的对应条目，弹窗底部新增实时评分与建议卡片（`.trade-checklist-score-card`）。③ `indicatorPanes.ts` 的 StochRSI 紫色带两条虚线（80 / 20）在副图最右侧固定位置（`mediaSize.width - 4`）新增不突兀的小字 `80`、`20` 数值标注，不随图表左右滑动消失。④ `entryIndicatorGuard.test.ts`、`indicatorPanes.test.ts`、`tradePanel.test.mjs` 补充对应单元测试与契约断言，本地 `npm test` 与 `npm run build` 全部通过。纯前端显示与开仓前校验增强，不涉及真实交易、后端或资金链路。
+
 ## 2026-12-09：Web 开仓信息校验弹窗右侧停靠与 K 线穿透操作
 
 `frontend/trade-web` 的「开仓信息校验」弹窗（`.trade-checklist-dialog`）此前使用居中模态遮罩，打开后会遮挡中央 K 线图且阻止对图表的拖动、缩放与周期切换。现将弹窗外层 `.pg-confirm-backdrop.trade-checklist-backdrop` 设为 `justify-content: flex-end; align-items: center; background: transparent; pointer-events: none;`，使弹窗紧贴视口右侧边缘（`margin: 0; border-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0;`）且不拦截弹窗外区域的指针事件，用户可在保持校验弹窗打开的同时直接穿透操作后方 K 线图；弹窗本体保留 `pointer-events: auto` 与 `aria-modal="false"`，并移除遮罩点击关闭，避免操作 K 线时误关弹窗。`tradePanel.test.mjs` 新增右侧贴边与指针穿透契约断言，`npm test` 与 `npm run build` 通过。纯前端布局与交互改动，不涉及后端、交易与资金链路。

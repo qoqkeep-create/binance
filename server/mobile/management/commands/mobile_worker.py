@@ -51,7 +51,12 @@ async def run():
                     except Exception as exc:
                         log.warning("Account worker deferred binding=%s (%s)", key, type(exc).__name__)
                     del running[key]
-            for binding_id in await asyncio.to_thread(bindings_to_process):
+            try:
+                pending_bindings = await asyncio.to_thread(bindings_to_process)
+            except Exception as exc:
+                log.warning("Account worker scan deferred (%s)", type(exc).__name__)
+                pending_bindings = ()
+            for binding_id in pending_bindings:
                 if binding_id not in running:
                     running[binding_id] = asyncio.get_running_loop().run_in_executor(pool, execute_account, binding_id)
             try:

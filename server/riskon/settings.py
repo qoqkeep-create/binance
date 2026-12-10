@@ -95,6 +95,8 @@ else:
         "accounts",
         "trading",
         "positions",
+        "experiences",
+        "plans",
         "market_analysis",
         "common",
         "market_stream",

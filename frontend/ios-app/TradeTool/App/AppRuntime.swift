@@ -11,7 +11,9 @@ final class AppRuntime: ObservableObject {
 
     var servers: [AppServer] { store.servers }
     var currentServer: AppServer {
-        servers.first(where: { $0.url == container.baseURL })!
+        servers.first(where: { $0.url == container.baseURL })
+            ?? servers.first
+            ?? AppServer(name: "整合服务器", url: container.baseURL)
     }
 
     init(

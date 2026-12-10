@@ -248,6 +248,7 @@ private struct FloatingPositionsOverlay: ViewModifier {
       }
     }
     .onChange(of: snapshot) { _, value in if enabled { pip.update(value) } }
+    .onReceive(store.positionQuotes.$quotes) { _ in if enabled { pip.update(snapshot) } }
     .onChange(of: enabled) { _, value in
       guard value, !store.isBound else { return }
       enabled = false

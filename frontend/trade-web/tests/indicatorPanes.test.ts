@@ -1,4 +1,4 @@
-import { computeStochLevels, layoutStochLabels, syncIndicatorPanes } from "../src/lib/indicatorPanes.js";
+import { computeStochLevels, layoutStochLabels, stochBandLabelPositions, syncIndicatorPanes } from "../src/lib/indicatorPanes.js";
 import { DEFAULT_INDICATORS } from "../src/lib/indicatorSettings.js";
 
 function assert(condition: unknown, message: string): asserts condition { if (!condition) throw new Error(message); }
@@ -131,3 +131,8 @@ const laid = layoutStochLabels(
 );
 assert(laid[0].top >= 26 && laid[1].top >= laid[0].top + 18, "overlapping labels must clear top eye button and separate vertically");
 assert(laid[2].top + 16 <= 98, "bottom label must stay inside pane bounds");
+
+const bandLabels = stochBandLabelPositions(18, 72, 640, 90);
+assert(bandLabels.length === 2 && bandLabels[0].text === "80" && bandLabels[1].text === "20", "band labels must render 80 and 20");
+assert(bandLabels[0].x === 636 && bandLabels[1].x === 636, "band labels must stay pinned to the right edge regardless of scroll");
+assert(bandLabels[0].y === 18 && bandLabels[1].y === 72, "band labels must align with 80 and 20 coordinates");

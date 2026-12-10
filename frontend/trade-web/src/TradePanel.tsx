@@ -7,10 +7,10 @@ import { getKlines, type Candle } from "./lib/binance";
 import { marketRealtime } from "./lib/realtime";
 import { mergeBucketKline, mergeTicker, sourceClosesBucket } from "./lib/candleMerge";
 import {
-  countEntryChecklistDone,
   createEmptyEntryChecklist,
   createEmptyEntryIndicatorMap,
   ENTRY_INDICATOR_INTERVALS,
+  evaluateEntryChecklist,
   extractEntryIndicators,
   FIB_CHECKLIST_OPTIONS,
   formatMacdValue,
@@ -21,6 +21,7 @@ import {
   REVERSAL_CANDLE_OPTIONS,
   stochRsiBias,
   type EntryChecklistState,
+  type EntryDirection,
   type EntryIndicatorInterval,
   type EntryIndicatorMap,
   type FibChecklistOption,
@@ -308,13 +309,16 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
     }
   }
 
+  const makerRequestId = makerPending?.requestId;
+  const makerStatus = makerPending?.status;
+
   useEffect(() => {
-    if (!makerPending || makerPending.status === "filled") return;
+    if (!makerRequestId || makerStatus === "filled") return;
     let cancelled = false;
     let timer = 0;
     const poll = async () => {
       try {
-        const id = await tradeApi.submitCommand("maker-status", { client_request_id: makerPending.requestId });
+        const id = await tradeApi.submitCommand("maker-status", { client_request_id: makerRequestId });
         const result = await tradeApi.pollCommand(id, 10_000);
         if (cancelled) return;
         const data = resultData(result);
@@ -349,7 +353,7 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
     };
     timer = window.setTimeout(poll, 500);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [makerPending, completeMaker, symbol]);
+  }, [makerRequestId, makerStatus, completeMaker, symbol]);
 
   useEffect(() => {
     if (!settingsOpen) return;
@@ -396,11 +400,14 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
   }, [symbol]);
 
   function openChecklistModal(continueOpen: boolean) {
+    const initialInterval = checklist.orderInterval ?? ENTRY_INDICATOR_INTERVALS[1].value;
     setChecklistDraft({
-      orderInterval: checklist.orderInterval,
+      orderInterval: initialInterval,
       stochIntervals: [...checklist.stochIntervals],
       macdIntervals: [...checklist.macdIntervals],
-      keyLevelIntervals: [...checklist.keyLevelIntervals],
+      keyLevelIntervals: checklist.keyLevels.length > 0 && !checklist.keyLevelIntervals.includes(initialInterval)
+        ? [...checklist.keyLevelIntervals, initialInterval]
+        : [...checklist.keyLevelIntervals],
       keyLevels: [...checklist.keyLevels],
       reversalCandle: checklist.reversalCandle,
       fibLevels: [...checklist.fibLevels],
@@ -451,22 +458,38 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
     }));
   }
 
-  function toggleKeyLevelInterval(interval: EntryIndicatorInterval) {
+  function selectOrderInterval(interval: EntryIndicatorInterval) {
     setChecklistDraft((prev) => ({
       ...prev,
-      keyLevelIntervals: prev.keyLevelIntervals.includes(interval)
-        ? prev.keyLevelIntervals.filter((item) => item !== interval)
-        : [...prev.keyLevelIntervals, interval],
+      orderInterval: interval,
+      keyLevelIntervals: prev.keyLevels.length > 0
+        ? (prev.keyLevelIntervals.includes(interval) ? prev.keyLevelIntervals : [...prev.keyLevelIntervals, interval])
+        : prev.keyLevelIntervals,
     }));
   }
 
   function toggleKeyLevel(option: KeyLevelOption) {
-    setChecklistDraft((prev) => ({
-      ...prev,
-      keyLevels: prev.keyLevels.includes(option)
+    setChecklistDraft((prev) => {
+      const nextKeyLevels = prev.keyLevels.includes(option)
         ? prev.keyLevels.filter((item) => item !== option)
-        : [...prev.keyLevels, option],
-    }));
+        : [...prev.keyLevels, option];
+      const activeInterval = prev.orderInterval;
+      let nextIntervals = prev.keyLevelIntervals;
+      if (activeInterval) {
+        if (nextKeyLevels.length > 0) {
+          nextIntervals = nextIntervals.includes(activeInterval)
+            ? nextIntervals
+            : [...nextIntervals, activeInterval];
+        } else {
+          nextIntervals = nextIntervals.filter((item) => item !== activeInterval);
+        }
+      }
+      return {
+        ...prev,
+        keyLevels: nextKeyLevels,
+        keyLevelIntervals: nextIntervals,
+      };
+    });
   }
 
   function toggleFibLevel(option: FibChecklistOption) {
@@ -659,11 +682,16 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
     <StopLossDialog open={stopDialogOpen} onClose={() => setStopDialogOpen(false)} onSaved={() => void load()} />
     <StrategyDialog open={strategyDialogOpen} onClose={() => setStrategyDialogOpen(false)} />
     {checklistOpen && (() => {
-      const doneCount = countEntryChecklistDone(checklistDraft);
-      const draftComplete = isEntryChecklistComplete(checklistDraft);
-      const requiredInterval = checklistDraft.orderInterval;
-      const requiredLabel = ENTRY_INDICATOR_INTERVALS.find((item) => item.value === requiredInterval)?.label ?? "";
+      const activeInterval = checklistDraft.orderInterval ?? ENTRY_INDICATOR_INTERVALS[1].value;
+      const activeSpec = ENTRY_INDICATOR_INTERVALS.find((item) => item.value === activeInterval) ?? ENTRY_INDICATOR_INTERVALS[1];
+      const activeSnap = entryIndicators[activeSpec.value];
+      const activeStochBias = stochRsiBias(activeSnap.stochRsi);
+      const activeMacdBias = macdBias(activeSnap.macdCross, activeSnap.macdZone);
+      const entryDirection: EntryDirection = baseValid ? (isLong ? "long" : "short") : null;
+      const evaluation = evaluateEntryChecklist(checklistDraft, entryIndicators, entryDirection);
+      const draftComplete = evaluation.complete;
       const biasClass = (bias: string) => bias === "建议做多" ? "is-long" : bias === "建议做空" ? "is-short" : "is-neutral";
+      const directionLabel = entryDirection === "long" ? "做多" : entryDirection === "short" ? "做空" : "待定方向";
       return (
         <div className="pg-confirm-backdrop trade-checklist-backdrop">
           <div className="pg-confirm trade-checklist-dialog" role="dialog" aria-modal="false" aria-label="开仓信息校验">
@@ -673,15 +701,15 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
             </header>
             <div className="trade-checklist-body">
               <div className="trade-checklist-order-tf">
-                <span className="trade-checklist-title">开单周期</span>
+                <span className="trade-checklist-title">开单周期（按所选周期筛选下方校验项）</span>
                 <div className="trade-checklist-tf-group" role="group" aria-label="开单周期">
                   {ENTRY_INDICATOR_INTERVALS.map((spec) => (
                     <button
                       key={`order-tf-${spec.value}`}
                       type="button"
-                      className={checklistDraft.orderInterval === spec.value ? "active" : ""}
-                      aria-pressed={checklistDraft.orderInterval === spec.value}
-                      onClick={() => setChecklistDraft((prev) => ({ ...prev, orderInterval: spec.value }))}
+                      className={activeInterval === spec.value ? "active" : ""}
+                      aria-pressed={activeInterval === spec.value}
+                      onClick={() => selectOrderInterval(spec.value)}
                     >
                       {spec.label}
                     </button>
@@ -691,81 +719,52 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
 
               <div className="trade-checklist-section">
                 <span className="trade-checklist-title">
-                  1. StochRSI（必选{requiredLabel ? ` ${requiredLabel}` : "开单周期"}，可多选）
+                  1. StochRSI（{activeSpec.label}，必选）
                 </span>
                 <div className="trade-checklist-rows">
-                  {ENTRY_INDICATOR_INTERVALS.map((spec) => {
-                    const snap = entryIndicators[spec.value];
-                    const bias = stochRsiBias(snap.stochRsi);
-                    const isRequired = requiredInterval === spec.value;
-                    return (
-                      <label key={`stoch-${spec.value}`} className={`trade-checklist-option trade-checklist-option-wide${isRequired ? " is-required-tf" : ""}`}>
-                        <span className="trade-checklist-metric">
-                          <span className="trade-checklist-tf">{spec.label}</span>
-                          <strong>{formatStochRsi(snap.stochRsi)}</strong>
-                          <em className={`trade-checklist-bias ${biasClass(bias)}`}>{bias}</em>
-                          {isRequired && <em className="trade-checklist-req">必选</em>}
-                        </span>
-                        <input
-                          type="checkbox"
-                          checked={checklistDraft.stochIntervals.includes(spec.value)}
-                          onChange={() => toggleStochInterval(spec.value)}
-                        />
-                      </label>
-                    );
-                  })}
+                  <label key={`stoch-${activeSpec.value}`} className="trade-checklist-option trade-checklist-option-wide is-required-tf">
+                    <span className="trade-checklist-metric">
+                      <span className="trade-checklist-tf">{activeSpec.label}</span>
+                      <strong>{formatStochRsi(activeSnap.stochRsi)}</strong>
+                      <em className={`trade-checklist-bias ${biasClass(activeStochBias)}`}>{activeStochBias}</em>
+                      <em className="trade-checklist-req">必选</em>
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={checklistDraft.stochIntervals.includes(activeSpec.value)}
+                      onChange={() => toggleStochInterval(activeSpec.value)}
+                    />
+                  </label>
                 </div>
               </div>
 
               <div className="trade-checklist-section">
                 <span className="trade-checklist-title">
-                  2. MACD（必选{requiredLabel ? ` ${requiredLabel}` : "开单周期"}，可多选）
+                  2. MACD（{activeSpec.label}，必选）
                 </span>
                 <div className="trade-checklist-rows">
-                  {ENTRY_INDICATOR_INTERVALS.map((spec) => {
-                    const snap = entryIndicators[spec.value];
-                    const bias = macdBias(snap.macdCross, snap.macdZone);
-                    const isRequired = requiredInterval === spec.value;
-                    return (
-                      <label key={`macd-${spec.value}`} className={`trade-checklist-option trade-checklist-option-wide${isRequired ? " is-required-tf" : ""}`}>
-                        <span className="trade-checklist-metric">
-                          <span className="trade-checklist-tf">{spec.label}</span>
-                          <span className="trade-checklist-zone">{snap.macdZone ?? "—"}</span>
-                          <strong>{snap.macdCross ?? "—"}</strong>
-                          <span className="trade-checklist-subval">{formatMacdValue(snap.macd)}</span>
-                          <em className={`trade-checklist-bias ${biasClass(bias)}`}>{bias}</em>
-                          {isRequired && <em className="trade-checklist-req">必选</em>}
-                        </span>
-                        <input
-                          type="checkbox"
-                          checked={checklistDraft.macdIntervals.includes(spec.value)}
-                          onChange={() => toggleMacdInterval(spec.value)}
-                        />
-                      </label>
-                    );
-                  })}
+                  <label key={`macd-${activeSpec.value}`} className="trade-checklist-option trade-checklist-option-wide is-required-tf">
+                    <span className="trade-checklist-metric">
+                      <span className="trade-checklist-tf">{activeSpec.label}</span>
+                      <span className="trade-checklist-zone">{activeSnap.macdZone ?? "—"}</span>
+                      <strong>{activeSnap.macdCross ?? "—"}</strong>
+                      <span className="trade-checklist-subval">{formatMacdValue(activeSnap.macd)}</span>
+                      <em className={`trade-checklist-bias ${biasClass(activeMacdBias)}`}>{activeMacdBias}</em>
+                      <em className="trade-checklist-req">必选</em>
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={checklistDraft.macdIntervals.includes(activeSpec.value)}
+                      onChange={() => toggleMacdInterval(activeSpec.value)}
+                    />
+                  </label>
                 </div>
               </div>
 
               <div className="trade-checklist-section">
                 <span className="trade-checklist-title">
-                  3. 关键位置（必选{requiredLabel ? ` ${requiredLabel}` : "开单周期"}及至少一项位置）
+                  3. 关键位置（{activeSpec.label}，至少选一项）
                 </span>
-                <div className="trade-checklist-grid trade-checklist-grid-4">
-                  {ENTRY_INDICATOR_INTERVALS.map((spec) => {
-                    const isRequired = requiredInterval === spec.value;
-                    return (
-                      <label key={`kl-tf-${spec.value}`} className={`trade-checklist-option${isRequired ? " is-required-tf" : ""}`}>
-                        <span>{spec.label}</span>
-                        <input
-                          type="checkbox"
-                          checked={checklistDraft.keyLevelIntervals.includes(spec.value)}
-                          onChange={() => toggleKeyLevelInterval(spec.value)}
-                        />
-                      </label>
-                    );
-                  })}
-                </div>
                 <div className="trade-checklist-grid">
                   {KEY_LEVEL_OPTIONS.map((item) => (
                     <label key={item.id} className="trade-checklist-option">
@@ -815,13 +814,33 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
                 </div>
               </div>
 
-              <p className="trade-checklist-hint">
-                {!requiredInterval
-                  ? "请先在顶部选择开单周期"
-                  : draftComplete
-                    ? "已完成全部 5 项校验，点击确定继续"
-                    : `请勾选开单周期（${requiredLabel}）并完成全部 5 项（已完成 ${doneCount} / 5）`}
-              </p>
+              <div className={`trade-checklist-score-card is-${evaluation.level}`} aria-live="polite">
+                <div className="trade-checklist-score-head">
+                  <div className="trade-checklist-score-main">
+                    <span className="trade-checklist-score-num">{evaluation.score}</span>
+                    <span className="trade-checklist-score-total">/ {evaluation.maxScore}</span>
+                    <span className={`trade-checklist-grade is-${evaluation.level}`}>
+                      {evaluation.complete ? `${evaluation.grade} 级 · ${evaluation.verdict}` : evaluation.verdict}
+                    </span>
+                  </div>
+                  <span className={`trade-checklist-dir${entryDirection === "long" ? " is-long" : entryDirection === "short" ? " is-short" : ""}`}>
+                    {directionLabel}
+                  </span>
+                </div>
+                <div className="trade-checklist-score-breakdown">
+                  <span>Stoch {evaluation.breakdown.stoch.score}/{evaluation.breakdown.stoch.max}</span>
+                  <span>MACD {evaluation.breakdown.macd.score}/{evaluation.breakdown.macd.max}</span>
+                  <span>关键位 {evaluation.breakdown.keyLevel.score}/{evaluation.breakdown.keyLevel.max}</span>
+                  <span>反转K {evaluation.breakdown.reversal.score}/{evaluation.breakdown.reversal.max}</span>
+                  <span>斐波 {evaluation.breakdown.fib.score}/{evaluation.breakdown.fib.max}</span>
+                </div>
+                <p className="trade-checklist-advice">{evaluation.advice}</p>
+                {evaluation.warnings.length > 0 && (
+                  <ul className="trade-checklist-warnings">
+                    {evaluation.warnings.map((warn) => <li key={warn}>{warn}</li>)}
+                  </ul>
+                )}
+              </div>
             </div>
             <footer>
               <button type="button" onClick={closeChecklistModal}>取消</button>

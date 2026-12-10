@@ -300,7 +300,12 @@ class StopLossSettingView(APIView):
             return ok(data=state)
         except BinanceApiError as exc:
             return fail(safe_error_summary(exc, include_type=False))
-        except Exception:
+        except Exception as exc:  # noqa: BLE001
+            logger.error(
+                "stop_loss_get_failed user=%s err=%s",
+                getattr(request.user, "id", None),
+                safe_error_summary(exc),
+            )
             return fail("获取止损设置失败，请稍后重试")
 
     @serialized_exchange_mutation
@@ -324,7 +329,12 @@ class StopLossSettingView(APIView):
             return ok(message=message, data=state)
         except BinanceApiError as exc:
             return fail(safe_error_summary(exc, include_type=False))
-        except Exception:
+        except Exception as exc:  # noqa: BLE001
+            logger.error(
+                "stop_loss_update_failed user=%s err=%s",
+                getattr(request.user, "id", None),
+                safe_error_summary(exc),
+            )
             return fail("更新止损设置失败，请稍后重试")
 
 
@@ -336,7 +346,12 @@ class StopLossCancelView(APIView):
                 return ok(data=lead_stop_loss_state(request.user))
             state = cancel_pending_stop_loss(request.user)
             return ok(message="已取消待生效止损调整", data=state)
-        except Exception:
+        except Exception as exc:  # noqa: BLE001
+            logger.error(
+                "stop_loss_cancel_failed user=%s err=%s",
+                getattr(request.user, "id", None),
+                safe_error_summary(exc),
+            )
             return fail("取消失败，请稍后重试")
 
 

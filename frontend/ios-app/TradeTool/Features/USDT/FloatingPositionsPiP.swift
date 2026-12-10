@@ -3,6 +3,11 @@ import SwiftUI
 
 struct FloatingPiPSnapshot: Equatable {
   static let pageSize = FloatingPiPFrameLayout.maximumRows
+  private static let timestampFormatter: DateFormatter = {
+    let formatter = DateFormatter()
+    formatter.dateFormat = "HH:mm:ss"
+    return formatter
+  }()
   var positions: [FloatingPosition] = []
   var updatedAt: Date?
   var status = "正在同步…"
@@ -21,9 +26,7 @@ struct FloatingPiPSnapshot: Equatable {
         profit: !paused && !stale ? position.profitText : "--",
         loss: position.profit.map { $0 < 0 } ?? false, stale: stale, updatedAt: valuationTime)
     }
-    let formatter = DateFormatter()
-    formatter.dateFormat = "HH:mm:ss"
-    let timestamp = rows.compactMap(\.updatedAt).min().map { formatter.string(from: $0) }
+    let timestamp = rows.compactMap(\.updatedAt).min().map { Self.timestampFormatter.string(from: $0) }
     let footer: String
     if paused { footer = "已暂停 · 点击播放恢复" }
     else if rows.contains(where: \.stale) {

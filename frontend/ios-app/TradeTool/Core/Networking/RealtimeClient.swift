@@ -477,7 +477,15 @@ final class RealtimeClient: ObservableObject {
         self.networkPaths = networkPaths
     }
 
-    deinit { pathTask?.cancel(); connectionWatchdog?.cancel() }
+    deinit {
+        pathTask?.cancel()
+        connectionWatchdog?.cancel()
+        receiveTask?.cancel()
+        subscriptionSendTask?.cancel()
+        heartbeatTask?.cancel()
+        reconnectTask?.cancel()
+        socketTask?.cancel(with: .goingAway, reason: nil)
+    }
 
     func events(
         bufferingPolicy:

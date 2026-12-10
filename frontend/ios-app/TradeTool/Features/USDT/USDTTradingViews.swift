@@ -1282,6 +1282,7 @@ struct USDTPositionsView: View {
     snapshots.scope == store.scope ? snapshots.rows : []
   }
   @State private var segment = "positions"
+  @State private var quoteRevision = 0
   @State private var filter = "all"
   @State private var modelScope = ""
   @State private var notice = ""
@@ -1311,8 +1312,10 @@ struct USDTPositionsView: View {
       && !closeAllConfirm && operation == nil
   }
   var body: some View {
+    let _ = quoteRevision
     PositionNativePager(selection: $segment, enabled: pagingEnabled, headerHeight: WebTheme.rootHeaderHeight,
       header: { pageHeader }, page: { pageContent($0) })
+      .onReceive(store.positionQuotes.$quotes) { _ in quoteRevision &+= 1 }
       .id(store.scope + ":" + String(store.isBound))
       .background(alignment: .top) {
         // The pager's UIKit header host deliberately ignores safe areas. Paint

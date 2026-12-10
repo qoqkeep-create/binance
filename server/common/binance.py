@@ -1189,6 +1189,76 @@ class BinanceAlgoClient:
                 )
         raise submit_error
 
+    def _create_algo_order(
+        self,
+        *,
+        submit_fn,
+        inst_id: str,
+        side: str,
+        size: str,
+        pos_side: Optional[str],
+        client_algo_id: Optional[str],
+        expected_algo_type: str,
+        visibility_mode: str,
+        action: str,
+        verify_when_delayed: bool,
+        missing_visible_message: Optional[str] = None,
+    ) -> str:
+        try:
+            payload = submit_fn()
+            submit_row = _parse_algo_submit_response(payload.get("data") or payload)
+            algo_id = submit_row["algoId"]
+        except Exception as exc:
+            algo_id = self._recover_algo_submit(
+                client_algo_id=client_algo_id,
+                inst_id=inst_id,
+                expected_size=size,
+                expected_side=side,
+                expected_pos_side=pos_side,
+                expected_algo_type=expected_algo_type,
+                action=action,
+                submit_error=exc,
+            )
+        if verify_when_delayed or visibility_mode == ALGO_VISIBILITY_REQUIRE_VISIBLE:
+            try:
+                verify_rows = self._verify_algo_visibility(
+                    algo_id=algo_id,
+                    inst_id=inst_id,
+                    expected_size=size,
+                    visibility_mode=visibility_mode,
+                    action=action,
+                )
+            except Exception as verify_error:
+                if (
+                    visibility_mode == ALGO_VISIBILITY_REQUIRE_VISIBLE
+                    and getattr(verify_error, "code", "") != "ALGO_NOT_LIVE"
+                ):
+                    try:
+                        self.cancel_algo_confirmed(algo_id, inst_id, action=f"{action}_rollback")
+                    except Exception as rollback_exc:  # noqa: BLE001
+                        self.log.error(
+                            "algo action=%s status=rollback_unconfirmed inst_id=%s algo_id=%s err=%s",
+                            action,
+                            inst_id,
+                            algo_id,
+                            safe_error_summary(rollback_exc),
+                        )
+                raise
+            if (
+                missing_visible_message
+                and visibility_mode == ALGO_VISIBILITY_REQUIRE_VISIBLE
+                and not verify_rows
+            ):
+                raise BinanceApiError(missing_visible_message)
+        self.log.info(
+            "algo action=%s status=created inst_id=%s algo_id=%s visibility=%s",
+            action,
+            inst_id,
+            algo_id,
+            visibility_mode,
+        )
+        return algo_id
+
     def create_stop_loss(
         self,
         *,
@@ -1201,62 +1271,26 @@ class BinanceAlgoClient:
         visibility_mode: str = ALGO_VISIBILITY_ALLOW_DELAYED,
         action: str = "create_stop_loss",
     ) -> str:
-        try:
-            payload = self.client.place_stop_loss_order(
+        return self._create_algo_order(
+            submit_fn=lambda: self.client.place_stop_loss_order(
                 inst_id=inst_id,
                 side=side,
                 size=size,
                 stop_loss_price=stop_loss_price,
                 pos_side=pos_side,
                 client_algo_id=client_algo_id,
-            )
-            submit_row = _parse_algo_submit_response(payload.get("data") or payload)
-            algo_id = submit_row["algoId"]
-        except Exception as exc:
-            algo_id = self._recover_algo_submit(
-                client_algo_id=client_algo_id,
-                inst_id=inst_id,
-                expected_size=size,
-                expected_side=side,
-                expected_pos_side=pos_side,
-                expected_algo_type="STOP",
-                action=action,
-                submit_error=exc,
-            )
-        try:
-            verify_rows = self._verify_algo_visibility(
-                algo_id=algo_id,
-                inst_id=inst_id,
-                expected_size=size,
-                visibility_mode=visibility_mode,
-                action=action,
-            )
-        except Exception as verify_error:
-            if (
-                visibility_mode == ALGO_VISIBILITY_REQUIRE_VISIBLE
-                and getattr(verify_error, "code", "") != "ALGO_NOT_LIVE"
-            ):
-                try:
-                    self.cancel_algo_confirmed(algo_id, inst_id, action=f"{action}_rollback")
-                except Exception as rollback_exc:  # noqa: BLE001
-                    self.log.error(
-                        "algo action=%s status=rollback_unconfirmed inst_id=%s algo_id=%s err=%s",
-                        action,
-                        inst_id,
-                        algo_id,
-                        safe_error_summary(rollback_exc),
-                    )
-            raise
-        if visibility_mode == ALGO_VISIBILITY_REQUIRE_VISIBLE and not verify_rows:
-            raise BinanceApiError("止损单创建后未查到挂单")
-        self.log.info(
-            "algo action=%s status=created inst_id=%s algo_id=%s visibility=%s",
-            action,
-            inst_id,
-            algo_id,
-            visibility_mode,
+            ),
+            inst_id=inst_id,
+            side=side,
+            size=size,
+            pos_side=pos_side,
+            client_algo_id=client_algo_id,
+            expected_algo_type="STOP",
+            visibility_mode=visibility_mode,
+            action=action,
+            verify_when_delayed=True,
+            missing_visible_message="止损单创建后未查到挂单",
         )
-        return algo_id
 
     def create_stop_market(
         self,
@@ -1270,62 +1304,26 @@ class BinanceAlgoClient:
         visibility_mode: str = ALGO_VISIBILITY_ALLOW_DELAYED,
         action: str = "create_stop_market",
     ) -> str:
-        try:
-            payload = self.client.place_stop_market_order(
+        return self._create_algo_order(
+            submit_fn=lambda: self.client.place_stop_market_order(
                 inst_id=inst_id,
                 side=side,
                 size=size,
                 trigger_price=trigger_price,
                 pos_side=pos_side,
                 client_algo_id=client_algo_id,
-            )
-            submit_row = _parse_algo_submit_response(payload.get("data") or payload)
-            algo_id = submit_row["algoId"]
-        except Exception as exc:
-            algo_id = self._recover_algo_submit(
-                client_algo_id=client_algo_id,
-                inst_id=inst_id,
-                expected_size=size,
-                expected_side=side,
-                expected_pos_side=pos_side,
-                expected_algo_type="STOP_MARKET",
-                action=action,
-                submit_error=exc,
-            )
-        try:
-            verify_rows = self._verify_algo_visibility(
-                algo_id=algo_id,
-                inst_id=inst_id,
-                expected_size=size,
-                visibility_mode=visibility_mode,
-                action=action,
-            )
-        except Exception as verify_error:
-            if (
-                visibility_mode == ALGO_VISIBILITY_REQUIRE_VISIBLE
-                and getattr(verify_error, "code", "") != "ALGO_NOT_LIVE"
-            ):
-                try:
-                    self.cancel_algo_confirmed(algo_id, inst_id, action=f"{action}_rollback")
-                except Exception as rollback_exc:  # noqa: BLE001
-                    self.log.error(
-                        "algo action=%s status=rollback_unconfirmed inst_id=%s algo_id=%s err=%s",
-                        action,
-                        inst_id,
-                        algo_id,
-                        safe_error_summary(rollback_exc),
-                    )
-            raise
-        if visibility_mode == ALGO_VISIBILITY_REQUIRE_VISIBLE and not verify_rows:
-            raise BinanceApiError("市价保护止损创建后未查到挂单")
-        self.log.info(
-            "algo action=%s status=created inst_id=%s algo_id=%s visibility=%s",
-            action,
-            inst_id,
-            algo_id,
-            visibility_mode,
+            ),
+            inst_id=inst_id,
+            side=side,
+            size=size,
+            pos_side=pos_side,
+            client_algo_id=client_algo_id,
+            expected_algo_type="STOP_MARKET",
+            visibility_mode=visibility_mode,
+            action=action,
+            verify_when_delayed=True,
+            missing_visible_message="市价保护止损创建后未查到挂单",
         )
-        return algo_id
 
     def create_take_profit(
         self,
@@ -1340,8 +1338,8 @@ class BinanceAlgoClient:
         visibility_mode: str = ALGO_VISIBILITY_ALLOW_DELAYED,
         action: str = "create_take_profit",
     ) -> str:
-        try:
-            payload = self.client.place_take_profit_order(
+        return self._create_algo_order(
+            submit_fn=lambda: self.client.place_take_profit_order(
                 inst_id=inst_id,
                 side=side,
                 size=size,
@@ -1349,53 +1347,21 @@ class BinanceAlgoClient:
                 pos_side=pos_side,
                 order_type=order_type,
                 client_algo_id=client_algo_id,
-            )
-            submit_row = _parse_algo_submit_response(payload.get("data") or payload)
-            algo_id = submit_row["algoId"]
-        except Exception as exc:
-            algo_id = self._recover_algo_submit(
-                client_algo_id=client_algo_id,
-                inst_id=inst_id,
-                expected_size=size,
-                expected_side=side,
-                expected_pos_side=pos_side,
-                expected_algo_type=(
-                    "TAKE_PROFIT"
-                    if str(order_type or "").lower() == "limit"
-                    else "TAKE_PROFIT_MARKET"
-                ),
-                action=action,
-                submit_error=exc,
-            )
-        if visibility_mode == ALGO_VISIBILITY_REQUIRE_VISIBLE:
-            try:
-                self._verify_algo_visibility(
-                    algo_id=algo_id,
-                    inst_id=inst_id,
-                    expected_size=size,
-                    visibility_mode=visibility_mode,
-                    action=action,
-                )
-            except Exception as verify_error:
-                if getattr(verify_error, "code", "") != "ALGO_NOT_LIVE":
-                    try:
-                        self.cancel_algo_confirmed(algo_id, inst_id, action=f"{action}_rollback")
-                    except Exception as rollback_exc:  # noqa: BLE001
-                        self.log.error(
-                            "algo action=%s status=rollback_unconfirmed inst_id=%s algo_id=%s err=%s",
-                            action,
-                            inst_id,
-                            algo_id,
-                            safe_error_summary(rollback_exc),
-                        )
-                raise
-        self.log.info(
-            "algo action=%s status=created inst_id=%s algo_id=%s",
-            action,
-            inst_id,
-            algo_id,
+            ),
+            inst_id=inst_id,
+            side=side,
+            size=size,
+            pos_side=pos_side,
+            client_algo_id=client_algo_id,
+            expected_algo_type=(
+                "TAKE_PROFIT"
+                if str(order_type or "").lower() == "limit"
+                else "TAKE_PROFIT_MARKET"
+            ),
+            visibility_mode=visibility_mode,
+            action=action,
+            verify_when_delayed=False,
         )
-        return algo_id
 
     def move_stop_loss(
         self,
@@ -2045,6 +2011,33 @@ class BinanceFuturesClient:
         }
         return mapped.get(code, default or f"Binance 请求失败 (code: {code})")
 
+    def _api_key_digest(self) -> str:
+        return hashlib.sha256(str(self.credentials.api_key or "").encode("utf-8")).hexdigest()[:16]
+
+    def _wallet_cache_key(self, prefix: str, target: str) -> str:
+        return f"trade:binance:{prefix}:{self._api_key_digest()}:{target}"
+
+    @staticmethod
+    def _cache_get(cache_key: str, expected_type: type):
+        backend = _shared_cache_backend()
+        if backend is None:
+            return None
+        try:
+            cached = backend.get(cache_key)
+        except Exception:  # noqa: BLE001
+            return None
+        return cached if isinstance(cached, expected_type) else None
+
+    @staticmethod
+    def _cache_set(cache_key: str, value: Any, timeout: int) -> None:
+        backend = _shared_cache_backend()
+        if backend is None:
+            return
+        try:
+            backend.set(cache_key, value, timeout=timeout)
+        except Exception:  # noqa: BLE001
+            pass
+
     def get_account_config(
         self,
         *,
@@ -2052,16 +2045,12 @@ class BinanceFuturesClient:
         budget_priority: RequestPriority | str | None = None,
     ) -> dict[str, Any]:
         # posMode 几乎永不变：缓存 10 分钟，避免每条查询路径重复发 accountConfig+balance 两个请求
-        backend = _shared_cache_backend()
         cache_key = _account_config_cache_key(self.credentials.api_key)
         if settings.MARKET_PROVIDER == "bitget":
             cache_key += ":" + self.credentials.exchange_account
-        if not fresh and backend is not None:
-            try:
-                cached = backend.get(cache_key)
-            except Exception:  # noqa: BLE001
-                cached = None
-            if isinstance(cached, dict):
+        if not fresh:
+            cached = self._cache_get(cache_key, dict)
+            if cached is not None:
                 return cached
         account_config = self._request(
             "GET",
@@ -2089,11 +2078,7 @@ class BinanceFuturesClient:
             "canTrade": account_config.get("canTrade"),
         }
         result = _ok([row])
-        if backend is not None:
-            try:
-                backend.set(cache_key, result, timeout=ACCOUNT_CONFIG_CACHE_TTL_SECONDS)
-            except Exception:  # noqa: BLE001
-                pass
+        self._cache_set(cache_key, result, ACCOUNT_CONFIG_CACHE_TTL_SECONDS)
         return result
 
     def _copy_trading_data(self, path: str):
@@ -2115,16 +2100,11 @@ class BinanceFuturesClient:
         return [str(row["symbol"]) for row in data if row["quoteAsset"] == "USDT" and str(row["symbol"]).endswith("USDT")]
 
     def get_balance(self, ccy: str = "USDT", *, fresh: bool = False) -> dict[str, Any]:
-        backend = _shared_cache_backend()
         target = str(ccy or "USDT").upper()
-        key_digest = hashlib.sha256(str(self.credentials.api_key or "").encode("utf-8")).hexdigest()[:16]
-        cache_key = f"trade:binance:futures-balance:{key_digest}:{target}"
-        if not fresh and backend is not None:
-            try:
-                cached = backend.get(cache_key)
-            except Exception:  # noqa: BLE001
-                cached = None
-            if isinstance(cached, dict):
+        cache_key = self._wallet_cache_key("futures-balance", target)
+        if not fresh:
+            cached = self._cache_get(cache_key, dict)
+            if cached is not None:
                 return cached
         payload = self._request("GET", "/fapi/v3/balance", signed=True)
         raw_assets = payload if isinstance(payload, list) else (
@@ -2151,100 +2131,31 @@ class BinanceFuturesClient:
                 }
             )
         result = _ok(rows)
-        if backend is not None:
-            try:
-                backend.set(cache_key, result, timeout=FUTURES_BALANCE_CACHE_TTL_SECONDS)
-            except Exception:  # noqa: BLE001
-                pass
+        self._cache_set(cache_key, result, FUTURES_BALANCE_CACHE_TTL_SECONDS)
         return result
 
     SPOT_BALANCE_CACHE_TTL_SECONDS = 30
 
-    def get_spot_usdt_balance(self, ccy: str = "USDT", *, fresh: bool = False) -> str:
-        """现货钱包 USDT 余额（free + locked）。
-
-        走币安现货域名的签名接口 /api/v3/account（现货无独立 balance 端点，
-        余额在 account 的 balances 数组里）；现货与合约的 IP 限频额度互相独立，
-        且结果缓存 30 秒。
-        """
-        backend = _shared_cache_backend()
-        key_digest = hashlib.sha256(str(self.credentials.api_key or "").encode("utf-8")).hexdigest()[:16]
-        cache_key = f"trade:binance:spot-balance:{key_digest}:{str(ccy or 'USDT').upper()}"
-        if not fresh and backend is not None:
-            try:
-                cached = backend.get(cache_key)
-            except Exception:  # noqa: BLE001
-                cached = None
-            if isinstance(cached, str):
-                return cached
+    def _fetch_spot_usdt_balances(self, target: str) -> tuple[str, str]:
         payload = self._request("GET", "/api/v3/account", signed=True, base_url=_spot_base_url())
         rows = _require_balance_rows(
             payload.get("balances") if isinstance(payload, dict) else None,
             source="现货账户",
         )
-        target = str(ccy or "USDT").upper()
+        free = Decimal("0")
         total = Decimal("0")
         for row in rows or []:
             if str(row.get("asset") or "").upper() != target:
                 continue
-            total = _d(row.get("free") or "0") + _d(row.get("locked") or "0")
+            free = _d(row.get("free") or "0")
+            total = free + _d(row.get("locked") or "0")
             break
-        result = _fmt(total)
-        if backend is not None:
-            try:
-                backend.set(cache_key, result, timeout=self.SPOT_BALANCE_CACHE_TTL_SECONDS)
-            except Exception:  # noqa: BLE001
-                pass
-        return result
+        total_str, free_str = _fmt(total), _fmt(free)
+        self._cache_set(self._wallet_cache_key("spot-balance", target), total_str, self.SPOT_BALANCE_CACHE_TTL_SECONDS)
+        self._cache_set(self._wallet_cache_key("spot-free-balance", target), free_str, self.SPOT_BALANCE_CACHE_TTL_SECONDS)
+        return total_str, free_str
 
-    def get_funding_usdt_balance(self, ccy: str = "USDT", *, fresh: bool = False) -> str:
-        """资金账户 USDT 余额（free + locked + freeze），同样缓存 30 秒。"""
-        backend = _shared_cache_backend()
-        key_digest = hashlib.sha256(str(self.credentials.api_key or "").encode("utf-8")).hexdigest()[:16]
-        cache_key = f"trade:binance:funding-balance:{key_digest}:{str(ccy or 'USDT').upper()}"
-        if not fresh and backend is not None:
-            try:
-                cached = backend.get(cache_key)
-            except Exception:  # noqa: BLE001
-                cached = None
-            if isinstance(cached, str):
-                return cached
-        payload = self._request(
-            "POST",
-            "/sapi/v1/asset/get-funding-asset",
-            {"asset": str(ccy or "USDT").upper()},
-            signed=True,
-            base_url=_spot_base_url(),
-        )
-        rows = _require_balance_rows(payload, source="资金账户")
-        target = str(ccy or "USDT").upper()
-        total = Decimal("0")
-        for row in rows:
-            if str(row.get("asset") or "").upper() != target:
-                continue
-            total = _d(row.get("free") or "0") + _d(row.get("locked") or "0") + _d(row.get("freeze") or "0")
-            break
-        result = _fmt(total)
-        if backend is not None:
-            try:
-                backend.set(cache_key, result, timeout=self.SPOT_BALANCE_CACHE_TTL_SECONDS)
-            except Exception:  # noqa: BLE001
-                pass
-        return result
-
-    def get_funding_usdt_free_balance(self, ccy: str = "USDT", *, fresh: bool = False) -> str:
-        """Return only transferable funding-wallet balance."""
-        backend = _shared_cache_backend()
-        target = str(ccy or "USDT").upper()
-        key_digest = hashlib.sha256(str(self.credentials.api_key or "").encode("utf-8")).hexdigest()[:16]
-        cache_key = f"trade:binance:funding-free-balance:{key_digest}:{target}"
-        if not fresh and backend is not None:
-            try:
-                cached = backend.get(cache_key)
-            except Exception:  # noqa: BLE001
-                cached = None
-            if isinstance(cached, str):
-                return cached
+    def _fetch_funding_usdt_balances(self, target: str) -> tuple[str, str]:
         payload = self._request(
             "POST",
             "/sapi/v1/asset/get-funding-asset",
@@ -2253,57 +2164,64 @@ class BinanceFuturesClient:
             base_url=_spot_base_url(),
         )
         rows = _require_balance_rows(payload, source="资金账户")
-        free = next(
-            (_d(row.get("free") or "0") for row in rows if str(row.get("asset") or "").upper() == target),
-            Decimal("0"),
-        )
-        result = _fmt(free)
-        if backend is not None:
-            try:
-                backend.set(cache_key, result, timeout=self.SPOT_BALANCE_CACHE_TTL_SECONDS)
-            except Exception:  # noqa: BLE001
-                pass
-        return result
-
-    def get_spot_usdt_free_balance(self, ccy: str = "USDT", *, fresh: bool = False) -> str:
-        """现货钱包可用（free）余额，用于划转决策；同样缓存 30 秒。
-        与 get_spot_usdt_balance 的区别：不含 locked（locked 部分无法划转）。"""
-        backend = _shared_cache_backend()
-        key_digest = hashlib.sha256(str(self.credentials.api_key or "").encode("utf-8")).hexdigest()[:16]
-        cache_key = f"trade:binance:spot-free-balance:{key_digest}:{str(ccy or 'USDT').upper()}"
-        if not fresh and backend is not None:
-            try:
-                cached = backend.get(cache_key)
-            except Exception:  # noqa: BLE001
-                cached = None
-            if isinstance(cached, str):
-                return cached
-        payload = self._request("GET", "/api/v3/account", signed=True, base_url=_spot_base_url())
-        rows = _require_balance_rows(
-            payload.get("balances") if isinstance(payload, dict) else None,
-            source="现货账户",
-        )
-        target = str(ccy or "USDT").upper()
         free = Decimal("0")
-        for row in rows or []:
+        total = Decimal("0")
+        for row in rows:
             if str(row.get("asset") or "").upper() != target:
                 continue
             free = _d(row.get("free") or "0")
+            total = free + _d(row.get("locked") or "0") + _d(row.get("freeze") or "0")
             break
-        result = _fmt(free)
-        if backend is not None:
-            try:
-                backend.set(cache_key, result, timeout=self.SPOT_BALANCE_CACHE_TTL_SECONDS)
-            except Exception:
-                pass
-        return result
+        total_str, free_str = _fmt(total), _fmt(free)
+        self._cache_set(self._wallet_cache_key("funding-balance", target), total_str, self.SPOT_BALANCE_CACHE_TTL_SECONDS)
+        self._cache_set(self._wallet_cache_key("funding-free-balance", target), free_str, self.SPOT_BALANCE_CACHE_TTL_SECONDS)
+        return total_str, free_str
+
+    def get_spot_usdt_balance(self, ccy: str = "USDT", *, fresh: bool = False) -> str:
+        """现货钱包 USDT 余额（free + locked），缓存 30 秒并与 free 余额共用一次接口调用。"""
+        target = str(ccy or "USDT").upper()
+        if not fresh:
+            cached = self._cache_get(self._wallet_cache_key("spot-balance", target), str)
+            if cached is not None:
+                return cached
+        total_str, _ = self._fetch_spot_usdt_balances(target)
+        return total_str
+
+    def get_funding_usdt_balance(self, ccy: str = "USDT", *, fresh: bool = False) -> str:
+        """资金账户 USDT 余额（free + locked + freeze），缓存 30 秒并与 free 余额共用一次接口调用。"""
+        target = str(ccy or "USDT").upper()
+        if not fresh:
+            cached = self._cache_get(self._wallet_cache_key("funding-balance", target), str)
+            if cached is not None:
+                return cached
+        total_str, _ = self._fetch_funding_usdt_balances(target)
+        return total_str
+
+    def get_funding_usdt_free_balance(self, ccy: str = "USDT", *, fresh: bool = False) -> str:
+        """Return only transferable funding-wallet balance."""
+        target = str(ccy or "USDT").upper()
+        if not fresh:
+            cached = self._cache_get(self._wallet_cache_key("funding-free-balance", target), str)
+            if cached is not None:
+                return cached
+        _, free_str = self._fetch_funding_usdt_balances(target)
+        return free_str
+
+    def get_spot_usdt_free_balance(self, ccy: str = "USDT", *, fresh: bool = False) -> str:
+        """现货钱包可用（free）余额，用于划转决策；缓存 30 秒。"""
+        target = str(ccy or "USDT").upper()
+        if not fresh:
+            cached = self._cache_get(self._wallet_cache_key("spot-free-balance", target), str)
+            if cached is not None:
+                return cached
+        _, free_str = self._fetch_spot_usdt_balances(target)
+        return free_str
 
     def _invalidate_wallet_balance_cache(self, ccy: str = "USDT") -> None:
         backend = _shared_cache_backend()
         if backend is None:
             return
         target = str(ccy or "USDT").upper()
-        key_digest = hashlib.sha256(str(self.credentials.api_key or "").encode("utf-8")).hexdigest()[:16]
         for prefix in (
             "futures-balance",
             "spot-balance",
@@ -2312,7 +2230,7 @@ class BinanceFuturesClient:
             "funding-free-balance",
         ):
             try:
-                backend.delete(f"trade:binance:{prefix}:{key_digest}:{target}")
+                backend.delete(self._wallet_cache_key(prefix, target))
             except Exception:  # noqa: BLE001
                 pass
 

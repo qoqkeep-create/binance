@@ -722,6 +722,32 @@ html[data-theme="light"] .pg-close-btn { color: var(--green); }
 .trade-checklist-bias.is-short { color: var(--red); background: color-mix(in srgb, var(--red) 14%, transparent); }
 .trade-checklist-bias.is-neutral { color: var(--muted); background: var(--panel-hover); }
 .trade-checklist-hint { margin: 2px 0 0; color: var(--muted); font: 12px var(--font-ui); }
+.trade-checklist-score-card { display: flex; flex-direction: column; gap: 8px; margin-top: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.trade-checklist-score-card.is-strong { border-color: color-mix(in srgb, var(--green) 58%, var(--line)); background: color-mix(in srgb, var(--green) 7%, var(--bg)); }
+.trade-checklist-score-card.is-good { border-color: color-mix(in srgb, var(--green) 40%, var(--line)); background: color-mix(in srgb, var(--green) 4%, var(--bg)); }
+.trade-checklist-score-card.is-caution { border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.06); }
+.trade-checklist-score-card.is-avoid { border-color: color-mix(in srgb, var(--red) 52%, var(--line)); background: color-mix(in srgb, var(--red) 6%, var(--bg)); }
+.trade-checklist-score-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.trade-checklist-score-main { display: inline-flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; }
+.trade-checklist-score-num { font: 700 22px/1 var(--font-ui); color: var(--text); }
+.trade-checklist-score-card.is-strong .trade-checklist-score-num,
+.trade-checklist-score-card.is-good .trade-checklist-score-num { color: var(--green); }
+.trade-checklist-score-card.is-caution .trade-checklist-score-num { color: #f59e0b; }
+.trade-checklist-score-card.is-avoid .trade-checklist-score-num { color: var(--red); }
+.trade-checklist-score-total { font: 500 12px/1 var(--font-ui); color: var(--muted); }
+.trade-checklist-grade { padding: 2px 7px; border-radius: 4px; font: 600 11px/1.3 var(--font-ui); background: var(--panel-hover); color: var(--muted); }
+.trade-checklist-grade.is-strong,
+.trade-checklist-grade.is-good { color: var(--green); background: color-mix(in srgb, var(--green) 16%, transparent); }
+.trade-checklist-grade.is-caution { color: #f59e0b; background: rgba(245, 158, 11, 0.16); }
+.trade-checklist-grade.is-avoid { color: var(--red); background: color-mix(in srgb, var(--red) 16%, transparent); }
+.trade-checklist-dir { padding: 2px 7px; border-radius: 4px; border: 1px solid var(--line); color: var(--muted); font: 600 11px/1.3 var(--font-ui); }
+.trade-checklist-dir.is-long { border-color: color-mix(in srgb, var(--green) 45%, transparent); color: var(--green); }
+.trade-checklist-dir.is-short { border-color: color-mix(in srgb, var(--red) 45%, transparent); color: var(--red); }
+.trade-checklist-score-breakdown { display: flex; flex-wrap: wrap; gap: 4px 6px; font-variant-numeric: tabular-nums; }
+.trade-checklist-score-breakdown span { padding: 2px 6px; border-radius: 4px; background: var(--bg-elevated); border: 1px solid var(--line); color: var(--muted); font: 500 11px/1.25 var(--font-ui); }
+.trade-checklist-advice { margin: 0; color: var(--text); font: 12px/1.45 var(--font-ui); }
+.trade-checklist-warnings { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 3px; color: #f59e0b; font: 11px/1.4 var(--font-ui); }
+.trade-checklist-score-card.is-avoid .trade-checklist-warnings { color: var(--red); }
 .insight-panel, .pg-scroll { scrollbar-width: none; }.insight-panel::-webkit-scrollbar, .pg-scroll::-webkit-scrollbar { display: none; }
 /* 拖动下限由 dockBounds 约束，展开和收起时高度均可经过零。 */
 .positions-dock { min-height: 0; }

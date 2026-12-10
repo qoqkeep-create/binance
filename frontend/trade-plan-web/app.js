@@ -14,6 +14,7 @@ let toastTimer;
 let activeView = 'records';
 let editingExperienceId = null;
 let entering = false;
+let refreshPromise = null;
 
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
@@ -63,13 +64,18 @@ async function api(path, { method = 'GET', body, anonymous = false } = {}) {
 }
 
 async function refreshSession() {
-  try {
-    const response = await fetch(`${API_BASE}/v1/auth/refresh`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok || !payload.data?.token) return false;
-    saveAuth({ ...(auth || {}), token: payload.data.token });
-    return true;
-  } catch (error) { return false; }
+  if (refreshPromise) return refreshPromise;
+  refreshPromise = (async () => {
+    try {
+      const response = await fetch(`${API_BASE}/v1/auth/refresh`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.data?.token) return false;
+      saveAuth({ ...(auth || {}), token: payload.data.token });
+      return true;
+    } catch (error) { return false; }
+    finally { refreshPromise = null; }
+  })();
+  return refreshPromise;
 }
 
 function showToast(message) {
@@ -107,8 +113,8 @@ function setBusy(button, busy, idleHtml) {
   button.innerHTML = busy ? '处理中…' : idleHtml;
 }
 
-async function enterApp() {
-  if (entering) return;
+async function enterApp({ rethrow = false } = {}) {
+  if (entering) return false;
   entering = true;
   try {
     const [planRows, experienceRows] = await Promise.all([api('/v1/plan/list'), api('/v1/experience/list')]);
@@ -121,8 +127,12 @@ async function enterApp() {
     $('#app-shell').hidden = false;
     renderMetrics(); renderRecords(); renderExperiences(); renderImagePreviews(); updateFormPreview();
     showView('records');
+    return true;
   } catch (error) {
-    if (!auth) showAuth(); else showToast(error.message);
+    if (!auth) showAuth();
+    if (rethrow) throw error;
+    if (auth) showToast(error.message);
+    return false;
   } finally { entering = false; }
 }
 
@@ -168,8 +178,8 @@ async function handleLogin(event) {
   try {
     const data = await api('/v1/auth/login', { method: 'POST', anonymous: true, body: { email: form.elements.email.value.trim(), password: form.elements.password.value, agreed: true } });
     saveAuth({ token: data.token, email: data.email || form.elements.email.value.trim() });
+    await enterApp({ rethrow: true });
     form.reset();
-    await enterApp();
     showToast('登录成功');
   } catch (error) { setAuthError(error.message); }
   finally { setBusy(button, false, '登录 <span>↗</span>'); }
@@ -186,8 +196,8 @@ async function handleRegister(event) {
     await api('/v1/auth/register', { method: 'POST', anonymous: true, body: { email, password: form.elements.password.value, confirm_password: form.elements.confirm_password.value, agreed: true } });
     const data = await api('/v1/auth/login', { method: 'POST', anonymous: true, body: { email, password: form.elements.password.value, agreed: true } });
     saveAuth({ token: data.token, email: data.email || email });
+    await enterApp({ rethrow: true });
     form.reset();
-    await enterApp();
     showToast('账号已创建并登录');
   } catch (error) { setAuthError(error.message); }
   finally { setBusy(button, false, '创建账号 <span>↗</span>'); }

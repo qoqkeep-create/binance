@@ -104,14 +104,39 @@ class MarketRealtime {
     }
   }
 
+  private scheduleReconnect(kind: SocketKind, state: SocketState, generation: number) {
+    if (generation !== state.generation || !this.subs.size) return;
+    if (state.reconnectTimer) clearTimeout(state.reconnectTimer);
+    const delay = state.backoff;
+    state.backoff = Math.min(15_000, state.backoff * 2);
+    state.reconnectTimer = setTimeout(() => {
+      state.reconnectTimer = undefined;
+      void this.connect(kind);
+    }, delay);
+  }
+
   private async connect(kind: SocketKind) {
     const state = this.sockets[kind];
     this.teardown(kind);
     const generation = ++state.generation;
     if (!this.subs.size) return;
-    const token = await ensureFreshToken();
+    let token: string | null = null;
+    try {
+      token = await ensureFreshToken();
+    } catch {
+      this.broadcast({ type: "disconnected" });
+      this.scheduleReconnect(kind, state, generation);
+      return;
+    }
     if (generation !== state.generation || !this.subs.size) return;
-    const socket = token ? new WebSocket(websocketPath(), [`bearer.${token}`]) : new WebSocket(websocketPath());
+    let socket: WebSocket;
+    try {
+      socket = token ? new WebSocket(websocketPath(), [`bearer.${token}`]) : new WebSocket(websocketPath());
+    } catch {
+      this.broadcast({ type: "disconnected" });
+      this.scheduleReconnect(kind, state, generation);
+      return;
+    }
     state.socket = socket;
     socket.onopen = () => {
       if (generation !== state.generation) return;
@@ -121,8 +146,11 @@ class MarketRealtime {
         this.closedKlineSequences.clear();
       }
       this.sendSubscribe(kind, socket);
+      if (state.pingTimer) clearInterval(state.pingTimer);
       state.pingTimer = window.setInterval(() => {
-        socket.send(JSON.stringify({ type: "ping", requestId: `ping-${++this.requestId}`, timestamp: Date.now() }));
+        if (socket.readyState === WebSocket.OPEN) {
+          socket.send(JSON.stringify({ type: "ping", requestId: `ping-${++this.requestId}`, timestamp: Date.now() }));
+        }
       }, 2000);
     };
     socket.onmessage = (message) => {
@@ -144,6 +172,7 @@ class MarketRealtime {
     };
     socket.onclose = () => {
       if (generation !== state.generation) return;
+      if (state.pingTimer) clearInterval(state.pingTimer);
       state.socket = undefined;
       state.pingTimer = undefined;
       if (kind === "kline") {
@@ -152,12 +181,7 @@ class MarketRealtime {
       }
       if (kind === "ticker") this.latencySamples = [];
       this.broadcast({ type: "disconnected" });
-      const delay = state.backoff;
-      state.backoff = Math.min(15_000, state.backoff * 2);
-      state.reconnectTimer = setTimeout(() => {
-        state.reconnectTimer = undefined;
-        void this.connect(kind);
-      }, delay);
+      this.scheduleReconnect(kind, state, generation);
     };
     socket.onerror = () => { /* onclose follows */ };
   }
@@ -171,23 +195,25 @@ class MarketRealtime {
     this.broadcast({ type: "latency", ms: sorted[Math.floor(sorted.length / 2)] });
   }
 
-  private dispatchTicker(data: Record<string, unknown>) {
-    const symbol = String(data.symbol ?? "");
-    const price = Number(data.lastPrice);
-    const change = Number(data.priceChangePercent24h);
-    for (const sub of this.subs) {
-      const filter = typeof sub.tickerSymbols === "function" ? sub.tickerSymbols() : sub.tickerSymbols;
-      const wanted = filter?.length ? filter.includes(symbol) : sub.symbol === symbol || sub.symbol === "*";
-      if (wanted) sub.handler({ type: "ticker", symbol, price, changePercent: change, eventTime: Number(data.eventTime) });
-    }
-  }
-
   private dispatchTickerBatch(data: Record<string, unknown>) {
     const eventTime = Number(data.eventTime);
     const items = Array.isArray(data.items) ? data.items : [];
-    for (const item of items) {
-      if (!item || typeof item !== "object") continue;
-      this.dispatchTicker({ ...(item as Record<string, unknown>), eventTime: Number((item as Record<string, unknown>).eventTime ?? eventTime) });
+    if (!items.length || !this.subs.size) return;
+    const resolvedSubs = [...this.subs].map((sub) => {
+      const filter = typeof sub.tickerSymbols === "function" ? sub.tickerSymbols() : sub.tickerSymbols;
+      return { sub, filterSet: filter?.length ? new Set(filter) : null };
+    });
+    for (const raw of items) {
+      if (!raw || typeof raw !== "object") continue;
+      const item = raw as Record<string, unknown>;
+      const symbol = String(item.symbol ?? "");
+      const price = Number(item.lastPrice);
+      const change = Number(item.priceChangePercent24h);
+      const itemTime = Number(item.eventTime ?? eventTime);
+      for (const { sub, filterSet } of resolvedSubs) {
+        const wanted = filterSet ? filterSet.has(symbol) : sub.symbol === symbol || sub.symbol === "*";
+        if (wanted) sub.handler({ type: "ticker", symbol, price, changePercent: change, eventTime: itemTime });
+      }
     }
   }
 

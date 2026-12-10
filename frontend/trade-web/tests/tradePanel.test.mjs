@@ -112,6 +112,9 @@ if (!panel.includes("trade-checklist-row") || panel.indexOf("trade-checklist-row
 if (!cssSrc.includes(".pg-confirm-backdrop.trade-checklist-backdrop { justify-content: flex-end; align-items: center; background: transparent; pointer-events: none; }") || !cssSrc.includes("pointer-events: auto;") || !cssSrc.includes("border-right: 0;")) {
   throw new Error("开仓信息校验 dialog must dock flush to the right edge and allow pointer passthrough to the chart behind it");
 }
+if (!panel.includes("trade-checklist-score-card") || !panel.includes("evaluateEntryChecklist") || !cssSrc.includes(".trade-checklist-score-card")) {
+  throw new Error("开仓信息校验 dialog must render the scoring and recommendation card at the bottom");
+}
 if (!panel.includes("没有交易计划，无法开仓") || !panel.includes("findAnalysisRecord(loadAnalysisRecords(user?.id), symbol)")) {
   throw new Error("Opening a position without a saved trade plan must be blocked with 没有交易计划，无法开仓");
 }

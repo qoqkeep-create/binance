@@ -1,6 +1,7 @@
 """One Redis reader per ASGI event loop; connection queues remain independent."""
 import asyncio
 import json
+import logging
 import time
 from weakref import WeakKeyDictionary
 
@@ -9,6 +10,7 @@ import redis.asyncio as redis
 
 from market_stream.bus import ACTIVE_SYMBOLS_KEY, ACTIVE_SYMBOLS_WINDOW, BUS_CHANNEL
 
+logger = logging.getLogger(__name__)
 _fanouts = WeakKeyDictionary()
 CLOSE_TIMEOUT = 3
 
@@ -196,7 +198,7 @@ class MarketFanout:
                 incoming = await self._pubsub.get_message(ignore_subscribe_messages=False, timeout=1)
                 if incoming is None:
                     continue
-                kind = incoming["type"]
+                kind = incoming.get("type") if isinstance(incoming, dict) else None
                 if kind in {"subscribe", "psubscribe", "unsubscribe", "punsubscribe"}:
                     topic = self._text(incoming["channel"])
                     if kind in {"subscribe", "psubscribe"}:
@@ -213,9 +215,10 @@ class MarketFanout:
             # Preserve the existing reconnect + snapshot recovery boundary.
             # Continuing silently after Redis reconnect could hide lost events.
             self._fail("redis_error")
-        except (ValueError, TypeError, KeyError, AttributeError):
-            self._fail("invalid_event")
-        except Exception:
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logger.warning("Market fanout reader stopped unexpectedly (%s)", type(exc).__name__)
             self._fail("internal_error")
 
     @staticmethod
@@ -250,7 +253,9 @@ class MarketFanout:
             if any(key.startswith("_") for key in payload):
                 wire = json.dumps({key: value for key, value in payload.items() if not key.startswith("_")},
                                   separators=(",", ":"))
-        except (ValueError, TypeError, KeyError, AttributeError):
+        except (ValueError, TypeError, KeyError, AttributeError) as exc:
+            logger.warning("Market fanout invalid event on topic=%s (%s); failing %d recipients",
+                           topic, type(exc).__name__, len(recipients))
             for member in recipients:
                 member.fail("invalid_event")
             return

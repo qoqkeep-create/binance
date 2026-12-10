@@ -9,16 +9,38 @@ interface Note {
   createdAt: number;
 }
 
-const STORAGE_KEY = "orbital.notes.v1";
+const LEGACY_STORAGE_KEY = "orbital.notes.v1";
 
-function loadNotes(): Note[] {
+function notesStorageKey(scope?: string | number | null): string {
+  const normalized = scope === undefined || scope === null || String(scope).trim() === "" ? "default" : String(scope).trim();
+  return `${LEGACY_STORAGE_KEY}:${normalized}`;
+}
+
+function parseNotes(raw: string | null): Note[] {
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
+    const parsed: unknown = JSON.parse(raw ?? "[]");
     if (!Array.isArray(parsed)) return [];
     return parsed.filter(
       (n): n is Note =>
         !!n && typeof n.id === "string" && typeof n.text === "string" && typeof n.done === "boolean",
     );
+  } catch {
+    return [];
+  }
+}
+
+function loadNotes(storageKey: string): Note[] {
+  try {
+    const scopedRaw = localStorage.getItem(storageKey);
+    if (scopedRaw !== null) return parseNotes(scopedRaw);
+    const legacyRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (legacyRaw !== null) {
+      const migrated = parseNotes(legacyRaw);
+      localStorage.setItem(storageKey, JSON.stringify(migrated));
+      localStorage.removeItem(LEGACY_STORAGE_KEY);
+      return migrated;
+    }
+    return [];
   } catch {
     return [];
   }
@@ -30,18 +52,23 @@ function nextId(): string {
     : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-export default function NotesPage() {
-  const [notes, setNotes] = useState<Note[]>(loadNotes);
+export default function NotesPage({ storageScope }: { storageScope?: string | number | null }) {
+  const storageKey = notesStorageKey(storageScope);
+  const [notes, setNotes] = useState<Note[]>(() => loadNotes(storageKey));
   const [draft, setDraft] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    setNotes(loadNotes(storageKey));
+  }, [storageKey]);
+
+  useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(notes));
+      localStorage.setItem(storageKey, JSON.stringify(notes));
     } catch {
       // 存储不可用时仅保留内存状态
     }
-  }, [notes]);
+  }, [notes, storageKey]);
 
   const createNote = () => {
     const text = draft.trim();

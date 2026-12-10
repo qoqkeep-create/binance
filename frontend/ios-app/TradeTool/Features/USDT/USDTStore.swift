@@ -88,10 +88,9 @@ final class USDTStore: ObservableObject {
     init(api: any APIClient, signalReadDefaults: UserDefaults = .standard) {
         self.api = api
         self.signalReadDefaults = signalReadDefaults
-        // EnvironmentObject consumers observe the store; forward its shared child publications too.
+        // EnvironmentObject consumers observe the store; forward structural position snapshots,
+        // while high-frequency positionQuotes are observed directly by position/PiP views.
         positionSnapshots.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
-            .store(in: &positionObservers)
-        positionQuotes.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
             .store(in: &positionObservers)
     }
 

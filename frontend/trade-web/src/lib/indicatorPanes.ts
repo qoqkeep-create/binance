@@ -88,8 +88,25 @@ function drawRoundedRect(
   context.closePath();
 }
 
+export const STOCH_BAND_LEVELS = [80, 20] as const;
+
+export function stochBandLabelPositions(
+  y80: number,
+  y20: number,
+  paneWidth: number,
+  paneHeight: number,
+): Array<{ text: string; x: number; y: number }> {
+  const x = Math.max(4, paneWidth - 4);
+  const clampY = (y: number) => Math.max(6, Math.min(Math.max(6, paneHeight - 6), y));
+  return [
+    { text: "80", x, y: clampY(y80) },
+    { text: "20", x, y: clampY(y20) },
+  ];
+}
+
 function attachStochBand(series: Line) {
-  const renderer: IPrimitivePaneRenderer = {
+  const labelReserveWidth = 22;
+  const bandRenderer: IPrimitivePaneRenderer = {
     draw(target) {
       const y80 = series.priceToCoordinate(80);
       const y20 = series.priceToCoordinate(20);
@@ -99,6 +116,7 @@ function attachStochBand(series: Line) {
         const bottom = Math.max(y80, y20);
         const height = bottom - top;
         if (height <= 0 || mediaSize.width <= 0) return;
+        const lineEndX = Math.max(0, mediaSize.width - labelReserveWidth);
         context.save();
         context.fillStyle = "rgba(167, 139, 250, 0.14)";
         context.fillRect(0, top, mediaSize.width, height);
@@ -109,18 +127,42 @@ function attachStochBand(series: Line) {
           const crisp = Math.round(y) + 0.5;
           context.beginPath();
           context.moveTo(0, crisp);
-          context.lineTo(mediaSize.width, crisp);
+          context.lineTo(lineEndX, crisp);
           context.stroke();
         }
         context.restore();
       });
     },
   };
-  const view: IPrimitivePaneView = {
-    zOrder: () => "bottom",
-    renderer: () => renderer,
+  const labelRenderer: IPrimitivePaneRenderer = {
+    draw(target) {
+      const y80 = series.priceToCoordinate(80);
+      const y20 = series.priceToCoordinate(20);
+      if (y80 === null || y20 === null) return;
+      target.useMediaCoordinateSpace(({ context, mediaSize }) => {
+        if (mediaSize.width <= 0 || mediaSize.height <= 0) return;
+        const labels = stochBandLabelPositions(y80, y20, mediaSize.width, mediaSize.height);
+        context.save();
+        context.font = "500 9px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+        context.fillStyle = "rgba(167, 139, 250, 0.68)";
+        context.textBaseline = "middle";
+        context.textAlign = "right";
+        for (const item of labels) {
+          context.fillText(item.text, item.x, item.y);
+        }
+        context.restore();
+      });
+    },
   };
-  (series as Partial<Line>).attachPrimitive?.({ paneViews: () => [view] } as ISeriesPrimitive<Time>);
+  const bandView: IPrimitivePaneView = {
+    zOrder: () => "bottom",
+    renderer: () => bandRenderer,
+  };
+  const labelView: IPrimitivePaneView = {
+    zOrder: () => "top",
+    renderer: () => labelRenderer,
+  };
+  (series as Partial<Line>).attachPrimitive?.({ paneViews: () => [bandView, labelView] } as ISeriesPrimitive<Time>);
 }
 
 function attachStochLevels(chart: IChartApi, kSeries: Line) {

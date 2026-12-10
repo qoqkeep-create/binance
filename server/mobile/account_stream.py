@@ -126,7 +126,12 @@ async def run():
     tasks = {}
     try:
         while True:
-            bindings = await asyncio.to_thread(active_bindings)
+            try:
+                bindings = await asyncio.to_thread(active_bindings)
+            except Exception as exc:
+                log.warning("Account stream binding scan deferred (%s)", type(exc).__name__)
+                await asyncio.sleep(10)
+                continue
             active = {item.pk for item in bindings}
             for key in list(tasks):
                 if key not in active or tasks[key].done():

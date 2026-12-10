@@ -44,7 +44,9 @@ struct ServerSelectionStore {
            let server = servers.first(where: { $0.id == saved }) {
             return server
         }
-        return servers.first(where: { $0.url == configuredURL })!
+        return servers.first(where: { $0.url == configuredURL })
+            ?? servers.first
+            ?? AppServer(name: "整合服务器", url: configuredURL)
     }
 
     func save(_ server: AppServer) {

@@ -187,7 +187,12 @@ class MarketCollector:
         while True:
             await self.warm_ready.wait()
             self.warm_ready.clear()
-            for symbol, interval in await asyncio.to_thread(self._warm_targets):
+            try:
+                targets = await asyncio.to_thread(self._warm_targets)
+            except Exception as exc:
+                log.warning("Market warmup target scan deferred (%s)", type(exc).__name__)
+                continue
+            for symbol, interval in targets:
                 try:
                     await asyncio.to_thread(service.warm_history, symbol, interval, prewarm=True)
                 except Exception as exc:
@@ -214,7 +219,10 @@ class MarketCollector:
 
     async def heartbeat(self):
         while True:
-            await asyncio.to_thread(cache.set, "market:collector:heartbeat", int(time.time()*1000), 30)
+            try:
+                await asyncio.to_thread(cache.set, "market:collector:heartbeat", int(time.time()*1000), 30)
+            except Exception as exc:
+                log.warning("Market heartbeat deferred (%s)", type(exc).__name__)
             await asyncio.sleep(5)
 
     async def daily_ranges(self):

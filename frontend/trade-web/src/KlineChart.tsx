@@ -587,7 +587,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   }, [status, syncPositionLines]);
 
   useEffect(() => {
-    if (!showTradeLevels) return;
+    if (!showTradeLevels || !tradeContextVisible) return;
     let active = true;
     manualTpPreviewRef.current = null;
     const loadPos = () => Promise.all([
@@ -615,7 +615,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       makerOrdersRef.current = [];
       syncPositionLines(null);
     };
-  }, [symbol, showTradeLevels, syncPositionLines]);
+  }, [symbol, showTradeLevels, tradeContextVisible, syncPositionLines]);
 
   const refreshPendingLimitsRef = useRef<() => void>(() => {});
   useLayoutEffect(() => {
