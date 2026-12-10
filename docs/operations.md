@@ -1,3 +1,9 @@
+## 信号扫描币种分组、默认分组与移除日本探测机说明发布（2026-12-10，北京时间）
+
+47.80.22.243（首尔服务器）上线同源提交 `64ad093`：
+- 后端通过 `quick_deploy.py` 切换至 `integrated-quick-64ad093`（无新增迁移），`/integrated/v1/health` 返回 `database`/`migrations`/`scheduler` 全 `true`，MySQL/Redis 未替换。
+- Web 行情端原子切换至 `trade-web-20261210-symbol-groups-64ad093`（`index.html`、`assets/index-CpEBNYU0.css`、`assets/index-B2FFVy3C.js`），`https://47.80.22.243/integrated/market/` 与 `https://ba.wow211.com/integrated/market/` 双入口全部文件 SHA-256 与本地构建一致，均返回新入口资源。
+
 ## 止损动态上限、单次 2 倍限制与 7 天冷却规则发布（2026-12-10，北京时间）
 
 47.80.22.243（首尔服务器）上线同源提交 `119ddc3`：
