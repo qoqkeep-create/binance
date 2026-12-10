@@ -4,7 +4,7 @@ import { fetchRecentSignals, filterRecentSignals, recentOrWatchedSignals, signal
 import SignalNotificationButtons, { type SignalNotificationActions } from "./SignalNotificationButtons";
 import SignalContractLabel from "./SignalContractLabel";
 import { useSignalClock } from "./useSignalClock";
-import { useSignalConfigurations } from "./useSignalDetection";
+import { useSignalConfigurations, useSignalSymbolGroups } from "./useSignalDetection";
 import { getSignalDetectionConfig, selectConfiguredSignalTargets } from "./lib/signalConfig";
 import { usePreference } from "./AccountProvider";
 import type { MarketRow } from "./lib/binance";
@@ -40,19 +40,20 @@ export default function SignalMarketRail({ notificationActions, active, selected
   const clock = useSignalClock(active && visible);
   const now = Math.max(clock, updatedAt ?? 0);
   const [configs] = useSignalConfigurations();
+  const [symbolGroups] = useSignalSymbolGroups();
   const [signalWatchlist, setSignalWatchlist] = usePreference<string[]>("signalWatchlist", [], isWatchlist);
   const watched = useMemo(() => new Set(signalWatchlist), [signalWatchlist]);
   const isWatchMode = type === WATCH_TYPE;
   const config = useMemo(() => getSignalDetectionConfig(configs, type), [configs, type]);
   const scopes = useMemo(() => SIGNAL_TYPES.map((candidate) => {
     const detection = getSignalDetectionConfig(configs, candidate.id);
-    return { type: candidate.id, config: detection, periods: detection.intervals, symbols: new Set(selectConfiguredSignalTargets(markets, watchlistSymbols, detection.targetGroups).map((row) => row.symbol)) };
-  }), [configs, markets, watchlistSymbols]);
+    return { type: candidate.id, config: detection, periods: detection.intervals, symbols: new Set(selectConfiguredSignalTargets(markets, watchlistSymbols, detection.targetGroups, symbolGroups).map((row) => row.symbol)) };
+  }), [configs, markets, watchlistSymbols, symbolGroups]);
   const intervalKey = [...new Set(scopes.filter((scope) => scope.config.targetGroups.length > 0).flatMap((scope) => scope.periods))].join(",");
   const targetGroupsKey = scopes.map((scope) => `${scope.type}:${scope.config.targetGroups.join(",")}`).join("|");
   const configured = config.targetGroups.length > 0;
   const activeIntervals: readonly string[] = isWatchMode ? SIGNAL_INTERVALS : config.intervals;
-  const targetSymbols = useMemo(() => new Set(selectConfiguredSignalTargets(markets, watchlistSymbols, config.targetGroups).map((row) => row.symbol)), [markets, watchlistSymbols, config.targetGroups]);
+  const targetSymbols = useMemo(() => new Set(selectConfiguredSignalTargets(markets, watchlistSymbols, config.targetGroups, symbolGroups).map((row) => row.symbol)), [markets, watchlistSymbols, config.targetGroups, symbolGroups]);
 
   useEffect(() => {
     const changed = () => setVisible(!document.hidden);

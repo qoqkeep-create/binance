@@ -20,7 +20,7 @@ export interface SettingsResponse {
   updatedAt: string | number | null;
 }
 
-export const preferenceKeys = ["theme", "activeNav", "marketGroup", "selectedSymbol", "marketQuery", "showInsightPanel", "skipCloseConfirmation", "assistantTopInterval", "chart", "signalConfigs", "signalWatchlist"] as const;
+export const preferenceKeys = ["theme", "activeNav", "marketGroup", "selectedSymbol", "marketQuery", "showInsightPanel", "skipCloseConfirmation", "assistantTopInterval", "chart", "signalConfigs", "signalSymbolGroups", "signalWatchlist"] as const;
 
 export class AccountApiError extends Error {
   readonly status: number;

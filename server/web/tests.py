@@ -395,7 +395,7 @@ class WebSettingsTests(TestCase):
         )
         self.assertEqual(first.status_code, 200)
         self.assertEqual(first.data["data"]["settings"]["signalConfigs"], {
-            "ema-pullback": {"intervals": ["15m"], "targetGroups": []},
+            "ema-pullback": {"intervals": ["15m"], "targetGroups": ["default"]},
         })
         self.client.force_authenticate(self.second)
         second = self.client.patch(
@@ -405,7 +405,7 @@ class WebSettingsTests(TestCase):
         )
         self.assertEqual(second.status_code, 200)
         self.assertEqual(second.data["data"]["settings"]["signalConfigs"], {
-            "ema-pullback": {"intervals": ["4h"], "targetGroups": []},
+            "ema-pullback": {"intervals": ["4h"], "targetGroups": ["default"]},
         })
 
     def test_signal_configuration_rejects_invalid_types_ranges_and_fields(self):
@@ -419,7 +419,7 @@ class WebSettingsTests(TestCase):
             *({"ema-pullback": {"targetGroup": group}} for group in ("alts", "all", None, [])),
             *({"ema-pullback": {"targetGroups": groups}} for groups in (
                 None, "watchlist", ["alts"], ["all"], [True], [["watchlist"]],
-                ["watchlist", "top20", "gainers", "losers", "watchlist"],
+                ["watchlist", "top20", "gainers", "losers", *(f"custom:g{i}" for i in range(25))],
             )),
         ]
         for config in invalid_configs:
@@ -567,3 +567,63 @@ class WebSettingsTests(TestCase):
         self.assertEqual(cleared.data["data"]["settings"]["signalConfigs"], {
             "ema-pullback": {"intervals": ["15m"], "targetGroups": []},
         })
+
+    def test_signal_symbol_groups_default_and_custom_lifecycle(self):
+        saved_groups = self.client.patch(
+            "/api/web/settings",
+            {
+                "patch": {
+                    "signalSymbolGroups": [
+                        {"id": "default", "name": "任何自定义名称都会归一", "symbols": ["BTCUSDT", "ETHUSDT", "BTCUSDT"]},
+                        {"id": "custom:majors", "name": " 主流币 ", "symbols": ["SOLUSDT"]},
+                    ]
+                },
+                "baseVersion": 0,
+            },
+            format="json",
+        )
+        self.assertEqual(saved_groups.status_code, 200, saved_groups.data)
+        self.assertEqual(
+            saved_groups.data["data"]["settings"]["signalSymbolGroups"],
+            [
+                {"id": "default", "name": "默认分组", "symbols": ["BTCUSDT", "ETHUSDT"]},
+                {"id": "custom:majors", "name": "主流币", "symbols": ["SOLUSDT"]},
+            ],
+        )
+
+        # Select default + custom group + market group; unchecking default later stays empty
+        selected = self.client.patch(
+            "/api/web/settings",
+            {"patch": {"signalConfigs": {"ema-pullback": {"targetGroups": ["default", "custom:majors", "top20"]}}}, "baseVersion": 1},
+            format="json",
+        )
+        self.assertEqual(selected.status_code, 200, selected.data)
+
+        # Unknown custom group is rejected
+        unknown_group = self.client.patch(
+            "/api/web/settings",
+            {"patch": {"signalConfigs": {"ema-pullback": {"targetGroups": ["custom:missing"]}}}, "baseVersion": 2},
+            format="json",
+        )
+        self.assertEqual(unknown_group.status_code, 400)
+
+        # Deleting custom group automatically cleans dangling selection in signalConfigs
+        deleted = self.client.patch(
+            "/api/web/settings",
+            {"patch": {"signalSymbolGroups": [{"id": "default", "name": "默认分组", "symbols": ["BTCUSDT"]}]}, "baseVersion": 2},
+            format="json",
+        )
+        self.assertEqual(deleted.status_code, 200, deleted.data)
+        self.assertEqual(
+            deleted.data["data"]["settings"]["signalConfigs"]["ema-pullback"]["targetGroups"],
+            ["default", "top20"],
+        )
+
+        # Explicitly unchecking default leaves empty targetGroups
+        unchecked = self.client.patch(
+            "/api/web/settings",
+            {"patch": {"signalConfigs": {"ema-pullback": {"targetGroups": []}}}, "baseVersion": 3},
+            format="json",
+        )
+        self.assertEqual(unchecked.status_code, 200)
+        self.assertEqual(unchecked.data["data"]["settings"]["signalConfigs"]["ema-pullback"]["targetGroups"], [])

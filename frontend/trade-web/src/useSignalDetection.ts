@@ -3,17 +3,55 @@ import { useAccount, usePreference } from "./AccountProvider";
 import { getMarketGroups, type MarketRow } from "./lib/binance";
 import { type MarketGroups } from "./lib/marketGroups";
 import { marketRealtime } from "./lib/realtime";
-import { fixedSignalPeriods, getSignalDetectionConfig, isSignalConfigurations, normalizeSignalIntervals, normalizeSignalTargetGroups, selectSignalTargets, type SignalConfigurations, type SignalDetectionConfig } from "./lib/signalConfig";
+import {
+  DEFAULT_SYMBOL_GROUP_ID,
+  defaultSignalSymbolGroups,
+  fixedSignalPeriods,
+  getSignalDetectionConfig,
+  isCustomSignalGroupId,
+  isSignalConfigurations,
+  isSignalSymbolGroups,
+  normalizeSignalIntervals,
+  normalizeSignalSymbolGroups,
+  normalizeSignalTargetGroups,
+  resolveSignalGroupLabel,
+  selectSignalTargets,
+  type SignalConfigurations,
+  type SignalDetectionConfig,
+  type SignalSymbolGroup,
+} from "./lib/signalConfig";
 import { useMarketWatchlist } from "./useMarketWatchlist";
 
 export function useSignalConfigurations() {
   return usePreference<SignalConfigurations>("signalConfigs", {}, isSignalConfigurations);
 }
 
+export function useSignalSymbolGroups(): [SignalSymbolGroup[], (next: SignalSymbolGroup[] | ((current: SignalSymbolGroup[]) => SignalSymbolGroup[])) => void] {
+  const [rawGroups, setRawGroups] = usePreference<SignalSymbolGroup[]>("signalSymbolGroups", defaultSignalSymbolGroups(), isSignalSymbolGroups);
+  const groups = useMemo(() => normalizeSignalSymbolGroups(rawGroups), [rawGroups]);
+  const updateGroups = useCallback(
+    (next: SignalSymbolGroup[] | ((current: SignalSymbolGroup[]) => SignalSymbolGroup[])) => {
+      setRawGroups((current) => {
+        const normalizedCurrent = normalizeSignalSymbolGroups(current);
+        const resolved = typeof next === "function" ? next(normalizedCurrent) : next;
+        return normalizeSignalSymbolGroups(resolved);
+      });
+    },
+    [setRawGroups],
+  );
+  return [groups, updateGroups];
+}
+
 export function useSignalDetection(type: string) {
   const { user, hydrating } = useAccount();
   const [configs, setConfigs] = useSignalConfigurations();
-  const config = useMemo(() => getSignalDetectionConfig(configs, type), [configs, type]);
+  const [symbolGroups, setSymbolGroups] = useSignalSymbolGroups();
+  const rawConfig = useMemo(() => getSignalDetectionConfig(configs, type), [configs, type]);
+  const validGroupIds = useMemo(() => new Set(symbolGroups.map((group) => group.id)), [symbolGroups]);
+  const config = useMemo(() => ({
+    ...rawConfig,
+    targetGroups: rawConfig.targetGroups.filter((id) => !isCustomSignalGroupId(id) || validGroupIds.has(id)),
+  }), [rawConfig, validGroupIds]);
   const watchlist = useMarketWatchlist(config.targetGroups.includes("watchlist") ? user?.id ?? null : null);
   const [attempt, setAttempt] = useState(0);
   const [snapshot, setSnapshot] = useState<{ owner: string | null; markets: MarketGroups | null; error: string | null }>({ owner: null, markets: null, error: null });
@@ -57,6 +95,26 @@ export function useSignalDetection(type: string) {
       return isSignalConfigurations(next) ? next : current;
     });
   }, [setConfigs, type]);
+
+  const deleteSymbolGroup = useCallback((groupId: string) => {
+    if (groupId === DEFAULT_SYMBOL_GROUP_ID) return;
+    setSymbolGroups((current) => current.filter((group) => group.id !== groupId));
+    setConfigs((current) => {
+      let changed = false;
+      const next: SignalConfigurations = { ...current };
+      for (const [signalType, entry] of Object.entries(current)) {
+        if ("targetGroups" in entry && Array.isArray(entry.targetGroups) && entry.targetGroups.includes(groupId as never)) {
+          next[signalType] = {
+            ...entry,
+            targetGroups: entry.targetGroups.filter((id) => id !== groupId),
+          };
+          changed = true;
+        }
+      }
+      return changed && isSignalConfigurations(next) ? next : current;
+    });
+  }, [setConfigs, setSymbolGroups]);
+
   const scoped = snapshot.owner === user?.id;
   const catalog = scoped ? snapshot.markets : null;
   const markets = catalog;
@@ -65,10 +123,23 @@ export function useSignalDetection(type: string) {
   const marketError = scoped ? snapshot.error : null;
   const groups = useMemo(() => config.targetGroups.map((id) => ({
     id,
-    rows: markets ? selectSignalTargets(markets, watchlist.symbols, id) : [],
+    label: resolveSignalGroupLabel(id, symbolGroups),
+    editable: id === DEFAULT_SYMBOL_GROUP_ID || isCustomSignalGroupId(id),
+    rows: markets ? selectSignalTargets(markets, watchlist.symbols, id, symbolGroups) : [],
     loading: marketLoading || (id === "watchlist" && watchlist.loading),
     error: marketError ?? (id === "watchlist" ? watchlist.error : id === "top20" && catalog && !catalog.top20.length ? "市值排名暂未就绪，请稍后重试。" : null),
-  })), [config.targetGroups, catalog, markets, watchlist.symbols, watchlist.loading, watchlist.error, marketLoading, marketError]);
+  })), [config.targetGroups, symbolGroups, catalog, markets, watchlist.symbols, watchlist.loading, watchlist.error, marketLoading, marketError]);
   const retry = useCallback(() => { setAttempt((value) => value + 1); if (requiresWatchlist) void watchlist.reload(); }, [requiresWatchlist, watchlist.reload]);
-  return { config, updateConfig, groups, loading: marketLoading, error: marketError, retry };
+  return {
+    config,
+    updateConfig,
+    symbolGroups,
+    setSymbolGroups,
+    deleteSymbolGroup,
+    allMarkets: markets?.all ?? [],
+    groups,
+    loading: marketLoading,
+    error: marketError,
+    retry,
+  };
 }

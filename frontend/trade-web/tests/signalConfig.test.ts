@@ -1,5 +1,15 @@
 import type { MarketRow } from "../src/lib/binance.js";
-import { getSignalDetectionConfig, isSignalConfigurations, normalizeSignalIntervals, normalizeSignalTargetGroups, selectConfiguredSignalTargets, selectSignalTargets } from "../src/lib/signalConfig.js";
+import {
+  DEFAULT_SYMBOL_GROUP_ID,
+  getSignalDetectionConfig,
+  isSignalConfigurations,
+  isSignalSymbolGroups,
+  normalizeSignalIntervals,
+  normalizeSignalSymbolGroups,
+  normalizeSignalTargetGroups,
+  selectConfiguredSignalTargets,
+  selectSignalTargets,
+} from "../src/lib/signalConfig.js";
 
 function assert(condition: unknown, message: string): asserts condition { if (!condition) throw new Error(message); }
 function equal(actual: unknown, expected: unknown, message: string) {
@@ -33,8 +43,8 @@ for (const configs of [undefined, null, [], true, "settings", { unknown: validCo
 for (const intervals of [undefined, [], ["3m"], ["15m", "3m"], [null], [15], new Array(1), "15m"]) {
   assert(!isSignalConfigurations({ "ema-pullback": { intervals, targetGroups: ["watchlist"] } }), "saved periods must be a nonempty supported array");
 }
-for (const targetGroups of [undefined, "watchlist", ["all"], ["volume"], [""], [null], [20], new Array(1), ["watchlist", "top20", "gainers", "losers", "watchlist"]]) {
-  assert(!isSignalConfigurations({ "ema-pullback": { intervals: ["15m"], targetGroups } }), "target groups must be an array of zero to four known entries");
+for (const targetGroups of [undefined, "watchlist", ["all"], ["volume"], [""], [null], [20], new Array(1), Array.from({ length: 25 }, (_, index) => `custom:g${index}`)]) {
+  assert(!isSignalConfigurations({ "ema-pullback": { intervals: ["15m"], targetGroups } }), "target groups must be an array of up to 24 known entries");
 }
 for (const targetGroup of [undefined, "all", "volume", "", null, 20]) {
   assert(!isSignalConfigurations({ "ema-pullback": { intervals: ["15m"], targetGroup } }), "invalid legacy market groups must be rejected");
@@ -49,13 +59,14 @@ equal(getSignalDetectionConfig(saved, "ema-pullback"), { intervals: ["1h", "1d"]
 const firstDefaults = getSignalDetectionConfig({}, "ema-pullback");
 firstDefaults.intervals.push("4h");
 firstDefaults.targetGroups.push("top20");
-equal(getSignalDetectionConfig({}, "ema-pullback"), { intervals: ["15m"], targetGroups: [] }, "another account must start with no targets selected");
+equal(getSignalDetectionConfig({}, "ema-pullback"), { intervals: ["15m"], targetGroups: [DEFAULT_SYMBOL_GROUP_ID] }, "another account must start with the default group selected");
 for (const configs of [undefined, { "ema-pullback": { intervals: [], targetGroups: ["gainers"] } }, { "ema-pullback": { intervals: ["15m"], targetGroups: ["volume"] } }]) {
-  equal(getSignalDetectionConfig(configs, "ema-pullback"), { intervals: ["15m"], targetGroups: [] }, "invalid saved settings must not select any scan group");
+  equal(getSignalDetectionConfig(configs, "ema-pullback"), { intervals: ["15m"], targetGroups: [DEFAULT_SYMBOL_GROUP_ID] }, "invalid saved settings must fall back to the default scan group");
 }
-equal(getSignalDetectionConfig({ unknown: validConfig }, "unknown"), { intervals: ["15m"], targetGroups: [] }, "unknown signal types cannot enable unsupported saved settings");
-equal(getSignalDetectionConfig({}, "st-ema144-touch"), { intervals: ["15m", "1h", "4h", "1d"], targetGroups: [] }, "the current rule enables its four fixed periods without selecting any target");
+equal(getSignalDetectionConfig({ unknown: validConfig }, "unknown"), { intervals: ["15m"], targetGroups: [DEFAULT_SYMBOL_GROUP_ID] }, "unknown signal types cannot enable unsupported saved settings");
+equal(getSignalDetectionConfig({}, "st-ema144-touch"), { intervals: ["15m", "1h", "4h", "1d"], targetGroups: [DEFAULT_SYMBOL_GROUP_ID] }, "the current rule enables its four fixed periods and defaults to the default group");
 equal(getSignalDetectionConfig({ "st-ema144-touch": validConfig }, "st-ema144-touch"), { intervals: ["15m", "1h", "4h", "1d"], targetGroups: ["watchlist"] }, "saved subsets cannot narrow a fixed rule");
+equal(getSignalDetectionConfig({ "ema-pullback": { intervals: ["15m"], targetGroups: [] } }, "ema-pullback"), { intervals: ["15m"], targetGroups: [] }, "explicitly unchecking default group must preserve empty selection");
 for (const targetGroup of ["watchlist", "top20", "gainers", "losers"]) {
   equal(getSignalDetectionConfig({ "ema-pullback": { intervals: ["1d", "1h", "1h"], targetGroup } }, "ema-pullback"), { intervals: ["1h", "1d"], targetGroups: [] }, "legacy settings must retain periods without automatically selecting their old target group");
 }
@@ -92,5 +103,19 @@ const capVersion = { ...all[2], lastPrice: 999 };
 assert(selectConfiguredSignalTargets({ all, top20: [capVersion] }, ["COIN2USDT"], ["top20", "watchlist"])[0] === capVersion, "overlap must retain the first selected group's market row");
 equal(selectConfiguredSignalTargets(markets, watchlist, []), [], "clearing a previous selection must leave no retained scan targets");
 equal(all.map((row) => row.symbol), originalAll, "merging selected groups must not mutate the shared market list");
+
+const normalizedGroups = normalizeSignalSymbolGroups([
+  { id: "custom:majors", name: " 主流币 ", symbols: ["COIN1USDT", "INVALID", "COIN1USDT", "COIN3USDT"] },
+  { id: "default", name: "改名无效", symbols: ["COIN0USDT"] },
+]);
+equal(normalizedGroups, [
+  { id: "default", name: "默认分组", symbols: ["COIN0USDT"] },
+  { id: "custom:majors", name: "主流币", symbols: ["COIN1USDT", "COIN3USDT"] },
+], "default group must always stay first with fixed name while custom groups normalize symbols");
+equal(normalizeSignalSymbolGroups(undefined), [{ id: "default", name: "默认分组", symbols: [] }], "missing groups must initialize default group");
+assert(isSignalSymbolGroups(normalizedGroups), "normalized symbol groups must pass validation");
+assert(!isSignalSymbolGroups([{ id: "watchlist", name: "自选", symbols: [] }]), "reserved market IDs cannot be saved as symbol groups");
+equal(selectSignalTargets(markets, [], "default", normalizedGroups).map((row) => row.symbol), ["COIN0USDT"], "default group resolves its saved symbols");
+equal(selectConfiguredSignalTargets(markets, watchlist, ["default", "custom:majors"], normalizedGroups).map((row) => row.symbol), ["COIN0USDT", "COIN1USDT", "COIN3USDT"], "default and custom groups union in selection order");
 
 console.log("signal configurations: explicit empty defaults, legacy compatibility, multiple group unions, validation, normalization and account isolation passed");

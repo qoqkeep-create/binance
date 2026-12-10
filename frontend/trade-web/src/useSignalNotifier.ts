@@ -1,20 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { MarketRow } from "./lib/binance";
-import type { SignalConfigurations } from "./lib/signalConfig";
+import type { SignalConfigurations, SignalSymbolGroup } from "./lib/signalConfig";
 import { SIGNAL_TYPES, readNotificationSignal, type SignalRow } from "./lib/signals";
 import {
   NOTIFY_POLL_MS, buildSignalScopes, deliverNotifyRows, fetchScopedSignals, inNotifyScope, notifyIntervalKey, notifyScopeKey,
   readNotifyEnabled, showSignalNotification, withNotifyTabLock,
 } from "./lib/signalNotifications";
 
-export function useSignalNotifier({ enabled, markets, watchlistSymbols, configs, onOpen }: {
+export function useSignalNotifier({ enabled, markets, watchlistSymbols, configs, symbolGroups = [], onOpen }: {
   enabled: boolean;
   markets: { all: MarketRow[]; top20: MarketRow[] };
   watchlistSymbols: readonly string[];
   configs: SignalConfigurations;
+  symbolGroups?: readonly SignalSymbolGroup[];
   onOpen: (row: SignalRow) => void;
 }) {
-  const scopes = useMemo(() => buildSignalScopes(configs, markets, watchlistSymbols, SIGNAL_TYPES.map(({ id }) => id)), [configs, markets, watchlistSymbols]);
+  const scopes = useMemo(() => buildSignalScopes(configs, markets, watchlistSymbols, SIGNAL_TYPES.map(({ id }) => id), symbolGroups), [configs, markets, watchlistSymbols, symbolGroups]);
   const intervalKey = notifyIntervalKey(scopes);
   const scopeKey = notifyScopeKey(scopes);
   const scopesRef = useRef(scopes);

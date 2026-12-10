@@ -1,5 +1,10 @@
 # 开发与验证
 
+## 信号扫描币种分组与默认分组验证（2026-12-10）
+
+- **Django Web 设置后端（隔离 SQLite）**：`web` 模块 32 项测试全部通过，覆盖 `signalSymbolGroups` 校验、默认分组名称归一化、自定义分组引用校验、删除自定义分组自动清理 `signalConfigs` 残留引用、未配置规则默认选中 `["default"]` 以及显式取消勾选后保持 `[]`。
+- **Web 端（`frontend/trade-web`）**：`npm test`（含更新后的 `signalConfig.test.ts` 与 `signalPage.test.mjs`）全部通过，`npm run build`（`tsc -b && vite build`）构建通过。
+
 ## 动态上限止损规则全端验证（2026-12-10）
 
 - **Django 后端（隔离 SQLite + 交易所替身）**：`accounts` 与 `trading.test_lead_mode` 共 125 项通过（覆盖未绑定拦截、合约总权益低于 300 USDT 拦截、30～10% 边界校验、首次设定豁免 2 倍与冷却、后续单次 2 倍上限、调高立即生效并锁定 7 天、冷却期内调低立即生效且不解除原冷却、冷却到期恢复、设定后金额随权益下跌保持固定及带单模式隔离）；`trading.tests` 与 `common.tests` 共 246 项通过；`makemigrations --check --dry-run` 无漂移。

@@ -1,5 +1,5 @@
 import { fetchRecentSignals, signalIdentity, signalsWithinRetentionWindow, type SignalRow } from "./signals.js";
-import { getSignalDetectionConfig, selectConfiguredSignalTargets, type SignalTargetGroup } from "./signalConfig.js";
+import { getSignalDetectionConfig, selectConfiguredSignalTargets, type SignalSymbolGroup, type SignalTargetGroup } from "./signalConfig.js";
 import type { MarketRow } from "./binance.js";
 
 export interface SignalNotifyScope {
@@ -20,12 +20,18 @@ const SEEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const SEEN_LIMIT = 2000;
 const TAB_LOCK = "trade-web-signal-notify";
 
-export function buildSignalScopes(configs: unknown, markets: { all: MarketRow[]; top20: MarketRow[] }, watchlistSymbols: readonly string[], types: readonly string[]): Map<string, SignalNotifyScope> {
+export function buildSignalScopes(
+  configs: unknown,
+  markets: { all: MarketRow[]; top20: MarketRow[] },
+  watchlistSymbols: readonly string[],
+  types: readonly string[],
+  symbolGroups: readonly SignalSymbolGroup[] = [],
+): Map<string, SignalNotifyScope> {
   const scopes = new Map<string, SignalNotifyScope>();
   for (const type of types) {
     const config = getSignalDetectionConfig(configs, type);
     if (!config.targetGroups.length) continue;
-    scopes.set(type, { intervals: config.intervals, targetGroups: config.targetGroups, symbols: new Set(selectConfiguredSignalTargets(markets, watchlistSymbols, config.targetGroups).map((row) => row.symbol)) });
+    scopes.set(type, { intervals: config.intervals, targetGroups: config.targetGroups, symbols: new Set(selectConfiguredSignalTargets(markets, watchlistSymbols, config.targetGroups, symbolGroups).map((row) => row.symbol)) });
   }
   return scopes;
 }

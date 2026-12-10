@@ -42,7 +42,7 @@ import { ErrorBoundary } from "./ErrorBoundary";
 import NotesPage from "./Notes";
 import SignalPage, { type SignalView } from "./SignalPage";
 import SignalMarketRail from "./SignalMarketRail";
-import { useSignalConfigurations } from "./useSignalDetection";
+import { useSignalConfigurations, useSignalSymbolGroups } from "./useSignalDetection";
 import { useSignalNotifier } from "./useSignalNotifier";
 import { readNotifyEnabled, subscribeNotifyEnabled, writeNotifyEnabled } from "./lib/signalNotifications";
 import MarketWatchlistDialog from "./MarketWatchlistDialog";
@@ -156,7 +156,8 @@ function TerminalApp() {
   }
 
   const [notifyConfigs] = useSignalConfigurations();
-  const notifyError = useSignalNotifier({ enabled: notifyEnabled, markets, watchlistSymbols: watchlist.symbols, configs: notifyConfigs, onOpen: (row) => {
+  const [notifySymbolGroups] = useSignalSymbolGroups();
+  const notifyError = useSignalNotifier({ enabled: notifyEnabled, markets, watchlistSymbols: watchlist.symbols, configs: notifyConfigs, symbolGroups: notifySymbolGroups, onOpen: (row) => {
     setActiveNav("行情");
     setRailMode("signals");
     openSignal(row);

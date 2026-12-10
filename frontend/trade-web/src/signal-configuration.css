@@ -10,16 +10,25 @@
 .signal-config-period { display: inline-flex; align-items: center; min-height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg-elevated); font-size: 11px; }
 .signal-config-add { display: grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 5px; color: var(--green); background: var(--bg-elevated); }
 .signal-config-add:hover { border-color: var(--green); background: color-mix(in srgb, var(--green) 10%, var(--bg-elevated)); }
+.signal-config-groups-btn { display: inline-flex; align-items: center; gap: 5px; flex: none; height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: 5px; color: var(--text); background: var(--bg-elevated); font: 500 11px/1 var(--font-ui); }
+.signal-config-groups-btn:hover { border-color: var(--green); color: var(--green); background: color-mix(in srgb, var(--green) 8%, var(--bg-elevated)); }
 .signal-config-description { display: flex; flex: 0 1 auto; flex-direction: column; gap: 3px; min-width: 0; margin: 0; padding-left: 16px; border-left: 1px solid var(--line); color: var(--muted); font-size: 10px; line-height: 1.5; }
 .signal-config-scan { display: flex; flex: 1; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
 .signal-config-scan-heading { flex: none; }
 .signal-config-group-cards { display: flex; flex: 1; align-items: stretch; gap: 12px; min-width: 0; min-height: 0; overflow-x: auto; padding-bottom: 6px; scrollbar-width: thin; scrollbar-color: var(--line-bright) transparent; }
 .signal-config-group-card { display: flex; flex: 0 0 246px; flex-direction: column; width: 246px; max-width: 100%; min-width: 0; min-height: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
-.signal-config-group-heading { display: flex; flex: none; align-items: center; gap: 8px; min-height: 40px; padding: 6px 8px 6px 12px; border-bottom: 1px solid var(--line); }
-.signal-config-group-heading h4 { margin: 0; font-size: 12px; font-weight: 600; }
+.signal-config-group-heading { display: flex; flex: none; align-items: center; gap: 6px; min-height: 40px; padding: 6px 8px 6px 12px; border-bottom: 1px solid var(--line); }
+.signal-config-group-heading h4 { margin: 0; font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .signal-config-group-heading > span { color: var(--muted-dark); font-size: 10px; font-variant-numeric: tabular-nums; }
+.signal-config-card-add { display: grid; place-items: center; flex: none; width: 24px; height: 24px; margin-left: auto; padding: 0; border-radius: 4px; color: var(--green); background: transparent; }
+.signal-config-card-add:hover { background: color-mix(in srgb, var(--green) 10%, transparent); }
 .signal-config-remove { display: grid; place-items: center; flex: none; width: 24px; height: 24px; margin-left: auto; padding: 0; border-radius: 4px; color: var(--muted-dark); background: transparent; }
+.signal-config-card-add + .signal-config-remove { margin-left: 0; }
 .signal-config-remove:hover { color: var(--red); background: color-mix(in srgb, var(--red) 8%, transparent); }
+.signal-config-empty-group { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px 12px; }
+.signal-config-empty-group p { margin: 0; color: var(--muted-dark); font-size: 12px; }
+.signal-config-empty-group button { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--green) 45%, var(--line)); border-radius: 5px; color: var(--green); background: color-mix(in srgb, var(--green) 8%, var(--bg-elevated)); font: 500 11px var(--font-ui); }
+.signal-config-empty-group button:hover { background: color-mix(in srgb, var(--green) 15%, var(--bg-elevated)); }
 .signal-config-markets { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-bright) transparent; }
 .signal-config-market { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; min-height: 46px; padding: 5px 12px 5px 10px; border-left: 2px solid transparent; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); color: var(--text); background: transparent; text-align: left; }
 .signal-config-market:last-child { border-bottom: 0; }
@@ -42,8 +51,15 @@
 .signal-selection-dialog h2 { margin: 0; font-size: 14px; font-weight: 600; }
 .signal-selection-close { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 5px; color: var(--muted); background: transparent; }
 .signal-selection-close:hover { color: var(--text); background: var(--panel-hover); }
-.signal-selection-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 0 16px 16px; }
+.signal-selection-sections { display: flex; flex-direction: column; gap: 12px; padding: 0 16px 16px; }
+.signal-selection-section { display: flex; flex-direction: column; gap: 8px; }
+.signal-selection-section-head { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--muted); }
+.signal-selection-manage-link { border: 0; padding: 0; background: transparent; color: var(--green); font: 500 11px var(--font-ui); }
+.signal-selection-manage-link:hover { text-decoration: underline; }
+.signal-selection-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .signal-selection-options label { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg-elevated); font-size: 12px; cursor: pointer; }
+.signal-selection-option-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.signal-selection-option-meta { flex: none; color: var(--muted-dark); font-size: 10px; font-variant-numeric: tabular-nums; }
 .signal-selection-options label:has(input:checked) { border-color: color-mix(in srgb, var(--green) 45%, var(--line)); background: color-mix(in srgb, var(--green) 8%, var(--bg-elevated)); }
 .signal-selection-options input { flex: none; width: 14px; height: 14px; margin: 0; accent-color: var(--green); cursor: pointer; }
 .signal-selection-options label:has(input:disabled), .signal-selection-options input:disabled { cursor: default; }
@@ -54,5 +70,45 @@
 .signal-selection-cancel:hover { background: var(--panel-hover); }
 .signal-selection-dialog footer .signal-selection-confirm { border-color: var(--action-bg); color: var(--action-text); background: var(--action-bg); }
 .signal-selection-confirm:disabled { opacity: .45; cursor: default; }
+.signal-target-dialog { width: min(400px, calc(100vw - 32px)); }
+.signal-groups-dialog { width: min(680px, calc(100vw - 32px)); }
+.signal-groups-dialog header h2 { display: flex; align-items: center; gap: 7px; }
+.signal-groups-body { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 0; min-height: 360px; max-height: min(64dvh, 480px); border-top: 1px solid var(--line); }
+.signal-groups-sidebar { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); background: var(--bg); }
+.signal-groups-create { display: flex; gap: 6px; padding: 10px; border-bottom: 1px solid var(--line); }
+.signal-groups-create input { flex: 1; min-width: 0; height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: 5px; color: var(--text); background: var(--bg-elevated); font: 12px var(--font-ui); }
+.signal-groups-create button { display: inline-flex; align-items: center; gap: 3px; flex: none; height: 30px; padding: 0 9px; border: 1px solid color-mix(in srgb, var(--green) 45%, var(--line)); border-radius: 5px; color: var(--green); background: color-mix(in srgb, var(--green) 10%, var(--bg-elevated)); font: 500 11px var(--font-ui); }
+.signal-groups-list { flex: 1; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
+.signal-group-item { display: flex; align-items: center; gap: 4px; border: 1px solid transparent; border-radius: 5px; }
+.signal-group-item.is-active { border-color: color-mix(in srgb, var(--green) 45%, var(--line)); background: color-mix(in srgb, var(--green) 8%, var(--panel)); }
+.signal-group-select { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; min-height: 34px; padding: 0 8px; border: 0; background: transparent; color: var(--text); text-align: left; font: 12px var(--font-ui); }
+.signal-group-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.signal-group-badge { flex: none; padding: 1px 5px; border-radius: 4px; background: color-mix(in srgb, var(--green) 14%, transparent); color: var(--green); font-style: normal; font-size: 10px; }
+.signal-group-count { flex: none; color: var(--muted-dark); font-size: 10px; font-variant-numeric: tabular-nums; }
+.signal-group-actions { display: flex; gap: 2px; padding-right: 4px; }
+.signal-group-actions button { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--muted); }
+.signal-group-actions button:hover { color: var(--text); background: var(--panel-hover); }
+.signal-group-actions button.is-danger:hover { color: var(--red); }
+.signal-group-rename { display: flex; align-items: center; gap: 4px; width: 100%; padding: 4px 6px; }
+.signal-group-rename input { flex: 1; min-width: 0; height: 26px; padding: 0 6px; border: 1px solid var(--green); border-radius: 4px; color: var(--text); background: var(--bg-elevated); font: 12px var(--font-ui); }
+.signal-group-rename button { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--muted); }
+.signal-groups-picker { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.signal-groups-picker-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px 8px; font-size: 12px; }
+.signal-groups-picker-head span { color: var(--muted-dark); font-size: 11px; }
+.signal-groups-chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 76px; overflow-y: auto; padding: 0 14px 8px; }
+.signal-group-chip { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border: 1px solid color-mix(in srgb, var(--green) 40%, var(--line)); border-radius: 999px; background: color-mix(in srgb, var(--green) 10%, var(--bg-elevated)); color: var(--text); font: 500 11px var(--font-ui); }
+.signal-group-chip:hover { border-color: var(--red); color: var(--red); }
+.signal-groups-search { display: flex; align-items: center; gap: 8px; margin: 0 14px 8px; padding: 0 10px; height: 34px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg-elevated); color: var(--muted); }
+.signal-groups-search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font: 12px var(--font-ui); outline: none; }
+.signal-groups-contracts { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 8px; }
+.signal-groups-contract-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 8px; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
+.signal-groups-contract-name { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.signal-groups-contract-name strong { font-size: 12px; font-weight: 600; }
+.signal-groups-contract-name small { margin-left: 2px; color: var(--muted); font-size: 10px; font-weight: 500; }
+.signal-groups-contract-name > span { color: var(--muted-dark); font-size: 10px; }
+.signal-groups-toggle { display: inline-flex; align-items: center; gap: 4px; flex: none; height: 26px; padding: 0 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg-elevated); color: var(--text); font: 500 11px var(--font-ui); }
+.signal-groups-toggle:hover { border-color: var(--green); color: var(--green); }
+.signal-groups-toggle.is-added { border-color: color-mix(in srgb, var(--green) 45%, var(--line)); background: color-mix(in srgb, var(--green) 12%, var(--bg-elevated)); color: var(--green); }
+.signal-groups-hint { margin-right: auto; align-self: center; color: var(--muted-dark); font-size: 11px; }
 @media (max-width: 920px) { .terminal-shell:has(.signal-configuration) { min-height: 0; height: 100dvh; overflow: hidden; } }
-@media (max-width: 700px) { .signal-config-periods { gap: 12px; }.signal-config-description { flex-basis: 100%; padding-left: 0; border-left: 0; } }
+@media (max-width: 700px) { .signal-config-periods { gap: 12px; }.signal-config-description { flex-basis: 100%; padding-left: 0; border-left: 0; }.signal-groups-body { grid-template-columns: 1fr; max-height: 70dvh; }.signal-groups-sidebar { max-height: 180px; border-right: 0; border-bottom: 1px solid var(--line); } }

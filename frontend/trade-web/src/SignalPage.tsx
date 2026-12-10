@@ -149,7 +149,6 @@ export default function SignalPage({ onOpenSymbol, theme, view, onViewChange }: 
                   </button>;
                 })}
               </div>
-              <div className="signal-rail-note"><Radio size={12} /> 信号由日本行情探测机独立计算，回发展示</div>
             </>
           ) : (
             <div className="signal-verify-config">

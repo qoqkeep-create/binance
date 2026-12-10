@@ -45,4 +45,10 @@ assert(external.includes("row.raw_text") && !external.includes("dangerouslySetIn
   external.includes("onOpen(row.symbol)") && external.includes("markets.some") && !external.includes("toggleWatch"),
   "external messages stay plain text and open only a catalog chart");
 
+assert(!source.includes("日本行情探测机"), "Japan probe notice must be removed from signal page rail");
+const configSrc = readFileSync(new URL("../src/SignalConfiguration.tsx", import.meta.url), "utf8");
+const groupsDialogSrc = readFileSync(new URL("../src/SignalSymbolGroupsDialog.tsx", import.meta.url), "utf8");
+assert(configSrc.includes("SignalSymbolGroupsDialog") && configSrc.includes("币种分组") && groupsDialogSrc.includes("默认分组") && groupsDialogSrc.includes("新建分组名称"),
+  "Signal configuration must expose symbol group management with default group and custom group creation");
+
 console.log("signal page: scoped structure and unified visual contract passed");
