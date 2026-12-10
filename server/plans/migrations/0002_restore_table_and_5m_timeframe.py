@@ -9,6 +9,7 @@ def restore_trading_plan_table(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
+    atomic = False
 
     dependencies = [
         ("plans", "0001_initial"),

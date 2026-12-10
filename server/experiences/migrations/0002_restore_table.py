@@ -9,6 +9,7 @@ def restore_trading_experience_table(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
+    atomic = False
 
     dependencies = [
         ("experiences", "0001_initial"),
