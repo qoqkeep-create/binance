@@ -2,6 +2,10 @@
 
 47.80.22.243（首尔服务器）上线 Web 静态版本 `trade-web-20261209-checklist-right-9745d92`，复用同源提交 `9745d92` 构建产物。六项静态资源在服务器与本地构建包 SHA-256 逐一校验一致，`https://47.80.22.243/integrated/market/` 返回新入口资源（`assets/index-YnN4P5JK.js`、`assets/index-D8HWUm6a.css`）并响应 200。
 
+## Web 行情栏铺满按钮、市值展示与 30 币种日刷发布（2026-12-10，北京时间）
+
+47.80.22.243（首尔服务器）上线同源提交 `245e173`：后端 `integrated-quick-245e173`（`database`/`migrations`/`scheduler` 健康检查均通过）与 Web 静态版本 `trade-web-20261210-cap30-245e173`（六项静态资源 SHA-256 与本地一致，`https://47.80.22.243/integrated/market/` 响应 200）。行情池上限由 20 扩展到 30，CoinGecko 市值刷新周期由 7 天调整为 1 天，并已将线上 `universe` 扩展至 30 个合约且确认 `tradetools-integrated-market-1` 已订阅 30 个 USDT 合约；Web 左侧「自选」「全部」按钮改为两列等宽铺满，并在合约交易量前展示 `市值`。
+
 ## Web 行情分类精简为自选与全部发布（2026-12-10，北京时间）
 
 47.80.22.243（首尔服务器）上线 Web 静态版本 `trade-web-20261210-market-tabs-0d4a4bd`（同源提交 `0d4a4bd`）。左侧行情栏分类精简为「自选」与「全部」（默认「全部」），移除「市值前 20」「涨幅榜」「跌幅榜」「顶部」「底部」筛选及对应的日线区间轮询。六项静态资源与本地构建包 SHA-256 逐一校验一致，`https://47.80.22.243/integrated/market/` 响应 200 并返回新入口资源。
