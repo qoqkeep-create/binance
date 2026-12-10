@@ -1,5 +1,9 @@
 # 开发与验证
 
+## Web StochRSI / MACD 副图悬停说明验证（2026-12-10）
+
+- **Web 端（`frontend/trade-web`）**：`npm test`（含新增的 `klineChart.test.mjs` 副图信息按钮与悬停说明浮卡契约）全部通过，`npm run build`（`tsc -b && vite build`）构建通过。纯前端展示增强，无后端与迁移改动。
+
 ## 信号扫描币种分组与默认分组验证（2026-12-10）
 
 - **Django Web 设置后端（隔离 SQLite）**：`web` 模块 32 项测试全部通过，覆盖 `signalSymbolGroups` 校验、默认分组名称归一化、自定义分组引用校验、删除自定义分组自动清理 `signalConfigs` 残留引用、未配置规则默认选中 `["default"]` 以及显式取消勾选后保持 `[]`。

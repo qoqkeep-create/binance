@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeftRight, Eye, Minus, MoveVertical, SlidersHorizontal, TrendingDown, TrendingUp } from "lucide-react";
+import { ArrowLeftRight, Eye, Info, Minus, MoveVertical, SlidersHorizontal, TrendingDown, TrendingUp } from "lucide-react";
 import {
   createChart, ColorType, CrosshairMode, LineStyle,
   CandlestickSeries, LineSeries,
@@ -29,6 +29,7 @@ import { createSignalMarkerView, signalMarkerPoint, type SignalMarker, type Sign
 import { fetchSignalWindow, signalCandleIndex, signalCandleTime, signalFocusRange } from "./lib/signalFocus";
 import { signalSupertrendFactors, type SignalRow } from "./lib/signals";
 import IndicatorSettingsPanel from "./IndicatorSettingsPanel";
+import { PaneInfoPopover, type InfoPaneKey } from "./IndicatorInfoPopover";
 import PositionToolOverlay, { type ChartLineOrientation } from "./PositionToolOverlay";
 import type { PositionDirection } from "./lib/positionTools";
 import "./kline-chart.css";
@@ -209,6 +210,29 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   const candlesRef = useRef<Candle[]>([]);
   const paneLegendRefs = useRef<Array<HTMLDivElement | null>>([null, null, null]);
   const [paneControls, setPaneControls] = useState<PaneControlHost[]>([]);
+  const [paneInfo, setPaneInfo] = useState<{ key: InfoPaneKey; rect: DOMRect } | null>(null);
+  const paneInfoTimerRef = useRef<number | null>(null);
+  const cancelClosePaneInfo = useCallback(() => {
+    if (paneInfoTimerRef.current !== null) {
+      window.clearTimeout(paneInfoTimerRef.current);
+      paneInfoTimerRef.current = null;
+    }
+  }, []);
+  const openPaneInfo = useCallback((key: InfoPaneKey, target: HTMLElement) => {
+    cancelClosePaneInfo();
+    setPaneInfo({ key, rect: target.getBoundingClientRect() });
+  }, [cancelClosePaneInfo]);
+  const scheduleClosePaneInfo = useCallback(() => {
+    cancelClosePaneInfo();
+    paneInfoTimerRef.current = window.setTimeout(() => {
+      setPaneInfo(null);
+      paneInfoTimerRef.current = null;
+    }, 120);
+  }, [cancelClosePaneInfo]);
+  useEffect(() => () => cancelClosePaneInfo(), [cancelClosePaneInfo]);
+  useEffect(() => {
+    if (paneInfo && !settings[paneInfo.key].enabled) setPaneInfo(null);
+  }, [paneInfo, settings]);
   const indicatorsRef = useRef<ChartIndicatorSeries | null>(null);
   const crosshairActiveRef = useRef(false);
   const symbolRef = useRef<string | null>(null);
@@ -1547,12 +1571,39 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
         {status === "error" && <div className="chart-widget-notice chart-widget-error"><p role="status">K 线加载失败</p><button className="chart-restore" type="button" onClick={() => setAttempt((previous) => previous + 1)}>重试</button></div>}
         <div ref={containerRef} className="kline-container" />
         {paneControls.map(({ key, element }) => settings[key].enabled && createPortal(
-          <button type="button" className="pane-hide-indicator" aria-label={`隐藏 ${PANE_LABELS[key]}`} title={`隐藏 ${PANE_LABELS[key]}`}
-            onPointerDown={(event) => event.stopPropagation()} onMouseDown={(event) => event.stopPropagation()}
-            onClick={(event) => { event.stopPropagation(); toggleIndicator({ [key]: { ...settings[key], enabled: false } }); }}>
-            <Eye size={15} aria-hidden="true" />
-          </button>, element, key,
+          <>
+            {(key === "macd" || key === "stoch") && (
+              <button
+                type="button"
+                className={`pane-info-indicator${paneInfo?.key === key ? " is-open" : ""}`}
+                aria-label={`${PANE_LABELS[key]} 指标说明`}
+                onPointerDown={(event) => event.stopPropagation()}
+                onMouseDown={(event) => event.stopPropagation()}
+                onClick={(event) => event.stopPropagation()}
+                onMouseEnter={(event) => openPaneInfo(key, event.currentTarget)}
+                onMouseLeave={scheduleClosePaneInfo}
+                onFocus={(event) => openPaneInfo(key, event.currentTarget)}
+                onBlur={scheduleClosePaneInfo}
+              >
+                <Info size={14} aria-hidden="true" />
+              </button>
+            )}
+            <button type="button" className="pane-hide-indicator" aria-label={`隐藏 ${PANE_LABELS[key]}`} title={`隐藏 ${PANE_LABELS[key]}`}
+              onPointerDown={(event) => event.stopPropagation()} onMouseDown={(event) => event.stopPropagation()}
+              onClick={(event) => { event.stopPropagation(); toggleIndicator({ [key]: { ...settings[key], enabled: false } }); }}>
+              <Eye size={15} aria-hidden="true" />
+            </button>
+          </>, element, key,
         ))}
+        {paneInfo && settings[paneInfo.key].enabled && (
+          <PaneInfoPopover
+            paneKey={paneInfo.key}
+            settings={settings}
+            anchorRect={paneInfo.rect}
+            onMouseEnter={cancelClosePaneInfo}
+            onMouseLeave={scheduleClosePaneInfo}
+          />
+        )}
         {clickMenu && <div ref={clickMenuRef} className="kline-click-menu" role="menu" aria-label="K 线右键菜单" style={{ left: clickMenu.x, top: clickMenu.y }} onClick={(event) => event.stopPropagation()}>
             <button type="button" onClick={() => { setClickMenu(null); void refreshChart(); }}>刷新</button>
             {onStopPrice && <button type="button" onClick={() => { if (clickMenu.price !== null) onStopPrice(clickMenu.price); setClickMenu(null); }}>设为止损价</button>}

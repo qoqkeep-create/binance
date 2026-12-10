@@ -1,3 +1,7 @@
+## 2026-12-10：Web K 线 StochRSI 与 MACD 副图悬停说明卡片
+
+`frontend/trade-web` 为 K 线 StochRSI 与 MACD 副图右上角隐藏（眼睛）按钮左侧各新增一个信息按钮（`.pane-info-indicator`）：鼠标悬停（非点击）即通过门户弹出格式化浮卡 `.pane-info-popover`，动态展示当前参数下的「指标计算」分步公式（与 `chartIndicators.ts` 完全同源，包括 StochRSI 的 Wilder RSI + 随机化 + K/D 平滑与 MACD 的 DIF/DEA/`2×(DIF−DEA)` 柱公式）、「指标说明」及「使用方式」；移入浮卡期间保持显示不闪烁，且按钮与浮卡均绕过画线／测量工具拦截。`klineChart.test.mjs` 新增契约断言，`npm test` 与 `npm run build` 通过。纯前端展示增强，不涉及后端或交易链路。
+
 ## 2026-12-10：信号页移除日本探测机说明并新增自定义币种分组与默认分组
 
 `frontend/trade-web` 与 `server/web` 完成信号扫描标的分组扩展：① 删除信号左栏底部的“信号由日本行情探测机独立计算，回发展示”提示。② 新增账号级 `signalSymbolGroups` 偏好设置（`server/web/validation.py` 校验最多 20 个分组、每组最多 200 个 USDT 永续合约，内置固定名称的 `default` 默认分组，自定义分组采用 `custom:*` 标识；删除自定义分组时同步清理 `signalConfigs` 失效引用）。③ 扫描标的默认显示**默认分组**（`getSignalDetectionConfig` 与后端 `merge_settings` 对未配置规则默认选中 `["default"]`，显式取消勾选后保存为空数组 `[]` 保持不勾选）；旧 `targetGroup` 遗留数据兼容性保留。④ `SignalConfiguration` 扫描标的区新增「币种分组」管理弹窗 `SignalSymbolGroupsDialog`（支持创建／重命名／删除自定义分组，以及在默认分组与自定义分组中搜索添加或移出币种），「设置扫描标的」弹窗同步列出「默认分组」、全部自定义分组与既有行情榜单（自选、市值前 20、涨幅榜、跌幅榜），并支持取消勾选默认分组；信号侧栏与浏览器新信号通知范围同步消费分组配置。无数据库迁移；`server/web` 32 项隔离测试、Web 全部单元测试与生产构建通过。

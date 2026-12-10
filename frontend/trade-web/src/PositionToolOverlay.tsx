@@ -464,7 +464,7 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
       if (event.button !== 0 || !(target instanceof Element)) return;
       // These controls own their press, including ones that stop propagation at the target.
       if (target.closest(".position-tool-trigger")) return;
-      if (target.closest(".pane-hide-indicator, .kline-click-menu, .position-tool-resize-handle, .position-tool-edge, .position-tool-line, .position-tool-detail, .chart-line-tool, .chart-line-editor, .fib-tool-handle, .fib-tool-band, .fib-tool-level, .fib-settings-backdrop, .pos-label.is-manual-tp")) return;
+      if (target.closest(".pane-hide-indicator, .pane-info-indicator, .pane-info-popover, .kline-click-menu, .position-tool-resize-handle, .position-tool-edge, .position-tool-line, .position-tool-detail, .chart-line-tool, .chart-line-editor, .fib-tool-handle, .fib-tool-band, .fib-tool-level, .fib-settings-backdrop, .pos-label.is-manual-tp")) return;
       const live = liveRef.current;
       const stage = surfaceRef.current?.closest(".kline-stage");
       const withinPlot = live.activeLineTool === "vertical" ? inVerticalPlot(event) : inSurface(event);
@@ -597,7 +597,7 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
       const stage = surfaceRef.current?.closest(".kline-stage");
       const canHover = !touch && !live.activeTool && !live.activeLineTool && !live.activeFibTool
         && target instanceof Element && stage?.contains(target) && inSurface(event)
-        && !target.closest(".position-tool-detail, .chart-line-editor, .kline-click-menu, .pane-hide-indicator");
+        && !target.closest(".position-tool-detail, .chart-line-editor, .kline-click-menu, .pane-hide-indicator, .pane-info-indicator, .pane-info-popover");
       // The handles and edge hit areas extend six pixels outside the box.
       const hovered = canHover ? positionAtPointer(event, 6) : undefined;
       setHoveredPositionId(hovered?.id ?? null);

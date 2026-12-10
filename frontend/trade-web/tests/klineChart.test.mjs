@@ -328,6 +328,10 @@ if (!source.includes("pane-legend") || !source.includes("getHTMLElement()") || !
 if (!source.includes("toggleIndicator({ [key]: { ...settings[key], enabled: false } })") || !source.includes("controls.push({ key: spec.key, element: host })") || !klineCss.includes("tr:hover .pane-hide-indicator { visibility: visible; }") || !positionOverlay.includes('target.closest(".pane-hide-indicator,')) {
   throw new Error("Only the hovered indicator row may reveal its close control and its press must bypass drawing tools");
 }
+const infoPopover = readFileSync(fileURLToPath(new URL("../src/IndicatorInfoPopover.tsx", import.meta.url)), "utf8");
+if (!source.includes("pane-info-indicator") || !source.includes('key === "macd" || key === "stoch"') || !source.includes("onMouseEnter={(event) => openPaneInfo(key, event.currentTarget)}") || !klineCss.includes("tr:hover .pane-info-indicator { visibility: visible; }") || !infoPopover.includes("指标计算") || !infoPopover.includes("指标说明") || !infoPopover.includes("使用方式") || !infoPopover.includes("StochRSI") || !infoPopover.includes("MACD")) {
+  throw new Error("StochRSI and MACD panes must expose a hover-triggered info button left of the eye icon with formatted calculation, explanation and usage");
+}
 if (!source.includes('grid: "rgba(240, 244, 250, 0.045)"')) {
   throw new Error("Chart grid must stay finer than the pane separators");
 }
