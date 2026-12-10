@@ -1,5 +1,12 @@
 # 开发与验证
 
+## 动态上限止损规则全端验证（2026-12-10）
+
+- **Django 后端（隔离 SQLite + 交易所替身）**：`accounts` 与 `trading.test_lead_mode` 共 125 项通过（覆盖未绑定拦截、合约总权益低于 300 USDT 拦截、30～10% 边界校验、首次设定豁免 2 倍与冷却、后续单次 2 倍上限、调高立即生效并锁定 7 天、冷却期内调低立即生效且不解除原冷却、冷却到期恢复、设定后金额随权益下跌保持固定及带单模式隔离）；`trading.tests` 与 `common.tests` 共 246 项通过；`makemigrations --check --dry-run` 无漂移。
+- **Web 端（`frontend/trade-web`）**：`npm test`（含更新后的 `tradePanel.test.mjs` 契约）全部通过，`npm run build`（`tsc -b && vite build`）构建通过。
+- **iOS 端（`frontend/ios-app`）**：`TradeTool` 通用设备无签名构建（`generic/platform=iOS`，含 `PositionLiveWidget`）通过；`TradeTool` 与 `TradeTool Chart Calibration` 模拟器 `build-for-testing` 编译通过。因本机 `CoreSimulator/Devices` 模拟器数据目录缺失（`NSPOSIXErrorDomain Code 2`），未能在本地模拟器上拉起 UI 跑测，真机与模拟器交互待补充环境后验证。
+- **鸿蒙端（`frontend/harmony-app`）**：`npm run check`（14 配置、147 导入、55 资源检查）通过；`npm test` 122 项中 121 项通过，唯一失败项为既有 `chart-indicators.test.mjs` 对 `ChartCandle.swift` 历史哈希的比对（与本次止损修改无关）。ArkTS 编译与真机打包需 DevEco SDK 环境验证。
+
 ## Bitget 独立信号实例（2026-12-07）
 
 本地使用隔离 SQLite 和 Redis，独立信号与健康检查 153 项中通过 151 项、跳过 2 项。共享行情、Web 和通知回归 230 项中通过 229 项、跳过 1 项。另以 `SIGNAL_MODULE_ONLY=true MARKET_PROVIDER=bitget` 单独运行 `market_stream.test_bitget`，6 项通过，覆盖合约过滤、黄金别名、独立排名、时间边界、未换线拒收及禁用 Binance 回退。模型迁移漂移检查通过。

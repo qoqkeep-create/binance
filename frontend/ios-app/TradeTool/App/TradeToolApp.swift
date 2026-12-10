@@ -1215,11 +1215,17 @@ private struct ChartCalibrationFixtureAPIClient: APIClient {
         },
         "/v1/account/stop-loss": {
           "stop_loss_amount": "10",
+          "can_update": false,
+          "status_message": "请先绑定API后再设置止损金额",
+          "initialized": false,
+          "futures_balance": null,
           "balance": null,
           "total_balance": null,
           "current_amount": "10",
-          "minimum_amount": "50",
-          "maximum_amount": "300",
+          "minimum_amount": "30",
+          "maximum_amount": null,
+          "cooldown_active": false,
+          "cooldown_seconds": 0,
           "pending_amount": null
         },
         "/v1/trade/capital/remind": {

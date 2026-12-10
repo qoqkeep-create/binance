@@ -27,6 +27,8 @@ class User(AbstractBaseUser, PermissionsMixin):
     # 应用内管理员标志：可访问“设置”（开放注册开关等），与 Django is_staff 无关
     is_admin = models.BooleanField(default=False)
     stop_loss_amount = models.DecimalField(max_digits=20, decimal_places=2, default=120)
+    stop_loss_initialized = models.BooleanField(default=False, db_default=False)
+    stop_loss_raise_cooldown_until = models.DateTimeField(null=True, blank=True)
     pending_stop_loss_amount = models.DecimalField(max_digits=20, decimal_places=2, null=True, blank=True)
     pending_stop_loss_from = models.DecimalField(max_digits=20, decimal_places=2, null=True, blank=True)
     pending_stop_loss_effective_at = models.DateTimeField(null=True, blank=True)

@@ -95,7 +95,26 @@ export const tradeApi = {
   profile: (signal?: AbortSignal) => get<Profile>("/account/profile", signal),
   apiInfo: (signal?: AbortSignal) => get<ApiInfo>("/api/info", signal),
   setStopLoss: (amount: number) => post<unknown>("/account/stop-loss", { amount: String(amount) }),
-  getStopLoss: (signal?: AbortSignal) => get<{ current_amount: string; pending_amount: string | null; pending_from_amount: string | null; pending_effective_at: string | null; countdown_seconds: number; minimum_amount: string; maximum_amount: string }>("/account/stop-loss", signal),
+  getStopLoss: (signal?: AbortSignal) => get<{
+    current_amount: string;
+    initialized?: boolean;
+    can_update?: boolean;
+    status_message?: string | null;
+    futures_balance?: string | null;
+    balance?: string | null;
+    total_balance?: string | null;
+    minimum_amount: string;
+    maximum_amount: string | null;
+    equity_max_amount?: string | null;
+    single_raise_max_amount?: string | null;
+    cooldown_active?: boolean;
+    cooldown_until?: string | null;
+    cooldown_seconds?: number;
+    pending_amount: string | null;
+    pending_from_amount: string | null;
+    pending_effective_at: string | null;
+    countdown_seconds: number;
+  }>("/account/stop-loss", signal),
   cancelStopLoss: () => post<unknown>("/account/stop-loss/cancel", {}),
   capitalAccount: (signal?: AbortSignal) => get<CapitalAccount>("/account/capital-collect-account", signal),
   saveCapitalAccount: (body: { capital_collect_address: string; capital_collect_network: string }) =>

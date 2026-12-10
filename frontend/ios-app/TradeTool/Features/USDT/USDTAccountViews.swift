@@ -363,13 +363,43 @@ struct USDTStopLossView: View {
   @EnvironmentObject private var store: USDTStore
   @Environment(\.dismiss) private var dismiss
   @State private var value: JSONValue = .null
-  @State private var amount: Decimal = 120
+  @State private var amount: Decimal = 30
   @State private var loading = true
   @State private var saving = false
   @State private var notice = ""
   @State private var confirm = false
   @State private var cancelPending = false
   @State private var completed: (from: Decimal, to: Decimal)?
+  private var minimum: Decimal { value["minimum_amount"]?.decimal ?? 30 }
+  private var maximumRaw: Decimal? { value["maximum_amount"]?.decimal }
+  private var canUpdate: Bool {
+    if let flag = value["can_update"] { return flag.flag }
+    return maximumRaw != nil
+  }
+  private var maximum: Decimal { max(minimum, maximumRaw ?? minimum) }
+  private var currentAmount: Decimal { value["current_amount"]?.decimal ?? 0 }
+  private var isInitialized: Bool { value["initialized"]?.flag ?? false }
+  private var cooldownActive: Bool { value["cooldown_active"]?.flag ?? false }
+  private var sliderDisabled: Bool { loading || saving || !canUpdate || maximum <= minimum }
+  private var submitDisabled: Bool {
+    loading || saving || !canUpdate || target < minimum || target > maximum
+      || (isInitialized && target == currentAmount)
+  }
+  private var sliderRange: ClosedRange<Double> {
+    let minVal = NSDecimalNumber(decimal: minimum).doubleValue
+    let maxVal = max(minVal + 1, NSDecimalNumber(decimal: maximum).doubleValue)
+    return minVal...maxVal
+  }
+  private var confirmMessage: String {
+    if cancelPending { return "确认取消调整止损金额？" }
+    if isInitialized && target > currentAmount {
+      return "您将调高止损金额由 \(money(currentAmount)) 到 \(money(target)) USDT，确认后立即生效并触发 7 天调高冷却，是否确认？"
+    }
+    if isInitialized && target < currentAmount {
+      return "您将调低止损金额由 \(money(currentAmount)) 到 \(money(target)) USDT，确认后立即生效，是否确认？"
+    }
+    return "您将设置止损金额为 \(money(target)) USDT，确认后立即生效且不随账户余额变动，是否确认？"
+  }
   var body: some View {
     VStack(spacing: 0) {
       HStack {
@@ -386,36 +416,48 @@ struct USDTStopLossView: View {
             HStack {
               Text("单笔止损金额").font(.system(size: 14)).foregroundStyle(WebTheme.secondary)
               Spacer()
-              Text("50～300 USDT").font(.system(size: 13)).foregroundStyle(WebTheme.secondary)
+              Text(canUpdate && maximumRaw != nil ? "\(money(minimum))～\(money(maximum)) USDT" : "最低 \(money(minimum)) USDT")
+                .font(.system(size: 13)).foregroundStyle(WebTheme.secondary)
             }
             VStack(alignment: .leading, spacing: 4) {
               HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("\(money(target)) USDT").font(.system(size: 24, weight: .bold))
                   .accessibilityIdentifier("stop-loss.amount")
-                if !loading && target == value["current_amount"]?.decimal {
+                if !loading && target == currentAmount {
                   Text("当前").font(.system(size: 11))
                 }
               }.foregroundStyle(WebTheme.brand)
             }.frame(maxWidth: .infinity, alignment: .leading).padding(16).background(
               WebTheme.input, in: RoundedRectangle(cornerRadius: 14))
-            Slider(value: Binding(get: { NSDecimalNumber(decimal: amount).doubleValue },
-              set: { amount = Decimal(Int($0.rounded())) }), in: 50...300, step: 1)
-              .tint(WebTheme.brand).disabled(loading)
+            Slider(value: Binding(get: { NSDecimalNumber(decimal: min(maximum, max(minimum, amount))).doubleValue },
+              set: { amount = Decimal(Int($0.rounded())) }), in: sliderRange, step: 1)
+              .tint(WebTheme.brand).disabled(sliderDisabled)
               .accessibilityLabel("单笔止损金额").accessibilityValue("\(money(target)) USDT")
               .accessibilityIdentifier("stop-loss.amount-slider")
             HStack {
-              Text("50 USDT")
+              Text("\(money(minimum)) USDT")
               Spacer()
-              Text("300 USDT")
+              Text(canUpdate && maximumRaw != nil ? "\(money(maximum)) USDT" : "—")
             }.font(.system(size: 12)).foregroundStyle(WebTheme.muted)
-            Text("当前止损额：\(money(value["current_amount"]?.decimal ?? 0)) USDT")
-              .font(.system(size: 12)).foregroundStyle(WebTheme.secondary)
+            HStack {
+              Text("当前止损额：\(money(currentAmount)) USDT")
+              if let futures = value["futures_balance"]?.decimal {
+                Text("｜ 合约总权益：\(money(futures)) USDT")
+              }
+            }.font(.system(size: 12)).foregroundStyle(WebTheme.secondary)
           }
           VStack(alignment: .leading, spacing: 8) {
-            Text("1. 止损金额固定在 50～300 USDT 之间设置")
-            Text("2. 设置金额不根据账户余额计算，也不随余额变动")
-            Text("3. 确认后止损额立即生效（测试阶段暂不启用调高冷却）")
+            Text("1. 止损金额最低 \(money(minimum)) USDT，最高不超过设置时合约总权益的 10%")
+            Text("2. 首次设置不限倍数；后续单次调高不超过当前金额的 2 倍，确认后立即生效并触发 7 天冷却")
+            Text("3. 冷却期内不可再次调高，但可随时调低并立即生效（不解除原冷却）；设定后金额固定")
           }.font(.system(size: 12)).foregroundStyle(WebTheme.muted).lineSpacing(4)
+          if cooldownActive {
+            TimelineView(.periodic(from: .now, by: 60)) { timeline in
+              Text("调高冷却中：还剩 \(cooldownText(at: timeline.date)) 可再次调高，当前仍可立即调低（最低 \(money(minimum)) USDT）")
+                .font(.system(size: 13))
+            }.foregroundStyle(WebTheme.brand).padding(12).frame(maxWidth: .infinity, alignment: .leading)
+              .background(WebTheme.brand.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+          }
           if let pending = value["pending_amount"], pending != .null {
             HStack {
               TimelineView(.periodic(from: .now, by: 1)) { timeline in
@@ -438,6 +480,9 @@ struct USDTStopLossView: View {
             }.font(.system(size: 14)).foregroundStyle(WebTheme.success).padding(12)
               .background(WebTheme.success.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
           }
+          if !loading && !canUpdate, let statusMsg = value["status_message"]?.text, !statusMsg.isEmpty {
+            USDTNotice(text: statusMsg)
+          }
           USDTNotice(text: notice)
         }.padding(.horizontal, 24).padding(.vertical, 8)
       }.scrollIndicators(.hidden)
@@ -449,7 +494,7 @@ struct USDTStopLossView: View {
         cancelPending = false
         confirm = true
       }.buttonStyle(WebButtonStyle(height: 56, radius: 14, weight: .bold, mutedDisabled: true))
-        .disabled(loading || saving || target == (value["current_amount"]?.decimal ?? 0))
+        .disabled(submitDisabled)
         .accessibilityIdentifier("stop-loss.submit")
         .padding(.horizontal, 24).padding(.vertical, 12)
         .frame(maxWidth: 448).frame(maxWidth: .infinity).background(WebTheme.surface)
@@ -463,19 +508,14 @@ struct USDTStopLossView: View {
         transaction.disablesAnimations = true
         withTransaction(transaction) {
           value = response
-          let current = value["current_amount"]?.decimal ?? 0
-          amount = min(300, max(50, current))
+          applyLoadedAmount()
           loading = false
         }
       } catch { notice = error.localizedDescription; loading = false }
     }
     .webModal(isPresented: $confirm) {
       WebModal(title: "", overlayOpacity: 0.45, contentSpacing: 24) {
-        Text(
-          cancelPending
-            ? "确认取消调整止损金额？"
-            : "您将调整止损金额由\(money(value["current_amount"]?.decimal ?? 0))调整到\(money(target))，确认后立即生效，是否确认？"
-        ).font(.system(size: 16)).lineSpacing(4)
+        Text(confirmMessage).font(.system(size: 16)).lineSpacing(4)
         HStack(spacing: 12) {
           Button("取消") { confirm = false }.buttonStyle(WebButtonStyle(kind: .secondary))
           Button("确定") {
@@ -485,6 +525,24 @@ struct USDTStopLossView: View {
         }
       }
     }
+  }
+  private func applyLoadedAmount() {
+    let minVal = minimum
+    let maxVal = maximum
+    let curVal = currentAmount
+    amount = canUpdate ? min(maxVal, max(minVal, curVal > 0 ? curVal : minVal)) : minVal
+  }
+  private func cooldownText(at now: Date) -> String {
+    let deadline = WebFormat.date(value.value("cooldown_until"))
+    let seconds = max(0, Int(deadline?.timeIntervalSince(now) ?? Double(value["cooldown_seconds"]?.integerValue ?? 0)))
+    let days = seconds / 86400
+    let hours = (seconds % 86400) / 3600
+    let minutes = (days == 0 && hours == 0) ? max(1, (seconds % 3600 + 59) / 60) : (seconds % 3600) / 60
+    var parts: [String] = []
+    if days > 0 { parts.append("\(days) 天") }
+    if hours > 0 { parts.append("\(hours) 小时") }
+    if days == 0 && minutes > 0 { parts.append("\(minutes) 分钟") }
+    return parts.isEmpty ? "1 分钟" : parts.joined()
   }
   private func countdownText(at now: Date) -> String {
     let deadline = WebFormat.date(value.value("pending_effective_at"))
@@ -501,11 +559,12 @@ struct USDTStopLossView: View {
     Task {
       defer { saving = false }
       do {
-        let previous = value["current_amount"]?.decimal ?? 0
+        let previous = currentAmount
         value = try await store.send(
           cancel ? "/v1/account/stop-loss/cancel" : "/v1/account/stop-loss",
           cancel ? [:] : ["amount": .string(NSDecimalNumber(decimal: amount).stringValue)])
         await store.refresh()
+        applyLoadedAmount()
         if let current = value["current_amount"]?.decimal, previous != current {
           completed = (previous, current)
         }

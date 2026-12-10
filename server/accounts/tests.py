@@ -195,16 +195,15 @@ class AccountInfoTests(APITestCase):
         self.assertNotIn("api_key_masked", resp.data["data"])
         self.assertNotIn("secret_key", resp.data["data"])
 
-    @patch("accounts.views.get_user_trade_balance")
-    def test_get_stop_loss_setting(self, mock_balance):
-        mock_balance.return_value = Decimal("50.74")
+    @patch("accounts.services.get_user_futures_equity", return_value=Decimal("2000.00"))
+    def test_get_stop_loss_setting(self, _mock_equity):
         resp = self.client.get("/v1/account/stop-loss")
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         self.assertEqual(resp.data["data"]["current_amount"], "120.00")
+        self.assertEqual(resp.data["data"]["maximum_amount"], "200.00")
 
-    @patch("accounts.views.get_user_trade_balance")
-    def test_post_stop_loss_setting(self, mock_balance):
-        mock_balance.return_value = Decimal("50.74")
+    @patch("accounts.services.get_user_futures_equity", return_value=Decimal("2000.00"))
+    def test_post_stop_loss_setting(self, _mock_equity):
         resp = self.client.post("/v1/account/stop-loss", {"amount": "150"}, format="json")
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         self.assertIn("message", resp.data)
@@ -222,18 +221,20 @@ class AccountInfoTests(APITestCase):
             with self.subTest(raw=raw):
                 self.assertEqual(round_up_stop_loss(Decimal(raw)), Decimal(expected))
 
-    @patch("accounts.views.get_user_trade_balance", return_value=Decimal("1000"))
-    def test_increasing_stop_loss_takes_effect_immediately_during_testing(self, _mock_balance):
+    @patch("accounts.services.get_user_futures_equity", return_value=Decimal("3000.00"))
+    def test_first_stop_loss_setting_takes_effect_immediately(self, _mock_equity):
         resp = self.client.post("/v1/account/stop-loss", {"amount": "300"}, format="json")
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
-        self.assertEqual(resp.data["message"], "止损金额已立即生效")
+        self.assertEqual(resp.data["message"], "止损金额已设置并立即生效")
         self.user.refresh_from_db()
         self.assertEqual(self.user.stop_loss_amount, Decimal("300"))
+        self.assertTrue(self.user.stop_loss_initialized)
+        self.assertIsNone(self.user.stop_loss_raise_cooldown_until)
         self.assertIsNone(self.user.pending_stop_loss_amount)
         self.assertIsNone(self.user.pending_stop_loss_effective_at)
 
-    @patch("accounts.views.get_user_trade_balance")
-    def test_stop_loss_update_rejects_binding_change_in_progress(self, mock_balance):
+    @patch("accounts.services.get_user_futures_equity")
+    def test_stop_loss_update_rejects_binding_change_in_progress(self, mock_equity):
         from trading.locks import api_binding_lifecycle_lock
 
         with api_binding_lifecycle_lock(self.user.id) as locked:
@@ -246,10 +247,10 @@ class AccountInfoTests(APITestCase):
         self.assertTrue(locked)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("API 绑定正在变更", response.data["message"])
-        mock_balance.assert_not_called()
+        mock_equity.assert_not_called()
 
-    @patch("accounts.views.get_user_trade_balance")
-    def test_stop_loss_update_rejects_concurrent_account_mutation(self, mock_balance):
+    @patch("accounts.services.get_user_futures_equity")
+    def test_stop_loss_update_rejects_concurrent_account_mutation(self, mock_equity):
         from api_bindings.services import get_user_trading_account_identity
         from trading.locks import user_trading_activity_lock
 
@@ -264,7 +265,7 @@ class AccountInfoTests(APITestCase):
         self.assertTrue(locked)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("资金或交易请求正在处理中", response.data["message"])
-        mock_balance.assert_not_called()
+        mock_equity.assert_not_called()
 
     @patch("accounts.services.get_usdt_total_equity", return_value="0")
     @patch("accounts.services.BinanceFuturesClient")

@@ -111,13 +111,13 @@ def _single_line_log_value(value) -> str:
 
 class StopLossUpdateSerializer(serializers.Serializer):
     amount = serializers.DecimalField(
-        max_digits=20, decimal_places=2, min_value=Decimal("50"), max_value=Decimal("300"),
-        error_messages={"min_value": "止损金额须在 50～300 USDT 之间", "max_value": "止损金额须在 50～300 USDT 之间"},
+        max_digits=20, decimal_places=2, min_value=Decimal("30"),
+        error_messages={"min_value": "止损金额须不低于 30 USDT"},
     )
 
     def to_internal_value(self, data):
         if isinstance(data, dict) and "percentage" in data:
-            raise serializers.ValidationError({"amount": ["止损设置已改为固定金额，请更新客户端并提交 50～300 USDT 的 amount"]})
+            raise serializers.ValidationError({"amount": ["止损设置已改为固定金额，请更新客户端并提交不低于 30 USDT（且不超过合约总权益 10%）的 amount"]})
         return super().to_internal_value(data)
 
 
@@ -293,10 +293,11 @@ class TransferHistorySyncView(APIView):
 class StopLossSettingView(APIView):
     def get(self, request):
         try:
+            fresh = str(request.query_params.get("fresh") or "").strip().lower() in {"1", "true", "yes"}
             if request_trading_mode(request) == TradingMode.LEAD:
                 from accounts.mode_settings import lead_stop_loss_state
-                return ok(data=lead_stop_loss_state(request.user))
-            state = get_stop_loss_state(request.user)
+                return ok(data=lead_stop_loss_state(request.user, fresh=fresh))
+            state = get_stop_loss_state(request.user, fresh=fresh)
             return ok(data=state)
         except BinanceApiError as exc:
             return fail(safe_error_summary(exc, include_type=False))
@@ -320,14 +321,18 @@ class StopLossSettingView(APIView):
 
         try:
             if request_trading_mode(request) == TradingMode.LEAD:
-                from accounts.mode_settings import lead_stop_loss_state
-                return ok(data=lead_stop_loss_state(request.user, amount=serializer.validated_data["amount"]), message="带单止损金额已立即生效")
+                from accounts.mode_settings import update_lead_stop_loss_amount
+                message, state = update_lead_stop_loss_amount(
+                    request.user,
+                    amount=serializer.validated_data["amount"],
+                )
+                return ok(message=message, data=state)
             message, state = update_stop_loss_amount(
                 request.user,
                 amount=serializer.validated_data["amount"],
             )
             return ok(message=message, data=state)
-        except BinanceApiError as exc:
+        except (BinanceApiError, ValueError) as exc:
             return fail(safe_error_summary(exc, include_type=False))
         except Exception as exc:  # noqa: BLE001
             logger.error(

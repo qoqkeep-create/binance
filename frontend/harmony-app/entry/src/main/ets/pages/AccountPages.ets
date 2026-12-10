@@ -103,11 +103,34 @@ export struct AccountFormPage {
     const payload = DataValue.object({ api_key: this.apiKey, secret_key: this.secret, passphrase: '', alias: this.alias.trim() });
     confirmAction('确认绑定 API', '绑定到当前' + (Runtime.store.session.mode === 'lead' ? '带单账户' : '合约账户') + '：' + this.alias, async () => { await this.write('/v1/api/bind', payload); });
   }
+  private stopMinText(): string { return this.data.value('minimum_amount', '30'); }
+  private stopMaxText(): string { return this.data.get('maximum_amount').empty() ? '' : this.data.value('maximum_amount', ''); }
+  private stopCanUpdate(): boolean {
+    const can = this.data.get('can_update');
+    return can.raw === null ? this.stopMaxText() !== '' : can.flag();
+  }
+  private stopCooldownText(): string {
+    const sec = this.data.get('cooldown_seconds').number(0);
+    if (sec <= 0) return '0 分钟';
+    const days = Math.floor(sec / 86400);
+    const hours = Math.floor((sec % 86400) / 3600);
+    const minutes = days === 0 && hours === 0 ? Math.max(1, Math.ceil((sec % 3600) / 60)) : Math.floor((sec % 3600) / 60);
+    return (days > 0 ? `${days} 天` : '') + (hours > 0 ? `${hours} 小时` : '') + (days === 0 && minutes > 0 ? `${minutes} 分钟` : '');
+  }
   private stopTarget(): string { try { return new Decimal(this.stopAmount).fixed(2); } catch (_) { return '--'; } }
   private updateStop(): void {
-    if (!/^\d+(\.\d{1,2})?$/.test(this.stopAmount) || new Decimal(this.stopAmount).compare(new Decimal('50')) < 0 || new Decimal(this.stopAmount).compare(new Decimal('300')) > 0) { this.message = '请输入50至300 USDT之间的金额，最多两位小数'; return; }
+    if (!this.stopCanUpdate()) {
+      this.message = this.data.value('status_message', '当前暂无法设置止损金额');
+      return;
+    }
+    const minStr = this.stopMinText();
+    const maxStr = this.stopMaxText();
+    if (!/^\d+(\.\d{1,2})?$/.test(this.stopAmount) || new Decimal(this.stopAmount).compare(new Decimal(minStr)) < 0 || (maxStr !== '' && new Decimal(this.stopAmount).compare(new Decimal(maxStr)) > 0)) {
+      this.message = maxStr !== '' ? `请输入 ${minStr} 至 ${maxStr} USDT 之间的金额，最多两位小数` : `请输入不低于 ${minStr} USDT 的金额，最多两位小数`;
+      return;
+    }
     const payload = DataValue.object({ amount: this.stopAmount });
-    confirmAction('调整止损金额', '固定止损金额：' + this.stopTarget() + ' USDT，确认后立即生效，不根据账户余额计算。', async () => { await this.write('/v1/account/stop-loss', payload); });
+    confirmAction('调整止损金额', '单笔止损金额：' + this.stopTarget() + ' USDT。调高立即生效并触发 7 天调高冷却；调低立即生效，设定后金额固定。', async () => { await this.write('/v1/account/stop-loss', payload); });
   }
   private collectValue(): DataValue { return this.data.get('pending_collection').empty() ? this.data : this.data.get('pending_collection'); }
   private normalize(): void {
@@ -140,14 +163,25 @@ export struct AccountFormPage {
         } else if (this.kind === 'stop-loss') {
           SectionCard() {
             Metric({ label: '当前止损金额', value: amount(this.data.value('current_amount')) + ' USDT' })
+            if (!this.data.get('futures_balance').empty()) {
+              Metric({ label: '合约总权益', value: amount(this.data.value('futures_balance')) + ' USDT' })
+            }
+            Metric({ label: '本次可设范围', value: this.stopCanUpdate() && this.stopMaxText() !== '' ? `${this.stopMinText()}～${this.stopMaxText()} USDT` : '暂不可设', color: this.stopCanUpdate() ? GOLD : RED })
+            if (this.data.get('cooldown_active').flag()) {
+              Text(`调高冷却中：还剩 ${this.stopCooldownText()} 可再次调高，当前仍可立即调低（最低 ${this.stopMinText()} USDT）`).fontSize(13).fontColor(GOLD)
+            }
+            if (!this.stopCanUpdate() && !this.data.get('status_message').empty()) {
+              Text(this.data.value('status_message')).fontSize(13).fontColor(RED)
+            }
             if (!this.data.get('pending_amount').empty()) {
               Metric({ label: '待生效金额', value: amount(this.data.value('pending_amount')) + ' USDT', color: GOLD })
               Metric({ label: '生效时间', value: dateText(this.data.value('pending_effective_at')) })
               ActionButton({ label: '取消待生效调整', secondary: true, interactive: !this.busy, action: () => { confirmAction('取消调整', '确认取消尚未生效的止损金额调整？', async () => { await this.write('/v1/account/stop-loss/cancel', DataValue.object()); }); } })
             }
-            Field({ label: '固定止损金额（50～300 USDT）', value: $stopAmount, numeric: true })
+            Field({ label: this.stopCanUpdate() && this.stopMaxText() !== '' ? `止损金额（${this.stopMinText()}～${this.stopMaxText()} USDT）` : `止损金额（最低 ${this.stopMinText()} USDT）`, value: $stopAmount, numeric: true })
             Metric({ label: '预计止损金额', value: this.stopTarget() + ' USDT', color: GOLD })
-            ActionButton({ label: '确认调整', interactive: !this.busy && this.stopTarget() !== '--', action: () => this.updateStop() })
+            Text('规则：最低 30 USDT，最高不超过合约总权益的 10%；首次设置不限倍数，后续单次调高不超过当前 2 倍并立即生效且触发 7 天冷却；调低随时立即生效；设定后金额固定。').fontSize(12).fontColor($r('app.color.text_secondary'))
+            ActionButton({ label: '确认调整', interactive: !this.busy && this.stopCanUpdate() && this.stopTarget() !== '--', action: () => this.updateStop() })
           }
         } else if (this.kind === 'collection') {
           SectionCard() {

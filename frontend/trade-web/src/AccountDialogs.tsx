@@ -4,30 +4,59 @@ import { tradeApi } from "./lib/tradeApi";
 
 export interface StopLossState {
   current_amount: string;
+  initialized?: boolean;
+  can_update?: boolean;
+  status_message?: string | null;
+  futures_balance?: string | null;
+  balance?: string | null;
+  total_balance?: string | null;
+  minimum_amount: string;
+  maximum_amount: string | null;
+  equity_max_amount?: string | null;
+  single_raise_max_amount?: string | null;
+  cooldown_active?: boolean;
+  cooldown_until?: string | null;
+  cooldown_seconds?: number;
   pending_amount: string | null;
   pending_from_amount: string | null;
   pending_effective_at: string | null;
   countdown_seconds: number;
-  minimum_amount: string;
-  maximum_amount: string;
 }
 
 const money = (value: string | number | null | undefined) => Number(value ?? 0).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+function formatCooldownDuration(seconds: number): string {
+  if (seconds <= 0) return "0 分钟";
+  const days = Math.floor(seconds / 86400);
+  const hours = Math.floor((seconds % 86400) / 3600);
+  const minutes = days === 0 && hours === 0 ? Math.max(1, Math.ceil((seconds % 3600) / 60)) : Math.floor((seconds % 3600) / 60);
+  const parts: string[] = [];
+  if (days > 0) parts.push(`${days} 天`);
+  if (hours > 0) parts.push(`${hours} 小时`);
+  if (days === 0 && minutes > 0) parts.push(`${minutes} 分钟`);
+  return parts.join("") || "1 分钟";
+}
+
 export function StopLossDialog({ open, onClose, onSaved }: { open: boolean; onClose: () => void; onSaved?: () => void }) {
   const [state, setState] = useState<StopLossState | null>(null);
-  const [amount, setAmount] = useState(120);
+  const [amount, setAmount] = useState(30);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
   const [completed, setCompleted] = useState<{ from: string; to: string } | null>(null);
   const [countdown, setCountdown] = useState(0);
+  const [raiseCooldown, setRaiseCooldown] = useState(0);
 
   const load = useCallback(async () => {
     try {
       const next = await tradeApi.getStopLoss();
       setState(next);
-      setAmount(Number(next.current_amount));
+      const min = Number(next.minimum_amount ?? 30);
+      const can = next.can_update ?? next.maximum_amount !== null;
+      const max = next.maximum_amount != null ? Math.max(min, Number(next.maximum_amount)) : min;
+      const cur = Number(next.current_amount ?? min);
+      setAmount(can ? Math.min(Math.floor(max), Math.max(min, Math.round(cur))) : min);
       setCountdown(next.countdown_seconds);
+      setRaiseCooldown(next.cooldown_seconds ?? 0);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "读取止损失败");
     }
@@ -41,15 +70,22 @@ export function StopLossDialog({ open, onClose, onSaved }: { open: boolean; onCl
   }, [open, load]);
 
   useEffect(() => {
-    if (!open || countdown <= 0) return;
-    const timer = window.setInterval(() => setCountdown((s) => Math.max(0, s - 1)), 1000);
+    if (!open || (countdown <= 0 && raiseCooldown <= 0)) return;
+    const timer = window.setInterval(() => {
+      setCountdown((s) => Math.max(0, s - 1));
+      setRaiseCooldown((s) => Math.max(0, s - 1));
+    }, 1000);
     return () => window.clearInterval(timer);
-  }, [open, countdown > 0]);
+  }, [open, countdown > 0, raiseCooldown > 0]);
 
   if (!open) return null;
   const current = Number(state?.current_amount ?? 0);
-  const minimum = Number(state?.minimum_amount ?? 50);
-  const maximum = Number(state?.maximum_amount ?? 300);
+  const minimum = Number(state?.minimum_amount ?? 30);
+  const canUpdate = Boolean(state && (state.can_update ?? state.maximum_amount !== null));
+  const maximum = state?.maximum_amount != null ? Math.max(minimum, Number(state.maximum_amount)) : minimum;
+  const sliderDisabled = saving || !state || !canUpdate || maximum <= minimum;
+  const unchangedWhenInitialized = Boolean(state?.initialized) && amount === current;
+  const submitDisabled = saving || !state || !canUpdate || amount < minimum || amount > maximum || unchangedWhenInitialized;
 
   async function submit() {
     setSaving(true);
@@ -83,19 +119,31 @@ export function StopLossDialog({ open, onClose, onSaved }: { open: boolean; onCl
   return <div className="pg-confirm-backdrop" onClick={onClose}>
     <div className="pg-confirm acct-dialog" role="dialog" aria-modal="true" aria-label="单笔止损金额设定" onClick={(event) => event.stopPropagation()}>
       <header><strong>单笔止损金额</strong><button type="button" aria-label="关闭" onClick={onClose}><X size={15} /></button></header>
-      <div className="acct-dialog-range-head"><span>单笔止损金额</span><span>{minimum}～{maximum} USDT</span></div>
+      <div className="acct-dialog-range-head">
+        <span>单笔止损金额</span>
+        <span>{canUpdate && state?.maximum_amount ? `${minimum}～${state.maximum_amount} USDT` : `最低 ${minimum} USDT`}</span>
+      </div>
       <div className="acct-amount-box">
         <strong>{money(amount)} USDT</strong>
         {state && amount === current && <span className="acct-current-chip">当前</span>}
       </div>
-      <input type="range" min={minimum} max={maximum} step={1} value={amount} disabled={saving || !state} onChange={(event) => setAmount(Number(event.target.value))} aria-label="单笔止损金额" />
-      <div className="acct-dialog-range-head"><span>{minimum} USDT</span><span>{maximum} USDT</span></div>
-      <p className="acct-muted">当前止损额：{money(state?.current_amount)} USDT</p>
-      <div className="acct-notes">
-        <span>1. 止损金额固定在 {minimum}～{maximum} USDT 之间设置</span>
-        <span>2. 设置金额不根据账户余额计算，也不随余额变动</span>
-        <span>3. 确认后止损额立即生效（测试阶段暂不启用调高冷却）</span>
+      <input type="range" min={minimum} max={maximum} step={1} value={Math.min(maximum, Math.max(minimum, amount))} disabled={sliderDisabled} onChange={(event) => setAmount(Number(event.target.value))} aria-label="单笔止损金额" />
+      <div className="acct-dialog-range-head">
+        <span>{minimum} USDT</span>
+        <span>{canUpdate && state?.maximum_amount ? `${state.maximum_amount} USDT` : "—"}</span>
       </div>
+      <p className="acct-muted">
+        当前止损额：{money(state?.current_amount)} USDT
+        {state?.futures_balance != null ? ` ｜ 合约总权益：${money(state.futures_balance)} USDT` : ""}
+      </p>
+      <div className="acct-notes">
+        <span>1. 止损金额最低 {minimum} USDT，最高不超过设置时合约总权益的 10%</span>
+        <span>2. 首次设置不限倍数；后续单次调高不超过当前金额的 2 倍，确认后立即生效并触发 7 天冷却</span>
+        <span>3. 冷却期内不可再次调高，但可随时调低并立即生效（不解除原冷却）；设定后金额固定</span>
+      </div>
+      {state?.cooldown_active && raiseCooldown > 0 && <div className="acct-pending">
+        <span>调高冷却中：还剩 {formatCooldownDuration(raiseCooldown)} 可再次调高，当前仍可立即调低（最低 {minimum} USDT）</span>
+      </div>}
       {state?.pending_amount && <div className="acct-pending">
         <span>您已调整止损金额{money(state.pending_from_amount)} → {money(state.pending_amount)}，{countdown}s 后生效</span>
         <button type="button" disabled={saving} onClick={() => void cancelPending()}>取消</button>
@@ -104,8 +152,9 @@ export function StopLossDialog({ open, onClose, onSaved }: { open: boolean; onCl
         <span>您已调整止损金额{money(completed.from)} → {money(completed.to)}。</span>
         <button type="button" onClick={() => setCompleted(null)}>知道了</button>
       </div>}
+      {(!canUpdate && state?.status_message) && <p className="acct-notice">{state.status_message}</p>}
       {notice && <p className="acct-notice">{notice}</p>}
-      <footer><button type="button" className="trade-submit is-long" disabled={saving || !state || amount === current} onClick={() => void submit()}>{saving ? "提交中…" : "确定"}</button></footer>
+      <footer><button type="button" className="trade-submit is-long" disabled={submitDisabled} onClick={() => void submit()}>{saving ? "提交中…" : "确定"}</button></footer>
     </div>
   </div>;
 }
