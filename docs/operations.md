@@ -1,3 +1,11 @@
+## Web 开仓校验评分、StochRSI 20/80 标签与整批同源发布（2026-12-10，北京时间）
+
+47.80.22.243（首尔服务器）上线同源提交 `a1a3e0e`（含基线整批提交 `28b1d2c` 及 MySQL DDL 迁移 `atomic=False` 修复）：
+- 后端发布 `integrated-quick-a1a3e0e`，已应用幂等迁移 `experiences.0002_restore_table` 与 `plans.0002_restore_table_and_5m_timeframe`，`/integrated/v1/health` 返回 `database`/`migrations`/`scheduler` 全 `true`，MySQL/Redis 未替换。
+- Web 行情端原子切换至 `trade-web-20261210-checklist-score-a1a3e0e`（`index.html`、`assets/index-DOeFb9Sn.css`、`assets/index-Irfu-kP8.js`），`https://47.80.22.243/integrated/market/` 与 `https://ba.wow211.com/integrated/market/` 双入口全部文件 SHA-256 与本地构建逐字节一致。
+- 交易计划静态端原子切换至 `trade-plan-20261210-v13-a1a3e0e`（`index.html`、`app.js`、`styles.css`），`https://47.80.22.243/plan/` 三项文件 SHA-256 与本地一致，`nginx -t` 通过。
+- 工作区其余 iOS 源码改动随 `28b1d2c`/`a1a3e0e` 同步推送至 GitHub `codex/integrated-ios`（未触发 TestFlight 上传）。
+
 ## Web 开仓信息校验弹窗右侧停靠发布（2026-12-09，北京时间）
 
 47.80.22.243（首尔服务器）上线 Web 静态版本 `trade-web-20261209-checklist-right-9745d92`，复用同源提交 `9745d92` 构建产物。六项静态资源在服务器与本地构建包 SHA-256 逐一校验一致，`https://47.80.22.243/integrated/market/` 返回新入口资源（`assets/index-YnN4P5JK.js`、`assets/index-D8HWUm6a.css`）并响应 200。
