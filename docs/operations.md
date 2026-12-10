@@ -1,3 +1,10 @@
+## 止损动态上限、单次 2 倍限制与 7 天冷却规则发布（2026-12-10，北京时间）
+
+47.80.22.243（首尔服务器）上线同源提交 `119ddc3`：
+- 已在生产 MySQL 上应用迁移 `accounts.0004_leadtradingsettings_stop_loss_initialized_and_more` 与 `users.0010_user_stop_loss_initialized_and_more`（新增字段含 `db_default=False`／可空），随后通过 `quick_deploy.py` 切换至后端 `integrated-quick-119ddc3`。`/integrated/v1/health` 返回 `database`/`migrations`/`scheduler` 全 `true`，MySQL/Redis 未替换。
+- Web 行情端原子切换至 `trade-web-20261210-stop-loss-119ddc3`（`index.html`、`assets/index-DOeFb9Sn.css`、`assets/index-yXXO08K6.js`），`https://47.80.22.243/integrated/market/` 与 `https://ba.wow211.com/integrated/market/` 双入口全部文件 SHA-256 与本地构建一致，均返回新资源。
+- 配套 iOS 与鸿蒙端源码已随 `119ddc3` 推送至 GitHub `codex/integrated-ios`（未触发 TestFlight 上传或鸿蒙 HAP 打包）。
+
 ## Web 开仓校验评分、StochRSI 20/80 标签与整批同源发布（2026-12-10，北京时间）
 
 47.80.22.243（首尔服务器）上线同源提交 `a1a3e0e`（含基线整批提交 `28b1d2c` 及 MySQL DDL 迁移 `atomic=False` 修复）：
