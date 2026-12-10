@@ -15,7 +15,7 @@ class BitgetTests(SimpleTestCase):
         coins = {f"C{i}": {"market_cap": 100-i} for i in range(55)}
         coins.update({name: {"market_cap": 999} for name in ("USDC", "USDE", "EUR", "XAU")})
         available = [name + "USDT" for name in coins]
-        expected = [f"C{i}USDT" for i in range(20)] + [bitget.GOLD]
+        expected = [f"C{i}USDT" for i in range(30)] + [bitget.GOLD]
         self.assertEqual(catalog.rank_universe(available, coins), expected)
         self.assertEqual(catalog._published_symbols(expected), expected)
         self.assertFalse(catalog._published_symbols(expected[:-1]))

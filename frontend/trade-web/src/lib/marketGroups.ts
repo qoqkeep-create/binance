@@ -14,7 +14,7 @@ export const isMarketGroup = (value: unknown): value is MarketGroup => MARKET_GR
 export function rankMarketCap(rows: MarketRow[]): MarketRow[] {
   return rows.filter((row) => row.rank !== undefined)
     .sort((a, b) => a.rank! - b.rank!)
-    .slice(0, 20).map((row, index) => ({ ...row, rank: index + 1 }));
+    .slice(0, 30).map((row, index) => ({ ...row, rank: index + 1 }));
 }
 
 export function rankNearDailyExtreme(rows: MarketRow[], ranges: DailyRanges, group: "nearHigh" | "nearLow"): RankedMarketRow[] {

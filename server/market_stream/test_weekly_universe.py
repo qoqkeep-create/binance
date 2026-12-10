@@ -21,7 +21,7 @@ class TopFiftyUniverseTests(TestCase):
     def test_existing_weekly_snapshot_is_limited_before_local_availability(self):
         symbols = [f"COIN{i:03d}USDT" for i in range(100)]
         publish_fixture_universe(*symbols)
-        expected = symbols[:20]
+        expected = symbols[:30]
         stamp = MarketCapitalization.objects.get(pk="coingecko").refreshed_at
         with patch("market_stream.catalog._fetch_coins") as fetch:
             self.assertFalse(catalog.refresh_market_caps())
@@ -59,9 +59,9 @@ class TopFiftyUniverseTests(TestCase):
         eligible = [f"COIN{i:03d}USDT" for i in range(51)]
         publish_fixture_universe(*excluded, *eligible)
         snapshot = MarketCapitalization.objects.get(pk="coingecko")
-        self.assertEqual(catalog.rank_universe(snapshot.universe, snapshot.coins), eligible[:20])
-        self.assertEqual(catalog.published_universe(), eligible[:20])
-        self.assertEqual(catalog.universe_payload()["symbols"], eligible[:20])
+        self.assertEqual(catalog.rank_universe(snapshot.universe, snapshot.coins), eligible[:30])
+        self.assertEqual(catalog.published_universe(), eligible[:30])
+        self.assertEqual(catalog.universe_payload()["symbols"], eligible[:30])
 
 
 @override_settings(MARKET_QUOTE_ASSET="USDT", MARKET_UNIVERSE_SOURCE_URL="")

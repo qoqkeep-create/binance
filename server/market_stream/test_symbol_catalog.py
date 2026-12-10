@@ -129,11 +129,11 @@ class SavedCatalogTests(TestCase):
         MarketCapitalization.objects.update(coins=coins, refreshed_at=timezone.now(), universe=[])
         self.assertTrue(refresh_market_caps())
         pool = business_universe([s for s in symbols])
-        self.assertEqual(len(pool), 20)
+        self.assertEqual(len(pool), 30)
         self.assertEqual(pool[0], "COIN000USDT")
-        self.assertEqual(pool[-1], "COIN019USDT")
-        self.assertNotIn("COIN020USDT", pool)
-        self.assertNotIn("COIN020USDT", business_universe(symbols[1:]))
+        self.assertEqual(pool[-1], "COIN029USDT")
+        self.assertNotIn("COIN030USDT", pool)
+        self.assertNotIn("COIN030USDT", business_universe(symbols[1:]))
 
     def test_business_pool_stays_empty_without_cap_snapshot(self):
         from market_stream.catalog import business_universe
@@ -157,6 +157,7 @@ class SavedCatalogTests(TestCase):
         self.assertEqual([row["symbol"] for row in data["items"]], ["BTCUSDT", "ETHUSDT"])
         self.assertEqual(data["totalElements"], 2)
 
+    @patch("market_stream.catalog.BUSINESS_UNIVERSE_LIMIT", 2)
     @patch("market_stream.catalog._fetch_coins")
     def test_weekly_refresh_does_not_refetch_fresh_snapshot(self, upstream):
         from market_stream.catalog import refresh_market_caps

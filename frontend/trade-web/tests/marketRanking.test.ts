@@ -30,16 +30,16 @@ try {
   assert(markets.all[0].symbol === "INVALIDUSDT", "all-markets volume ordering remains available independently of the cap ranking");
   assert(!markets.all.some((row) => row.symbol === "DELISTEDUSDT"), "inactive contracts must not return through stale ticker data");
 
-  symbols = Array.from({ length: 24 }, (_, index) => `COIN${index}USDT`);
+  symbols = Array.from({ length: 34 }, (_, index) => `COIN${index}USDT`);
   tickerSymbols = [...symbols].reverse();
   caps = Object.fromEntries(symbols.map((symbol, index) => [symbol, String(1000000 - index)]));
   const complete = await getMarketGroups();
-  equal(complete.top20.map((row) => row.symbol), symbols.slice(0, 20), "the cutoff is twenty ranked active contracts, regardless of ticker order");
+  equal(complete.top20.map((row) => row.symbol), symbols.slice(0, 30), "the cutoff is thirty ranked active contracts, regardless of ticker order");
 
   caps = {};
   const unavailable = await getMarketGroups();
   equal(unavailable.top20, [], "missing capitalization snapshots must never be presented as a volume-based cap ranking");
-  assert(unavailable.all.length === 24, "missing cap data must keep other market lists available");
+  assert(unavailable.all.length === 34, "missing cap data must keep other market lists available");
   equal((await getMarketDailyRanges(new AbortController().signal)).ranges.BTCUSDT, { high: "100", low: "20" }, "daily extremes use the shared market endpoint");
 } finally {
   globalThis.fetch = originalFetch;
