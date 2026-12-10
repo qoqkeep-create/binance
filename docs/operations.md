@@ -1,3 +1,7 @@
+## Web StochRSI / MACD 副图悬停说明发布（2026-12-10，北京时间）
+
+47.80.22.243（首尔服务器）上线 Web 静态版本 `trade-web-20261210-pane-info-29aaac7`（同源提交 `29aaac7`，纯前端展示增强，复用既有后端 `integrated-quick-64ad093`）：`index.html`、`assets/index-BfVTUJxQ.css`、`assets/index-Cm3xPXKW.js` 三项文件 SHA-256 与本地构建逐字节一致，`https://47.80.22.243/integrated/market/` 与 `https://ba.wow211.com/integrated/market/` 双入口均已返回新资源。
+
 ## 信号扫描币种分组、默认分组与移除日本探测机说明发布（2026-12-10，北京时间）
 
 47.80.22.243（首尔服务器）上线同源提交 `64ad093`：
