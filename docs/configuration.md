@@ -1,8 +1,10 @@
 # 整合版配置
 
+> 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
+
 ## 共用行情与信号进程
 
-47.80.22.243（首尔服务器）整合 Compose 中应用启用 `SHARED_SIGNAL_ENGINE=true`。仅 `signal-api`、`signal-scheduler` 同时设置 `SIGNAL_MODULE_ONLY=true`，读取独立的 0600 文件 `/opt/trade-tools-integrated/signal.env`。信号进程使用独立随机 SECRET_KEY 和 AES_SECRET_KEY，共用 DB_HOST、DB_PORT、DB_NAME、REDIS_URL、CACHE_KEY_PREFIX、SIGNAL_MONITOR_KEY、ALLOWED_HOSTS、CORS_ALLOWED_ORIGINS、BINANCE_QUOTE_ASSET，启用 MySQL 与 Redis。不得复制交易密钥。可选的 SIGNAL_API_KEY 仅供持钥客户端写入旧配置，Nginx 不再代填。
+8.216.45.0（东京服务器）整合 Compose 中应用启用 `SHARED_SIGNAL_ENGINE=true`。仅 `signal-api`、`signal-scheduler` 同时设置 `SIGNAL_MODULE_ONLY=true`，读取独立的 0600 文件 `/opt/trade-tools-integrated/signal.env`。信号进程使用独立随机 SECRET_KEY 和 AES_SECRET_KEY，共用 DB_HOST、DB_PORT、DB_NAME、REDIS_URL、CACHE_KEY_PREFIX、SIGNAL_MONITOR_KEY、ALLOWED_HOSTS、CORS_ALLOWED_ORIGINS、BINANCE_QUOTE_ASSET，启用 MySQL 与 Redis。不得复制交易密钥。可选的 SIGNAL_API_KEY 仅供持钥客户端写入旧配置，Nginx 不再代填。
 
 使用交易应用身份先执行 Django 的 signal_engine 迁移。独立信号数据库账号只需查询 django_migrations、行情目录、榜单和 K 线，以及读写六张 signal_engine 表。目录另授予 updated_at 列 UPDATE 权限供 MySQL 首次创建检查点时加行锁。禁止访问账户和交易表。信号服务通过 `SIGNAL_MONITOR_SOURCE_URL` 读取 HTTPS `/integrated/api/web/signal-monitor/targets`。接口仅向带服务密钥的请求返回去重后的交易对。同步快照保留 90 秒，连续同步失败至过期后暂停实时处理；归档和历史验证独立运行。
 
@@ -12,7 +14,7 @@
 
 ## 数据库后台连接（2026-12-05）
 
-`BACKGROUND_DB_CONNECTION_SECONDS` 默认为 0。47.80.22.243（首尔服务器）的行情采集容器、信号调度器和交易 worker 在各自的固定后台线程中最多复用连接 60 秒，并检查连接可用性。HTTP / ASGI 服务使用默认连接生命周期。发布前确认连接数同时覆盖后台线程和在线请求。MySQL 的在线内存调整、下一次启动参数及回退见[运维](operations.md)。
+`BACKGROUND_DB_CONNECTION_SECONDS` 默认为 0。8.216.45.0（东京服务器）的行情采集容器、信号调度器和交易 worker 在各自的固定后台线程中最多复用连接 60 秒，并检查连接可用性。HTTP / ASGI 服务使用默认连接生命周期。发布前确认连接数同时覆盖后台线程和在线请求。MySQL 的在线内存调整、下一次启动参数及回退见[运维](operations.md)。
 
 
 核对依据为 [Django settings](../server/riskon/settings.py)、[整合 Compose](../compose.integrated.yaml)、[部署模板](../deploy/integrated/server.env.example) 和 iOS `Config/`。
@@ -20,9 +22,9 @@
 ## 配置入口
 
 - 本地 Python 使用 [server/.env.example](../server/.env.example) 创建忽略的 `server/.env`。
-- 47.80.22.243（首尔服务器）的配置保存在 `/opt/trade-tools-integrated/server.env`，发布目录通过链接读取；文件权限 600，保留现有值。
+- 8.216.45.0（东京服务器）的配置保存在 `/opt/trade-tools-integrated/server.env`，发布目录通过链接读取；文件权限 600，保留现有值。
 - Compose 的 `--env-file` 用于变量替换，`env_file: ./server.env` 将配置注入 Python 容器。
-- iOS 使用 xcconfig 展开 `Info.plist` 的 `API_BASE_URL`；Debug、Debug-Seoul 与 Release 默认是 `https://47.80.22.243/integrated/`。运行时服务器选择可以覆盖默认值。
+- iOS 使用 xcconfig 展开 `Info.plist` 的 `API_BASE_URL`；Debug、Debug-Seoul 与 Release 默认是 `https://8.216.45.0/integrated/`。运行时服务器选择可以覆盖默认值。
 
 ## Web 前端（2026-11-25）
 
@@ -35,7 +37,7 @@
 | `SECRET_KEY` / `AES_SECRET_KEY` | 独立随机密钥，生产至少 32 字符且彼此不同；密码哈希与交易所凭证加密是两种机制 |
 | `AES_PREVIOUS_SECRET_KEY` | 轮换窗口读取上一代密文，迁移和独立解密验证后清空 |
 | `DEBUG` / `ALLOWED_HOSTS` | 生产关闭调试并明确主机，不能用通配符 |
-| `DB_ENGINE` / `DB_*` | 47.80.22.243（首尔服务器）使用项目内独立 MySQL，`DB_HOST=mysql`；本地可用 SQLite |
+| `DB_ENGINE` / `DB_*` | 8.216.45.0（东京服务器）使用项目内独立 MySQL，`DB_HOST=mysql`；本地可用 SQLite |
 | `MYSQL_ROOT_PASSWORD` | 仅用于独立 MySQL 的初始化和健康检查；与应用 `DB_PASSWORD` 分开生成并保留，变更 env 不会自动修改已有卷内密码 |
 | `USE_REDIS_CACHE` / `REDIS_URL` | 共享缓存、账户锁、预算及心跳 |
 | `MARKET_REDIS_URL` / `CACHE_KEY_PREFIX` | 整合行情分发与缓存命名空间 |

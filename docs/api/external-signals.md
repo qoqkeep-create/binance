@@ -8,7 +8,7 @@
 
 - 优先读取 JSON 的 ticker、symbol 或 pair，否则从原文提取唯一交易对。支持 BINANCE:BTCUSDT.P、ETH/USDT 等。没有对应的 USDT 图表时仍保留原文。
 - 固定归类 external，忽略正文自报来源。无编号时每次触发单独记录，可用唯一 event_id 或 eventId 在保留期内去重。成功返回 HTTP 200 和 data.id、data.duplicate。
-- 使用独立配置 TRADINGVIEW_WEBHOOK_KEY，留空关闭。47.80.22.243（首尔服务器）的 Nginx 对此路径关闭访问日志，剥离查询串后仅向应用传专用鉴权头。轮换时更新受限 server.env 并重建 API 容器，同步更新各警报地址。
+- 使用独立配置 TRADINGVIEW_WEBHOOK_KEY，留空关闭。8.216.45.0（东京服务器）的 Nginx 对此路径关闭访问日志，剥离查询串后仅向应用传专用鉴权头。轮换时更新受限 server.env 并重建 API 容器，同步更新各警报地址。
 - 登录后读取 `/integrated/v1/trade/tradingview/signals?source=external` 的 raw_text。最近 3 天最多 500 条，按接收时间倒序。无交易、转发或待处理任务。
 
 ## 历史合作方协议（已暂停，以下地址不用于 TradingView）

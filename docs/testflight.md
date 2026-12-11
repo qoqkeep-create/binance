@@ -1,5 +1,7 @@
 # 原生 iOS 的 TestFlight 发布与手机测试
 
+> 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
+
 ## Xcode Cloud Build 81 测试阻塞（2026-12-05）
 
 Build 81 的截图显示，iPhone 18 Pro 上的 iOS 27.1 `test-without-building` 返回 65。第三次尝试报告 487 项测试，其中 477 项通过，失败涉及行情缓存与序号缺口、持仓分页触控和下拉刷新。另有一条保存 `.xcresult` 的平台内部错误。此次修复留在本地，Cloud 测试、归档和 TestFlight 分发待新源码进入工作流后验证。参见[开发验证](development.md#ios-build-81)。
@@ -81,7 +83,7 @@ GitHub 公开 check 与 combined status 确认该提交对应 [Xcode Cloud 运�
 | Team | `756Y5JKBUD` / GUANGDONG ZHANG；已在开发者后台核实 |
 | 签名 | Automatic；TestFlight 需要 Apple Developer Program 的有效分发签名 |
 | 手机系统 | 最低 iOS 17.0；当前目标设备族为 iPhone |
-| Release API | `https://47.80.22.243/integrated/` |
+| Release API | `https://8.216.45.0/integrated/` |
 | APNs 环境 | Release 为 `production`；新 App ID 与描述文件需要匹配 Push Notifications capability |
 | 加密声明 | 现有 `ITSAppUsesNonExemptEncryption = NO`，表示不使用需声明的非豁免加密，不代表使用明文网络 |
 | 应用图标 | 已有 1024 图标，检查结果无 Alpha 通道 |
@@ -156,7 +158,7 @@ open frontend/ios-app/TradeTool.xcodeproj
 3. General → Identity：Version 现为 `1.0.1`，本地 Build 现为 `3`。Xcode Cloud 分发按下节自动编号，无需每次修改源码；本地手动上传仍需使用未占用且足够大的 Build，不能与云端编号冲突。
 4. 选择 `TradeTool Release` Scheme；Product → Scheme → Edit Scheme → Archive，确认 Build Configuration 为 `Release`。
 5. 顶部运行目的地选 Any iOS Device / Generic iOS Device（arm64）或可归档的 iPhone 设备。
-6. `Config/Release.xcconfig` 当前已指向首尔 HTTPS；不要在发布配置中保留本地 QA 的 `127.0.0.1` 启动覆盖。
+6. 核对 `Config/Release.xcconfig` 的生产地址为 `https://8.216.45.0/integrated/`。归档使用该地址，隔离 QA 使用单独的启动配置。
 7. 如需区别手机图标名称，可在本整合副本调整 Display Name 为 `TradeTools USDT`；当前名称为 `Trade Tool`。
 
 ## 5. 隐私清单与披露
@@ -289,7 +291,7 @@ App Store Connect → 新 App → TestFlight → iOS Builds。
 
 5. 按页面完成 Add / 邀请。内部测试支持最多 100 位具备相应 App Store Connect 权限的用户，通常不经过外部测试所需的 TestFlight App Review。
 6. iPhone 从 App Store 安装 Apple 的 TestFlight，在手机上打开邀请邮件 → View in TestFlight → Accept → Install。
-7. 安装后点击 Open；手机运行可独立于 Mac，首尔服务器需保持在线。
+7. 安装后点击 Open；手机运行可独立于 Mac，8.216.45.0（东京服务器）需保持在线。
 
 Apple Account 用于 TestFlight 安装；应用邮箱 / 密码用于登录 TradeTools 后端，两者是不同账户。服务器当前关闭自助注册，先使用已提供的应用登录资料；本机资料在忽略且受限的 `.integration-runtime/server-access.env`。多人测试应使用各自应用账户，不共享服务器初始管理员。
 
@@ -315,10 +317,10 @@ Apple Account 用于 TestFlight 安装；应用邮箱 / 密码用于登录 Trade
 | 页面 | 五个 Tab、持仓空状态、API 管理表单、无绑定开仓禁用 |
 | 品牌与认证 | 桌面名称 Binance Tools、橙红渐变图标；冷启动为白底、64 pt 新图标，深色模式也核对；USDC 布局的登录、注册 / 找回密码 / 协议底部 sheet，注册遵守后台开关；见 [品牌与认证](ios-authentication.md) |
 | 持仓浮窗 | 从“我的”开启后切到其他 App，核对系统画中画、多仓轮播、更新时间、暂停 / 关闭 / 返回及重开；本机模拟器不支持该能力，真机步骤与当前待验范围见 [持仓浮窗](ios-floating-positions.md) |
-| 现阶段边界 | TestFlight 测试不自动把币安切为测试网；真实绑定仍由首尔后端连接实际环境 |
+| 现阶段边界 | TestFlight 测试不自动把币安切为测试网；真实绑定由 8.216.45.0（东京服务器）连接 Binance 生产环境 |
 | 推送 | 2026-11-03 Python App APNs 链路已在 47.80.22.243（首尔服务器）限定上线，实际 production 设备已注册；首轮 TopicDisallowed 已通过用户明确允许后新增整合 topic 授权修复，15:44 三条测试均获苹果 200，用户确认全部收到，见 [通知实测](signals-and-notifications.md#普通通知真机测试2026-11-03)。本次系统通知送达通过，自然信号长稳及浮盈通知另验；前台 WSS 独立验证 |
 
-当前唯一后端是 47.80.22.243（首尔服务器），旧 USDC Java 环境已退役；应用端继续使用同一整合 API，无需切换到旧接口。部署与独立数据库说明见 [运维](operations.md)。手机 Safari 可先打开 `https://47.80.22.243/integrated/v1/health` 检查 HTTPS。`/integrated/` 是 API 基址，不是 Web 首页。手机中的 `127.0.0.1` 指手机自身。
+生产 API 入口见 [东京迁移](operations.md#东京生产迁移2026-12-11)。47.80.22.243（首尔服务器）的兼容反代已撤除。固定使用旧地址的 iOS 构建需修改服务器地址或安装新版。已使用 `ba.wow211.com` 的构建随 DNS 切换。新版源码默认地址为 `https://8.216.45.0/integrated/`，可用手机 Safari 检查其健康接口。`/integrated/` 是 API 基址。手机中的 `127.0.0.1` 指手机自身。
 
 本轮普通验收继续使用无交易绑定账户；真实开平仓、划转和撤保护单不作为安装测试步骤。
 

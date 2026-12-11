@@ -11,9 +11,9 @@ struct AppServer: Identifiable, Equatable, Sendable {
         name: "本地开发",
         url: URL(string: "http://127.0.0.1:8787/")!
     )
-    static let seoul = AppServer(
+    static let tokyo = AppServer(
         name: "整合服务器",
-        url: URL(string: "https://47.80.22.243/integrated/")!
+        url: URL(string: "https://8.216.45.0/integrated/")!
     )
 }
 
@@ -25,7 +25,7 @@ struct ServerSelectionStore {
 
     var servers: [AppServer] {
 #if DEBUG
-        let publicServers = [AppServer.seoul, .original]
+        let publicServers = [AppServer.tokyo, .original]
         if publicServers.contains(where: { $0.url == configuredURL }) {
             return publicServers
         }

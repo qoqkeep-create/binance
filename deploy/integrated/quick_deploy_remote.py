@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Remote half of quick_deploy.py; runs on 47.80.22.243 (Seoul)."""
+"""Remote half of quick_deploy.py; runs on 8.216.45.0 (Tokyo)."""
 
 from __future__ import annotations
 
@@ -181,14 +181,14 @@ def main() -> int:
             image = f"tradetools-integrated:{release_name}"
             with log_path.open("w") as log:
                 if subprocess.run(["docker", "image", "inspect", image], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 0:
-                    print(f"47.80.22.243（首尔服务器）：构建 {image}", flush=True)
+                    print(f"8.216.45.0（东京服务器）：构建 {image}", flush=True)
                     command([
                         "docker", "build", "--cache-from", old_tag,
                         "-f", str(release / "deploy/integrated/Dockerfile"),
                         "-t", image, str(release),
                     ], output=log)
                 else:
-                    print(f"47.80.22.243（首尔服务器）：复用已有镜像 {image}", flush=True)
+                    print(f"8.216.45.0（东京服务器）：复用已有镜像 {image}", flush=True)
                 command(compose(files) + ["config", "--quiet"], env=env, output=log)
                 checks = compose(files) + [
                     "run", "--rm", "--no-deps", "-e", "RUN_SCHEDULER_IN_WEB=false",
@@ -198,7 +198,7 @@ def main() -> int:
                     "python manage.py migrate --check",
                 ]
                 command(checks, env=env, output=log)
-                print("47.80.22.243（首尔服务器）：切换交易、行情和信号应用容器", flush=True)
+                print("8.216.45.0（东京服务器）：切换交易、行情和信号应用容器", flush=True)
                 changed = True
                 command(["docker", "stop", "--time", "120", "tradetools-integrated-worker-1", "tradetools-integrated-scheduler-1"], output=log)
                 command(compose(files) + ["up", "-d", "--no-deps", "--no-build", "--pull", "never", "--wait", "--wait-timeout", "180", *SERVICES], env=env, output=log)
@@ -214,7 +214,7 @@ def main() -> int:
                         raise SystemExit(f"基础设施容器被替换：{service}")
                 health = subprocess.check_output([
                     "curl", "--fail", "--silent", "--show-error", "--max-time", "20",
-                    "https://47.80.22.243/integrated/v1/health",
+                    "https://8.216.45.0/integrated/v1/health",
                 ], text=True)
                 next_link = ROOT / "current.quick-next"
                 if next_link.exists() or next_link.is_symlink():
@@ -224,7 +224,7 @@ def main() -> int:
                 activated = True
 
             result = {
-                "target": "47.80.22.243（首尔服务器）",
+                "target": "8.216.45.0（东京服务器）",
                 "release": release_name,
                 "sourceCommit": metadata["sourceCommit"],
                 "deployedAtUTC": datetime.now(timezone.utc).isoformat(),
@@ -238,7 +238,7 @@ def main() -> int:
             print(json.dumps(result, ensure_ascii=False), flush=True)
         except BaseException:
             if changed and not activated:
-                print("47.80.22.243（首尔服务器）：新服务未就绪，恢复旧应用容器；不恢复数据库", flush=True)
+                print("8.216.45.0（东京服务器）：新服务未就绪，恢复旧应用容器；不恢复数据库", flush=True)
                 with log_path.open("a") as log:
                     added = [service for service in SERVICES if service not in old_apps]
                     if added:

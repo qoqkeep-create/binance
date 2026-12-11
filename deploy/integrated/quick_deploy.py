@@ -19,8 +19,8 @@ import tempfile
 from pathlib import Path, PurePosixPath
 
 
-DEFAULT_HOST = "root@47.80.22.243"
-DEFAULT_SSH_KEY = "/Users/apple/.ssh/trade_tool_seoul_ed25519"
+DEFAULT_HOST = "root@8.216.45.0"
+DEFAULT_SSH_KEY = str(Path.home() / ".ssh" / "trade_tool_tokyo_ed25519")
 DEFAULT_REMOTE_ROOT = "/opt/trade-tools-integrated"
 INCLUDED_PATHS = (
     "server",
@@ -105,7 +105,7 @@ def ssh_command(host: str, key: str, *command: str) -> list[str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="快速发布整合版服务端，不备份数据库")
-    parser.add_argument("--host", default=DEFAULT_HOST, help="SSH 目标，默认首尔服务器")
+    parser.add_argument("--host", default=DEFAULT_HOST, help="SSH 目标，默认东京服务器")
     parser.add_argument("--ssh-key", default=DEFAULT_SSH_KEY)
     parser.add_argument("--remote-root", default=DEFAULT_REMOTE_ROOT)
     parser.add_argument("--dry-run", action="store_true", help="只生成归档和命令，不连接服务器")

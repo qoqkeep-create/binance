@@ -15,7 +15,8 @@ from django.db.models import OuterRef, Q, Subquery
 from market_stream.catalog import published_universe
 from market_stream.models import MarketCandle, MarketSymbol
 from signal_engine import ema
-from signal_engine.constants import REVERSAL_BACKGROUND, REVERSAL_INTERVAL, REVERSAL_TYPE, TRIGGER_INTERVALS, WARMUP_BARS
+from signal_engine.constants import (ENTRY_SIGNAL_RETENTION_MS, REVERSAL_BACKGROUND, REVERSAL_INTERVAL,
+                                     REVERSAL_TYPE, TRIGGER_INTERVALS, WARMUP_BARS)
 from signal_engine.models import (PatternHistoryRun, PatternHistorySeries, PatternHistorySignal,
                                   PatternMonitoringStart, PatternScanState, PatternSignal)
 from signal_engine.first_touch import ALTERNATE_INTERVALS, FirstTouchDetector, RULE_VERSION, SIGNAL_TYPE
@@ -202,7 +203,8 @@ def advance_symbol(symbol, interval, *, now_ms=None, live_since=None, observing_
                 snapshots["next"] = {"from": stamp, "state": detector.to_state()}
                 snapshot_changed = True
             hit = detector.feed(row, now_ms=now_ms)
-            if hit and hit["trigger_time"] >= observing_since and (fresh or recovering_gap):
+            if (hit and hit["trigger_time"] >= max(observing_since, now_ms - ENTRY_SIGNAL_RETENTION_MS)
+                    and (fresh or recovering_gap)):
                 if not fresh and PatternSignal.objects.filter(**identity, trigger_open_time=stamp).exists():
                     continue
                 _, inserted = PatternSignal.objects.update_or_create(

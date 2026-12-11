@@ -58,6 +58,15 @@ def _purge_retention_job():
         logger.error("每日保留窗口清理失败: %s", safe_error_summary(e))
 
 
+@_with_database_connections
+def _purge_entry_signals_job():
+    from signal_engine.retention import purge_expired_entry_signals
+
+    counts = purge_expired_entry_signals()
+    if any(counts.values()):
+        logger.info("入场信号保留窗口清理完成 %s", counts)
+
+
 class SignalJobs:
     def __init__(self):
         from signal_engine.scan import LiveScanner
@@ -119,6 +128,11 @@ def start_scheduler():
         next_run_time=now + timedelta(seconds=15),
         max_instances=1,
         coalesce=True,
+    )
+    _scheduler.add_job(
+        _purge_entry_signals_job, trigger=IntervalTrigger(hours=1),
+        id="purge_entry_signals", next_run_time=now + timedelta(minutes=2),
+        max_instances=1, coalesce=True,
     )
     if not settings.SHARED_SIGNAL_ENGINE:
         _scheduler.add_job(

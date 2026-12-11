@@ -29,7 +29,7 @@ final class ServerSwitchingTests: XCTestCase {
         let store = selectionStore()
         XCTAssertEqual(store.current, .original)
         store.save(.seoul)
-        XCTAssertEqual(selectionStore().current, .seoul)
+        XCTAssertEqual(selectionStore().current, .tokyo)
         defaults.set("https://unknown.example", forKey: ServerSelectionStore.storageKey)
         XCTAssertEqual(selectionStore().current, .original)
     }
@@ -38,10 +38,10 @@ final class ServerSwitchingTests: XCTestCase {
     func testSuccessfulSwitchRebuildsContainerAndPersistsTarget() async throws {
         let runtime = makeRuntime(probe: StubProbe())
         let previous = runtime.container
-        try await runtime.switchServer(to: .seoul)
+        try await runtime.switchServer(to: .tokyo)
         XCTAssertFalse(runtime.container === previous)
-        XCTAssertEqual(runtime.container.baseURL, AppServer.seoul.url)
-        XCTAssertEqual(selectionStore().current, .seoul)
+        XCTAssertEqual(runtime.container.baseURL, AppServer.tokyo.url)
+        XCTAssertEqual(selectionStore().current, .tokyo)
         XCTAssertFalse(runtime.isSwitching)
         runtime.container.prepareForServerChange()
     }
@@ -51,7 +51,7 @@ final class ServerSwitchingTests: XCTestCase {
         let runtime = makeRuntime(probe: StubProbe(error: URLError(.cannotConnectToHost)))
         let previous = runtime.container
         do {
-            try await runtime.switchServer(to: .seoul)
+            try await runtime.switchServer(to: .tokyo)
             XCTFail("An unreachable server must not be selected")
         } catch {}
         XCTAssertTrue(runtime.container === previous)
@@ -64,7 +64,7 @@ final class ServerSwitchingTests: XCTestCase {
     func testCancelledSwitchDoesNotPersistOrRebuildContainer() async {
         let runtime = makeRuntime(probe: StubProbe(delay: true))
         let previous = runtime.container
-        let task = Task { try await runtime.switchServer(to: .seoul) }
+        let task = Task { try await runtime.switchServer(to: .tokyo) }
         await Task.yield()
         task.cancel()
         do {

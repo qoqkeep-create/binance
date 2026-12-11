@@ -1,11 +1,12 @@
 """Read-only, stable pagination over already committed historical hits."""
 
+import time
 from hashlib import sha256
 
 from django.core import signing
 from django.db.models import Q
 
-from signal_engine.constants import REVERSAL_INTERVAL, REVERSAL_TYPE, SIGNAL_INTERVALS
+from signal_engine.constants import ENTRY_SIGNAL_RETENTION_MS, REVERSAL_INTERVAL, REVERSAL_TYPE, SIGNAL_INTERVALS
 from signal_engine.models import PatternHistoryRun, PatternHistorySignal
 from signal_engine.patterns import rule_for_interval
 
@@ -26,11 +27,19 @@ def archive_page(*, symbol, interval, direction, cursor, limit, signal_type=None
         if cursor:
             raise ValueError("历史任务已切换，请重新加载")
         return {"items": [], "next_cursor": None, "progress": progress}
-    for field in ("total_series", "completed_series", "data_series", "processed_bars", "matched_signals",
+    for field in ("total_series", "completed_series", "data_series", "processed_bars",
                   "covered_from_ms", "covered_to_ms", "window_from_ms", "window_to_ms"):
         progress[field] = getattr(run, field)
-    progress["status"] = "completed" if run.completed_series == run.total_series else "running"
-    query = PatternHistorySignal.objects.filter(run=run)
+    cutoff = int(time.time() * 1000) - ENTRY_SIGNAL_RETENTION_MS
+    aged_out = run.window_to_ms <= cutoff
+    progress["status"] = "completed" if aged_out or run.completed_series == run.total_series else "running"
+    progress["window_from_ms"] = min(run.window_to_ms, max(run.window_from_ms, cutoff))
+    if run.covered_to_ms is None or run.covered_to_ms < cutoff:
+        progress["covered_from_ms"] = progress["covered_to_ms"] = None
+    elif run.covered_from_ms is not None:
+        progress["covered_from_ms"] = max(run.covered_from_ms, cutoff)
+    query = PatternHistorySignal.objects.filter(run=run, trigger_time__gte=cutoff)
+    progress["matched_signals"] = query.count()
     if rule_type != REVERSAL_TYPE:
         query = query.filter(interval__in=SIGNAL_INTERVALS)
     filters = [run.pk, symbol, interval, direction]
@@ -54,7 +63,7 @@ def archive_page(*, symbol, interval, direction, cursor, limit, signal_type=None
     else:
         # New matches can be older than the last item returned. Freeze membership
         # for this browsing session so every matching hit can be paged exactly once.
-        highest_id = PatternHistorySignal.objects.filter(run=run).order_by("-pk").values_list("pk", flat=True).first() or 0
+        highest_id = query.order_by("-pk").values_list("pk", flat=True).first() or 0
     rows = list(query.filter(pk__lte=highest_id).order_by("-trigger_time", "-pk")
                 .values_list("pk", "trigger_time", "payload")[:limit + 1])
     next_cursor = None

@@ -1,7 +1,7 @@
 import { DataValue, ApiError, unwrap } from './Json';
 import type { Transport, Vault, HttpResponse, HttpRequest } from './Ports';
 
-export const DEFAULT_API = 'https://47.80.22.243/integrated/';
+export const DEFAULT_API = 'https://8.216.45.0/integrated/';
 
 export function normalizeOrigin(value: string): string {
   const text = value.trim().replace(/\/+$/, '') + '/';

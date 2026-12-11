@@ -1,5 +1,7 @@
 # TradeTools-Binance-iOS Agent 交接手册
 
+> 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
+
 > 用途：给接手本项目的 Agent、开发者和发布人员提供一份可执行的全局地图。
 >
 > 更新时间：2026-11-13（北京时间）
@@ -21,7 +23,7 @@
 | `0ab6f9f` | 新增独立 `experiences` Django 应用、交易经验页面、计划图片处理和阿里云 OSS 签名上传代码 |
 | `d241a39` | 记录交易经验及 OSS 图片上传发布结果 |
 
-线上整合环境目标是 **47.80.22.243（首尔服务器）**。最近一次交易经验版本的后端 release、静态页面和验证事实如下：
+东京生产目标为 **8.216.45.0（东京服务器）**。下表保留此前交易经验版本的发布证据：
 
 | 项目 | 当前事实 |
 | --- | --- |
@@ -47,7 +49,7 @@
 4. [`docs/architecture.md`](architecture.md)：运行单元、模块责任、用户和账户身份。
 5. [`docs/configuration.md`](configuration.md)：配置入口、环境变量和安全边界。
 6. [`docs/development.md`](development.md)：本地安装、后端/iOS/Harmony 验证命令和已完成测试。
-7. [`docs/operations.md`](operations.md)：47.80.22.243（首尔服务器）的发布、备份、回滚和最近状态。文件顶部的最新日期记录优先于较早历史段落。
+7. [`docs/operations.md`](operations.md)：8.216.45.0（东京服务器）的发布、备份、回滚和最近状态。文件顶部的最新日期记录优先于较早历史段落。
 8. 按任务补读：
    - 交易、订单、UNKNOWN、保护单：[`docs/trading-safety.md`](trading-safety.md)
    - 资金、归集、保证金率、结算：[`docs/capital-and-transfers.md`](capital-and-transfers.md)
@@ -95,7 +97,7 @@
 ### 3.3 凭证
 
 - AccessKey、SecretKey、JWT secret、数据库密码、MySQL root 密码、APNs `.p8`、Echobell URL、QA 密码和真实账户资料不能进入源码、文档、前端、截图、命令历史或普通日志。
-- 生产环境真实配置只放 **47.80.22.243（首尔服务器）** 的受限文件 `/opt/trade-tools-integrated/server.env`（权限应为 0600）及 `/opt/trade-tools-integrated/secrets/` 下的只读密钥文件。
+- 生产环境真实配置只放 **8.216.45.0（东京服务器）** 的受限文件 `/opt/trade-tools-integrated/server.env`（权限应为 0600）及 `/opt/trade-tools-integrated/secrets/` 下的只读密钥文件。
 - 交易计划 OSS 使用受限 RAM 子账号。浏览器只能拿到短期签名 PUT URL，不能拿到 AccessKey Secret。
 - 如需获得凭证或人工操作第三方控制台，应使用项目规定的受限凭证流程；不要在文档中要求下一位 Agent 把密钥贴到聊天里。
 
@@ -174,11 +176,11 @@ Compose 还包括 `mysql` 128 MiB InnoDB buffer pool、1 GiB 内存限制、Redi
 
 ### 5.3 入口与路径
 
-- 服务器公网 API 基址：`https://47.80.22.243/integrated/`。
+- 生产 API 基址为 `https://8.216.45.0/integrated/`。
 - API 内部健康路径：`/v1/health`，公网完整路径为 `/integrated/v1/health`。
 - HTTP 业务接口通常位于 `/api/...` 或 `/v1/...`。
 - 鉴权 WSS：公网 `/integrated/ws/v1`，内部由 ASGI/API 提供。
-- 计划页：`https://47.80.22.243/plan/`，由 Nginx 指向独立静态目录。
+- 计划页为 `https://8.216.45.0/plan/`，由 Nginx 指向独立静态目录。
 - Nginx 路由和 HTTPS 证书属于服务器配置，不要因为静态页面改动就重启交易容器。
 
 API、market 和客户端的公共事件协议要成套发布。不能只更新 API 或只更新 market，然后让旧客户端继续发送未知频道。
@@ -335,7 +337,7 @@ WSS 连接通过 Bearer JWT 和 `X-Trading-Mode` 建立。事件按用户和模�
 
 ### 11.2 环境变量
 
-模板在 `deploy/integrated/server.env.example`，实际值只放 **47.80.22.243（首尔服务器）** 的受限 `server.env`：
+模板在 `deploy/integrated/server.env.example`，实际值只放 **8.216.45.0（东京服务器）** 的受限 `server.env`：
 
 ```dotenv
 OSS_ENDPOINT=https://oss-cn-<region>.aliyuncs.com
@@ -506,7 +508,7 @@ node --check frontend/trade-plan-web/app.js
 
 ### 18.2 服务器发布
 
-服务器：**47.80.22.243（首尔服务器）**。关键路径：
+服务器：**8.216.45.0（东京服务器）**。关键路径：
 
 ```text
 /opt/trade-tools-integrated/server.env       # 受限生产环境
@@ -544,9 +546,9 @@ docker compose ... up -d --no-build api market worker scheduler
 至少验证：
 
 ```bash
-curl --fail https://47.80.22.243/integrated/v1/health
+curl --fail https://8.216.45.0/integrated/v1/health
 docker compose ... --profile pro ps
-curl --fail https://47.80.22.243/plan/
+curl --fail https://8.216.45.0/plan/
 ```
 
 再按改动范围检查登录/refresh、认证失败、经验 API 401/CRUD、页面关键标记、WSS ready/ack/ping/pong、market ticker/历史、scheduler/worker 状态。健康检查为 true 只能证明数据库、migration 和 scheduler 基本可用，不证明历史补全、通知自然触发、OSS 实际 PUT 或真实交易。
@@ -656,7 +658,7 @@ curl --fail https://47.80.22.243/plan/
 ### 发布后（仅用户明确授权时）
 
 - [ ] 记录 commit、release 目录、数据库备份大小/哈希和 migration。
-- [ ] 在 **47.80.22.243（首尔服务器）** 先做 health、容器和只读状态检查。
+- [ ] 在 **8.216.45.0（东京服务器）** 先做 health、容器和只读状态检查。
 - [ ] 迁移兼容性已评估；不使用 volume prune，不执行真实交易测试。
 - [ ] API/market/worker/scheduler 同源切换，Nginx 改动先 `nginx -t`。
 - [ ] 验证 health、auth、WSS、行情、经验接口和 `/plan/` 页面。

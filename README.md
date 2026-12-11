@@ -21,7 +21,7 @@ TradeTools-Binance-iOS/
 
 `.integration-runtime/`、`.build/`、虚拟环境、客户端本地构建和 IDE 用户状态属于忽略的本地材料；凭证与签名不进入 Git。
 
-打开 `frontend/ios-app/TradeTool.xcodeproj`，日常运行选择 `TradeTool`，归档选择 `TradeTool Release`。独立 Bundle ID 为 `com.waibao2025.trade.integrated`，默认连接 47.80.22.243（首尔服务器），API 为 `https://47.80.22.243/integrated/`。
+打开 `frontend/ios-app/TradeTool.xcodeproj`，日常运行选择 `TradeTool`，归档选择 `TradeTool Release`。独立 Bundle ID 为 `com.waibao2025.trade.integrated`，默认连接 8.216.45.0（东京服务器），API 为 `https://8.216.45.0/integrated/`。
 
 在本项目根目录直接使用普通 `git status`、`git diff` 等命令；沿用现有 GitHub 仓库与 `codex/integrated-ios` 分支，交付流程见 [运维](docs/operations.md#github-源码交付)。2026-11-10 已从旧嵌套目录搬迁，历史路径及 Git 参数见 [迁移索引](docs/sources.md#本地目录独立2026-11-10)。Codex、Xcode、DevEco 应打开新根目录下的工程。
 

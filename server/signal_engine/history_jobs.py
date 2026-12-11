@@ -1,4 +1,4 @@
-"""Bounded, restartable replay of the locally stored year preceding live activation."""
+"""Bounded, restartable replay of recent candles preceding live activation."""
 
 import logging
 import time
@@ -8,7 +8,7 @@ from django.db import connections, transaction
 from django.db.models import F
 
 from signal_engine import ema
-from signal_engine.constants import REVERSAL_INTERVAL
+from signal_engine.constants import ENTRY_SIGNAL_RETENTION_DAYS, ENTRY_SIGNAL_RETENTION_MS, REVERSAL_INTERVAL
 from signal_engine.models import PatternHistoryRun, PatternHistorySeries, PatternHistorySignal, PatternMonitoringStart
 from signal_engine.patterns import ROW_FIELDS, _closed_candles, _warmup, prepare_detector, rule_for_interval
 
@@ -23,10 +23,11 @@ def _start_run(monitor, interval):
         return False  # The catalog can be cold on startup. Try again when it is available.
     intervals = (interval,) if interval == REVERSAL_INTERVAL else ema.INTERVALS
     from market_stream.service import RETENTION_DAYS
-    days = RETENTION_DAYS[interval] if interval == REVERSAL_INTERVAL else ema.HISTORY_DAYS
+    available_days = RETENTION_DAYS[interval] if interval == REVERSAL_INTERVAL else ema.HISTORY_DAYS
+    archive_days = min(available_days, ENTRY_SIGNAL_RETENTION_DAYS)
     with transaction.atomic():
         run, created = PatternHistoryRun.objects.get_or_create(monitor=monitor, defaults={
-            "window_from_ms": monitor.started_at_ms - days * 86_400_000,
+            "window_from_ms": monitor.started_at_ms - archive_days * 86_400_000,
             "window_to_ms": monitor.started_at_ms,
             "total_series": len(symbols) * len(intervals),
         })
@@ -59,6 +60,7 @@ def run_history_step(interval=None):
         # Lock only the archive; live checkpoints and candle writers are independent.
         run = PatternHistoryRun.objects.select_for_update().filter(
             pk=run["pk"], completed_series__lt=F("total_series"), next_step_ms__lte=now_ms,
+            window_to_ms__gt=now_ms - ENTRY_SIGNAL_RETENTION_MS,
         ).first()
         if run is None:
             return False
@@ -133,10 +135,11 @@ def _replay_page(run, series):
     rows = _ascending_page(closed, series, run, lower, limit)
     if rows:
         prepare_detector(detector, rows)
+        cutoff = int(time.time() * 1000) - ENTRY_SIGNAL_RETENTION_MS
         hits = []
         for row in rows:
             hit = detector.feed(row, now_ms=run.window_to_ms)
-            if hit is not None:
+            if hit is not None and hit["trigger_time"] >= cutoff:
                 hits.append(PatternHistorySignal(run=run, symbol=series.symbol, interval=series.interval,
                                                 direction=hit["direction"], trigger_time=hit["trigger_time"], payload=hit))
         # Unique hits and their cursor commit together. A failed transaction retries the same page.

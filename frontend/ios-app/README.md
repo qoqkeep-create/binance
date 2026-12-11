@@ -13,7 +13,7 @@
 
 工程位于独立项目的 `frontend/ios-app/`，相对项目根目录的构建及许可证路径随根目录整体搬迁仍有效。
 
-Debug、Debug-Seoul、Release 默认连接 47.80.22.243（首尔服务器），API 均为 `https://47.80.22.243/integrated/`。登录页及我的页面提供服务器设置；本地开发使用独立 ASGI 服务。手机的回环地址不能访问 Mac。
+Debug、Debug-Seoul、Release 默认连接 8.216.45.0（东京服务器），API 均为 `https://8.216.45.0/integrated/`。登录页及我的页面提供服务器设置；本地开发使用独立 ASGI 服务。手机的回环地址不能访问 Mac。
 
 `Features/USDT/` 是整合后的业务页面，`Dashboard/`、`Chart/`、`ChartEngine/` 为行情与图表；`Core/` 包含共享模型、网络、Keychain 与样式。旧 Java 专属页面和 LAN Scheme 已删除。
 

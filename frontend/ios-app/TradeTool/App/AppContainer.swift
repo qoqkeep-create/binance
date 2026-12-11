@@ -577,9 +577,9 @@ enum AppEnvironment {
 
     private static var fallbackURLString: String {
         #if DEBUG
-        return "https://47.80.22.243/integrated/"
+        return "https://8.216.45.0/integrated/"
         #else
-        return "https://47.80.22.243/integrated/"
+        return "https://8.216.45.0/integrated/"
         #endif
     }
 

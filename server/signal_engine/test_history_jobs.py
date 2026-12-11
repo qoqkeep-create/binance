@@ -10,7 +10,7 @@ from django.test import TestCase, override_settings
 
 from market_stream.models import MarketCandle
 from signal_engine import ema, history_jobs, patterns
-from signal_engine.constants import NOTIFICATION_WINDOW_MS
+from signal_engine.constants import ENTRY_SIGNAL_RETENTION_DAYS, ENTRY_SIGNAL_RETENTION_MS, NOTIFICATION_WINDOW_MS
 from signal_engine.first_touch import RULE_VERSION, SIGNAL_TYPE
 from signal_engine.models import (PatternHistoryRun, PatternHistorySeries, PatternHistorySignal,
                                   PatternMonitoringStart, PatternScanState, PatternSignal)
@@ -380,7 +380,7 @@ class HistoricalReplayTests(TestCase):
         self.assertTrue(all("FORCE INDEX (market_candle_identity)" in sql and symbol in params
                             for sql, params in queries))
 
-    def test_real_btc_hourly_archive_matches_every_field_of_the_manual_long_and_short_hits(self):
+    def test_real_btc_hourly_archive_matches_every_retained_field_of_manual_hits(self):
         path = Path(__file__).with_name("fixtures") / "japan-btcusdt-1h-20261019.json.gz"
         rows = json.loads(gzip.decompress(path.read_bytes()))["rows"]
         self.boundary = rows[-1][5] + 1
@@ -390,14 +390,17 @@ class HistoricalReplayTests(TestCase):
         ], batch_size=200)
         self.activate()
         self.clock.return_value = self.boundary / 1000
-        expected = patterns.history_scan("BTCUSDT", "1h")
-        self.assertEqual(len(expected), 32)
-        self.assertEqual({r["direction"] for r in expected}, {"long", "short"})
+        long_history = patterns.history_scan("BTCUSDT", "1h")
+        self.assertEqual(len(long_history), 32)
+        self.assertEqual({r["direction"] for r in long_history}, {"long", "short"})
         with patch.object(history_jobs, "PAGE_BARS", 97):
             self.finish()
+        retained = patterns.history_scan("BTCUSDT", "1h", days=ENTRY_SIGNAL_RETENTION_DAYS)
         archived = self.api(symbol="BTCUSDT", interval="1h")
-        self.assertEqual(archived["progress"]["processed_bars"], len(rows))
-        self.assertEqual(archived["items"], expected)
+        expected_bars = len([r for r in rows if r[-1] >= self.boundary - ENTRY_SIGNAL_RETENTION_MS])
+        self.assertEqual(archived["progress"]["processed_bars"], expected_bars)
+        self.assertEqual(archived["items"], retained)
+        self.assertLess(len(retained), len(long_history))
         self.assertFalse(PatternSignal.objects.exists())
 
     def test_filtered_cursor_reads_a_stable_snapshot_and_rejects_changed_filters(self):

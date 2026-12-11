@@ -354,7 +354,8 @@ class PersistentPatternTests(TestCase):
         self.assertLessEqual(len(captured), 10)
         self.assertTrue(all(query["sql"].startswith("SELECT") for query in captured))
 
-    def test_scan_restricts_existing_monitor_to_fifty_without_resetting_entry_times(self):
+    def test_scan_restricts_existing_monitor_to_universe_without_resetting_entry_times(self):
+        from market_stream.catalog import BUSINESS_UNIVERSE_LIMIT
         from market_stream.test_fixtures import publish_fixture_universe
         from signal_engine.scan import run_pattern_scan
 
@@ -363,7 +364,7 @@ class PersistentPatternTests(TestCase):
         PatternMonitoringStart.objects.update(symbol_starts={s: n for n, s in enumerate(symbols)})
         with patch("signal_engine.patterns.scan_interval", return_value=0) as scan:
             run_pattern_scan()
-        expected = {s: n for n, s in enumerate(symbols[:50])}
+        expected = {s: n for n, s in enumerate(symbols[:BUSINESS_UNIVERSE_LIMIT])}
         self.assertEqual(PatternMonitoringStart.objects.get().symbol_starts, expected)
         self.assertTrue(scan.called)
         for call in scan.call_args_list:
@@ -372,11 +373,12 @@ class PersistentPatternTests(TestCase):
     def test_four_current_intervals_skip_market_history_and_event_payloads(self):
         from django.db import connection
         from django.test.utils import CaptureQueriesContext
+        from market_stream.catalog import BUSINESS_UNIVERSE_LIMIT
         from market_stream.test_fixtures import publish_fixture_universe
         from signal_engine import ema
         from signal_engine.scan import run_pattern_scan
         now = self.now
-        symbols = ["BTCUSDT", *(f"COIN{n}USDT" for n in range(49))]
+        symbols = ["BTCUSDT", *(f"COIN{n}USDT" for n in range(BUSINESS_UNIVERSE_LIMIT - 1))]
         publish_fixture_universe(*symbols)
         PatternMonitoringStart.objects.update(symbol_starts={s: 0 for s in symbols})
         PatternScanState.objects.bulk_create([
