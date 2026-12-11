@@ -8,13 +8,15 @@ Release 源码固定使用 `https://ba.wow211.com/integrated/` 作为 HTTPS 基�
 
 本地通用 iOS Release 无签名构建通过，产物 `Info.plist` 的 `API_BASE_URL` 已核对为生产域名。线上域名 HTTPS 健康检查及鉴权 WSS ping／pong 均通过。
 
-Build 97 的持仓测试仍在监听页面已经停用的全局刷新通知，现已改为检查实际行情发布。Build 98 的测试仍在引用已删除的 `.seoul`，现已引用 `.tokyo`。Build 99 的测试、归档及工作流总状态成功，黄色三角来自下拉刷新测试通过字符串构造 `Selector` 的编译警告。域名版改用编译器校验的 `#selector` 引用实际手势处理函数。
+Build 97 的持仓测试仍要求行情经父对象发布，现已改为检查持仓页面订阅的行情发布。Build 98 的测试仍在引用已删除的 `.seoul`，现已引用 `.tokyo`。Build 99 的测试、归档及内测分发均成功，黄色三角来自下拉刷新测试通过字符串构造 `Selector` 的编译警告。域名版改用编译器校验的 `#selector` 引用实际手势处理函数。本地持仓、服务器切换与下拉刷新共 40 项测试通过。
+
+域名版提交 `e68ab85` 已推送至 `codex/integrated-ios`。[Xcode Cloud Build 100](https://appstoreconnect.apple.com/teams/a1d39eb0-e706-4568-ae9b-edba97561247/apps/6829222305/ci/builds/bc1eacb3-0f4b-4087-b654-a2118b9daa32) 的云端测试 525 项通过，Test 与 Archive 均为零错误、零警告。20:30（北京时间）工作流成功，Xcode 内的 TestFlight Internal Testing 已确认完成。
 
 ## 东京直连版 TestFlight（2026-12-11）
 
 `f7026e1` 已推送 `codex/integrated-ios` 并触发既有 `iOS TestFlight` 工作流。首轮云端测试报出旧服务器常量引用，已更正。后续修正持仓测试以观察界面实际订阅的行情发布。最终同源版本的本地模拟器 525 项测试通过，通用 iOS Release 无签名构建通过。产物 `Info.plist` 的 `API_BASE_URL` 为 `https://8.216.45.0/integrated/`。
 
-HTTPS 与行情 WSS 均直连 8.216.45.0（东京服务器），服务器地址变更后重新登录。20:12（北京时间）GitHub 回传 `iOS TestFlight` 工作流成功，Test 与 Archive 均通过。工作流沿用内部测试组自动分发配置。内测组显示的构建号和手机安装尚未直接核对。详情见 [Xcode Cloud 构建](https://appstoreconnect.apple.com/teams/a1d39eb0-e706-4568-ae9b-edba97561247/apps/6829222305/ci/builds/7bb56377-a7dc-4fa5-b1cc-443702351431)。
+HTTPS 与行情 WSS 均直连 8.216.45.0（东京服务器），服务器地址变更后重新登录。20:12（北京时间）GitHub 回传 `iOS TestFlight` 工作流成功。Xcode 中 Build 99 的云端测试 525 项通过，归档与 TestFlight Internal Testing 均已成功。详情见 [Xcode Cloud Build 99](https://appstoreconnect.apple.com/teams/a1d39eb0-e706-4568-ae9b-edba97561247/apps/6829222305/ci/builds/7bb56377-a7dc-4fa5-b1cc-443702351431)。
 
 ## Xcode Cloud Build 81 测试阻塞（2026-12-05）
 
