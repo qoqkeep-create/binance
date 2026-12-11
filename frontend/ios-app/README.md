@@ -15,6 +15,8 @@
 
 Debug、Debug-Seoul、Release 默认连接 8.216.45.0（东京服务器），API 均为 `https://8.216.45.0/integrated/`。登录页及我的页面提供服务器设置；本地开发使用独立 ASGI 服务。手机的回环地址不能访问 Mac。
 
+Release 的登录、行情、交易和信号 HTTPS 请求使用包内的 IP 基址，实时行情沿用同一地址连接 `wss://8.216.45.0/integrated/ws/v1`。业务连接无需解析 `ba.wow211.com`，也没有域名回退。系统远程推送使用 Apple APNs。登录会话按服务器地址存储，从旧 IP 更新后需重新登录一次。
+
 `Features/USDT/` 是整合后的业务页面，`Dashboard/`、`Chart/`、`ChartEngine/` 为行情与图表；`Core/` 包含共享模型、网络、Keychain 与样式。旧 Java 专属页面和 LAN Scheme 已删除。
 
 - [开发与 XCTest](../../docs/development.md)
