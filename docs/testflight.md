@@ -2,6 +2,12 @@
 
 > 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
 
+## 东京直连版 TestFlight（2026-12-11）
+
+`f7026e1` 已推送 `codex/integrated-ios` 并触发既有 `iOS TestFlight` 工作流。首轮云端测试报出旧服务器常量引用，已更正。后续修正持仓测试以观察界面实际订阅的行情发布。最终同源版本的本地模拟器 525 项测试通过，通用 iOS Release 无签名构建通过。产物 `Info.plist` 的 `API_BASE_URL` 为 `https://8.216.45.0/integrated/`。
+
+HTTPS 与行情 WSS 均直连 8.216.45.0（东京服务器），服务器地址变更后重新登录。20:12（北京时间）GitHub 回传 `iOS TestFlight` 工作流成功，Test 与 Archive 均通过。工作流沿用内部测试组自动分发配置。内测组显示的构建号和手机安装尚未直接核对。详情见 [Xcode Cloud 构建](https://appstoreconnect.apple.com/teams/a1d39eb0-e706-4568-ae9b-edba97561247/apps/6829222305/ci/builds/7bb56377-a7dc-4fa5-b1cc-443702351431)。
+
 ## Xcode Cloud Build 81 测试阻塞（2026-12-05）
 
 Build 81 的截图显示，iPhone 18 Pro 上的 iOS 27.1 `test-without-building` 返回 65。第三次尝试报告 487 项测试，其中 477 项通过，失败涉及行情缓存与序号缺口、持仓分页触控和下拉刷新。另有一条保存 `.xcresult` 的平台内部错误。此次修复留在本地，Cloud 测试、归档和 TestFlight 分发待新源码进入工作流后验证。参见[开发验证](development.md#ios-build-81)。
