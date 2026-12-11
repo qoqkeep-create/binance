@@ -28,7 +28,7 @@ final class ServerSwitchingTests: XCTestCase {
     func testSelectionPersistsAndRejectsUnknownSavedOrigin() {
         let store = selectionStore()
         XCTAssertEqual(store.current, .original)
-        store.save(.seoul)
+        store.save(.tokyo)
         XCTAssertEqual(selectionStore().current, .tokyo)
         defaults.set("https://unknown.example", forKey: ServerSelectionStore.storageKey)
         XCTAssertEqual(selectionStore().current, .original)
