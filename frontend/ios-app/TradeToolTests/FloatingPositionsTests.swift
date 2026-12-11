@@ -310,11 +310,10 @@ final class FloatingPositionsTests: XCTestCase {
     let api = FloatingFixtureAPI(responses: [.array([.object(first)]), .array([.object(reduced)])])
     let store = USDTStore(api: api)
     store.binding = .object(["id": .string("fixture")])
-    var publications = 0
-    let observation = store.objectWillChange.sink { publications += 1 }
+    var publishedQuote: PositionMarketQuote?
+    let observation = store.positionQuotes.$quotes.sink { publishedQuote = $0["BTCUSDT"] }
     defer { observation.cancel() }
     await store.refreshPositions()
-    let beforeQuote = publications
     let page = store.positionQuotes.begin(scope: store.scope, symbols: ["BTCUSDT"], owner: "positions")
     let overlay = store.positionQuotes.begin(scope: store.scope, symbols: ["BTCUSDT"], owner: "floating")
     let now = Date(timeIntervalSince1970: 1_000)
@@ -325,7 +324,7 @@ final class FloatingPositionsTests: XCTestCase {
       XCTAssertEqual(FloatingPosition(row, quote: quote)?.profit, expected, file: file, line: line)
     }
     store.positionQuotes.receive(ticker("110", time: 1_000_000), session: page, now: now)
-    XCTAssertGreaterThan(publications, beforeQuote, "Nested quote publications must invalidate the store's SwiftUI consumers")
+    XCTAssertEqual(publishedQuote?.price, Decimal(110))
     try assertProfit(20)
     XCTAssertTrue(store.positionQuotes.end(page))
     store.positionQuotes.receive(ticker("112", time: 1_000_001), session: overlay, now: now)

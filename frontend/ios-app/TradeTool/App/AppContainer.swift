@@ -570,17 +570,9 @@ enum AppEnvironment {
             }
         }
 
-        let fallbackURL = URL(string: fallbackURLString)!
+        let fallbackURL = AppServer.tokyo.url
         logResolvedURL(fallbackURL)
         return fallbackURL
-    }
-
-    private static var fallbackURLString: String {
-        #if DEBUG
-        return "https://8.216.45.0/integrated/"
-        #else
-        return "https://8.216.45.0/integrated/"
-        #endif
     }
 
     private static func logResolvedURL(_ url: URL) {
