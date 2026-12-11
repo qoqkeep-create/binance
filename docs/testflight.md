@@ -2,6 +2,14 @@
 
 > 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
 
+## iOS 正式构建改用域名（2026-12-11）
+
+Release 源码固定使用 `https://ba.wow211.com/integrated/` 作为 HTTPS 基址，实时行情使用同一域名的 WSS。域名当前解析到 8.216.45.0（东京服务器）。保留域名、有效 TLS 证书及接口兼容性时，后续更换服务器通过 DNS 切换。从下述固定 IP 的 TestFlight 构建迁移到域名需要安装新构建并重新登录一次。
+
+本地通用 iOS Release 无签名构建通过，产物 `Info.plist` 的 `API_BASE_URL` 已核对为生产域名。线上域名 HTTPS 健康检查及鉴权 WSS ping／pong 均通过。
+
+Build 97 的持仓测试仍在监听页面已经停用的全局刷新通知，现已改为检查实际行情发布。Build 98 的测试仍在引用已删除的 `.seoul`，现已引用 `.tokyo`。Build 99 的测试、归档及工作流总状态成功，黄色三角来自下拉刷新测试通过字符串构造 `Selector` 的编译警告。域名版改用编译器校验的 `#selector` 引用实际手势处理函数。
+
 ## 东京直连版 TestFlight（2026-12-11）
 
 `f7026e1` 已推送 `codex/integrated-ios` 并触发既有 `iOS TestFlight` 工作流。首轮云端测试报出旧服务器常量引用，已更正。后续修正持仓测试以观察界面实际订阅的行情发布。最终同源版本的本地模拟器 525 项测试通过，通用 iOS Release 无签名构建通过。产物 `Info.plist` 的 `API_BASE_URL` 为 `https://8.216.45.0/integrated/`。
@@ -89,7 +97,7 @@ GitHub 公开 check 与 combined status 确认该提交对应 [Xcode Cloud 运�
 | Team | `756Y5JKBUD` / GUANGDONG ZHANG；已在开发者后台核实 |
 | 签名 | Automatic；TestFlight 需要 Apple Developer Program 的有效分发签名 |
 | 手机系统 | 最低 iOS 17.0；当前目标设备族为 iPhone |
-| Release API | `https://8.216.45.0/integrated/` |
+| Release API（当前源码） | `https://ba.wow211.com/integrated/` |
 | APNs 环境 | Release 为 `production`；新 App ID 与描述文件需要匹配 Push Notifications capability |
 | 加密声明 | 现有 `ITSAppUsesNonExemptEncryption = NO`，表示不使用需声明的非豁免加密，不代表使用明文网络 |
 | 应用图标 | 已有 1024 图标，检查结果无 Alpha 通道 |
@@ -164,7 +172,7 @@ open frontend/ios-app/TradeTool.xcodeproj
 3. General → Identity：Version 现为 `1.0.1`，本地 Build 现为 `3`。Xcode Cloud 分发按下节自动编号，无需每次修改源码；本地手动上传仍需使用未占用且足够大的 Build，不能与云端编号冲突。
 4. 选择 `TradeTool Release` Scheme；Product → Scheme → Edit Scheme → Archive，确认 Build Configuration 为 `Release`。
 5. 顶部运行目的地选 Any iOS Device / Generic iOS Device（arm64）或可归档的 iPhone 设备。
-6. 核对 `Config/Release.xcconfig` 的生产地址为 `https://8.216.45.0/integrated/`。归档使用该地址，隔离 QA 使用单独的启动配置。
+6. 核对 `Config/Release.xcconfig` 的生产地址为 `https://ba.wow211.com/integrated/`。归档使用该地址，隔离 QA 使用单独的启动配置。
 7. 如需区别手机图标名称，可在本整合副本调整 Display Name 为 `TradeTools USDT`；当前名称为 `Trade Tool`。
 
 ## 5. 隐私清单与披露
@@ -326,7 +334,7 @@ Apple Account 用于 TestFlight 安装；应用邮箱 / 密码用于登录 Trade
 | 现阶段边界 | TestFlight 测试不自动把币安切为测试网；真实绑定由 8.216.45.0（东京服务器）连接 Binance 生产环境 |
 | 推送 | 2026-11-03 Python App APNs 链路已在 47.80.22.243（首尔服务器）限定上线，实际 production 设备已注册；首轮 TopicDisallowed 已通过用户明确允许后新增整合 topic 授权修复，15:44 三条测试均获苹果 200，用户确认全部收到，见 [通知实测](signals-and-notifications.md#普通通知真机测试2026-11-03)。本次系统通知送达通过，自然信号长稳及浮盈通知另验；前台 WSS 独立验证 |
 
-生产 API 入口见 [东京迁移](operations.md#东京生产迁移2026-12-11)。47.80.22.243（首尔服务器）的兼容反代已撤除。固定使用旧地址的 iOS 构建需修改服务器地址或安装新版。已使用 `ba.wow211.com` 的构建随 DNS 切换。新版源码默认地址为 `https://8.216.45.0/integrated/`，可用手机 Safari 检查其健康接口。`/integrated/` 是 API 基址。手机中的 `127.0.0.1` 指手机自身。
+生产 API 入口见 [东京迁移](operations.md#东京生产迁移2026-12-11)。47.80.22.243（首尔服务器）的兼容反代已撤除。固定使用旧地址的 iOS 构建需修改服务器地址或安装新版。以 `ba.wow211.com` 为基址的构建随 DNS 切换。可用手机 Safari 检查 `https://ba.wow211.com/integrated/v1/health`。`/integrated/` 是 API 基址。
 
 本轮普通验收继续使用无交易绑定账户；真实开平仓、划转和撤保护单不作为安装测试步骤。
 

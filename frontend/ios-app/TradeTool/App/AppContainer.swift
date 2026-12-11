@@ -570,7 +570,11 @@ enum AppEnvironment {
             }
         }
 
+        #if DEBUG
         let fallbackURL = AppServer.tokyo.url
+        #else
+        let fallbackURL = URL(string: "https://ba.wow211.com/integrated/")!
+        #endif
         logResolvedURL(fallbackURL)
         return fallbackURL
     }

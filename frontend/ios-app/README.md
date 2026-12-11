@@ -13,9 +13,9 @@
 
 工程位于独立项目的 `frontend/ios-app/`，相对项目根目录的构建及许可证路径随根目录整体搬迁仍有效。
 
-Debug、Debug-Seoul、Release 默认连接 8.216.45.0（东京服务器），API 均为 `https://8.216.45.0/integrated/`。登录页及我的页面提供服务器设置；本地开发使用独立 ASGI 服务。手机的回环地址不能访问 Mac。
+Release 源码默认使用 `https://ba.wow211.com/integrated/`，域名当前解析到 8.216.45.0（东京服务器）。Debug 和 Debug-Seoul 默认使用 `https://8.216.45.0/integrated/`，可在登录页及我的页面切换调试服务器。本地开发使用独立 ASGI 服务。
 
-Release 的登录、行情、交易和信号 HTTPS 请求使用包内的 IP 基址，实时行情沿用同一地址连接 `wss://8.216.45.0/integrated/ws/v1`。业务连接无需解析 `ba.wow211.com`，也没有域名回退。系统远程推送使用 Apple APNs。登录会话按服务器地址存储，从旧 IP 更新后需重新登录一次。
+Release 的登录、行情、交易和信号使用同一个 HTTPS 基址，实时行情使用 `wss://ba.wow211.com/integrated/ws/v1`。沿用域名、TLS 和接口时，迁移服务器通过更新 DNS 生效。登录会话按服务器地址存储，从固定 IP 切到域名时需重新登录一次。系统远程推送使用 Apple APNs。
 
 `Features/USDT/` 是整合后的业务页面，`Dashboard/`、`Chart/`、`ChartEngine/` 为行情与图表；`Core/` 包含共享模型、网络、Keychain 与样式。旧 Java 专属页面和 LAN Scheme 已删除。
 

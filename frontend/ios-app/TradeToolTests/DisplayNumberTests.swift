@@ -159,7 +159,7 @@ final class WebRefreshScrollViewTests: XCTestCase {
   private func releasePull(_ scroll: UIScrollView, distance: CGFloat, in host: UIView) {
     scroll.contentOffset.y = -scroll.adjustedContentInset.top - distance
     let pan = scroll.panGestureRecognizer
-    let action = Selector(("panChanged:"))
+    let action = #selector(WebRefreshScrollObserver.ObserverView.panChanged(_:))
     pan.state = .ended
     for view in descendants(host, UIView.self) where view.responds(to: action) {
       view.perform(action, with: pan)

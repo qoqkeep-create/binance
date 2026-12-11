@@ -390,7 +390,7 @@ struct WebRefreshInteraction {
 /// Observe the existing native scroll view without replacing its delegate or pan
 /// recognizer. The nearest non-paging scroll ancestor is the vertical list host;
 /// the horizontal position pager is skipped so its gestures never arm a refresh.
-private struct WebRefreshScrollObserver: UIViewRepresentable {
+struct WebRefreshScrollObserver: UIViewRepresentable {
   enum Event {
     case moved(distance: CGFloat, dragging: Bool)
     case released(distance: CGFloat)
@@ -455,7 +455,7 @@ private struct WebRefreshScrollObserver: UIViewRepresentable {
       max(0, -(scroll.contentOffset.y + scroll.adjustedContentInset.top))
     }
 
-    @objc private func panChanged(_ pan: UIPanGestureRecognizer) {
+    @objc func panChanged(_ pan: UIPanGestureRecognizer) {
       guard let scroll = scrollView else { return }
       switch pan.state {
       case .began, .changed: emit(.moved(distance: Self.distance(in: scroll), dragging: true))

@@ -24,7 +24,7 @@
 - 本地 Python 使用 [server/.env.example](../server/.env.example) 创建忽略的 `server/.env`。
 - 8.216.45.0（东京服务器）的配置保存在 `/opt/trade-tools-integrated/server.env`，发布目录通过链接读取；文件权限 600，保留现有值。
 - Compose 的 `--env-file` 用于变量替换，`env_file: ./server.env` 将配置注入 Python 容器。
-- iOS 使用 xcconfig 展开 `Info.plist` 的 `API_BASE_URL`；Debug、Debug-Seoul 与 Release 默认是 `https://8.216.45.0/integrated/`。运行时服务器选择可以覆盖默认值。
+- iOS 通过 xcconfig 展开 `Info.plist` 的 `API_BASE_URL`。Release 源码默认是 `https://ba.wow211.com/integrated/`。Debug 与 Debug-Seoul 默认是 `https://8.216.45.0/integrated/`，可通过调试服务器选项切换。
 
 ## Web 前端（2026-11-25）
 
