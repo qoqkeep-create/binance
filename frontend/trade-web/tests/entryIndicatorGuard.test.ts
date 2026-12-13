@@ -93,6 +93,10 @@ assertEqual(isEntryChecklistComplete(checklist), true, "5/5 checklist complete")
 
 assertEqual(formatStochRsi(null), "—", "format stoch null");
 assertEqual(formatStochRsi(56), "56.00", "format stoch 56");
+assertEqual(formatStochRsi(56.78, 1), "56.8", "chart overview rounds to one decimal");
+assertEqual(formatStochRsi(0, 1), "0.0", "zero is a valid reading");
+assertEqual(formatStochRsi(100, 1), "100.0", "maximum keeps its decimal");
+assertEqual(formatStochRsi(null, 1), "—", "missing reading has no decimal");
 assertEqual(formatMacdValue(null), "—", "format macd null");
 assertEqual(formatMacdValue(0.000045), "0.000045", "format macd small");
 

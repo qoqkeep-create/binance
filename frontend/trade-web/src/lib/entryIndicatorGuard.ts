@@ -164,8 +164,8 @@ export function extractEntryIndicators(candles: Candle[]): EntryIndicatorSnapsho
   return { stochRsi, macd, macdCross, macdZone };
 }
 
-export function formatStochRsi(value: number | null): string {
-  return value === null || !Number.isFinite(value) ? "—" : value.toFixed(2);
+export function formatStochRsi(value: number | null, digits: 1 | 2 = 2): string {
+  return value === null || !Number.isFinite(value) ? "—" : value.toFixed(digits);
 }
 
 export function formatMacdValue(value: number | null): string {

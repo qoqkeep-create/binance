@@ -30,7 +30,7 @@ export default memo(function StochOverview({ settings, dimmed }: { settings: Sto
       <tbody>{(["k", "d"] as const).map((key) => <tr key={key}>
         <th scope="row">%{key.toUpperCase()}</th>
         {readings.map((reading) => <td key={reading.period} data-zone={stochZone(reading[key])}>
-          {formatStochRsi(reading[key])}
+          {formatStochRsi(reading[key], 1)}
         </td>)}
       </tr>)}</tbody>
     </table>

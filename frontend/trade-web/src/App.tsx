@@ -247,7 +247,14 @@ function TerminalApp() {
   const selected = markets.all.find((row) => row.symbol === selectedSymbol);
   const priceMap = useMemo(() => Object.fromEntries(marketCatalog.all.filter((row) => row.lastPrice > 0).map((row) => [row.symbol, row.lastPrice])), [marketCatalog.all]);
   const selectedPrice = priceMap[selectedSymbol];
-  const selectedPercent = selectedPrice === undefined ? undefined : selected?.priceChangePercent;
+  const selectedPercent = selectedPrice !== undefined && Number.isFinite(selected?.priceChangePercent) ? selected?.priceChangePercent : undefined;
+  const priceText = formatPrice(selectedPrice);
+  const changeText = selectedPercent === undefined ? "—" : formatDelta(selectedPercent);
+  const changeTone = selectedPercent === undefined ? "" : selectedPercent >= 0 ? "positive" : "negative";
+  const symbolQuote = <>
+    <span className="kline-price">{priceText}</span>
+    <span className="kline-change"><small>24h</small><span className={changeTone}>{changeText}</span></span>
+  </>;
   const selectedPointChange = selectedPrice !== undefined && selectedPercent !== undefined && selectedPercent > -100
     ? selectedPrice * selectedPercent / (100 + selectedPercent) : undefined;
   const panelVisible = !!selectedSymbol && (showInsightPanel || showAssistant);
@@ -465,7 +472,7 @@ function TerminalApp() {
           </>}
         </aside>
         <main className="chart-workspace" ref={wsRef}>
-          <div className="chart-underlay" inert={showAssistant || undefined}><ErrorBoundary label="K 线图表"><KlineChart symbol={selectedSymbol} showStochOverview tradeContextVisible={activeNav === "行情"} tradeRevision={tradeRevision} markers={signalMarkers} signal={chartSignal?.row} focusTime={signalMarkers[0]?.time} focusKey={chartSignal?.key} tradeToggle={tradeToggle} tradeDrawer={tradeDrawer} planLines={planLines} chartOverlay={<AnalysisChartOverlay symbol={selectedSymbol} defaultInterval={chartPreference.interval} storageScope={user?.id} priceMap={priceMap} onPlanLinesChange={setPlanLines} />} insightToggle={!showAssistant && <button className="insight-toggle" type="button" aria-label={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} title={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} aria-pressed={showInsightPanel} onClick={() => setShowInsightPanel((show) => !show)}>{showInsightPanel ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}</button>} theme={theme} reviewSymbols={reviewSymbols} onSymbolChange={(next) => { setSignalTarget(null); setSelectedSymbol(next); }} onStopPrice={handleStopPrice} onEditManualTakeProfit={handleEditManualTakeProfit} markPrice={priceMap[selectedSymbol]} /></ErrorBoundary></div>
+          <div className="chart-underlay" inert={showAssistant || undefined}><ErrorBoundary label="K 线图表"><KlineChart symbol={selectedSymbol} symbolQuote={symbolQuote} showStochOverview tradeContextVisible={activeNav === "行情"} tradeRevision={tradeRevision} markers={signalMarkers} signal={chartSignal?.row} focusTime={signalMarkers[0]?.time} focusKey={chartSignal?.key} tradeToggle={tradeToggle} tradeDrawer={tradeDrawer} planLines={planLines} chartOverlay={<AnalysisChartOverlay symbol={selectedSymbol} defaultInterval={chartPreference.interval} storageScope={user?.id} priceMap={priceMap} onPlanLinesChange={setPlanLines} />} insightToggle={!showAssistant && <button className="insight-toggle" type="button" aria-label={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} title={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} aria-pressed={showInsightPanel} onClick={() => setShowInsightPanel((show) => !show)}>{showInsightPanel ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}</button>} theme={theme} reviewSymbols={reviewSymbols} onSymbolChange={(next) => { setSignalTarget(null); setSelectedSymbol(next); }} onStopPrice={handleStopPrice} onEditManualTakeProfit={handleEditManualTakeProfit} markPrice={priceMap[selectedSymbol]} /></ErrorBoundary></div>
           {selectedSymbol && showAssistant && <ErrorBoundary label="合约分析助手"><ContractAnalysisAssistant key={selectedSymbol} symbol={selectedSymbol} baseAsset={selected?.baseAsset ?? selectedSymbol.replace(/USDT$/, "")} structuresContainer={structuresContainer} returnFocusTo={assistantOpener.current} onClose={() => setShowAssistant(false)} /></ErrorBoundary>}
         </main>
         {panelVisible && <aside className="insight-panel" ref={setStructuresContainer} aria-label={showAssistant ? undefined : "盘面面板"} aria-labelledby={showAssistant ? "assistant-structures-title" : undefined}>
@@ -476,11 +483,11 @@ function TerminalApp() {
             </div>
             <div className="price-card-top">
               <div className="price-card-quote">
-                <strong className="price-card-number" aria-label="当前价格">{formatPrice(selectedPrice)}</strong>
+                <strong className="price-card-number" aria-label="当前价格">{priceText}</strong>
               </div>
-              <div className={`price-card-change ${selectedPercent !== undefined && selectedPercent >= 0 ? "positive" : "negative"}`}>
+              <div className={`price-card-change ${changeTone}`}>
                 <span>{formatPointChange(selectedPointChange)}</span>
-                <span>{selectedPercent === undefined ? "—" : formatDelta(selectedPercent)}</span>
+                <span>{changeText}</span>
               </div>
             </div>
           </div>

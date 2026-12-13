@@ -18,9 +18,34 @@
   inset: 0;
 }
 .kline-stage.is-drawing .kline-container canvas { cursor: crosshair; }
-.kline-symbol { position: absolute; top: 6px; left: 10px; z-index: 3; pointer-events: none; }
-.kline-symbol strong { color: var(--text); font: 700 13px var(--font-ui); }
-.kline-symbol strong span { color: var(--muted); font-size: 9px; font-weight: 500; white-space: nowrap; }
+.kline-stage:has(.kline-price) { container: market-chart / inline-size; }
+.kline-symbol {
+  position: absolute;
+  top: 6px;
+  left: 10px;
+  z-index: 3;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  pointer-events: none;
+  color: var(--text);
+  font: 600 13px/18px var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.kline-symbol:has(.kline-price) { max-width: calc(100% - var(--kline-axis-width) - 284px); }
+.kline-symbol strong { overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+.kline-symbol strong span { color: var(--muted); font-size: 9px; font-weight: 500; }
+.kline-change { display: inline-flex; align-items: baseline; gap: 4px; font-size: 12px; }
+.kline-change small { color: var(--muted); font-size: 10px; font-weight: 500; }
+
+/* Keep the quote and the collapsed plan controls on one line in a narrow desktop split. */
+@container market-chart (max-width: 640px) {
+  .kline-symbol:has(.kline-price) { max-width: calc(100% - var(--kline-axis-width) - 136px); gap: 6px; }
+  .analysis-records-overlay:not(:has([aria-expanded="true"])) { width: auto; top: 3px; }
+  .analysis-records-overlay:not(:has([aria-expanded="true"])) .analysis-records-overlay-title { display: none; }
+  .analysis-records-overlay:not(:has([aria-expanded="true"])) .analysis-records-overlay-bar { padding: 1px 4px; }
+}
 .indicator-master {
   position: relative;
   display: flex;

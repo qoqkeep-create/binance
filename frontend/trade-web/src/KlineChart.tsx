@@ -130,8 +130,9 @@ const formatCrosshairTime = (seconds: number) => {
   return `${crosshairWeekdays[d.getDay()]} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
-export default function KlineChart({ symbol, onSymbolChange, reviewSymbols, showStochOverview = false, insightToggle, tradeToggle, tradeDrawer, chartOverlay, planLines = null, showTradeLevels = true, tradeContextVisible = true, tradeRevision = 0, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalInterval, signal, focusTime, focusKey }: {
+export default function KlineChart({ symbol, symbolQuote, onSymbolChange, reviewSymbols, showStochOverview = false, insightToggle, tradeToggle, tradeDrawer, chartOverlay, planLines = null, showTradeLevels = true, tradeContextVisible = true, tradeRevision = 0, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalInterval, signal, focusTime, focusKey }: {
   symbol: string;
+  symbolQuote?: ReactNode;
   insightToggle?: ReactNode;
   tradeToggle?: ReactNode;
   tradeDrawer?: ReactNode;
@@ -1627,7 +1628,10 @@ export default function KlineChart({ symbol, onSymbolChange, reviewSymbols, show
         }} />}
       {tradeDrawer}
       <div className={`kline-stage${activePositionTool || activeLineTool || activeFibTool ? " is-drawing" : ""}`} data-chart-theme={theme} style={{ "--position-tool-main-height": mainPaneHeight > 0 ? `${mainPaneHeight}px` : "100%", "--kline-axis-width": `${axisW || 70}px` } as CSSProperties}>
-        <div className="kline-symbol" aria-hidden="true"><strong>{symbol.replace(/USDT$/, "")}<span>/USDT</span></strong></div>
+        <div className="kline-symbol">
+          <strong>{symbol.replace(/USDT$/, "")}<span>/USDT</span></strong>
+          {symbolQuote}
+        </div>
         {showStochOverview && <StochOverview settings={settings.stoch} dimmed={crosshair?.pane === "main"
           && crosshair.pointerX <= 266 && crosshair.y >= 28 && crosshair.y <= 132} />}
         {chartOverlay}
