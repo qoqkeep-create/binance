@@ -1,4 +1,5 @@
 import type { MarketRow } from "./binance.js";
+import { rankMarketCap } from "./marketGroups.js";
 import { EMA144_TOUCH_TYPE, FIRST_TOUCH_INTERVALS, MULTIFRAME_TYPE, SIGNAL_INTERVALS, SIGNAL_TYPES } from "./signals.js";
 
 export const DEFAULT_SYMBOL_GROUP_ID = "default" as const;
@@ -116,9 +117,9 @@ export function createCustomGroupId(existing: readonly SignalSymbolGroup[]): Cus
 
 export function resolveSignalGroupLabel(id: string, symbolGroups: readonly SignalSymbolGroup[]): string {
   if (id === "watchlist") return "自选";
-  if (id === "top20") return "市值前 20";
-  if (id === "gainers") return "涨幅榜";
-  if (id === "losers") return "跌幅榜";
+  if (id === "top20") return "自选市值前 20";
+  if (id === "gainers") return "自选涨幅榜";
+  if (id === "losers") return "自选跌幅榜";
   if (id === DEFAULT_SYMBOL_GROUP_ID) return DEFAULT_SYMBOL_GROUP_NAME;
   return symbolGroups.find((group) => group.id === id)?.name ?? id;
 }
@@ -192,20 +193,22 @@ export function selectSignalTargets(
   group: SignalTargetGroup,
   symbolGroups: readonly SignalSymbolGroup[] = [],
 ): MarketRow[] {
-  if (group === "top20") return markets.top20;
-  if (group === "gainers" || group === "losers") {
-    return markets.all.filter((row) => group === "gainers" ? row.priceChangePercent > 0 : row.priceChangePercent < 0).sort((a, b) => group === "gainers"
-      ? b.priceChangePercent - a.priceChangePercent
-      : a.priceChangePercent - b.priceChangePercent);
-  }
   const bySymbol = new Map(markets.all.map((row) => [row.symbol, row]));
-  const symbols = group === "watchlist"
+  const ranked = group === "top20" || group === "gainers" || group === "losers";
+  const symbols = group === "watchlist" || ranked
     ? watchlist
     : symbolGroups.find((candidate) => candidate.id === group)?.symbols ?? [];
-  return symbols.flatMap((symbol) => {
+  const rows = symbols.flatMap((symbol) => {
     const row = bySymbol.get(symbol);
     return row ? [row] : [];
   });
+  if (group === "top20") return rankMarketCap(rows);
+  if (group === "gainers" || group === "losers") {
+    return rows.filter((row) => group === "gainers" ? row.priceChangePercent > 0 : row.priceChangePercent < 0).sort((a, b) => group === "gainers"
+      ? b.priceChangePercent - a.priceChangePercent
+      : a.priceChangePercent - b.priceChangePercent);
+  }
+  return rows;
 }
 
 /** Merge explicitly selected groups in selection order, keeping the first symbol. */

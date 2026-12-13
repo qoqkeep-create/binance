@@ -17,11 +17,11 @@ from market_stream.test_fixtures import publish_fixture_universe
 
 
 @override_settings(MARKET_QUOTE_ASSET="USDT", MARKET_UNIVERSE_SOURCE_URL="")
-class TopFiftyUniverseTests(TestCase):
+class TopHundredUniverseTests(TestCase):
     def test_existing_weekly_snapshot_is_limited_before_local_availability(self):
-        symbols = [f"COIN{i:03d}USDT" for i in range(100)]
+        symbols = [f"COIN{i:03d}USDT" for i in range(101)]
         publish_fixture_universe(*symbols)
-        expected = symbols[:30]
+        expected = symbols[:100]
         stamp = MarketCapitalization.objects.get(pk="coingecko").refreshed_at
         with patch("market_stream.catalog._fetch_coins") as fetch:
             self.assertFalse(catalog.refresh_market_caps())
@@ -54,14 +54,23 @@ class TopFiftyUniverseTests(TestCase):
         self.assertEqual(MarketCandle.objects.count(), 1)
         self.assertEqual([service.RETENTION_DAYS[p] for p in ("15m", "1h", "4h", "1d")], [365, 365, 365, 730])
 
-    def test_reference_assets_do_not_take_up_any_of_the_fifty_slots(self):
+    def test_reference_assets_do_not_take_up_any_of_the_hundred_slots(self):
         excluded = ["USDTUSDT", "USDCUSDT", "FDUSDUSDT", "USD1USDT", "EURUSDT", "EURCUSDT"]
-        eligible = [f"COIN{i:03d}USDT" for i in range(51)]
+        eligible = [f"COIN{i:03d}USDT" for i in range(101)]
         publish_fixture_universe(*excluded, *eligible)
         snapshot = MarketCapitalization.objects.get(pk="coingecko")
-        self.assertEqual(catalog.rank_universe(snapshot.universe, snapshot.coins), eligible[:30])
-        self.assertEqual(catalog.published_universe(), eligible[:30])
-        self.assertEqual(catalog.universe_payload()["symbols"], eligible[:30])
+        self.assertEqual(catalog.rank_universe(snapshot.universe, snapshot.coins), eligible[:100])
+        self.assertEqual(catalog.published_universe(), eligible[:100])
+        self.assertEqual(catalog.universe_payload()["symbols"], eligible[:100])
+
+    def test_existing_thirty_symbol_snapshot_expands_from_saved_capitalizations(self):
+        symbols = [f"COIN{i:03d}USDT" for i in range(101)]
+        publish_fixture_universe(*symbols)
+        MarketCapitalization.objects.update(universe=symbols[:30])
+        with patch("market_stream.catalog._fetch_coins") as provider:
+            self.assertTrue(catalog.refresh_market_caps())
+            provider.assert_not_called()
+        self.assertEqual(catalog.universe_payload()["symbols"], symbols[:100])
 
 
 @override_settings(MARKET_QUOTE_ASSET="USDT", MARKET_UNIVERSE_SOURCE_URL="")

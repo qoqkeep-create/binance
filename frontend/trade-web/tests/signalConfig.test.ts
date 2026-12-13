@@ -76,31 +76,29 @@ assert(!isSignalConfigurations({ "ema-pullback": { intervals: ["15m"], targetGro
 const all: MarketRow[] = Array.from({ length: 25 }, (_, index) => ({
   symbol: `COIN${index}USDT`, baseAsset: `COIN${index}`, lastPrice: index + 1,
   priceChangePercent: 12 - index, quoteVolume: (index + 1) * 1000,
-  highPrice: index + 2, lowPrice: index + 0.5, volume: index + 100,
+  highPrice: index + 2, lowPrice: index + 0.5, volume: index + 100, rank: index + 1,
 }));
 const markets = { all, top20: [all[6], all[2], all[0]] };
 const originalAll = all.map((row) => row.symbol);
 equal(selectSignalTargets(markets, ["COIN24USDT", "DELISTEDUSDT", "COIN2USDT", "COIN0USDT"], "watchlist").map((row) => row.symbol), ["COIN24USDT", "COIN2USDT", "COIN0USDT"], "watchlist targets must follow saved order and omit unavailable contracts");
 equal(selectSignalTargets(markets, [], "watchlist"), [], "an empty watchlist must not scan another market group");
-assert(selectSignalTargets(markets, [], "top20") === markets.top20, "capitalization targets must directly reuse the supplied cap list regardless of volume");
-equal(selectSignalTargets({ all, top20: [] }, [], "top20"), [], "missing capitalization data must never fall back to volume");
-const gainers = selectSignalTargets({ all: [...all].reverse(), top20: [] }, [], "gainers");
-const losers = selectSignalTargets(markets, [], "losers");
-equal(gainers.map((row) => row.symbol), originalAll.slice(0, 12), "use only rising contracts in the gainers scan");
-equal(losers.map((row) => row.symbol), originalAll.slice(13).reverse(), "use only falling contracts in the losers scan");
+equal(selectSignalTargets(markets, [], "top20"), [], "rankings must stay empty when there are no watchlist entries");
+equal(selectSignalTargets({ all: all.map(({ rank, ...row }) => row), top20: [] }, ["COIN2USDT"], "top20"), [], "missing capitalization data must never fall back to volume");
+const gainers = selectSignalTargets({ all: [...all].reverse(), top20: [] }, ["COIN2USDT", "COIN0USDT", "COIN24USDT"], "gainers");
+const losers = selectSignalTargets(markets, ["COIN2USDT", "COIN13USDT", "COIN24USDT"], "losers");
+equal(gainers.map((row) => row.symbol), ["COIN0USDT", "COIN2USDT"], "use only rising watched contracts in the gainers scan");
+equal(losers.map((row) => row.symbol), ["COIN24USDT", "COIN13USDT"], "use only falling watched contracts in the losers scan");
 equal(all.map((row) => row.symbol), originalAll, "sorting detection targets must not mutate the shared market list");
 const tied = { all: [{ ...all[0], priceChangePercent: -1 }, { ...all[1], priceChangePercent: -1 }], top20: [] };
-equal(selectSignalTargets(tied, [], "losers").map((row) => row.symbol), ["COIN0USDT", "COIN1USDT"], "equal changes must keep the market list's stable order");
+equal(selectSignalTargets(tied, ["COIN0USDT", "COIN1USDT"], "losers").map((row) => row.symbol), ["COIN0USDT", "COIN1USDT"], "equal changes must keep the watchlist order");
 
 const watchlist = ["COIN24USDT", "COIN2USDT"];
 equal(selectConfiguredSignalTargets(markets, watchlist, []), [], "no selected group must produce no scan targets");
-equal(selectConfiguredSignalTargets(markets, watchlist, ["watchlist", "top20"]).map((row) => row.symbol), ["COIN24USDT", "COIN2USDT", "COIN6USDT", "COIN0USDT"], "group union must preserve selection order and deduplicate overlapping contracts");
-equal(selectConfiguredSignalTargets(markets, watchlist, ["top20", "watchlist"]).map((row) => row.symbol), ["COIN6USDT", "COIN2USDT", "COIN0USDT", "COIN24USDT"], "changing the selected group order must change union order consistently");
-equal(selectConfiguredSignalTargets(markets, watchlist, ["watchlist", "watchlist", "top20"]).map((row) => row.symbol), ["COIN24USDT", "COIN2USDT", "COIN6USDT", "COIN0USDT"], "repeated groups must not duplicate scan targets");
+equal(selectConfiguredSignalTargets(markets, watchlist, ["watchlist", "top20"]).map((row) => row.symbol), watchlist, "group union must preserve selection order and deduplicate overlapping contracts");
+equal(selectConfiguredSignalTargets(markets, watchlist, ["top20", "watchlist"]).map((row) => row.symbol), [...watchlist].reverse(), "changing the selected group order must change union order consistently");
+equal(selectConfiguredSignalTargets(markets, watchlist, ["watchlist", "watchlist", "top20"]).map((row) => row.symbol), watchlist, "repeated groups must not duplicate scan targets");
 const combined = selectConfiguredSignalTargets(markets, watchlist, ["watchlist", "top20", "gainers", "losers"]);
-equal(combined.map((row) => row.symbol), ["COIN24USDT", "COIN2USDT", "COIN6USDT", "COIN0USDT", ...originalAll.slice(0, 12).filter((symbol) => !["COIN2USDT", "COIN6USDT", "COIN0USDT"].includes(symbol)), ...originalAll.slice(13, 24).reverse()], "rising and falling groups combine without duplicates and omit an unselected flat contract");
-const capVersion = { ...all[2], lastPrice: 999 };
-assert(selectConfiguredSignalTargets({ all, top20: [capVersion] }, ["COIN2USDT"], ["top20", "watchlist"])[0] === capVersion, "overlap must retain the first selected group's market row");
+equal(combined.map((row) => row.symbol), watchlist, "automatic ranks cannot collect outside the watchlist");
 equal(selectConfiguredSignalTargets(markets, watchlist, []), [], "clearing a previous selection must leave no retained scan targets");
 equal(all.map((row) => row.symbol), originalAll, "merging selected groups must not mutate the shared market list");
 

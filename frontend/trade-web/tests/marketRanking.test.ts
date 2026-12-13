@@ -1,5 +1,5 @@
 import { getMarketDailyRanges, getMarketGroups, type MarketRow } from "../src/lib/binance.js";
-import { MARKET_GROUPS, rankNearDailyExtreme } from "../src/lib/marketGroups.js";
+import { rankNearDailyExtreme } from "../src/lib/marketGroups.js";
 
 function assert(condition: unknown, message: string): asserts condition { if (!condition) throw new Error(message); }
 function equal(actual: unknown, expected: unknown, message: string) {
@@ -29,23 +29,24 @@ try {
   assert(markets.top20[2].marketCap === 20000, "bundled contracts must retain the underlying coin cap without applying their quantity multiplier");
   assert(markets.all[0].symbol === "INVALIDUSDT", "all-markets volume ordering remains available independently of the cap ranking");
   assert(!markets.all.some((row) => row.symbol === "DELISTEDUSDT"), "inactive contracts must not return through stale ticker data");
+  assert(markets.all.some((row) => row.symbol === "STALEUSDT"), "a candidate remains searchable before its first quote");
 
-  symbols = Array.from({ length: 34 }, (_, index) => `COIN${index}USDT`);
-  tickerSymbols = [...symbols].reverse();
+  symbols = Array.from({ length: 100 }, (_, index) => `COIN${index}USDT`);
+  tickerSymbols = symbols.slice(0, 30).reverse();
   caps = Object.fromEntries(symbols.map((symbol, index) => [symbol, String(1000000 - index)]));
   const complete = await getMarketGroups();
-  equal(complete.top20.map((row) => row.symbol), symbols.slice(0, 30), "the cutoff is thirty ranked active contracts, regardless of ticker order");
+  equal(complete.top20.map((row) => row.symbol), symbols.slice(0, 20), "the signal cap group uses the twenty highest ranks");
+  assert(complete.all.length === 100 && complete.all.some((row) => row.symbol === "COIN99USDT"), "search includes the full 100 candidates");
 
   caps = {};
   const unavailable = await getMarketGroups();
   equal(unavailable.top20, [], "missing capitalization snapshots must never be presented as a volume-based cap ranking");
-  assert(unavailable.all.length === 34, "missing cap data must keep other market lists available");
+  assert(unavailable.all.length === symbols.length, "missing cap or ticker data must not hide catalog entries");
   equal((await getMarketDailyRanges(new AbortController().signal)).ranges.BTCUSDT, { high: "100", low: "20" }, "daily extremes use the shared market endpoint");
 } finally {
   globalThis.fetch = originalFetch;
 }
 
-equal(MARKET_GROUPS.map(([, label]) => label), ["自选", "全部"], "market group order");
 const row = (symbol: string, lastPrice: number): MarketRow => ({ symbol, baseAsset: symbol, lastPrice, priceChangePercent: 0, quoteVolume: 0, lowPrice: 0, highPrice: 0, volume: 0 });
 const quotes = [row("LIMIT", 95), row("NEAR", 99), row("BREAK", 102), row("OUT", 94.99), row("MISS", 100), row("LOW", 21), row("BELOW", 19), row("ZERO", 0), row("OVERLAP", 20.6)];
 const ranges = Object.fromEntries(quotes.filter(({ symbol }) => symbol !== "MISS").map(({ symbol }) => [symbol, { high: symbol === "OVERLAP" ? "21" : "100", low: "20" }]));

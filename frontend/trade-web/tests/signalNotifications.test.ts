@@ -25,7 +25,8 @@ function market(symbol: string, change: number): MarketRow {
 }
 
 const now = 1_800_000_000_000;
-const markets = { all: [market("BTCUSDT", 5), market("ETHUSDT", -3), market("SOLUSDT", 9)], top20: [market("BTCUSDT", 5), market("ETHUSDT", -3)] };
+const ranked = [{ ...market("BTCUSDT", 5), rank: 1 }, { ...market("ETHUSDT", -3), rank: 2 }, { ...market("SOLUSDT", 9), rank: 3 }];
+const markets = { all: ranked, top20: ranked };
 const configs = {
   "ema-pullback": { intervals: ["1h", "4h"], targetGroups: ["top20"] },
   [ST_EMA_WICK_TYPE]: { intervals: ["15m"], targetGroups: [] },
@@ -40,7 +41,7 @@ assert(inNotifyScope(row("BTCUSDT", "1h", now), scopes), "a configured type, per
 assert(!inNotifyScope(row("SOLUSDT", "1h", now), scopes), "symbols outside the selected groups must not notify");
 assert(!inNotifyScope(row("BTCUSDT", "1d", now), scopes), "periods outside the saved config must not notify");
 assert(!inNotifyScope(row("BTCUSDT", "1h", now, ST_EMA_WICK_TYPE), scopes), "unconfigured types must never notify");
-assert(inNotifyScope({ ...row("SOLUSDT", "15m", now, MACD_REVERSAL_TYPE), name: "翻多 MACD 反转" }, scopes), "gainers ranking must include the strongest climber");
+assert(!inNotifyScope({ ...row("SOLUSDT", "15m", now, MACD_REVERSAL_TYPE), name: "翻多 MACD 反转" }, scopes), "gainers ranking never includes a climber outside the watchlist");
 const reordered = buildSignalScopes(configs, { all: [...markets.all].reverse(), top20: [...markets.top20].reverse() }, ["BTCUSDT"], ["ema-pullback", ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE]);
 equal(notifyScopeKey(reordered), notifyScopeKey(scopes), "price refresh reordering must not restart the notifier");
 

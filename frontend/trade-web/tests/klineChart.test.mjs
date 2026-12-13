@@ -292,8 +292,8 @@ if (!tradeApiSrc.includes('export const isLongSide = (side: number | string) => 
 if ((klineCss.match(/font: 11px var\(--font-ui\);/g) || []).length < 2 || klineCss.includes("font: 14px")) {
   throw new Error("Indicator controls must keep compact toolbar typography");
 }
-if (!styles.includes(".market-row.selected { background: color-mix(in srgb, var(--green) 26%, transparent)") || !styles.includes(".market-tabs button.active { color: var(--green); font-weight: 600; border-color: var(--green)")) {
-  throw new Error("Selected market row must be a full green bar; group tabs must use chip-strength selection");
+if (!styles.includes(".market-row.selected { background: color-mix(in srgb, var(--green) 26%, transparent)") || app.includes("market-tabs") || !app.includes(">添加自选</span>")) {
+  throw new Error("The selected watchlist row must stay highlighted and the rail must open the add dialog without market tabs");
 }
 const realtimeSrc = readFileSync(fileURLToPath(new URL("../src/lib/realtime.ts", import.meta.url)), "utf8");
 if (!realtimeSrc.includes("sendSubscribe(kind, socket)") || !realtimeSrc.includes('.filter((symbol) => symbol !== "*")') || !realtimeSrc.includes("readyState === WebSocket.OPEN") || !realtimeSrc.includes('sub.symbol !== "*" && sub.symbol !== symbol') || !realtimeSrc.includes('private sockets: Record<SocketKind, SocketState>') || !app.includes('symbol: "*"') || !app.includes("tickerSymbolsRef") || !readFileSync(fileURLToPath(new URL("../src/PositionsDock.tsx", import.meta.url)), "utf8").includes("projectedPositionPnl(row, mark)")) {
@@ -335,8 +335,8 @@ if (!source.includes("pane-info-indicator") || !source.includes('key === "macd" 
 if (!source.includes('grid: "rgba(240, 244, 250, 0.045)"')) {
   throw new Error("Chart grid must stay finer than the pane separators");
 }
-if (!app.includes("price-card-heading") || !app.includes("price-card-top") || !app.includes("price-card-quote") || !app.includes("price-card-favorite") || !app.includes("aria-pressed={selectedIsFavorite}")) {
-  throw new Error("Price card must keep the heading row (coin + star) above the price/change row");
+if (!app.includes("price-card-heading") || !app.includes("price-card-top") || !app.includes("price-card-quote") || app.includes("price-card-favorite")) {
+  throw new Error("Price card must show the coin heading above the price/change without a favorites button");
 }
 const watchlistCss2 = readFileSync(fileURLToPath(new URL("../src/market-watchlist.css", import.meta.url)), "utf8");
 if (!watchlistCss2.includes(".price-card-heading { display: flex; align-items: center; justify-content: space-between;") || !watchlistCss2.includes(".price-card-quote .price-card-number { margin-top: 0;") || !styles.includes(".price-card-change { display: flex; flex-direction: column; align-items: flex-end;")) {

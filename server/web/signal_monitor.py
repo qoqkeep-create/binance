@@ -8,14 +8,15 @@ from django.views.decorators.http import require_GET
 
 from market_stream import service
 from market_stream.catalog import business_universe
+from market_stream.collection import uses_watchlist_collection
 from market_stream.core import default_watchlist, is_market_symbol
 from market_stream.models import MarketWatchlist
 from signal_engine.constants import FIRST_TOUCH_TYPE, REVERSAL_TYPE
 from web.models import WebSettings
 
 
-def selected_symbols(signal_type=FIRST_TOUCH_TYPE):
-    selection = selected_symbols_by_user(signal_type)
+def selected_symbols(signal_type=FIRST_TOUCH_TYPE, *, universe=None):
+    selection = selected_symbols_by_user(signal_type, universe=universe)
     if selection is None:
         return None
     universe, targets = selection
@@ -23,28 +24,42 @@ def selected_symbols(signal_type=FIRST_TOUCH_TYPE):
     return [symbol for symbol in universe if symbol in selected]
 
 
-def selected_symbols_by_user(signal_type):
+def selected_symbols_by_user(signal_type, *, universe=None):
     """Resolve the same configured groups for scanning and per-account delivery."""
     groups_by_user = {}
     excluded_by_user = {}
-    rows = WebSettings.objects.filter(user__is_active=True, settings__signalConfigs__has_key=signal_type)
+    explicit_by_user = {}
+    scoped_rankings = uses_watchlist_collection()
+    rows = WebSettings.objects.filter(user__is_active=True)
     for user_id, preferences in rows.values_list("user_id", "settings").iterator():
-        rule = preferences["signalConfigs"].get(signal_type)
-        groups = rule.get("targetGroups") if isinstance(rule, dict) else None
-        if isinstance(groups, list) and groups:
-            groups_by_user[user_id] = {group for group in groups if isinstance(group, str)}
+        configs = preferences.get("signalConfigs")
+        rule = configs.get(signal_type) if isinstance(configs, dict) else None
+        groups = ["default"]
+        if isinstance(rule, dict):
+            groups = rule.get("targetGroups", [] if "targetGroup" in rule else ["default"])
+        saved_groups = preferences.get("signalSymbolGroups")
+        symbol_groups = saved_groups if isinstance(saved_groups, list) else []
+        if isinstance(groups, list) and groups and (rule is not None or symbol_groups):
+            chosen = {group for group in groups if isinstance(group, str)}
+            groups_by_user[user_id] = chosen
+            explicit_by_user[user_id] = {
+                symbol for group in symbol_groups if isinstance(group, dict) and group.get("id") in chosen
+                and isinstance(group.get("symbols"), list) for symbol in group["symbols"] if is_market_symbol(symbol)
+            }
             excluded = preferences.get("excludedSymbols")
             excluded_by_user[user_id] = {symbol for symbol in excluded if is_market_symbol(symbol)} if isinstance(excluded, list) else set()
     if not groups_by_user:
         return (), {}
 
-    universe = business_universe(service.symbols(cached_only=True))
+    if universe is None:
+        universe = business_universe(service.symbols(cached_only=True))
     if not universe:
         return None
     allowed = set(universe)
     groups = set().union(*groups_by_user.values())
     sources = {"gainers": set(), "losers": set()}
-    watchlist_users = [user_id for user_id, values in groups_by_user.items() if "watchlist" in values]
+    watchlist_groups = {"watchlist", "top20", "gainers", "losers"} if scoped_rankings else {"watchlist"}
+    watchlist_users = [user_id for user_id, values in groups_by_user.items() if values & watchlist_groups]
     watchlists = {}
     if watchlist_users:
         quote_asset = settings.MARKET_QUOTE_ASSET
@@ -53,7 +68,7 @@ def selected_symbols_by_user(signal_type):
         watchlists = {user_id: set(saved.get(user_id, default_watchlist(quote_asset))) for user_id in watchlist_users}
     if groups.intersection(("gainers", "losers")):
         tickers = service.tickers(cached_only=True)
-        if not tickers:
+        if not tickers and not scoped_rankings:
             return None
         for ticker in tickers:
             change = ticker["priceChangePercent24h"]
@@ -64,11 +79,15 @@ def selected_symbols_by_user(signal_type):
     targets = {}
     for user_id, values in groups_by_user.items():
         excluded = excluded_by_user[user_id]
-        selected = watchlists.get(user_id, set()).copy()
+        watched = watchlists.get(user_id, set())
+        ranked_scope = watched if scoped_rankings else allowed
+        selected = explicit_by_user[user_id].copy()
+        if "watchlist" in values:
+            selected.update(watched)
         if "top20" in values:
-            selected.update([symbol for symbol in universe if symbol not in excluded][:20])
+            selected.update([symbol for symbol in universe if symbol in ranked_scope and symbol not in excluded][:20])
         for group in values:
-            selected.update(sources.get(group, ()))
+            selected.update(ranked_scope.intersection(sources.get(group, ())))
         targets[user_id] = allowed.intersection(selected) - excluded
     return universe, targets
 

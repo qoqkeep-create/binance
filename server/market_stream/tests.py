@@ -617,9 +617,12 @@ class BackgroundRepairTests(TestCase):
 
     @patch("market_stream.service.symbols", return_value=["BTCUSDT"])
     def test_prewarm_majors_skips_symbols_outside_the_market_universe(self, symbols):
+        from market_stream.collection import COLLECTION_KEY
         from market_stream.models import MarketHistoryTask
         from market_stream.test_fixtures import publish_fixture_universe
         publish_fixture_universe("BTCUSDT")
+        cache.set(COLLECTION_KEY, ["BTCUSDT"])
+        self.addCleanup(cache.delete, COLLECTION_KEY)
         repair.prewarm_majors(["BTCUSDT", "XAUUSDT", "NVDAUSDT"])
         self.assertEqual(set(MarketHistoryTask.objects.values_list("symbol", flat=True)), {"BTCUSDT"})
         self.assertEqual(MarketHistoryTask.objects.count(), 7)
@@ -711,14 +714,17 @@ class FastHistoryApiTests(TestCase):
     @patch("market_stream.service.load_history")
     def test_catalogued_unicode_contract_opens_history_and_subscribes_to_live_chart(self, history):
         from market_stream.bus import subscription_topics
+        from market_stream.collection import COLLECTION_KEY
         from market_stream.test_fixtures import publish_fixture_universe
         from market_stream.websocket import validate_subscription
         symbol = "哈基米USDT"
         publish_fixture_universe(symbol)
+        cache.set(COLLECTION_KEY, [symbol])
+        self.addCleanup(cache.delete, COLLECTION_KEY)
         history.return_value = {"symbol": symbol, "interval": "15m", "items": []}
         result = self.client.get("/api/market/klines", {"symbol": symbol, "interval": "15m"})
         self.assertEqual(result.status_code, 200)
-        history.assert_called_once_with(symbol, "15m", 300, None)
+        history.assert_called_once_with(symbol, "15m", 300, None, schedule_repair=True)
         channel, filters = validate_subscription({
             "channel": "market.kline", "filters": {"symbols": [symbol], "intervals": ["15m"]},
         })

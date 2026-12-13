@@ -12,6 +12,7 @@ from websockets.asyncio.client import connect
 
 from market_stream import repair, service, upstream
 from market_stream.catalog import published_universe, refresh_market_caps
+from market_stream.collection import collection_symbols, publish_collection
 from market_stream.core import INTERVAL_MS, PREWARM_INTERVALS, normalize_kline
 from market_stream.retention import purge_old_candles, purge_outside_universe
 
@@ -303,7 +304,8 @@ class MarketCollector:
                             await asyncio.to_thread(refresh_market_caps)
                     available = set(await asyncio.to_thread(service.symbols, cached_only=True))
                     ranked = await asyncio.to_thread(published_universe)
-                    selected = sorted(available.intersection(ranked))
+                    candidates = [symbol for symbol in ranked if symbol in available]
+                    selected = sorted(await asyncio.to_thread(collection_symbols, candidates))
                     if selected != self.symbols:
                         for task in streams:
                             task.cancel()
@@ -327,6 +329,7 @@ class MarketCollector:
                                        for i in range(0, len(channels), 80)]
                         next_seed = 0
                         log.info("Market collector subscribed to %s %s contracts", len(selected), settings.MARKET_QUOTE_ASSET)
+                    await asyncio.to_thread(publish_collection, selected)
                     if ranked and available and now >= next_seed:
                         await asyncio.to_thread(repair.seed, selected, intervals=intervals)
                         next_seed = now + 300

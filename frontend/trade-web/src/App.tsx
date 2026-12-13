@@ -14,7 +14,6 @@ import {
   RefreshCw,
   Radio,
   Search,
-  Star,
   Sun,
   Wifi,
   X,
@@ -49,7 +48,7 @@ import MarketWatchlistDialog from "./MarketWatchlistDialog";
 import AnalysisChartOverlay, { type PlanChartLines } from "./analysisNotes/AnalysisChartOverlay";
 import { useMarketWatchlist } from "./useMarketWatchlist";
 import { isUsdtMarketSymbol } from "./lib/marketSymbol";
-import { MARKET_GROUPS, isMarketGroup, type MarketGroup, type MarketGroups } from "./lib/marketGroups";
+import type { MarketGroups } from "./lib/marketGroups";
 import { FIRST_TOUCH_NAME, FIRST_TOUCH_DESCRIPTION, signalRowToMarker, type SignalRow } from "./lib/signals";
 import { isBitgetSite } from "./lib/siteBrand";
 
@@ -84,7 +83,6 @@ function TerminalApp() {
   const { hydrating, user } = useAccount();
   const [theme, setTheme] = usePreference<"dark" | "light">("theme", document.documentElement.dataset.theme === "light" ? "light" : "dark", isTheme);
   const [activeNav, setActiveNav] = usePreference<NavItem>("activeNav", "行情", isNav);
-  const [group, setGroup] = usePreference<MarketGroup>("marketGroup", "all", isMarketGroup);
   const watchlist = useMarketWatchlist(user?.id ?? null);
   const [watchlistDialogOpen, setWatchlistDialogOpen] = useState(false);
   const [railMode, setRailMode] = useState<"markets" | "signals">("markets");
@@ -229,35 +227,25 @@ function TerminalApp() {
     return () => { cancelled = true; };
   }, [marketAttempt, user]);
 
-  useEffect(() => {
-    if (!user || hydrating || marketStatus !== "ready" || !markets.all.length) return;
-    if (markets.all.some((row) => row.symbol === preferredSymbol)) return;
-    setSelectedSymbol((markets.top20[0] ?? markets.all[0]).symbol);
-  }, [hydrating, marketStatus, markets.all, markets.top20, preferredSymbol, setSelectedSymbol, user]);
-
-  useEffect(() => {
-    if (marketStatus !== "ready") return;
-    const timers = markets.top20.slice(0, 5).map((row, index) =>
-      window.setTimeout(() => prefetchKlines(row.symbol, chartPreference.interval), 400 + index * 250));
-    return () => timers.forEach((timer) => window.clearTimeout(timer));
-  }, [marketStatus, chartPreference.interval]);
-
   const activeMarkets = useMemo(() => {
-    if (group === "watchlist") {
-      const bySymbol = new Map(markets.all.map((row) => [row.symbol, row]));
-      return watchlist.symbols.flatMap((symbol) => {
-        const row = bySymbol.get(symbol);
-        return row ? [row] : [];
-      });
+    const bySymbol = new Map(markets.all.map((row) => [row.symbol, row]));
+    return watchlist.symbols.flatMap((symbol) => {
+      const row = bySymbol.get(symbol);
+      return row ? [row] : [];
+    });
+  }, [markets.all, watchlist.symbols]);
+
+  useEffect(() => {
+    if (!user || hydrating || marketStatus !== "ready" || !watchlist.ready) return;
+    if (activeMarkets.length && !markets.all.some((row) => row.symbol === preferredSymbol)) {
+      setSelectedSymbol(activeMarkets[0].symbol);
     }
-    return markets.all;
-  }, [group, markets.all, watchlist.symbols]);
-  const emptyMarketMessage = group === "watchlist" ? "暂无自选，点击搜索交易对添加" : "暂无行情";
-  const selectedIsFavorite = watchlist.symbols.includes(selectedSymbol);
+  }, [activeMarkets, hydrating, marketStatus, markets.all, preferredSymbol, setSelectedSymbol, user, watchlist.ready]);
+
   const selected = markets.all.find((row) => row.symbol === selectedSymbol);
-  const priceMap = useMemo(() => Object.fromEntries(marketCatalog.all.map((row) => [row.symbol, row.lastPrice])), [marketCatalog.all]);
-  const selectedPrice = selected?.lastPrice;
-  const selectedPercent = selected?.priceChangePercent;
+  const priceMap = useMemo(() => Object.fromEntries(marketCatalog.all.filter((row) => row.lastPrice > 0).map((row) => [row.symbol, row.lastPrice])), [marketCatalog.all]);
+  const selectedPrice = priceMap[selectedSymbol];
+  const selectedPercent = selectedPrice === undefined ? undefined : selected?.priceChangePercent;
   const selectedPointChange = selectedPrice !== undefined && selectedPercent !== undefined && selectedPercent > -100
     ? selectedPrice * selectedPercent / (100 + selectedPercent) : undefined;
   const panelVisible = !!selectedSymbol && (showInsightPanel || showAssistant);
@@ -445,14 +433,9 @@ function TerminalApp() {
             </div>
           </div>
           {railMode === "signals" ? <SignalMarketRail notificationActions={notificationActions} markets={markets} watchlistSymbols={watchlist.symbols} active={activeNav === "行情"} selectedSymbol={selectedSymbol} selectedInterval={chartPreference.interval} onOpenSignal={openSignal} onOpenExternal={(symbol) => { setSignalTarget(null); setSelectedSymbol(symbol); setShowAssistant(false); }} onOpenArchive={() => { setSignalView("archive"); setActiveNav("信号"); }} /> : <>
-          <div className="market-tabs" role="group" aria-label="行情分类">
-            {MARKET_GROUPS.map(([key, label]) => (
-              <button key={key} type="button" className={group === key ? "active" : ""} aria-pressed={group === key} onClick={() => setGroup(key)}>{label}</button>
-            ))}
-          </div>
-          <button type="button" className="search-box search-trigger" aria-haspopup="dialog" onClick={() => setWatchlistDialogOpen(true)}><Search size={15} aria-hidden="true" /><span>搜索交易对</span></button>
+          <button type="button" className="search-box search-trigger" aria-haspopup="dialog" onClick={() => setWatchlistDialogOpen(true)}><Search size={15} aria-hidden="true" /><span>添加自选</span></button>
           <div className="rail-label-row"><span>交易对</span><span>最新价 / 24H</span></div>
-          {group === "watchlist" && watchlist.error && <div className="watchlist-error" role="alert"><span>{watchlist.error}</span><button type="button" onClick={watchlist.retry} disabled={watchlist.loading || watchlist.saving}>重试</button><button type="button" onClick={reloadWatchlist} disabled={watchlist.loading || watchlist.saving}>重新读取</button></div>}
+          {watchlist.error && <div className="watchlist-error" role="alert"><span>{watchlist.error}</span><button type="button" onClick={watchlist.retry} disabled={watchlist.loading || watchlist.saving}>重试</button><button type="button" onClick={reloadWatchlist} disabled={watchlist.loading || watchlist.saving}>重新读取</button></div>}
           <div className="market-list">
             {marketStatus === "loading" && <div className="loading-row" role="status"><RefreshCw size={14} className="spin" /> {isBitgetSite() ? "正在同步 Bitget 合约…" : "正在同步币安合约…"}</div>}
             {marketStatus === "error" && (
@@ -464,13 +447,13 @@ function TerminalApp() {
                 }}>重试</button>
               </div>
             )}
-            {marketStatus === "ready" && group === "watchlist" && watchlist.loading && <div className="loading-row" role="status"><RefreshCw size={14} className="spin" />正在读取自选…</div>}
-            {marketStatus === "ready" && !(group === "watchlist" && (watchlist.loading || watchlist.error)) && activeMarkets.length === 0 && <div className="watchlist-empty" role="status">{emptyMarketMessage}</div>}
+            {marketStatus === "ready" && watchlist.loading && <div className="loading-row" role="status"><RefreshCw size={14} className="spin" />正在读取自选…</div>}
+            {marketStatus === "ready" && !watchlist.loading && !watchlist.error && activeMarkets.length === 0 && <div className="watchlist-empty" role="status">暂无自选</div>}
             {activeMarkets.map((row) => (
               <button key={row.symbol} className={`market-row ${selectedSymbol === row.symbol ? "selected" : ""}`} onClick={() => setSelectedSymbol(row.symbol)} onMouseEnter={() => prefetchKlines(row.symbol, chartPreference.interval)}>
                 <div className="market-name"><strong>{row.baseAsset}<span>/USDT</span></strong><small>{row.marketCap !== undefined && row.marketCap > 0 ? `市值 ${compact.format(row.marketCap)} · ` : ""}{compact.format(row.quoteVolume)} vol</small></div>
-                <div className="market-quote"><strong>{formatPrice(row.lastPrice)}</strong>
-                  <small className={row.priceChangePercent >= 0 ? "positive" : "negative"}>{formatDelta(row.priceChangePercent)}</small>
+                <div className="market-quote"><strong>{formatPrice(row.lastPrice || undefined)}</strong>
+                  <small className={row.lastPrice ? (row.priceChangePercent >= 0 ? "positive" : "negative") : undefined}>{row.lastPrice ? formatDelta(row.priceChangePercent) : "—"}</small>
                 </div>
               </button>
             ))}
@@ -487,7 +470,6 @@ function TerminalApp() {
           <div className="price-card" aria-label="当前价格与涨跌">
             <div className="price-card-heading">
               <div className="price-card-coin">{selected?.baseAsset ?? selectedSymbol.replace(/USDT$/, "")}</div>
-              <button type="button" className="icon-btn price-card-favorite" aria-label={`${selectedIsFavorite ? "取消自选" : "添加自选"} ${selectedSymbol}`} title={selectedIsFavorite ? "取消自选" : "添加自选"} aria-pressed={selectedIsFavorite} disabled={watchlist.loading || watchlist.saving || !!watchlist.error || !selected} onClick={() => void watchlist.toggle(selectedSymbol)}><Star size={17} fill={selectedIsFavorite ? "currentColor" : "none"} aria-hidden="true" /></button>
             </div>
             <div className="price-card-top">
               <div className="price-card-quote">
@@ -498,7 +480,6 @@ function TerminalApp() {
                 <span>{selectedPercent === undefined ? "—" : formatDelta(selectedPercent)}</span>
               </div>
             </div>
-            {watchlist.error && <div className="watchlist-error" role="alert"><span>{watchlist.error}</span><button type="button" onClick={watchlist.retry} disabled={watchlist.loading || watchlist.saving}>重试</button><button type="button" onClick={reloadWatchlist} disabled={watchlist.loading || watchlist.saving}>重新读取</button></div>}
           </div>
           <div className="insight-card trade-card"><ErrorBoundary label="下单面板"><TradePanel symbol={selectedSymbol} price={selectedPrice} visible={activeNav === "行情"} stopPriceRequest={stopPriceRequest} onOpenSuccess={handleOpenSuccess} onViewPosition={handleViewPosition} onLimitSubmitted={refreshChartTrading} onNavigate={handleTradeNavigate} /></ErrorBoundary></div>
           <div className="insight-card pulse-card">
@@ -532,7 +513,7 @@ function TerminalApp() {
       {activeNav === "记事" && <div className="pg-scroll"><ErrorBoundary label="记事"><NotesPage storageScope={user?.id} /></ErrorBoundary></div>}
       {activeNav === "信号" && <ErrorBoundary label="信号"><SignalPage theme={theme} view={signalView} onViewChange={setSignalView} onOpenSymbol={(symbol, interval) => { setSelectedSymbol(symbol); setChartPreference((previous) => ({ ...previous, interval })); setActiveNav("行情"); }} /></ErrorBoundary>}
       {activeNav === "引擎" && <section className="empty-state"><div className="empty-orbit"><Cpu size={34} /></div><h1>引擎模块即将上线</h1><p>信号引擎将在这里管理扫描规则与自定义配置。切换回行情查看实时盘面。</p><button onClick={() => setActiveNav("行情")}><LayoutDashboard size={15} /> 返回行情</button></section>}
-      {watchlistDialogOpen && <MarketWatchlistDialog markets={markets.all} symbols={watchlist.symbols} loading={watchlist.loading} saving={watchlist.saving} error={watchlist.error} onToggle={(symbol) => { void watchlist.toggle(symbol); }} onSelect={(symbol) => { setSelectedSymbol(symbol); setWatchlistDialogOpen(false); }} onRetry={watchlist.retry} onReload={reloadWatchlist} onClose={() => setWatchlistDialogOpen(false)} />}
+      {watchlistDialogOpen && <MarketWatchlistDialog markets={markets.all} symbols={watchlist.symbols} loading={watchlist.loading || marketStatus === "loading"} saving={watchlist.saving} error={watchlist.error} onToggle={(symbol) => { void watchlist.toggle(symbol); }} onSelect={(symbol) => { setSelectedSymbol(symbol); setWatchlistDialogOpen(false); }} onRetry={watchlist.retry} onReload={reloadWatchlist} onClose={() => setWatchlistDialogOpen(false)} />}
       <footer className="statusbar"><span><Wifi size={13} /> {isBitgetSite() ? "Bitget API" : "币安 API"} <strong>{marketStatus === "ready" ? "已同步" : marketStatus === "loading" ? "同步中" : "同步失败"}</strong></span><span><Activity size={13} /> WebSocket <strong className={connection === "live" ? "positive" : ""}>{connectionLabel}</strong></span><span className="statusbar-right">ORBITAL TERMINAL <b>v0.1.0</b></span></footer>
     </div>
   );

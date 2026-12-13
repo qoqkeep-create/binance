@@ -10,6 +10,7 @@ from market_stream.core import INTERVAL_MS, default_watchlist, symbol_name
 from market_stream import service, trading_data
 from market_stream.daily_ranges import daily_ranges_snapshot
 from market_stream.catalog import business_universe, catalog_response, universe_payload
+from market_stream.collection import published_collection, uses_watchlist_collection
 from market_stream.models import MarketWatchlist
 from market_stream.diagnostics import correlation
 
@@ -126,9 +127,15 @@ class KlinesView(APIView):
         except (ValueError, TypeError) as exc:
             return fail(str(exc))
         started = time.perf_counter()
-        snapshot = service.load_history(symbol, interval, limit, before)
+        schedule_repair = not uses_watchlist_collection() or symbol in published_collection()
+        if not schedule_repair:
+            # A request immediately after saving a watchlist may precede the collector's next poll.
+            saved = MarketWatchlist.objects.filter(user=request.user, quote_asset=settings.MARKET_QUOTE_ASSET)
+            preferred = saved.values_list("symbols", flat=True).first()
+            schedule_repair = symbol in (default_watchlist(settings.MARKET_QUOTE_ASSET) if preferred is None else preferred)
+        snapshot = service.load_history(symbol, interval, limit, before, schedule_repair=schedule_repair)
         loaded = time.perf_counter()
-        response = ok(trading_data.attach(snapshot, requested))
+        response = ok(trading_data.attach(snapshot, requested, schedule_repair=schedule_repair))
         response["Server-Timing"] = (f"history;dur={(loaded-started)*1000:.2f}, "
                                      f"statistics_cache;dur={(time.perf_counter()-loaded)*1000:.2f}")
         if trace:

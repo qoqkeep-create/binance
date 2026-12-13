@@ -5,6 +5,7 @@ import { FolderPlus, LockKeyhole, Plus, RefreshCw, X } from "lucide-react";
 import {
   DEFAULT_SYMBOL_GROUP_ID,
   fixedSignalPeriods,
+  resolveSignalGroupLabel,
   type SignalTargetGroup,
 } from "./lib/signalConfig";
 import { useSignalDetection } from "./useSignalDetection";
@@ -13,16 +14,12 @@ import "./signal-configuration.css";
 
 const PERIODS = SIGNAL_INTERVALS.map((value) => ({ value, label: SIGNAL_INTERVAL_LABEL[value] }));
 
-const MARKET_TARGET_GROUPS = [
-  { value: "watchlist", label: "自选" },
-  { value: "top20", label: "市值前 20" },
-  { value: "gainers", label: "涨幅榜" },
-  { value: "losers", label: "跌幅榜" },
-] as const;
+const MARKET_TARGET_GROUPS = ["watchlist", "top20", "gainers", "losers"] as const;
 
 const priceFormatter = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 
 function formatPrice(value: number) {
+  if (value <= 0) return "—";
   return value >= 1000 ? priceFormatter.format(value) : value >= 1 ? value.toFixed(2) : value.toFixed(5);
 }
 
@@ -64,10 +61,10 @@ export default function SignalConfiguration({ signalType, onOpenSymbol }: {
       section: "我的分组" as const,
     }));
     const market = MARKET_TARGET_GROUPS.map((group) => ({
-      value: group.value as SignalTargetGroup,
-      label: group.label,
+      value: group as SignalTargetGroup,
+      label: resolveSignalGroupLabel(group, symbolGroups),
       meta: undefined,
-      section: "行情榜单" as const,
+      section: "自选榜单" as const,
     }));
     return [...customAndDefault, ...market];
   }, [symbolGroups]);

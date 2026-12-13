@@ -59,13 +59,15 @@ export async function saveMarketWatchlist(symbols: readonly string[], signal?: A
   }, false);
 }
 export async function getMarketGroups(): Promise<{ top20: MarketRow[]; all: MarketRow[] }> {
-  const [catalog, tickers] = await Promise.all([request<MarketCatalogPayload>("/api/market/symbols"), get24hTickers()]);
+  const [catalog, tickers] = await Promise.all([request<MarketCatalogPayload>("/api/market/symbols"), get24hTickers().catch(() => [])]);
   const available = new Set(catalog.symbols ?? []);
   // Keep the server's precise cap order, including contracts with bundled units.
   const ranked = new Map([...available].filter((symbol) => toNumber(catalog.marketCaps?.[symbol]) > 0).map((symbol, index) => [symbol, index + 1]));
-  const all = tickers.filter((ticker) => available.has(ticker.symbol)).map((ticker) => {
-    const marketCap = toNumber(catalog.marketCaps?.[ticker.symbol]);
-    return { ...ticker, baseAsset: ticker.symbol.replace(/USDT$/, ""), marketCap: marketCap > 0 ? marketCap : undefined, rank: ranked.get(ticker.symbol) };
+  const quotes = new Map(tickers.map((ticker) => [ticker.symbol, ticker]));
+  const all = [...available].map((symbol) => {
+    const ticker = quotes.get(symbol) ?? mapTicker({ symbol, lastPrice: 0, quoteVolume24h: 0, priceChangePercent24h: 0 });
+    const marketCap = toNumber(catalog.marketCaps?.[symbol]);
+    return { ...ticker, baseAsset: symbol.replace(/USDT$/, ""), marketCap: marketCap > 0 ? marketCap : undefined, rank: ranked.get(symbol) };
   }).sort((a, b) => b.quoteVolume - a.quoteVolume);
   const top20 = rankMarketCap(all);
   return { top20, all };

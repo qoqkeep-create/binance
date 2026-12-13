@@ -107,7 +107,7 @@ class ChartLoadReportTests(TestCase):
         trace, child = str(uuid4()), str(uuid4())
         with patch('market_stream.views.service.symbols', return_value=['BTCUSDT']), \
              patch('market_stream.views.service.load_history', return_value={'items': []}), \
-             patch('market_stream.views.trading_data.attach', side_effect=lambda data, _: data):
+             patch('market_stream.views.trading_data.attach', side_effect=lambda data, _, **options: data):
             response = self.client.get('/api/market/klines?symbol=BTCUSDT&interval=1h',
                 HTTP_X_CHART_TRACE_ID=trace, HTTP_X_CHART_REQUEST_ID=child)
             self.assertEqual(response.status_code, 200)

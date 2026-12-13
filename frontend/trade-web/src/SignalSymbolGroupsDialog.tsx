@@ -252,7 +252,7 @@ export default function SignalSymbolGroupsDialog({
             <input
               value={query}
               maxLength={80}
-              placeholder="搜索币种，例如 BTC"
+              placeholder="搜索市值前 100 币种"
               aria-label="搜索要添加的币种"
               autoComplete="off"
               spellCheck={false}

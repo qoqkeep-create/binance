@@ -304,10 +304,15 @@ def _market_kline_warm_entry(symbol: str, interval: str, limit: int) -> bool:
 
 def warm_market_kline_caches() -> None:
     """scheduler 定时调用：常驻预热置顶币种默认周期，并续热最近被请求过的组合。"""
+    from market_stream.collection import published_collection, uses_watchlist_collection
+
+    allowed = set(ALLOWED_TRADING_SYMBOLS)
+    if uses_watchlist_collection():
+        allowed.intersection_update(published_collection())
     now = time.time()
     hot = _market_kline_read_hot()
     for symbol in PINNED_TRADING_SYMBOLS:
-        if symbol not in ALLOWED_TRADING_SYMBOLS:
+        if symbol not in allowed:
             continue
         entry = hot.setdefault(
             _market_kline_hot_index_key(symbol, MARKET_KLINE_WARMUP_DEFAULT_INTERVAL, 300), {"warmed": 0.0}
@@ -325,7 +330,7 @@ def warm_market_kline_caches() -> None:
         except ValueError:
             hot.pop(key, None)
             continue
-        if interval not in MARKET_KLINE_INTERVALS or symbol not in ALLOWED_TRADING_SYMBOLS:
+        if interval not in MARKET_KLINE_INTERVALS or symbol not in allowed:
             hot.pop(key, None)
             continue
         if now - _market_kline_timestamp(entry, "seen") > MARKET_KLINE_HOT_TTL:
@@ -349,7 +354,7 @@ def warm_market_kline_caches() -> None:
     latest_hot = _market_kline_read_hot()
     for key, latest_entry in latest_hot.items():
         parts = key.split("|")
-        if len(parts) != 3 or parts[0] not in ALLOWED_TRADING_SYMBOLS or parts[1] not in MARKET_KLINE_INTERVALS:
+        if len(parts) != 3 or parts[0] not in allowed or parts[1] not in MARKET_KLINE_INTERVALS:
             continue
         latest_seen = _market_kline_timestamp(latest_entry, "seen")
         if now - latest_seen > MARKET_KLINE_HOT_TTL:

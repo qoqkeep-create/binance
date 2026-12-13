@@ -3,8 +3,10 @@ from unittest.mock import patch
 
 from django.core.cache import cache
 from django.contrib.auth import get_user_model
+from django.test import override_settings
 from rest_framework.test import APITestCase
 
+from market_stream.collection import COLLECTION_KEY
 from trading.constants import ALLOWED_TRADING_SYMBOLS
 from trading.views import (
     MARKET_KLINE_HOT_KEY,
@@ -19,6 +21,8 @@ from trading.views import (
 class PublicMarketKlinesApiTests(APITestCase):
     def setUp(self):
         cache.clear()
+        cache.set(COLLECTION_KEY, list(ALLOWED_TRADING_SYMBOLS))
+        self.addCleanup(cache.clear)
 
     @staticmethod
     def _row():
@@ -107,6 +111,17 @@ class PublicMarketKlinesApiTests(APITestCase):
 
         self.assertEqual(_market_kline_read_hot(), {})
         mock_warm.assert_not_called()
+
+    @override_settings(SHARED_SIGNAL_ENGINE=True, MARKET_PROVIDER="binance")
+    @patch("trading.views.PINNED_TRADING_SYMBOLS", ("BTCUSDT", "ETHUSDT"))
+    @patch("trading.views._market_kline_warm_entry", return_value=True)
+    def test_background_warmup_excludes_unwatched_symbols(self, mock_warm):
+        cache.set(COLLECTION_KEY, ["BTCUSDT"])
+        cache.set(MARKET_KLINE_HOT_KEY, {"ETHUSDT|15m|300": {"seen": time.time(), "warmed": 0}})
+        warm_market_kline_caches()
+        self.assertTrue(mock_warm.call_count)
+        self.assertTrue(all(call.args[0] == "BTCUSDT" for call in mock_warm.call_args_list))
+        self.assertNotIn("ETHUSDT|15m|300", _market_kline_read_hot())
 
     @patch("trading.views.PINNED_TRADING_SYMBOLS", ())
     def test_background_warmup_preserves_hot_entry_added_during_fetch(self):

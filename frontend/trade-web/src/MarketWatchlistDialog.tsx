@@ -49,7 +49,7 @@ export default function MarketWatchlistDialog({ markets, symbols, loading, savin
         const ActionIcon = added ? Check : Star;
         const contract = <><strong>{row.baseAsset}<small>/USDT</small></strong><span>永续合约</span></>;
         return <div className="watchlist-result" key={row.symbol}>
-          {onSelect ? <button type="button" className="watchlist-result-symbol" aria-label={`查看 ${row.symbol} K 线`} onClick={() => onSelect(row.symbol)}>{contract}</button>
+          {onSelect && added ? <button type="button" className="watchlist-result-symbol" aria-label={`查看 ${row.symbol} K 线`} onClick={() => onSelect(row.symbol)}>{contract}</button>
             : <div className="watchlist-result-symbol">{contract}</div>}
           <button type="button" className={`watchlist-add${added ? " is-added" : ""}`} disabled={saving || !!error} aria-label={`${action} ${row.symbol}`} aria-pressed={added} title={action} onClick={() => onToggle(row.symbol)}><ActionIcon size={13} aria-hidden="true" />{added ? "已自选" : action}</button>
         </div>;

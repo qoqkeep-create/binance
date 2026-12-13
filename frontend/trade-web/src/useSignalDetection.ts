@@ -52,7 +52,8 @@ export function useSignalDetection(type: string) {
     ...rawConfig,
     targetGroups: rawConfig.targetGroups.filter((id) => !isCustomSignalGroupId(id) || validGroupIds.has(id)),
   }), [rawConfig, validGroupIds]);
-  const watchlist = useMarketWatchlist(config.targetGroups.includes("watchlist") ? user?.id ?? null : null);
+  const requiresWatchlist = config.targetGroups.some((id) => id !== DEFAULT_SYMBOL_GROUP_ID && !isCustomSignalGroupId(id));
+  const watchlist = useMarketWatchlist(requiresWatchlist ? user?.id ?? null : null);
   const [attempt, setAttempt] = useState(0);
   const [snapshot, setSnapshot] = useState<{ owner: string | null; markets: MarketGroups | null; error: string | null }>({ owner: null, markets: null, error: null });
 
@@ -118,17 +119,20 @@ export function useSignalDetection(type: string) {
   const scoped = snapshot.owner === user?.id;
   const catalog = scoped ? snapshot.markets : null;
   const markets = catalog;
-  const requiresWatchlist = config.targetGroups.includes("watchlist");
   const marketLoading = hydrating || !scoped || (!markets && !snapshot.error);
   const marketError = scoped ? snapshot.error : null;
-  const groups = useMemo(() => config.targetGroups.map((id) => ({
-    id,
-    label: resolveSignalGroupLabel(id, symbolGroups),
-    editable: id === DEFAULT_SYMBOL_GROUP_ID || isCustomSignalGroupId(id),
-    rows: markets ? selectSignalTargets(markets, watchlist.symbols, id, symbolGroups) : [],
-    loading: marketLoading || (id === "watchlist" && watchlist.loading),
-    error: marketError ?? (id === "watchlist" ? watchlist.error : id === "top20" && catalog && !catalog.top20.length ? "市值排名暂未就绪，请稍后重试。" : null),
-  })), [config.targetGroups, symbolGroups, catalog, markets, watchlist.symbols, watchlist.loading, watchlist.error, marketLoading, marketError]);
+  const groups = useMemo(() => config.targetGroups.map((id) => {
+    const editable = id === DEFAULT_SYMBOL_GROUP_ID || isCustomSignalGroupId(id);
+    return {
+      id,
+      label: resolveSignalGroupLabel(id, symbolGroups),
+      editable,
+      rows: markets ? selectSignalTargets(markets, watchlist.symbols, id, symbolGroups) : [],
+      loading: marketLoading || (!editable && watchlist.loading),
+      error: marketError ?? (!editable ? watchlist.error : null) ??
+        (id === "top20" && catalog && !catalog.top20.length ? "市值排名暂未就绪，请稍后重试。" : null),
+    };
+  }), [config.targetGroups, symbolGroups, catalog, markets, watchlist.symbols, watchlist.loading, watchlist.error, marketLoading, marketError]);
   const retry = useCallback(() => { setAttempt((value) => value + 1); if (requiresWatchlist) void watchlist.reload(); }, [requiresWatchlist, watchlist.reload]);
   return {
     config,

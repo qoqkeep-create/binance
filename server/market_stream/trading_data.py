@@ -53,7 +53,7 @@ def load_series(result, name):
     cache.set(series_key(result, name), rows, 30)
 
 
-def attach(result, requested):
+def attach(result, requested, *, schedule_repair=True):
     from market_stream import repair
     if not requested or result["interval"] not in STATISTICS_INTERVALS or not result["items"]:
         return result
@@ -64,6 +64,8 @@ def attach(result, requested):
     for name in sorted(requested):
         rows = cache.get(series_key(result, name))
         if rows is None:
+            if not schedule_repair:
+                continue
             if not context_saved:
                 tail = result["items"][-1]
                 cache.set(context_key(result["symbol"], result["interval"]),

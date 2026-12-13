@@ -1,20 +1,13 @@
 import type { MarketRow } from "./binance.js";
 
-export const MARKET_GROUPS = [
-  ["watchlist", "自选"], ["all", "全部"],
-] as const;
-
-export type MarketGroup = typeof MARKET_GROUPS[number][0];
 export type DailyRanges = Record<string, { high: string; low: string }>;
 export type RankedMarketRow = MarketRow & { rangeDistance?: number };
 export type MarketGroups = { top20: MarketRow[]; all: MarketRow[] };
 
-export const isMarketGroup = (value: unknown): value is MarketGroup => MARKET_GROUPS.some(([group]) => group === value);
-
 export function rankMarketCap(rows: MarketRow[]): MarketRow[] {
   return rows.filter((row) => row.rank !== undefined)
     .sort((a, b) => a.rank! - b.rank!)
-    .slice(0, 30).map((row, index) => ({ ...row, rank: index + 1 }));
+    .slice(0, 20);
 }
 
 export function rankNearDailyExtreme(rows: MarketRow[], ranges: DailyRanges, group: "nearHigh" | "nearLow"): RankedMarketRow[] {

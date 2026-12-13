@@ -4,6 +4,7 @@ from unittest.mock import patch
 from django.core.cache import cache
 from django.test import SimpleTestCase, override_settings
 
+from market_stream.collection import COLLECTION_KEY
 from trading.snapshot_prewarm import (
     SNAPSHOT_PREWARM_CADENCE_SECONDS,
     SNAPSHOT_PREWARM_MARKER_PREFIX,
@@ -14,6 +15,8 @@ from trading.snapshot_prewarm import (
 class SnapshotPrewarmTests(SimpleTestCase):
     def setUp(self):
         cache.clear()
+        cache.set(COLLECTION_KEY, ["BTCUSDT"])
+        self.addCleanup(cache.clear)
 
     @staticmethod
     def _marker(symbol: str, interval: str) -> str:
@@ -40,6 +43,15 @@ class SnapshotPrewarmTests(SimpleTestCase):
         self.assertIn("https://example.test/market-data/klines/BTCUSDT/3m.json", requested)
         self.assertIn("https://example.test/market-data/klines/BTCUSDT/1d.json", requested)
         self.assertIsNotNone(cache.get(self._marker("BTCUSDT", "3m")))
+
+    @override_settings(SHARED_SIGNAL_ENGINE=True, MARKET_PROVIDER="binance",
+                       MARKET_SNAPSHOT_PREWARM_ENABLED=True, MARKET_SNAPSHOT_PREWARM_URL="https://example.test")
+    @patch("trading.snapshot_prewarm.urlrequest.urlopen")
+    def test_untracked_legacy_pinned_symbol_is_not_prewarmed(self, mock_urlopen):
+        with patch("trading.snapshot_prewarm.PINNED_TRADING_SYMBOLS", ("BTCUSDT", "ETHUSDT")):
+            result = prewarm_public_snapshot_caches()
+        self.assertEqual(result["warmed"], len(SNAPSHOT_PREWARM_CADENCE_SECONDS))
+        self.assertTrue(all("/BTCUSDT/" in call.args[0] for call in mock_urlopen.call_args_list))
 
     @override_settings(MARKET_SNAPSHOT_PREWARM_ENABLED=True, MARKET_SNAPSHOT_PREWARM_URL="https://example.test")
     @patch("trading.snapshot_prewarm.urlrequest.urlopen")

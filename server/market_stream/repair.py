@@ -114,7 +114,8 @@ def prewarm_majors(symbols):
     """Unlike seed, never deletes other symbols' tasks; only tops up maintenance warm tasks."""
     from market_stream import service
     from market_stream.catalog import business_universe
-    universe = set(business_universe(service.symbols(cached_only=True)))
+    from market_stream.collection import published_collection, uses_watchlist_collection
+    universe = set(published_collection() if uses_watchlist_collection() else business_universe(service.symbols(cached_only=True)))
     _ensure_maintenance_tasks([symbol for symbol in symbols if symbol in universe])
 
 
