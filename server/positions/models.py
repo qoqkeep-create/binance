@@ -15,6 +15,8 @@ class Order(models.Model):
     external_active_key = models.CharField(max_length=64, null=True, blank=True, unique=True, default=None)
     external_stop_request = models.JSONField(default=dict, db_default={}, blank=True)
     external_close_request = models.JSONField(default=dict, db_default={}, blank=True)
+    # A regular post-only reduce order, separate from conditional SL/TP algos.
+    maker_close_request = models.JSONField(null=True, blank=True)
     trading_mode = models.CharField(max_length=16, choices=TradingMode.choices, default=TradingMode.ORDINARY, db_default="ordinary", db_index=True)
     STOP_PROTECTION_COMPLETE = "complete"
     STOP_PROTECTION_PENDING = "pending"

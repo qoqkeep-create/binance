@@ -2908,6 +2908,41 @@ class BinanceFuturesClient:
             raise BinanceApiError("限价开仓未返回订单号，结果无法确认", outcome_unknown=True)
         return _ok([{"ordId": order_id, "sCode": "0", "sMsg": ""}])
 
+    def place_maker_close(
+        self, inst_id: str, *, expected_side: str, position_side: str,
+        size: str, price: str, client_order_id: str,
+    ) -> dict[str, str]:
+        """Post a closing LIMIT only. Never share the opening-order fallback."""
+        if expected_side not in {"long", "short"} or position_side not in {"BOTH", expected_side.upper()}:
+            raise BinanceApiError("Maker 平仓方向与持仓模式不一致")
+        if not re.fullmatch(r"[.A-Z:/a-z0-9_-]{1,36}", client_order_id):
+            raise BinanceApiError("Maker 平仓请求编号无效")
+        side = "SELL" if expected_side == "long" else "BUY"
+        quantity = self._normalize_order_quantity(inst_id, size, "limit")
+        limit = self._normalize_order_price(inst_id, price, price_kind="limit", side=side)
+        if Decimal(quantity) != Decimal(size) or Decimal(limit) != Decimal(price):
+            raise BinanceApiError("仓位数量或盘口价格精度已变化，请刷新后重试")
+        params = {
+            "symbol": _exchange_symbol(inst_id), "side": side, "type": "LIMIT",
+            "timeInForce": "GTX", "quantity": quantity, "price": limit,
+            "newClientOrderId": client_order_id,
+        }
+        if position_side == "BOTH":
+            params["reduceOnly"] = "true"
+        else:
+            params["positionSide"] = position_side
+        payload = self._request(
+            "POST", "/fapi/v1/order", params, signed=True, budget_priority=RequestPriority.CRITICAL,
+        )
+        if (not isinstance(payload, dict) or not payload.get("orderId")
+                or payload.get("clientOrderId", client_order_id) != client_order_id
+                or payload.get("side", side) != side
+                or payload.get("positionSide", position_side) != position_side
+                or payload.get("timeInForce", "GTX") != "GTX"
+                or payload.get("symbol", params["symbol"]) != params["symbol"]):
+            raise BinanceApiError("Maker 平仓回执待核对", outcome_unknown=True)
+        return {"ordId": str(payload["orderId"]), "state": _legacy_order_state(payload.get("status"))}
+
     def cancel_order(self, inst_id: str, order_id: str) -> dict[str, Any]:
         symbol = _exchange_symbol(inst_id)
         payload = self._request(
@@ -2923,6 +2958,8 @@ class BinanceFuturesClient:
         fill_size = str(executed_quantity) if executed_quantity is not None else None
         return _ok([{
             "ordId": response_order_id,
+            "clientOrderId": str(payload.get("clientOrderId") or ""),
+            "rawStatus": str(payload.get("status") or ""),
             "state": _legacy_order_state(str(payload.get("status") or "CANCELED")),
             "avgPx": str(payload.get("avgPrice") or "0"),
             "fillSz": fill_size,

@@ -55,6 +55,14 @@ assert(source.includes('className={`positions-dock-row${row.symbol === selectedS
 assert(styles.includes(".positions-dock-row.is-selected { background: color-mix(in srgb, var(--green) 14%, transparent); }"), "The selected symbol row must keep a light green background");
 assert(source.includes("event.stopPropagation(); setTpRow(row)") && source.includes("event.stopPropagation(); skipCloseConfirmation ?"), "Position action buttons must not trigger row chart navigation");
 assert(source.includes("confirmRow &&"), "Unchecked close actions must keep the confirmation dialog");
+assert(source.includes(">立即平仓</button>") && source.indexOf(">立即平仓</button>") < source.indexOf('"立即平仓[maker]"') &&
+  source.includes('tradeApi.submitCommand("position-close-maker", { position_id: row.id })') &&
+  source.includes('tradeApi.submitCommand("position-close", { position_id: row.id })'),
+  "Post-only close must follow the independent market action and send only the position ID");
+assert(source.includes("skipCloseConfirmation ? void submitMakerClose(row) : setMakerConfirm(row)") &&
+  source.includes("已挂单[maker]") && source.includes("Maker 委托待核对") &&
+  source.includes('className="pg-close-btn" disabled={closing}'),
+  "Honor confirmation preference and keep market takeover enabled while the Maker order is working");
 assert(styles.includes(".positions-dock-no-confirm-toggle") && styles.includes('input[type="checkbox"]'), "No-confirm checkbox must have compact toolbar styles");
 assert(source.includes("positions-dock-resize-handle") && source.includes("setDockHeight") && source.includes("onPointerMove={moveResize}"), "Transaction drawer must expose a pointer-resizable height handle");
 assert(source.includes('role="separator"') && source.includes('aria-orientation="horizontal"') && source.includes("onKeyDown={keyResize}"), "Drawer resize handle must be keyboard accessible");
@@ -75,6 +83,6 @@ assert(styles.includes(".positions-dock-topbar { min-height: 43px"), "Transactio
 assert(styles.includes(".positions-dock-body { flex: 1 1 auto; min-height: 0; height: auto; max-height: none; overflow: hidden; background: var(--panel); }") && !styles.includes("calc(100% - 36px)"), "Drawer body must fill the remaining height instead of assuming the old 36px toolbar");
 assert(styles.includes(".order-action { padding: 3px 9px; border: 1px solid var(--line); border-radius: 4px; background: transparent; color: var(--green); font: 11px var(--font-ui); white-space: nowrap; min-width: 60px; }"), "Cancel and chase buttons must never wrap and must keep a stable width while showing 处理中…");
 assert(/minmax\(72px, \.75fr\) repeat\(6, minmax\(80px, 1fr\)\) minmax\(128px, \.8fr\)/.test(styles) && /minmax\(62px, \.72fr\) repeat\(2, minmax\(90px, 1fr\)\) minmax\(112px, \.8fr\)/.test(styles), "Order card action columns must reserve room for two nowrap buttons at every breakpoint");
-assert(styles.includes("@media (max-width: 900px) { .positions-dock-tabs { flex: none; }.positions-dock-overview { min-width: 0; margin-left: auto; justify-content: flex-start; gap: 8px; overflow-x: auto; scrollbar-width: none; }"), "Narrow screens must keep the toolbar single-row with a hidden-scrollbar scrolling summary so tab switches never reflow the height");
+assert(styles.includes("container: trading-dock / inline-size") && styles.includes("@container trading-dock (max-width: 950px) { .positions-dock-tabs { flex: none; }.positions-dock-overview { min-width: 0; margin-left: auto; justify-content: flex-start; gap: 8px; overflow-x: auto; scrollbar-width: none; }"), "Narrow trading drawers must keep the toolbar single-row with a hidden-scrollbar scrolling summary so tab switches never reflow the height");
 
 console.log("transaction drawer: pagination, local snapshot, headings and side badges passed");

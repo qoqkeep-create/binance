@@ -446,6 +446,12 @@ def infer_exchange_close_notification(
             "classification_confidence": _close_classification_confidence(existing),
         }
 
+    if close_order_id and str(close_order_id) == (order.maker_close_request or {}).get("order_id"):
+        return {
+            "event_type": TradeNotificationEvent.TYPE_MANUAL_TAKE_PROFIT,
+            "trigger_price": close_price,
+            "classification_confidence": _CLOSE_CLASSIFICATION_EXCHANGE,
+        }
     candidates: list[tuple[str, str]] = []
     manual_algo_id = str(order.manual_take_profit_algo_id or "").strip()
     if manual_algo_id:

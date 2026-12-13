@@ -32,6 +32,7 @@ ACTIONS = {
     "limit-cancel": ("/v1/trade/limit-order/cancel", "trading.views.LimitOrderCancelView"),
     "limit-chase": ("/v1/trade/limit-order/chase", "trading.views.LimitOrderChaseView"),
     "position-close": ("/v1/position/close", "positions.views.PositionCloseView"),
+    "position-close-maker": ("/v1/position/close-maker", "positions.views.PositionMakerCloseView"),
     "take-profit": ("/v1/position/take-profit", "positions.views.ManualTakeProfitView"),
     "break-even": ("/v1/position/break-even-stop", "positions.views.BreakEvenStopView"),
     "strategy-cancel": ("/v1/strategy/cancel", "positions.views.StrategyCancelView"),

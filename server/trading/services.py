@@ -38,6 +38,7 @@ from common.binance import (
 )
 from common.binance_rate_limit import RequestPriority
 from common.errors import safe_error_summary
+from positions.maker_close import maintain_maker_close
 from positions.cleanup import (
     best_effort_cleanup_closed_order_exchange_artifacts,
     build_managed_algo_client_id,
@@ -2753,6 +2754,7 @@ def _emergency_close_unprotected_position(
     )
     try:
         close_side = _resolve_pos_side_from_mode(order.side, snapshot.pos_mode)
+        maintain_maker_close(order, snapshot.client, cancel=True)
         close_payload = snapshot.client.close_position(
             inst_id=to_inst_id(order.symbol),
             pos_side=close_side,

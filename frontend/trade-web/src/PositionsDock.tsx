@@ -101,6 +101,9 @@ export function PositionsDock({ active, tradeRevision, rows, prices, open, onTog
   const [listState, setListState] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [actionId, setActionId] = useState<string | null>(null);
   const [confirmRow, setConfirmRow] = useState<PositionRow | null>(null);
+  const [makerConfirm, setMakerConfirm] = useState<PositionRow | null>(null);
+  const [makerSubmitting, setMakerSubmitting] = useState<number | null>(null);
+  const closeRevision = useRef(0);
   const [batchConfirm, setBatchConfirm] = useState<BatchClose | null>(null);
   const [skipCloseConfirmation, setSkipCloseConfirmation] = usePreference("skipCloseConfirmation", false,
     (value): value is boolean => typeof value === "boolean");
@@ -333,19 +336,49 @@ export function PositionsDock({ active, tradeRevision, rows, prices, open, onTog
     return () => controller.abort();
   }, [historyFilter, loadHistory, open, tab]);
 
+  async function submitMakerClose(row: PositionRow) {
+    if (closing || makerSubmitting !== null || row.maker_close_price) return;
+    const revision = ++closeRevision.current;
+    setMakerConfirm(null);
+    setMakerSubmitting(row.id);
+    setNotice("");
+    try {
+      const id = await tradeApi.submitCommand("position-close-maker", { position_id: row.id });
+      const result = await tradeApi.pollCommand(id);
+      // A market takeover has priority over a late Maker acknowledgement.
+      if (revision === closeRevision.current) {
+        const fallback = result.status === "SUCCEEDED" ? "Maker 委托已提交，请查看持仓"
+          : result.status === "FAILED" ? "Maker 挂单失败" : "Maker 挂单结果待核对，请勿重复提交";
+        setNotice(result.result?.message || fallback);
+      }
+    } catch (error) {
+      if (revision === closeRevision.current) {
+        setNotice(error instanceof Error ? error.message : "Maker 挂单结果待核对，请查看持仓");
+      }
+    } finally {
+      setMakerSubmitting(null);
+      onChanged();
+    }
+  }
+
   async function closePositions(targetRows: PositionRow[]) {
     if (!targetRows.length) return;
+    ++closeRevision.current;
     setClosing(true);
     setNotice("");
     let succeeded = 0;
     let failed = 0;
     let unknown = 0;
     let failureMessage = "";
+    let successMessage = "";
     for (const row of targetRows) {
       try {
         const commandId = await tradeApi.submitCommand("position-close", { position_id: row.id });
         const result = await tradeApi.pollCommand(commandId);
-        if (result.status === "SUCCEEDED") succeeded += 1;
+        if (result.status === "SUCCEEDED") {
+          succeeded += 1;
+          successMessage = result.result?.message || "平仓命令已确认";
+        }
         else if (result.status === "FAILED") {
           failed += 1;
           if (!failureMessage) failureMessage = result.result?.message ?? "平仓失败，请重试";
@@ -359,7 +392,7 @@ export function PositionsDock({ active, tradeRevision, rows, prices, open, onTog
     setConfirmRow(null);
     setBatchConfirm(null);
     if (targetRows.length === 1) {
-      setNotice(succeeded ? "平仓命令已确认" : unknown ? "平仓结果待确认，已刷新持仓" : failureMessage || "平仓失败，请重试");
+      setNotice(succeeded ? successMessage : unknown ? "平仓结果待确认，已刷新持仓" : failureMessage || "平仓失败，请重试");
     } else {
       const parts = [`已确认 ${succeeded} 笔`];
       if (failed) parts.push(`失败 ${failed} 笔`);
@@ -463,6 +496,7 @@ export function PositionsDock({ active, tradeRevision, rows, prices, open, onTog
           const feeText = positionFeeText(row, mark);
           const openChart = () => onOpenSymbol(row.symbol);
           const handleRowKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+            if (event.target !== event.currentTarget) return;
             if (event.key !== "Enter" && event.key !== " ") return;
             event.preventDefault();
             openChart();
@@ -474,7 +508,18 @@ export function PositionsDock({ active, tradeRevision, rows, prices, open, onTog
             <span title={feeText}>{feeText}</span>
             <span>{row.market_stop_price ? fmt(row.market_stop_price, 4) : "未设置"}</span><span><button type="button" className={`pd-tp-set${row.manual_take_profit_price ? " is-set" : ""}`} onClick={(event) => { event.stopPropagation(); setTpInitialPrice(null); setTpPriceRow(row); }}>{takeProfitCellText(row)}</button></span>
             <span><button type="button" className={`pd-be-set${isBreakEvenSet(row) ? " is-set" : ""}`} disabled={closing} onClick={(event) => { event.stopPropagation(); setBeRow(row); }}>{isBreakEvenSet(row) ? "已设置保本" : "一键保本"}</button></span>
-            <span className="pd-actions"><button type="button" className={`pg-tp-btn ${row.strategy_status === 1 ? "is-running" : ""}`} onClick={(event) => { event.stopPropagation(); setTpRow(row); }}>{row.strategy_status === 1 ? "自动止盈中" : "自动止盈"}</button><button type="button" className="pg-close-btn" disabled={closing} onClick={(event) => { event.stopPropagation(); skipCloseConfirmation ? void closePosition(row) : setConfirmRow(row); }}>立即平仓</button></span>
+            <span className="pd-actions">
+              <button type="button" className={`pg-tp-btn ${row.strategy_status === 1 ? "is-running" : ""}`} onClick={(event) => { event.stopPropagation(); setTpRow(row); }}>{row.strategy_status === 1 ? "自动止盈中" : "自动止盈"}</button>
+              <button type="button" className="pg-close-btn" disabled={closing} onClick={(event) => { event.stopPropagation(); skipCloseConfirmation ? void closePosition(row) : setConfirmRow(row); }}>立即平仓</button>
+              <button type="button" className="pg-close-btn pd-maker-close" data-active={!!row.maker_close_price}
+                disabled={closing || makerSubmitting !== null || !!row.maker_close_price}
+                title={row.maker_close_pending ? "Maker 委托待核对" : row.maker_close_price
+                  ? `Maker 挂单价 ${row.maker_close_price}，可点「立即平仓」市价平掉剩余仓位`
+                  : `按${long ? "卖一" : "买一"}挂 Maker 止盈单，不自动转市价`}
+                onClick={(event) => { event.stopPropagation(); skipCloseConfirmation ? void submitMakerClose(row) : setMakerConfirm(row); }}>
+                {makerSubmitting === row.id ? "挂单中…" : row.maker_close_pending ? "待核对[maker]" : row.maker_close_price ? "已挂单[maker]" : "立即平仓[maker]"}
+              </button>
+            </span>
           </div>;
         })}
       </div></>}
@@ -525,7 +570,13 @@ export function PositionsDock({ active, tradeRevision, rows, prices, open, onTog
       onLostPointerCapture={() => finishResize()}
       onKeyDown={keyResize}
     />
-    {confirmRow && <div className="pg-confirm-backdrop"><div className="pg-confirm" role="dialog" aria-modal="true"><header><strong>确认平仓</strong><button type="button" aria-label="关闭" onClick={() => setConfirmRow(null)}><X size={15} /></button></header><p>将以市价平掉 {confirmRow.symbol.replace(/USDT$/, "")}/USDT 持仓，实际成交以交易所为准。确认继续？</p><footer><button type="button" onClick={() => setConfirmRow(null)}>取消</button><button type="button" className="is-danger" disabled={closing} onClick={() => void closePosition(confirmRow)}>{closing ? "平仓中…" : "确认平仓"}</button></footer></div></div>}
+    {makerConfirm && <div className="pg-confirm-backdrop"><div className="pg-confirm" role="dialog" aria-modal="true" aria-label="确认 Maker 止盈">
+      <header><strong>确认 Maker 止盈</strong><button type="button" aria-label="关闭" onClick={() => setMakerConfirm(null)}><X size={15} /></button></header>
+      <p>将按{isLongSide(makerConfirm.side) ? "卖一" : "买一"}价，为 {makerConfirm.symbol.replace(/USDT$/, "")}/USDT {isLongSide(makerConfirm.side) ? "多仓" : "空仓"}的全部剩余数量挂只做 Maker 的限价单。挂单不保证成交或盈利，不自动转市价。</p>
+      <p>需要立即退出时，点击「立即平仓」撤销这笔挂单并市价平掉剩余仓位。</p>
+      <footer><button type="button" onClick={() => setMakerConfirm(null)}>取消</button><button type="button" className="is-danger" disabled={closing || makerSubmitting !== null} onClick={() => void submitMakerClose(makerConfirm)}>确认挂单</button></footer>
+    </div></div>}
+    {confirmRow && <div className="pg-confirm-backdrop"><div className="pg-confirm" role="dialog" aria-modal="true"><header><strong>确认平仓</strong><button type="button" aria-label="关闭" onClick={() => setConfirmRow(null)}><X size={15} /></button></header><p>{confirmRow.maker_close_price || makerSubmitting === confirmRow.id ? "将先撤销该仓位的 Maker 平仓挂单，再" : "将"}以市价平掉 {confirmRow.symbol.replace(/USDT$/, "")}/USDT 剩余持仓，实际成交以交易所为准。确认继续？</p><footer><button type="button" onClick={() => setConfirmRow(null)}>取消</button><button type="button" className="is-danger" disabled={closing} onClick={() => void closePosition(confirmRow)}>{closing ? "平仓中…" : "确认平仓"}</button></footer></div></div>}
     {batchConfirm && <div className="pg-confirm-backdrop"><div className="pg-confirm" role="dialog" aria-modal="true"><header><strong>确认批量平仓</strong><button type="button" aria-label="关闭" onClick={() => setBatchConfirm(null)}><X size={15} /></button></header><p>将以市价平掉 {batchConfirm.rows.length} 个{batchConfirm.label}，实际成交以交易所为准。确认继续？</p><footer><button type="button" onClick={() => setBatchConfirm(null)}>取消</button><button type="button" className="is-danger" disabled={closing} onClick={() => void closePositions(batchConfirm.rows)}>确认平仓</button></footer></div></div>}
     {tpRow && <div className="pg-confirm-backdrop"><div className="pg-confirm" role="dialog" aria-modal="true"><header><strong>自动止盈策略</strong><button type="button" aria-label="关闭" onClick={() => setTpRow(null)}><X size={15} /></button></header>{tpRow.strategy_config?.length ? <><p className="pg-tp-name">{tpRow.strategy_name || "自动止盈"}{tpRow.strategy_status === 1 ? "（运行中）" : tpRow.strategy_status === 2 ? "（已取消）" : ""}</p><TpLevels levels={tpRow.strategy_config} /></> : <p>该持仓未绑定自动止盈策略。</p>}<footer><button type="button" onClick={() => setTpRow(null)}>关闭</button></footer></div></div>}
     {tpPriceRow && <TpPriceDialog row={tpPriceRow} initialPrice={tpInitialPrice} markPrice={prices[tpPriceRow.symbol] ?? num(tpPriceRow.current_price)} onClose={closeTpPrice} onDone={() => { closeTpPrice(); onChanged(); }} />}

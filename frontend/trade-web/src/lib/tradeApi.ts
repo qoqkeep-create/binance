@@ -36,6 +36,7 @@ export interface PositionRow {
   margin: number | string; pnl: number | string; pnl_ratio: number | string; open_price: number | string;
   current_price: number | string; stop_loss_price?: number | string | null; stop_loss_pnl?: number | string | null;
   market_stop_price: number | string | null; manual_take_profit_price: number | string | null;
+  maker_close_price?: string; maker_close_pending?: boolean;
   manual_take_profit_order_type?: string; manual_take_profit_pnl?: number | string | null;
   manual_take_profit_source?: string; break_even_set?: boolean;
   initial_stop_price?: number | string | null; size?: number | string | null; exchange_size?: number | string | null;

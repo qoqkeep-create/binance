@@ -37,6 +37,7 @@ from common.binance_rate_limit import RequestPriority
 from common.errors import safe_error_summary
 from common.trading_mode import TradingMode
 from positions.lifecycle import persist_confirmed_close_transition
+from positions.maker_close import maintain_maker_close
 from positions.models import LimitOrder, Order, TradeNotificationEvent
 from positions.notifications import (
     _CLOSE_CLASSIFICATION_EXPLICIT,
@@ -353,6 +354,7 @@ def _save_error(order, error, *, closing=False):
 
 def _cleanup_closed(order, client):
     # Only IDs explicitly adopted by this lifecycle. Never cancel all account orders.
+    maintain_maker_close(order, client, cancel=True)
     journal = dict(order.external_stop_request)
     unresolved = journal.get("status") == "pending"
     if unresolved and journal.get("client_id"):
@@ -397,7 +399,7 @@ def _cleanup_closed(order, client):
             "manual_take_profit_algo_id",
         ]
     )
-    if remaining or unresolved:
+    if remaining or unresolved or order.maker_close_request:
         record_operation(
             order,
             action="external_cleanup",
@@ -598,6 +600,11 @@ def close_external_position(order, client, pos_mode, reason="manual"):
             if _target(order, client) is None:
                 return _finalize_close(order, client, receipt)
             return False
+        if order.maker_close_request:
+            maintain_maker_close(order, client, cancel=True)
+            position = _target(order, client)
+            if position is None:
+                return _target(order, client) is None and _finalize_close(order, client, receipt)
         quantity = abs(finite_decimal(position["pos"]))
         if journal.get("remaining_cap"):
             quantity = min(quantity, positive(journal["remaining_cap"]))
@@ -723,6 +730,7 @@ def _needs_cleanup(queryset):
         | ~Q(binance_stop_market_order_id="")
         | ~Q(binance_stop_order_id="")
         | ~Q(manual_take_profit_algo_id="")
+        | Q(maker_close_request__isnull=False)
     )
 
 
@@ -1211,6 +1219,8 @@ def _protect(
 
 def reconcile_external_order(order, client, pos_mode, position):
     try:
+        if position is not None:
+            maintain_maker_close(order, client)
         closing = order.external_close_request.get("status") in {"pending", "rejected"}
         if closing or position is None:
             if close_external_position(order, client, pos_mode):

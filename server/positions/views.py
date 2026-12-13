@@ -56,6 +56,7 @@ from positions.lifecycle import (
     summarize_order_close_trades,
 )
 from positions.notifications import infer_exchange_close_notification
+from positions.maker_close import LIVE as MAKER_LIVE, maintain_maker_close, reconcile_maker_close, submit_maker_close
 from positions.operation_logs import record_operation
 from positions.models import (
     LimitOrder,
@@ -2247,6 +2248,7 @@ def reconcile_stale_open_orders(limit: int = 100) -> int:
                     continue
                 if _find_position_row(order, positions, pos_mode):
                     _clear_auto_close_candidate(user_id, order.id)
+                    maintain_maker_close(order, client)
                     continue
                 try:
                     if _auto_close_missing_exchange_order(
@@ -2285,7 +2287,7 @@ def reconcile_closed_order_exchange_artifacts(limit: int = 100) -> int:
         .filter(
             ~Q(binance_stop_order_id="") | ~Q(binance_stop_market_order_id="")
             | ~Q(strategy_tp_algo_ids=[]) | ~Q(manual_take_profit_algo_id="")
-            | Q(has_pending_limits=True)
+            | Q(has_pending_limits=True) | Q(maker_close_request__isnull=False)
         )
         .exclude(position_origin=Order.ORIGIN_EXTERNAL)
         .select_related("user")
@@ -2336,6 +2338,7 @@ def reconcile_closed_order_exchange_artifacts(limit: int = 100) -> int:
                     order.binance_stop_market_order_id,
                     order.strategy_tp_algo_ids,
                     order.manual_take_profit_algo_id,
+                    order.maker_close_request,
                     has_pending_linked_limits,
                 )):
                     continue
@@ -2571,6 +2574,10 @@ def _serialize_open_position(
         "market_stop_set": market_stop_set,
         "stop_loss_pnl": format(stop_loss_pnl, "f"),
         "manual_take_profit_set": bool(manual_tp_algo_id),
+        "maker_close_price": (order.maker_close_request or {}).get("price", ""),
+        "maker_close_pending": bool(order.maker_close_request and (
+            not order.maker_close_request.get("order_id") or order.maker_close_request.get("missing_since")
+        )),
         "manual_take_profit_algo_id": manual_tp_algo_id,
         "manual_take_profit_price": format(manual_tp_price, "f") if manual_tp_price else "",
         "manual_take_profit_order_type": manual_tp_order_type,
@@ -2865,7 +2872,31 @@ def _close_response_confirms_fill(payload: Optional[dict]) -> bool:
     ).strip().lower() == "filled"
 
 
+def _maker_close_response(order, client, pos_mode):
+    try:
+        state = submit_maker_close(order, client, pos_mode)
+        if state in MAKER_LIVE:
+            price = order.maker_close_request["price"]
+            message = f"Maker 止盈已挂单，价格 {price}。可用「立即平仓」市价平掉剩余仓位"
+            record_operation(order, action="maker_close", actor="user", status="success", message=message)
+            return ok(message=message, data={"state": state, "price": price})
+        if state == "filled":
+            return ok(message="Maker 委托已成交，正在同步持仓", data={"state": state})
+        return fail("Maker 委托已结束，未转市价，请刷新持仓")
+    except Exception as exc:
+        logger.warning("maker_close_failed order=%s err=%s", order.id, safe_error_summary(exc))
+        if order.maker_close_request:
+            return fail("Maker 平仓结果待核对，请查看持仓和交易所委托，勿重复下单")
+        if isinstance(exc, BinanceApiError):
+            return fail(safe_error_summary(exc, include_type=False))
+        return fail("未能确认实时持仓或盘口，请刷新后重试")
+    finally:
+        _invalidate_position_list_cache(order.user, order.api_key_fingerprint or "", trading_mode=order.trading_mode)
+
+
 class PositionCloseView(APIView):
+    maker_only = False
+
     @serialized_exchange_mutation
     def post(self, request):
         payload = request_data_mapping(request)
@@ -2894,6 +2925,19 @@ class PositionCloseView(APIView):
             )
         except Exception:  # noqa: BLE001
             return fail("无法确认交易所持仓模式，请稍后重试")
+
+        if self.maker_only:
+            return _maker_close_response(order, client, pos_mode)
+        if order.maker_close_request:
+            try:
+                state = reconcile_maker_close(order, client, cancel=True)
+            except Exception as exc:
+                logger.warning("maker_close_cancel_pending order=%s err=%s", order.id, safe_error_summary(exc))
+                return fail("Maker 委托撤销结果待核对，尚未提交市价单，请刷新后重试")
+            finally:
+                _invalidate_position_list_cache(request.user, order.api_key_fingerprint or "", trading_mode=order.trading_mode)
+            if state == "filled":
+                return ok(message="Maker 委托已成交，未重复提交市价单，正在同步持仓", data={"state": state})
 
         if order.position_origin == Order.ORIGIN_EXTERNAL:
             from trading.external_positions import close_external_position
@@ -3072,6 +3116,10 @@ class PositionCloseView(APIView):
             _mark_order_settlement_failed(order, f"settlement unexpected error: {exc}")
         _invalidate_position_list_cache(request.user, order.api_key_fingerprint or "", trading_mode=order.trading_mode)
         return ok(message="平仓成功", data={"pnl": format(pnl, "f"), "pnl_ratio": format(pnl_ratio, "f")})
+
+
+class PositionMakerCloseView(PositionCloseView):
+    maker_only = True
 
 
 def _cancel_running_strategy_on_manual_take_profit(order: Order, client, user) -> bool:

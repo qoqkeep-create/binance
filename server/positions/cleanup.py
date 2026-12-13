@@ -15,6 +15,7 @@ from common.binance import (
     to_inst_id,
 )
 from common.errors import safe_error_summary
+from positions.maker_close import maintain_maker_close
 from positions.models import LimitOrder, Order, OrderStrategySnapshot
 
 
@@ -69,10 +70,11 @@ class ClosedOrderCleanupResult:
     cancelled_algo_ids: list[str]
     cancelled_limit_order_ids: list[str]
     had_exchange_errors: bool
+    maker_close_pending: bool = False
 
     @property
     def has_residual_exchange_orders(self) -> bool:
-        if self.stop_order_id or self.stop_market_order_id:
+        if self.maker_close_pending or self.stop_order_id or self.stop_market_order_id:
             return True
         if self.take_profit_algo_ids or self.manual_take_profit_algo_id:
             return True
@@ -461,6 +463,7 @@ def cleanup_closed_order_exchange_artifacts(
     action_prefix: str = "cleanup_closed_order",
 ) -> ClosedOrderCleanupResult:
     inst_id = to_inst_id(order.symbol)
+    maintain_maker_close(order, client, cancel=True)
     algo_client = BinanceAlgoClient(client)
     expected_client_ids = _expected_algo_client_ids(order, snapshot=snapshot)
     client_id_prefixes = {
@@ -486,7 +489,7 @@ def cleanup_closed_order_exchange_artifacts(
         inst_id,
         action=f"{action_prefix}_initial_snapshot",
     )
-    had_exchange_errors = not open_algo_known
+    had_exchange_errors = not open_algo_known or bool(order.maker_close_request)
     managed_algo_rows = _select_managed_algo_rows(
         open_algo_rows,
         stored_algo_ids=stored_algo_ids,
@@ -580,6 +583,7 @@ def cleanup_closed_order_exchange_artifacts(
         cancelled_algo_ids=cancelled_algo_ids,
         cancelled_limit_order_ids=limit_state.cancelled_order_ids,
         had_exchange_errors=had_exchange_errors,
+        maker_close_pending=bool(order.maker_close_request),
     )
 
 
@@ -620,6 +624,7 @@ def best_effort_cleanup_closed_order_exchange_artifacts(
             cancelled_algo_ids=[],
             cancelled_limit_order_ids=[],
             had_exchange_errors=True,
+            maker_close_pending=bool(order.maker_close_request),
         )
 
 
