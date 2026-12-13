@@ -1,3 +1,9 @@
+## Web 个人文字与五周期 MACD（2026-12-14）
+
+8.216.45.0（东京服务器）已发布后端 `integrated-quick-f561c3f` 和 Web `trade-web-20261214-note-55b01d4`，前一 Web 版本为 `trade-web-20261214-quote-c6bad5f`。两个提交之间后端和部署配置一致。复用个人设置 JSON，无新增迁移，保留 MySQL 和 Redis，八个容器均健康。Nginx 配置检查和重载通过。
+
+域名和 IP 两个 HTTPS 入口健康检查均为 200，各六个 Web 文件的 SHA-256 与本地构建一致。两个入口匿名读取个人设置均返回 401，带有 `private` 和 `no-store`。Chrome 加载发布后的页面，使用模拟账号、个人设置接口和行情复测[五周期 MACD](development.md#web-主图多周期-macd2026-12-14)与[个人文字](development.md#web-主图个人文字2026-12-14)。未写入真实用户的设置，未操作交易或资金。
+
 ## Web 主图报价与显示精度（2026-12-14）
 
 8.216.45.0（东京服务器）已发布 `trade-web-20261214-quote-c6bad5f`，前一版本为 `trade-web-20261214-stoch-9401056`。后端与部署配置无变化，继续使用 `integrated-quick-a1edc2a`。Nginx 检查和重载通过，域名和 IP 两个 HTTPS 入口健康检查均为 200，各六个文件的 SHA-256 与本地构建一致。Chrome 加载发布后的页面并用模拟行情复测[报价和指标精度](development.md#web-主图报价与显示精度2026-12-14)，结果通过。
