@@ -45,6 +45,7 @@ Web 自选与信号分组共用合约市值前 100 的候选池。共享 K 线�
 | `/api/market/tickers`、`/popular`、`/search` | 列表、热门和搜索 |
 | `/api/market/klines` | `symbol/interval/limit/beforeOpenTime/tradingData`；与原 Swift 模型兼容 |
 | `/api/market/watchlist/defaults` | 默认自选；用户编辑由原客户端保存 |
+| `POST /api/web/trade-review` | 登录后以 multipart 的 `image` 字段上传交割截图，由后端请求百炼并返回 `trades`、`skipped`。时间为 Unix 秒，价格为十进制字符串。仅供[图表回看](market-data.md#web-交割截图数据回看2026-12-14) |
 | `/api/web/settings` | Web 页面偏好，按 iOS 用户隔离并以版本号处理并发写入 |
 | `/api/push/devices/register`、`/unregister` | 当前登录用户安装的 APNs token 注册／停用 |
 | `/api/commands`、`/api/commands/<UUID>` | 带幂等键提交、当前用户/模式查询 |

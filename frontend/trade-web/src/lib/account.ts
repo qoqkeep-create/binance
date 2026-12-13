@@ -1,3 +1,4 @@
+import type { ReviewResult } from "./tradeReview";
 import { apiPath } from "./runtime.js";
 
 export interface AccountUser {
@@ -144,7 +145,7 @@ export async function ensureFreshToken(): Promise<string | null> {
   return accessToken;
 }
 
-type RequestOptions = { method?: string; body?: unknown; csrfToken?: string | null; signal?: AbortSignal; retryAuth?: boolean };
+type RequestOptions = { timeoutMs?: number; method?: string; body?: unknown; csrfToken?: string | null; signal?: AbortSignal; retryAuth?: boolean };
 
 function apiUrl(path: string) {
   return apiPath(path);
@@ -226,12 +227,13 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   const abort = () => controller.abort();
   options.signal?.addEventListener("abort", abort, { once: true });
   if (options.signal?.aborted) controller.abort();
-  const timeout = window.setTimeout(abort, 12000);
+  const timeout = window.setTimeout(abort, options.timeoutMs ?? 12000);
   try {
+    const form = options.body instanceof FormData ? options.body : null;
     const headers: Record<string, string> = {
       Accept: "application/json",
       "X-Trading-Mode": "ordinary",
-      ...(options.body === undefined ? {} : { "Content-Type": "application/json" }),
+      ...(form || options.body === undefined ? {} : { "Content-Type": "application/json" }),
       ...(options.csrfToken || accessToken ? { Authorization: `Bearer ${options.csrfToken || accessToken}` } : {}),
     };
     const response = await fetch(apiUrl(path), {
@@ -240,7 +242,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       cache: "no-store",
       signal: controller.signal,
       headers,
-      ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
+      ...(options.body === undefined ? {} : { body: form ?? JSON.stringify(options.body) }),
     });
     if (response.status === 204) return undefined as T;
     let data: unknown;
@@ -274,6 +276,11 @@ function parseSettings(value: SettingsResponse): SettingsResponse {
 }
 
 export const accountApi = {
+  reviewTrades: (image: Blob, signal: AbortSignal) => {
+    const body = new FormData();
+    body.append("image", image, image.type === "image/png" ? "review.png" : "review.jpg");
+    return request<ReviewResult>("/web/trade-review", { method: "POST", body, signal, timeoutMs: 75_000 });
+  },
   session: async (signal?: AbortSignal): Promise<AccountSession> => {
     if (!accessToken) return { user: null, csrfToken: null };
     try {

@@ -2,6 +2,12 @@
 
 > 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
 
+## Web 数据回看（2026-12-14）
+
+8.216.45.0（东京服务器）在权限为 0600 的 `/opt/trade-tools-integrated/server.env` 配置百炼北京地域的 `DASHSCOPE_API_KEY`。Django 通过百炼 OpenAI 兼容接口调用支持图片的 `qwen3.8-flash`。密钥只从运行环境读取，模板留空。更换密钥后需重新创建 API 容器。
+
+仅登录用户可以提交截图，每个账号每分钟最多 6 次。浏览器将图片重新编码为 PNG 或 JPEG，上传限制为 1.5 MiB，每张最多 40 笔。Django 校验文件类型、大小、交易对、方向、时间顺序及正数均价，按北京时间解释无时区的截图，使用 Decimal 校验均价并以字符串返回。上游响应、图片和密钥不写入应用日志。
+
 ## 共用行情与信号进程
 
 8.216.45.0（东京服务器）整合 Compose 中应用启用 `SHARED_SIGNAL_ENGINE=true`。仅 `signal-api`、`signal-scheduler` 同时设置 `SIGNAL_MODULE_ONLY=true`，读取独立的 0600 文件 `/opt/trade-tools-integrated/signal.env`。信号进程使用独立随机 SECRET_KEY 和 AES_SECRET_KEY，共用 DB_HOST、DB_PORT、DB_NAME、REDIS_URL、CACHE_KEY_PREFIX、SIGNAL_MONITOR_KEY、ALLOWED_HOSTS、CORS_ALLOWED_ORIGINS、BINANCE_QUOTE_ASSET，启用 MySQL 与 Redis。不得复制交易密钥。可选的 SIGNAL_API_KEY 仅供持钥客户端写入旧配置，Nginx 不再代填。

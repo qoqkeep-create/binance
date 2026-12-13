@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeftRight, Eye, Info, Minus, MoveVertical, SlidersHorizontal, TrendingDown, TrendingUp } from "lucide-react";
+import { ArrowLeftRight, Eye, History, Info, Minus, MoveVertical, SlidersHorizontal, TrendingDown, TrendingUp } from "lucide-react";
 import {
-  createChart, ColorType, CrosshairMode, LineStyle,
+  createChart, ColorType, CrosshairMode, LineStyle, TickMarkType,
   CandlestickSeries, LineSeries,
   type IChartApi, type IPriceLine, type ISeriesApi, type ISeriesPrimitive, type Logical, type Time as ChartTime,
   type AutoscaleInfoProvider, type CandlestickData, type LineData, type WhitespaceData,
@@ -28,6 +28,8 @@ import type { MacdBarPoint, MacdHistogramConfig } from "./lib/macdHistogram";
 import { createSignalMarkerView, signalMarkerPoint, type SignalMarker, type SignalMarkerPoint } from "./lib/signalMarkerView";
 import { fetchSignalWindow, signalCandleIndex, signalCandleTime, signalFocusRange } from "./lib/signalFocus";
 import { signalSupertrendFactors, type SignalRow } from "./lib/signals";
+import { TradeReviewBar, TradeReviewDialog } from "./TradeReview";
+import { fetchReviewWindow, reviewPrimitive, reviewRange, reviewTime, reviewWindow, type ReviewResult, type ReviewTrade } from "./lib/tradeReview";
 import IndicatorSettingsPanel from "./IndicatorSettingsPanel";
 import { PaneInfoPopover, type InfoPaneKey } from "./IndicatorInfoPopover";
 import PositionToolOverlay, { type ChartLineOrientation } from "./PositionToolOverlay";
@@ -127,7 +129,7 @@ const formatCrosshairTime = (seconds: number) => {
   return `${crosshairWeekdays[d.getDay()]} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
-export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDrawer, chartOverlay, planLines = null, showTradeLevels = true, tradeContextVisible = true, tradeRevision = 0, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalInterval, signal, focusTime, focusKey }: {
+export default function KlineChart({ symbol, onSymbolChange, reviewSymbols, insightToggle, tradeToggle, tradeDrawer, chartOverlay, planLines = null, showTradeLevels = true, tradeContextVisible = true, tradeRevision = 0, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalInterval, signal, focusTime, focusKey }: {
   symbol: string;
   insightToggle?: ReactNode;
   tradeToggle?: ReactNode;
@@ -138,6 +140,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   tradeContextVisible?: boolean;
   tradeRevision?: number;
   theme?: "dark" | "light";
+  reviewSymbols?: readonly string[];
   onSymbolChange?: (symbol: string) => void;
   onStopPrice?: (price: number) => void;
   onEditManualTakeProfit?: (row: PositionRow, price: number) => void;
@@ -154,9 +157,29 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   const { hydrating, user } = useAccount();
   const [preference, setPreference] = usePreference("chart", defaultChartPreference, validChartPreference);
   const [inspectionInterval, setInspectionInterval] = useState<ChartInterval | null>(null);
-  const selectedInterval = signalInterval ? inspectionInterval ?? signalInterval : preference.interval;
+  const reviewOverlayRef = useRef<ReturnType<typeof reviewPrimitive> | null>(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [review, setReview] = useState<{ result: ReviewResult; focus?: ReviewTrade; interval: ChartInterval; key: number }>();
+  const reviewRows = useMemo(() => review?.result.trades.filter((row) => row.symbol === symbol) ?? [], [review, symbol]);
+  const reviewFocus = review?.focus?.symbol === symbol ? review.focus : undefined;
+  const reviewTargets = !signal && reviewRows.length ? (reviewFocus ? [reviewFocus] : reviewRows) : null;
+  const selectedInterval = signalInterval ? inspectionInterval ?? signalInterval
+    : reviewTargets && review ? review.interval : preference.interval;
+
+  function locateReview(result: ReviewResult, next: string, focus?: ReviewTrade) {
+    const rows = focus ? [focus] : result.trades.filter((row) => row.symbol === next);
+    if (!rows.length) return;
+    // Fit the whole batch on first display without changing the saved chart preference.
+    const maxBars = Math.min(1200, Math.max(220, (containerRef.current?.clientWidth ?? 800) * 0.6));
+    const interval = [selectedInterval, ...INTERVALS].find((period) =>
+      intervalSeconds[period] >= intervalSeconds[selectedInterval] && reviewWindow(rows, intervalSeconds[period]).span <= maxBars) ?? "1d";
+    setReview((previous) => ({ result, focus, interval, key: (previous?.key ?? 0) + 1 }));
+    onSymbolChange?.(next);
+    setReviewOpen(false);
+  }
   function selectInterval(interval: ChartInterval) {
     if (signalInterval) setInspectionInterval(interval);
+    else if (reviewTargets && review) setReview({ ...review, interval });
     else setPreference({ ...preference, interval });
   }
   const settings = useMemo(() => mergeIndicatorSettings(preference.indicators), [preference.indicators]);
@@ -199,13 +222,13 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       useDisplayWick: signalInterval !== undefined && signalInterval !== selectedInterval,
     })), [markers, selectedInterval, signalInterval]);
   const markersRef = useRef(alignedMarkers);
-  const targetTime = Number.isFinite(focusTime) ? focusTime! : alignedMarkers.length ? Math.max(...alignedMarkers.map((marker) => marker.time)) : null;
-  const focusIdentity = targetTime === null ? null : `${symbol}:${selectedInterval}:${targetTime}:${focusKey ?? ""}`;
-  const focusRequestRef = useRef({ identity: focusIdentity, symbol, interval: selectedInterval, time: targetTime });
-  focusRequestRef.current = { identity: focusIdentity, symbol, interval: selectedInterval, time: targetTime };
+  const targetTime = reviewTargets ? reviewTargets[0].openTime : Number.isFinite(focusTime) ? focusTime! : alignedMarkers.length ? Math.max(...alignedMarkers.map((marker) => marker.time)) : null;
+  const focusIdentity = reviewTargets ? `review:${symbol}:${selectedInterval}:${review?.key}` : targetTime === null ? null : `${symbol}:${selectedInterval}:${targetTime}:${focusKey ?? ""}`;
+  const focusRequestRef = useRef({ identity: focusIdentity, symbol, interval: selectedInterval, time: targetTime, reviewTargets });
+  focusRequestRef.current = { identity: focusIdentity, symbol, interval: selectedInterval, time: targetTime, reviewTargets };
   const focusControllerRef = useRef<AbortController | null>(null);
   const historicalWindowRef = useRef(false);
-  const [signalFocusStatus, setSignalFocusStatus] = useState<"idle" | "loading" | "missing" | "error">("idle");
+  const [signalFocusStatus, setSignalFocusStatus] = useState<"idle" | "loading" | "missing" | "error" | "wide">("idle");
   const candlesLoadingRef = useRef(false);
   const candlesRef = useRef<Candle[]>([]);
   const paneLegendRefs = useRef<Array<HTMLDivElement | null>>([null, null, null]);
@@ -274,7 +297,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
   const settingsRef = useRef(settings);
   const trendRef = useRef(displayedTrend);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
-  const [crosshair, setCrosshair] = useState<{ x: number; y: number; price: number; pane: "main" | "macd" | "oscillator"; time: number } | null>(null);
+  const [crosshair, setCrosshair] = useState<{ pointerX: number; x: number; y: number; price: number; pane: "main" | "macd" | "oscillator"; time: number } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [viewMode, setViewMode] = useState<"auto" | "manual">("auto");
@@ -857,19 +880,29 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       || markerRevealDoneRef.current === request.identity || markerRevealFailedRef.current === request.identity
       || markerBackfillRef.current === request.identity) return;
     const width = intervalSeconds[request.interval];
-    const centerOn = () => {
+    const targets = request.reviewTargets;
+    if (targets && reviewWindow(targets, width).limit > 1500) {
+      markerRevealFailedRef.current = request.identity;
+      setSignalFocusStatus("wide");
+      return;
+    }
+    const rangeFor = (items: Candle[]) => {
+      if (targets) return reviewRange(items, targets, width, autoVisibleBars());
+      const index = signalCandleIndex(items, request.time!, width);
+      return index < 0 ? null : signalFocusRange(index, autoVisibleBars());
+    };
+    const centerOn = (range: { from: number; to: number }) => {
       if (chartRef.current !== chart || focusRequestRef.current.identity !== request.identity) return;
-      const index = signalCandleIndex(candlesRef.current, request.time!, width);
-      if (index < 0) { markerRevealFailedRef.current = request.identity; setSignalFocusStatus("missing"); return; }
       viewModeRef.current = "manual";
       setViewMode("manual");
       viewModeApplyRef.current("manual");
       chart.priceScale("right", 0).applyOptions({ autoScale: true });
-      chart.timeScale().setVisibleLogicalRange(signalFocusRange(index, autoVisibleBars()));
+      chart.timeScale().setVisibleLogicalRange(range);
       markerRevealDoneRef.current = request.identity;
       setSignalFocusStatus("idle");
     };
-    if (signalCandleIndex(candles, request.time, width) >= 0) { centerOn(); return; }
+    const range = rangeFor(candles);
+    if (range) { centerOn(range); return; }
     const gen = loadGenRef.current;
     focusControllerRef.current?.abort();
     const controller = new AbortController();
@@ -884,17 +917,20 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       && focusRequestRef.current.identity === request.identity;
     void (async () => {
       try {
-        const history = await fetchSignalWindow(request.time!, width,
-          (limit, before, signal) => getKlines(request.symbol, request.interval, limit, AbortSignal.any([signal, AbortSignal.timeout(15_000)]), before), controller.signal);
+        const load = (limit: number, before: number) => getKlines(request.symbol, request.interval, limit,
+          AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]), before);
+        const history = targets ? await fetchReviewWindow(targets, width, candles, load)
+          : await fetchSignalWindow(request.time!, width, load, controller.signal);
         if (!isCurrent()) return;
-        if (signalCandleIndex(history, request.time!, width) < 0) { markerRevealFailedRef.current = request.identity; setSignalFocusStatus("missing"); return; }
+        const range = rangeFor(history);
+        if (!range) { markerRevealFailedRef.current = request.identity; setSignalFocusStatus("missing"); return; }
         // 历史定位窗口独立于最新行情缓存；实时行情不能把历史视口拉回当前。
         historicalWindowRef.current = true;
         hasMoreRef.current = history.length >= HISTORY_LIMIT;
         loadGenRef.current += 1;
         candlesRef.current = history;
         renderData(history, false, false, true);
-        centerOn();
+        centerOn(range);
       } catch {
         if (isCurrent()) { markerRevealFailedRef.current = request.identity; setSignalFocusStatus("error"); }
       } finally {
@@ -1125,7 +1161,7 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       if (price === null) { clearCrosshair(); return; }
       crosshairActiveRef.current = true;
       refreshLegends(idx);
-      setCrosshair({ x: barX, y, price, pane, time });
+      setCrosshair({ pointerX: x, x: barX, y, price, pane, time });
     };
     const onCrosshairLeave = () => clearCrosshair();
     const stopCrosshairInput = listenChartPointer("move", onCrosshairMove);
@@ -1157,6 +1193,24 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
       indicatorPanesRef.current = {};
     };
   }, []);
+
+  useEffect(() => {
+    const chart = chartRef.current;
+    const series = candleRef.current;
+    if (!chart || !series || !reviewRows.length) return;
+    const overlay = reviewPrimitive(chart, series, reviewRows, intervalSeconds[selectedInterval],
+      () => candlesSymbolRef.current === symbol && intervalRef.current === selectedInterval);
+    reviewOverlayRef.current = overlay;
+    chart.applyOptions({ timeScale: { tickMarkFormatter: (time: Time, type: TickMarkType) =>
+      typeof time === "number" && type >= TickMarkType.Time ? reviewTime(time).slice(11, 16) : null } });
+    series.attachPrimitive(overlay.primitive);
+    return () => {
+      reviewOverlayRef.current = null;
+      if (chartRef.current !== chart) return;
+      series.detachPrimitive(overlay.primitive);
+      chart.applyOptions({ timeScale: { tickMarkFormatter: () => null } });
+    };
+  }, [reviewRows, selectedInterval, symbol]);
 
   useEffect(() => {
     themeRef.current = theme;
@@ -1530,6 +1584,8 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
             <span className="tool-sep" aria-hidden="true" />
             <button type="button" className="chart-tool-clear" aria-label="一键清除所有划线工具" title="一键清除所有划线工具" disabled={status !== "ready"} onMouseDown={(e) => e.preventDefault()} onClick={(e) => { e.currentTarget.blur(); setClearConfirmOpen(true); }}><svg width="16" height="16" viewBox="0 0 1024 1024" aria-hidden="true"><path d="M448 448H224a32 32 0 0 0-32 32v64a32 32 0 0 0 32 32h576a32 32 0 0 0 32-32v-64a32 32 0 0 0-32-32h-224V160a32 32 0 0 0-32-32h-64a32 32 0 0 0-32 32v288z m-64-64V128a64 64 0 0 1 64-64h128a64 64 0 0 1 64 64v256h192a64 64 0 0 1 64 64v128a64 64 0 0 1-64 64v256a64 64 0 0 1-64 64H256a64 64 0 0 1-64-64v-256a64 64 0 0 1-64-64v-128a64 64 0 0 1 64-64h192z m384 256H256v224a32 32 0 0 0 32 32h448a32 32 0 0 0 32-32v-224z m-96 64a32 32 0 0 1 32 32v160h-64v-160a32 32 0 0 1 32-32z m-128 64a32 32 0 0 1 32 32v96h-64v-96a32 32 0 0 1 32-32z m-128 64a32 32 0 0 1 32 32v32h-64v-32a32 32 0 0 1 32-32z" fill="currentColor" /></svg></button>
           </div>
+          {reviewSymbols && <button type="button" className="review-trigger" aria-pressed={!!review} aria-haspopup="dialog"
+            onClick={() => setReviewOpen(true)}><History size={15} />数据回看</button>}
         </div>
         <div className="toolbar-right">
           {tradeToggle}
@@ -1559,14 +1615,25 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
           <button type="button" onClick={() => setClearConfirmOpen(false)}>取消</button>
         </div>}
       </div>
+      {reviewOpen && reviewSymbols && <TradeReviewDialog symbol={symbol} available={reviewSymbols} initial={review?.result}
+        onClose={() => setReviewOpen(false)} onShow={locateReview} />}
+      {review && reviewSymbols && <TradeReviewBar symbol={symbol} available={reviewSymbols} trades={review.result.trades} focus={reviewFocus}
+        onLocate={(next, row) => locateReview(review.result, next, row)} onOpen={() => setReviewOpen(true)}
+        onClose={() => {
+          setReview(undefined);
+          if (reviewTargets) { viewModeApplyRef.current("auto"); resetView(); }
+        }} />}
       {tradeDrawer}
       <div className={`kline-stage${activePositionTool || activeLineTool || activeFibTool ? " is-drawing" : ""}`} data-chart-theme={theme} style={{ "--position-tool-main-height": mainPaneHeight > 0 ? `${mainPaneHeight}px` : "100%", "--kline-axis-width": `${axisW || 70}px` } as CSSProperties}>
         <div className="kline-symbol" aria-hidden="true"><strong>{symbol.replace(/USDT$/, "")}<span>/USDT</span></strong></div>
         {chartOverlay}
         {status === "loading" && <div className="kline-loading" role="status" aria-label="K 线加载中"><span className="kline-bars" aria-hidden="true"><i /><i /><i /><i /></span></div>}
         {status === "ready" && signalFocusStatus !== "idle" && <div className="chart-widget-notice" role="status">
-          <p>{signalFocusStatus === "loading" ? "正在定位信号 K 线…" : signalFocusStatus === "missing" ? "暂未取得信号对应的 K 线" : "信号 K 线加载失败"}</p>
-          {signalFocusStatus !== "loading" && <button className="chart-restore" type="button" onClick={() => { markerRevealFailedRef.current = null; revealMarkersRef.current?.(); }}>重试定位</button>}
+          <p>{reviewTargets ? (signalFocusStatus === "loading" ? "正在定位交割记录…" : signalFocusStatus === "wide"
+            ? "回看跨度过大，请切换更大周期或选择单笔记录" : signalFocusStatus === "missing"
+            ? "缺少对应的历史 K 线，请切换周期或选择单笔记录" : "回看 K 线加载失败")
+            : signalFocusStatus === "loading" ? "正在定位信号 K 线…" : signalFocusStatus === "missing" ? "暂未取得信号对应的 K 线" : "信号 K 线加载失败"}</p>
+          {signalFocusStatus !== "loading" && signalFocusStatus !== "wide" && <button className="chart-restore" type="button" onClick={() => { markerRevealFailedRef.current = null; revealMarkersRef.current?.(); }}>重试定位</button>}
         </div>}
         {status === "error" && <div className="chart-widget-notice chart-widget-error"><p role="status">K 线加载失败</p><button className="chart-restore" type="button" onClick={() => setAttempt((previous) => previous + 1)}>重试</button></div>}
         <div ref={containerRef} className="kline-container" />
@@ -1612,10 +1679,16 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
         <button type="button" className={`view-mode ${viewMode === "auto" ? "active" : ""}`} style={{ "--view-mode-axis-width": `${axisW || 70}px` } as CSSProperties} aria-pressed={viewMode === "auto"} title={viewMode === "auto" ? "自动缩放已开启，点击切为手动" : "当前手动缩放，点击切为自动"} onClick={() => { if (viewMode === "auto") { viewModeRef.current = "manual"; setViewMode("manual"); viewModeApplyRef.current("manual"); } else { viewModeApplyRef.current("auto"); resetView(); } }}>自动</button>
         {status === "ready" && <PositionToolOverlay currentPrice={candlesRef.current[candlesRef.current.length - 1]?.close ?? 0} readOnly={false} activeTool={activePositionTool} onActiveToolChange={setActivePositionTool} activeLineTool={activeLineTool} onActiveLineToolChange={setActiveLineTool} activeFibTool={activeFibTool} onActiveFibToolChange={setActiveFibTool} api={chartRef.current} clearSignal={clearToolsTick} tradeLayerRef={showTradeLevels ? tradeLayerRef : undefined} />}
         {crosshair && (() => {
-          const base = candlesRef.current[candlesRef.current.length - 1]?.close ?? crosshair.price;
-          const pct = base > 0 ? (crosshair.price - base) / base * 100 : 0;
+          const hit = crosshair.pane === "main" && reviewRows.length
+            ? reviewOverlayRef.current?.nearest(crosshair.pointerX, crosshair.y) : undefined;
+          const x = hit?.x ?? crosshair.x;
+          const y = hit?.y ?? crosshair.y;
+          const time = hit ? (hit.entry ? hit.row.openTime : hit.row.closeTime) : crosshair.time;
+          const price = hit ? Number(hit.entry ? hit.row.openPrice : hit.row.closePrice) : crosshair.price;
+          const base = candlesRef.current[candlesRef.current.length - 1]?.close ?? price;
+          const pct = base > 0 ? (price - base) / base * 100 : 0;
           const up = pct >= 0;
-          const priceText = crosshair.pane === "main" ? priceScaleFormatter(crosshair.price) : crosshair.pane === "macd" ? crosshair.price.toFixed(4) : crosshair.price.toFixed(2);
+          const priceText = crosshair.pane === "main" ? priceScaleFormatter(price) : crosshair.pane === "macd" ? price.toFixed(4) : price.toFixed(2);
           const layout = chartRef.current?.options().layout;
           const fontSize = layout?.fontSize ?? 12;
           const fontFamily = layout?.fontFamily ?? "sans-serif";
@@ -1625,11 +1698,18 @@ export default function KlineChart({ symbol, insightToggle, tradeToggle, tradeDr
           const padding = fontSize / 12 * 5;
           const referenceText = crosshair.pane === "main" ? priceScaleFormatter(base) : priceText;
           const width = Math.ceil(context?.measureText(referenceText).width ?? 48) + 1 + 5 + padding * 2;
-          const labelStyle = { top: crosshair.y, left: `calc(100% - ${axisW}px)`, width, paddingLeft: 5 + padding, paddingRight: padding + 1, fontSize, fontFamily };
+          const labelStyle = { top: y, left: `calc(100% - ${axisW}px)`, width, paddingLeft: 5 + padding, paddingRight: padding + 1, fontSize, fontFamily };
           return <>
-            <div className="kline-crosshair-v" style={{ left: crosshair.x }} />
-            <div className="kline-crosshair-time" style={{ left: Math.min(Math.max(crosshair.x, 78), (containerRef.current?.clientWidth ?? 0) - 78) }}>{formatCrosshairTime(crosshair.time)}</div>
-            <div className="kline-crosshair-h" style={{ top: crosshair.y }} />
+            {hit && <div className="review-tip" style={{
+              left: Math.max(4, Math.min(hit.x - 96, (containerRef.current?.clientWidth ?? 0) - 208)),
+              top: hit.y > 80 ? hit.y - 74 : hit.y + 14,
+            }}>
+              <strong>{hit.entry ? "开仓" : "平仓"} · {hit.row.side === "long" ? "多头" : "空头"}　{hit.entry ? hit.row.openPrice : hit.row.closePrice}</strong>
+              {reviewTime(time)} 北京
+            </div>}
+            <div className="kline-crosshair-v" style={{ left: x }} />
+            <div className="kline-crosshair-time" style={{ left: Math.min(Math.max(x, 78), (containerRef.current?.clientWidth ?? 0) - 78) }}>{reviewRows.length ? reviewTime(time) : formatCrosshairTime(time)}</div>
+            <div className="kline-crosshair-h" style={{ top: y }} />
             <div className="kline-crosshair-tag" style={labelStyle}>
               <span>{priceText}</span>
               {crosshair.pane === "main" && <span className={up ? "up" : "down"}>{up ? "+" : "-"}{Math.abs(pct).toFixed(2)}%</span>}
