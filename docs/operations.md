@@ -1,3 +1,9 @@
+## Web 持仓 Maker 平仓（2026-12-14）
+
+8.216.45.0（东京服务器）已从同一提交 `00a73b8` 发布 `integrated-quick-00a73b8` 和 `trade-web-20261214-maker-close-00a73b8`。原版本为 `integrated-quick-f561c3f` 和 `trade-web-20261214-note-55b01d4`。在发布锁内确认无待处理、执行中和未知命令，备份 `order` 与 `django_migrations` 两表到受限目录 `/opt/trade-tools-integrated/backups/maker-close-00a73b8/`，gzip 和 SHA-256 校验通过。迁移计划仅含 `positions.0031_order_maker_close_request`，已先应用并核对，无历史订单回填。
+
+保留 MySQL 与 Redis，六个应用容器更新后共八个容器健康。Nginx 配置检查与重载通过。域名与 IP 的 HTTPS 健康检查均为 200，各六项 Web 文件 SHA-256 与本地构建一致。两个入口匿名读取两种平仓及持久化命令接口均返回 401。Chrome 使用已发布页面和模拟行情、持仓、交易命令复测[持仓操作](development.md#web-持仓-maker-平仓2026-12-14)，未提交真实订单或撤单。回退应用前应先核对仍在途的 Maker 平仓单，旧后端不识别该字段，不能直接接管这类挂单。
+
 ## Web 个人文字与五周期 MACD（2026-12-14）
 
 8.216.45.0（东京服务器）已发布后端 `integrated-quick-f561c3f` 和 Web `trade-web-20261214-note-55b01d4`，前一 Web 版本为 `trade-web-20261214-quote-c6bad5f`。两个提交之间后端和部署配置一致。复用个人设置 JSON，无新增迁移，保留 MySQL 和 Redis，八个容器均健康。Nginx 配置检查和重载通过。
