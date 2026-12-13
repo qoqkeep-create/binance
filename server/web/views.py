@@ -4,6 +4,9 @@ from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
 from django.utils import timezone
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.views import APIView
 
 from common.request import request_data_mapping
@@ -27,8 +30,17 @@ def _payload(row):
     }
 
 
+@method_decorator(never_cache, name="dispatch")
 class WebSettingsView(APIView):
     """Read and atomically update preferences for the authenticated Web user."""
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        # A different tab can switch the shared refresh cookie while this tab
+        # still has the previous user's draft. Never route by the supplied ID.
+        expected = request.headers.get("X-Web-Settings-Owner")
+        if expected is not None and expected != str(request.user.pk):
+            raise PermissionDenied("登录账号已切换，请刷新页面。")
 
     def get(self, request):
         row, _ = WebSettings.objects.get_or_create(user=request.user)

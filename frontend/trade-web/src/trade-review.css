@@ -12,7 +12,7 @@
   cursor: pointer;
 }
 .chart-toolbar:has(.review-trigger) { container-type: inline-size; }
-@container (max-width: 1050px) {
+@container (max-width: 1270px) {
   .chart-toolbar .timeframe-group .timeframe { padding-inline: 6px; }
   .chart-toolbar .indicator-toggle { padding-inline: 5px; }
   .chart-toolbar .divider { margin-inline: 4px; }

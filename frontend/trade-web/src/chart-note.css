@@ -1,0 +1,85 @@
+.chart-toolbar:has(.chart-note) { column-gap: 8px; }
+.chart-toolbar:has(.chart-note) :is(.toolbar-left, .toolbar-right) { flex: none; max-width: 100%; }
+.chart-note {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 0;
+  min-width: min(208px, 100%);
+  height: 34px;
+  gap: 5px;
+  padding: 3px 4px 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg-deep);
+  color: var(--muted-dark);
+  font: 12px var(--font-ui);
+}
+/* When both tool groups need all the space, use the remaining row for the note. */
+@container (max-width: 1160px) {
+  .chart-toolbar .chart-note { order: 1; }
+}
+.chart-note:focus-within { border-color: var(--action-bg); }
+.chart-note > svg { flex: none; }
+.chart-note-text {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 2px;
+  background: none;
+  border: 0;
+  outline: none;
+  font: 14px var(--font-ui);
+  text-overflow: ellipsis;
+}
+.chart-note-text:focus { text-overflow: clip; }
+.chart-note-text::placeholder { font: 400 12px var(--font-ui); color: var(--muted-dark); }
+.chart-note button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 3px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 0;
+  white-space: nowrap;
+  color: var(--muted);
+  background: transparent;
+  font: 12px var(--font-ui);
+}
+.chart-note button:focus-visible { outline: 2px solid var(--green); }
+.chart-note button:hover:not(:disabled), .chart-note button[aria-expanded="true"] { color: var(--text); background: var(--panel-hover); }
+.chart-note .chart-note-save { min-width: 62px; font-weight: 600; }
+.chart-note .chart-note-save:enabled, .chart-note-footer button:enabled { color: var(--action-text); background: var(--action-bg); }
+.chart-note .chart-note-save:enabled:hover, .chart-note-footer button:enabled:hover { color: var(--action-text); background: var(--action-bg); filter: brightness(1.1); }
+.chart-note .chart-note-save[data-failed="true"] { color: var(--red); background: var(--panel-hover); }
+.chart-note button:disabled { cursor: default; color: var(--muted-dark); }
+.chart-note-options {
+  position: absolute;
+  z-index: 30;
+  right: 0;
+  top: calc(100% + 6px);
+  width: 278px;
+  display: grid;
+  gap: 9px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg-elevated);
+  box-shadow: 0 8px 26px #0003;
+  color: var(--muted);
+}
+.chart-note-options > div { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.chart-note-heading strong { font-size: 14px; color: var(--text); }
+.chart-note-options button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--action-bg); color: var(--action-bg); }
+.chart-note-colors .chart-note-swatch {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+}
+.chart-note-colors .chart-note-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--bg-elevated), 0 0 0 3px var(--text); }
+.chart-note-colors input { width: 26px; height: 26px; border: 1px solid var(--line-bright); border-radius: 4px; background: none; padding: 0; cursor: pointer; }
+.chart-note-weights button { flex: 1; background: var(--panel-hover); color: var(--text); }
+.chart-note-footer { margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--line); }
+.chart-note-footer button { padding-inline: 12px; }

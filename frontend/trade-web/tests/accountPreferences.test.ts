@@ -28,4 +28,11 @@ equal(acknowledgePreferencePatch(signalPatch, signalPatch), {}, "successful sign
 equal(preferencePatch("signalConfigs", { "ema-pullback": { intervals: ["15m"], targetGroups: ["watchlist"] } }, { "ema-pullback": { intervals: ["15m"], targetGroups: [] } }), { signalConfigs: { "ema-pullback": { targetGroups: [] } } }, "clearing every manual scan group must send an explicit empty list");
 equal(mergePreferenceSettings({ signalConfigs: { "ema-pullback": { intervals: ["4h"], targetGroups: ["top20"] } } }, { signalConfigs: { "ema-pullback": { targetGroups: [] } } }), { signalConfigs: { "ema-pullback": { intervals: ["4h"], targetGroups: [] } } }, "a remote period edit survives clearing target groups");
 equal(acknowledgePreferencePatch({ signalConfigs: { "ema-pullback": { targetGroups: ["watchlist", "top20"] } } }, { signalConfigs: { "ema-pullback": { targetGroups: ["watchlist"] } } }), { signalConfigs: { "ema-pullback": { targetGroups: ["watchlist", "top20"] } } }, "an old acknowledgment cannot drop a newly added group");
+const note = { text: "先看计划", color: "#00A88F", weight: 600 };
+const notePatch = preferencePatch("chartNote", undefined, note);
+equal(sanitizeSettings({ ...notePatch, userId: "other" }), { chartNote: note }, "private note survives preference loading");
+equal(mergePreferenceSettings(notePatch, { chart: { interval: "3m" } }).chartNote, note, "interval changes preserve the note");
+const edited = { chartNote: { ...note, text: "再做决定" } };
+equal(acknowledgePreferencePatch(edited, notePatch), edited, "an old save cannot clear a newer note");
+equal(acknowledgePreferencePatch(notePatch, notePatch), {}, "a confirmed note clears its pending write");
 console.log("Account preference merge tests passed");

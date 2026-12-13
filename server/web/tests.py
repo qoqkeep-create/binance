@@ -16,6 +16,54 @@ class WebSettingsTests(TestCase):
         self.second = get_user_model().objects.create_user(email="web-two@example.com", password="StrongPassword8!")
         self.client.force_authenticate(self.first)
 
+    def test_chart_note_private_roundtrip_merge_conflict_and_clear(self):
+        path = "/api/web/settings"
+        note = {"text": "先看计划，再看价格。🌙", "color": "#0C9E88", "weight": 600}
+        saved = self.client.patch(path, {"patch": {"chartNote": note}, "baseVersion": 0}, format="json")
+        self.assertEqual(saved.status_code, 200)
+        self.assertIn("no-store", saved["Cache-Control"])
+        changed = self.client.patch(path, {"patch": {"chart": {"interval": "4h"}}, "baseVersion": 1}, format="json")
+        self.assertEqual(changed.data["data"]["settings"]["chartNote"], note)
+        self.client.force_authenticate(self.second)
+        other = self.client.get(path)
+        self.assertIn("private", other["Cache-Control"])
+        self.assertNotIn("chartNote", other.data["data"]["settings"])
+        conflict = self.client.patch(path, {"patch": {"theme": "dark"}, "baseVersion": 2}, format="json")
+        self.assertEqual(conflict.status_code, 409)
+        self.assertNotIn("chartNote", conflict.data["data"]["settings"])
+        self.assertIn("no-store", conflict["Cache-Control"])
+        self.client.force_authenticate(self.first)
+        self.assertEqual(self.client.get(path).data["data"]["settings"]["chartNote"], note)
+        empty = {"text": "", "color": None, "weight": 400}
+        cleared = self.client.patch(path, {"patch": {"chartNote": empty}, "baseVersion": 2}, format="json")
+        self.assertEqual(cleared.data["data"]["settings"]["chartNote"], empty)
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.get(path).status_code, 401)
+        self.assertEqual(self.client.patch(path, {"patch": {"chartNote": note}, "baseVersion": 0}, format="json").status_code, 401)
+
+    def test_settings_reject_stale_tab_after_session_switch(self):
+        path = "/api/web/settings"
+        headers = {"HTTP_X_WEB_SETTINGS_OWNER": str(self.first.pk)}
+        self.assertEqual(self.client.get(path, **headers).status_code, 200)
+        self.client.force_authenticate(self.second)
+        self.assertEqual(self.client.get(path, **headers).status_code, 403)
+        note = {"text": "旧窗口草稿", "color": None, "weight": 400}
+        response = self.client.patch(path, {"patch": {"chartNote": note}, "baseVersion": 0}, format="json", **headers)
+        self.assertEqual(response.status_code, 403)
+        self.assertNotIn("chartNote", self.client.get(path).data["data"]["settings"])
+
+    def test_chart_note_rejects_invalid_text_color_weight_and_extra_fields(self):
+        note = {"text": "文字", "color": None, "weight": 400}
+        for invalid in ({"text": "多行\n内容"}, {"text": "A\u2028B"}, {"text": "字" * 257}, {"text": 1},
+                        {"color": "url(https://example.com)"}, {"color": "#12345"}, {"weight": True},
+                        {"weight": 800}, {"userId": self.second.pk}):
+            with self.subTest(field=next(iter(invalid))):
+                response = self.client.patch("/api/web/settings", {
+                    "patch": {"chartNote": {**note, **invalid}}, "baseVersion": 0,
+                }, format="json")
+                self.assertEqual(response.status_code, 400)
+        self.assertNotIn("chartNote", self.client.get("/api/web/settings").data["data"]["settings"])
+
     def test_skip_close_confirmation_is_a_boolean_account_preference(self):
         path = "/api/web/settings"
         self.assertNotIn("skipCloseConfirmation", self.client.get(path).data["data"]["settings"])

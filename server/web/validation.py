@@ -82,6 +82,22 @@ _INDICATOR_FIELDS = {
 _HEX_COLOR = re.compile(r"#[0-9a-fA-F]{6}")
 
 
+def _validate_chart_note(value: object) -> dict:
+    if not isinstance(value, dict) or set(value) != {"text", "color", "weight"}:
+        raise SettingsValidationError("图表文字字段不正确。")
+    text = value["text"]
+    if not isinstance(text, str) or len(text) > 256 or any(
+        unicodedata.category(ch) in {"Cc", "Cs", "Zl", "Zp"} for ch in text
+    ):
+        raise SettingsValidationError("请输入不超过 256 个字符的单行文字。")
+    color = value["color"]
+    if color is not None and (not isinstance(color, str) or not _HEX_COLOR.fullmatch(color)):
+        raise SettingsValidationError("文字颜色须为六位十六进制色值。")
+    if type(value["weight"]) is not int or value["weight"] not in (400, 500, 600, 700):
+        raise SettingsValidationError("文字粗细无效。")
+    return value
+
+
 def _indicator_number(value: object, *, minimum: float = 0, maximum: float = 500, integer: bool = False) -> object:
     if type(value) not in (int, float) or not math.isfinite(value) or value < minimum or value > maximum or (integer and not isinstance(value, int)):
         raise SettingsValidationError("指标参数数值无效。")
@@ -266,7 +282,7 @@ def validate_patch(value: object) -> dict:
         "marketGroup": {"top20", "watchlist", "alts", "gainers", "losers", "nearHigh", "nearLow"},
         "assistantTopInterval": {"2m", "5m", "10m"},
     }
-    allowed = set(enums) | {"selectedSymbol", "marketQuery", "showInsightPanel", "skipCloseConfirmation", "chart", "signalConfigs", "signalSymbolGroups", "signalWatchlist", "excludedSymbols"}
+    allowed = set(enums) | {"selectedSymbol", "marketQuery", "showInsightPanel", "skipCloseConfirmation", "chart", "chartNote", "signalConfigs", "signalSymbolGroups", "signalWatchlist", "excludedSymbols"}
     if set(value) - allowed:
         raise SettingsValidationError("包含不支持的个人设置。")
     result = {}
@@ -283,6 +299,8 @@ def validate_patch(value: object) -> dict:
             raise SettingsValidationError("无需确认设置须为布尔值。")
         if key == "chart":
             item = _validate_chart(item)
+        elif key == "chartNote":
+            item = _validate_chart_note(item)
         elif key == "signalConfigs":
             item = _validate_signal_configs(item)
         elif key == "signalSymbolGroups":
@@ -296,7 +314,7 @@ def validate_patch(value: object) -> dict:
 
 
 def merge_settings(existing: object, patch: object) -> dict:
-    allowed = {"theme", "activeNav", "marketGroup", "selectedSymbol", "marketQuery", "showInsightPanel", "skipCloseConfirmation", "assistantTopInterval", "chart", "signalConfigs", "signalSymbolGroups", "signalWatchlist", "excludedSymbols"}
+    allowed = {"theme", "activeNav", "marketGroup", "selectedSymbol", "marketQuery", "showInsightPanel", "skipCloseConfirmation", "assistantTopInterval", "chart", "chartNote", "signalConfigs", "signalSymbolGroups", "signalWatchlist", "excludedSymbols"}
     current = {key: value for key, value in existing.items() if key in allowed} if isinstance(existing, dict) else {}
     checked = validate_patch(patch)
     merged = {**current, **checked}

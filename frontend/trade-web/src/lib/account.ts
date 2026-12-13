@@ -21,7 +21,7 @@ export interface SettingsResponse {
   updatedAt: string | number | null;
 }
 
-export const preferenceKeys = ["theme", "activeNav", "marketGroup", "selectedSymbol", "marketQuery", "showInsightPanel", "skipCloseConfirmation", "assistantTopInterval", "chart", "signalConfigs", "signalSymbolGroups", "signalWatchlist"] as const;
+export const preferenceKeys = ["theme", "activeNav", "marketGroup", "selectedSymbol", "marketQuery", "showInsightPanel", "skipCloseConfirmation", "assistantTopInterval", "chart", "chartNote", "signalConfigs", "signalSymbolGroups", "signalWatchlist"] as const;
 
 export class AccountApiError extends Error {
   readonly status: number;
@@ -145,7 +145,7 @@ export async function ensureFreshToken(): Promise<string | null> {
   return accessToken;
 }
 
-type RequestOptions = { timeoutMs?: number; method?: string; body?: unknown; csrfToken?: string | null; signal?: AbortSignal; retryAuth?: boolean };
+type RequestOptions = { settingsOwner?: string; timeoutMs?: number; method?: string; body?: unknown; csrfToken?: string | null; signal?: AbortSignal; retryAuth?: boolean };
 
 function apiUrl(path: string) {
   return apiPath(path);
@@ -233,6 +233,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     const headers: Record<string, string> = {
       Accept: "application/json",
       "X-Trading-Mode": "ordinary",
+      ...(options.settingsOwner ? { "X-Web-Settings-Owner": options.settingsOwner } : {}),
       ...(form || options.body === undefined ? {} : { "Content-Type": "application/json" }),
       ...(options.csrfToken || accessToken ? { Authorization: `Bearer ${options.csrfToken || accessToken}` } : {}),
     };
@@ -294,9 +295,9 @@ export const accountApi = {
   login: async (identifier: string, password: string, _csrfToken?: string | null, signal?: AbortSignal) => sessionPayload(await request("/auth/login", { method: "POST", body: { account: identifier, password, agreed: true }, signal, retryAuth: false }), 200),
   register: async (body: { email: string; password: string; displayName?: string }, _csrfToken?: string | null, signal?: AbortSignal) => sessionPayload(await request("/auth/register", { method: "POST", body: { account: body.email, password: body.password, confirm_password: body.password, agreed: true }, signal, retryAuth: false }), 201),
   logout: async (_csrfToken: string | null, signal?: AbortSignal) => { try { await request<void>("/auth/logout", { method: "POST", body: {}, signal, retryAuth: false }); } finally { setAccessToken(null); } },
-  settings: async (signal?: AbortSignal) => {
-    const data = await request<SettingsResponse>("/web/settings", { signal });
+  settings: async (settingsOwner: string, signal?: AbortSignal) => {
+    const data = await request<SettingsResponse>("/web/settings", { settingsOwner, signal });
     return parseSettings(data);
   },
-  saveSettings: async (patch: AccountSettings, baseVersion: number, csrfToken: string, signal?: AbortSignal) => parseSettings(await request<SettingsResponse>("/web/settings", { method: "PATCH", body: { patch, baseVersion }, csrfToken, signal })),
+  saveSettings: async (settingsOwner: string, patch: AccountSettings, baseVersion: number, csrfToken: string, signal?: AbortSignal) => parseSettings(await request<SettingsResponse>("/web/settings", { settingsOwner, method: "PATCH", body: { patch, baseVersion }, csrfToken, signal })),
 };

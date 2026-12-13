@@ -16,6 +16,7 @@ interface AccountContextValue extends AccountView {
   register: (details: { email: string; password: string; displayName?: string }) => Promise<void>;
   logout: () => Promise<void>;
   retrySync: () => void;
+  flushPreferences: () => void;
   updatePreference: (key: string, update: (current: unknown) => unknown, fallback?: unknown) => void;
 }
 
@@ -84,7 +85,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     hydrating.current = true;
     publish("loading");
     try {
-      const response = await accountApi.settings(controller.current.signal);
+      const response = await accountApi.settings(user.current!.id, controller.current.signal);
       if (expected !== generation.current) return;
       version.current = response.version;
       settings.current = mergePreferenceSettings(response.settings, dirty.current);
@@ -146,7 +147,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       while (expected === generation.current && Object.keys(dirty.current).length) {
         const patch = { ...dirty.current };
         try {
-          const response = await accountApi.saveSettings(patch, version.current, csrf.current!, controller.current.signal);
+          const response = await accountApi.saveSettings(user.current!.id, patch, version.current, csrf.current!, controller.current.signal);
           if (expected !== generation.current) return;
           dirty.current = acknowledgePreferencePatch(dirty.current, patch);
           version.current = response.version;
@@ -156,7 +157,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         } catch (error) {
           if (expected !== generation.current) return;
           if (error instanceof AccountApiError && error.status === 409 && conflicts++ < 3) {
-            const latest = await accountApi.settings(controller.current.signal);
+            const latest = await accountApi.settings(user.current!.id, controller.current.signal);
             if (expected !== generation.current) return;
             version.current = latest.version;
             settings.current = mergePreferenceSettings(latest.settings, dirty.current);
@@ -301,7 +302,12 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     schedule();
   }, [publish]);
 
-  const value = useMemo(() => ({ ...view, login, register, logout, retrySync, updatePreference }), [view, login, register, logout, retrySync, updatePreference]);
+  const flushPreferences = useCallback(() => {
+    window.clearTimeout(timer.current);
+    void flushRef.current();
+  }, []);
+  const value = useMemo(() => ({ ...view, login, register, logout, retrySync, updatePreference, flushPreferences }),
+    [view, login, register, logout, retrySync, updatePreference, flushPreferences]);
   return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;
 }
 

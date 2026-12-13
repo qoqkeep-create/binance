@@ -204,7 +204,7 @@ CORS_ALLOWED_ORIGINS = [
     o.strip() for o in os.getenv("CORS_ALLOWED_ORIGINS", "http://localhost:5173").split(",") if o.strip()
 ]
 CORS_ALLOW_CREDENTIALS = True
-CORS_ALLOW_HEADERS = [*default_headers, "x-trading-mode"]
+CORS_ALLOW_HEADERS = [*default_headers, "x-trading-mode", "x-web-settings-owner"]
 if DB_ENGINE == "mysql" and not DEBUG and CORS_ALLOW_ALL_ORIGINS:
     raise ImproperlyConfigured("生产环境不得启用 CORS_ALLOW_ALL_ORIGINS")
 if DB_ENGINE == "mysql" and not DEBUG:

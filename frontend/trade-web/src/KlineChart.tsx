@@ -130,9 +130,10 @@ const formatCrosshairTime = (seconds: number) => {
   return `${crosshairWeekdays[d.getDay()]} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
-export default function KlineChart({ symbol, symbolQuote, onSymbolChange, reviewSymbols, showStochOverview = false, insightToggle, tradeToggle, tradeDrawer, chartOverlay, planLines = null, showTradeLevels = true, tradeContextVisible = true, tradeRevision = 0, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalInterval, signal, focusTime, focusKey }: {
+export default function KlineChart({ symbol, symbolQuote, toolbarNote, onSymbolChange, reviewSymbols, showStochOverview = false, insightToggle, tradeToggle, tradeDrawer, chartOverlay, planLines = null, showTradeLevels = true, tradeContextVisible = true, tradeRevision = 0, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalInterval, signal, focusTime, focusKey }: {
   symbol: string;
   symbolQuote?: ReactNode;
+  toolbarNote?: ReactNode;
   insightToggle?: ReactNode;
   tradeToggle?: ReactNode;
   tradeDrawer?: ReactNode;
@@ -1590,6 +1591,7 @@ export default function KlineChart({ symbol, symbolQuote, onSymbolChange, review
           {reviewSymbols && <button type="button" className="review-trigger" aria-pressed={!!review} aria-haspopup="dialog"
             onClick={() => setReviewOpen(true)}><History size={15} />数据回看</button>}
         </div>
+        {toolbarNote}
         <div className="toolbar-right">
           {tradeToggle}
           <div className="indicator-group" role="group" aria-label="指标开关">
