@@ -1,3 +1,7 @@
+## 2026-12-14 Web 数据回看
+
+[行情主图](market-data.md#web-交割截图数据回看2026-12-14)支持粘贴交割截图，经千问 Flash 识别、核对列表并确认后，按时间和成交均价显示开平仓点及连线。任务条支持切换合约、逐笔定位和关闭清除。已发布到 8.216.45.0（东京服务器），[线上验收](operations.md#web-交割截图数据回看2026-12-14)覆盖样例四笔与全部八个历史端点。未执行真实交易或资金操作。
+
 ## 2026-12-10：Web K 线 StochRSI 与 MACD 副图悬停说明卡片
 
 `frontend/trade-web` 为 K 线 StochRSI 与 MACD 副图右上角隐藏（眼睛）按钮左侧各新增一个信息按钮（`.pane-info-indicator`）：鼠标悬停（非点击）即通过门户弹出格式化浮卡 `.pane-info-popover`，动态展示当前参数下的「指标计算」分步公式（与 `chartIndicators.ts` 完全同源，包括 StochRSI 的 Wilder RSI + 随机化 + K/D 平滑与 MACD 的 DIF/DEA/`2×(DIF−DEA)` 柱公式）、「指标说明」及「使用方式」；移入浮卡期间保持显示不闪烁，且按钮与浮卡均绕过画线／测量工具拦截。`klineChart.test.mjs` 新增契约断言，`npm test` 与 `npm run build` 通过。纯前端展示增强，不涉及后端或交易链路。
