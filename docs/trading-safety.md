@@ -2,7 +2,7 @@
 
 ## Web 持仓 Maker 平仓（2026-12-14）
 
-持仓行的「maker 平仓」使用独立命令 `position-close-maker` 和 `/v1/position/close-maker`，只传持仓 ID，沿用平仓确认偏好。命令按用户、交易模式和绑定代际隔离，执行前核对交易所实时仓位和持仓方向。多仓按卖一挂卖单，空仓按买一挂买单，数量以当前剩余持仓为准。使用 `LIMIT` 和 `GTX`，单向模式带 `reduceOnly`，双向模式指定对应的 `positionSide`。协议见 [Binance 合约交易接口](https://developers.binance.com/docs/derivatives/usds-margined-futures/trade/rest-api/New-Order)和[有效方式定义](https://developers.binance.com/docs/derivatives/usds-margined-futures/common-definition)。
+持仓行的「Maker 平仓」使用独立命令 `position-close-maker` 和 `/v1/position/close-maker`，只传持仓 ID，沿用平仓确认偏好。命令按用户、交易模式和绑定代际隔离，执行前核对交易所实时仓位和持仓方向。多仓按卖一挂卖单，空仓按买一挂买单，数量以当前剩余持仓为准。使用 `LIMIT` 和 `GTX`，单向模式带 `reduceOnly`，双向模式指定对应的 `positionSide`。协议见 [Binance 合约交易接口](https://developers.binance.com/docs/derivatives/usds-margined-futures/trade/rest-api/New-Order)和[有效方式定义](https://developers.binance.com/docs/derivatives/usds-margined-futures/common-definition)。
 
 该操作按当前盘口挂一次限价单，不检查盈亏，不保证盈利或成交，拒单不自动转市价。挂单不替换已有条件止损、手动止盈或策略。独立的可空字段 `Order.maker_close_request` 在写入前记录客户端订单号、价格、数量及方向。收到回执后保存交易所订单号。重复请求只核对原单，超时不重发。单次查无订单不足以清除记录，间隔至少 30 秒重复查无结果还需核对当前挂单列表。
 
