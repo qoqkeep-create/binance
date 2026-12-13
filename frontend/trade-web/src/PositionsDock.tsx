@@ -517,7 +517,7 @@ export function PositionsDock({ active, tradeRevision, rows, prices, open, onTog
                   ? `Maker 挂单价 ${row.maker_close_price}，可点「立即平仓」市价平掉剩余仓位`
                   : `按${long ? "卖一" : "买一"}挂 Maker 止盈单，不自动转市价`}
                 onClick={(event) => { event.stopPropagation(); skipCloseConfirmation ? void submitMakerClose(row) : setMakerConfirm(row); }}>
-                {makerSubmitting === row.id ? "挂单中…" : row.maker_close_pending ? "待核对[maker]" : row.maker_close_price ? "已挂单[maker]" : "立即平仓[maker]"}
+                {makerSubmitting === row.id ? "挂单中…" : row.maker_close_pending ? "待核对[maker]" : row.maker_close_price ? "已挂单[maker]" : "maker 平仓"}
               </button>
             </span>
           </div>;

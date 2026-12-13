@@ -55,7 +55,7 @@ assert(source.includes('className={`positions-dock-row${row.symbol === selectedS
 assert(styles.includes(".positions-dock-row.is-selected { background: color-mix(in srgb, var(--green) 14%, transparent); }"), "The selected symbol row must keep a light green background");
 assert(source.includes("event.stopPropagation(); setTpRow(row)") && source.includes("event.stopPropagation(); skipCloseConfirmation ?"), "Position action buttons must not trigger row chart navigation");
 assert(source.includes("confirmRow &&"), "Unchecked close actions must keep the confirmation dialog");
-assert(source.includes(">立即平仓</button>") && source.indexOf(">立即平仓</button>") < source.indexOf('"立即平仓[maker]"') &&
+assert(source.includes(">立即平仓</button>") && source.indexOf(">立即平仓</button>") < source.indexOf('"maker 平仓"') &&
   source.includes('tradeApi.submitCommand("position-close-maker", { position_id: row.id })') &&
   source.includes('tradeApi.submitCommand("position-close", { position_id: row.id })'),
   "Post-only close must follow the independent market action and send only the position ID");
