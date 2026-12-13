@@ -1,5 +1,7 @@
 ## Web 持仓 Maker 平仓（2026-12-14）
 
+8.216.45.0（东京服务器）已发布 `trade-web-20261214-maker-capital-6b8732f`，按钮首字母改为大写，显示「Maker 平仓」。后端未变。两个 HTTPS 入口健康检查和静态文件哈希校验通过，Chrome 模拟持仓复核文案和位置通过，未提交交易命令。
+
 8.216.45.0（东京服务器）随后发布 Web 文案更新 `trade-web-20261214-maker-label-3922a4c`，按钮改为「maker 平仓」。后端保持 `integrated-quick-00a73b8`。两个 HTTPS 入口健康检查均为 200，六项文件哈希均与本地构建一致。Chrome 加载发布后的页面，使用模拟持仓和交易命令复测通过。
 
 8.216.45.0（东京服务器）已从同一提交 `00a73b8` 发布 `integrated-quick-00a73b8` 和 `trade-web-20261214-maker-close-00a73b8`。原版本为 `integrated-quick-f561c3f` 和 `trade-web-20261214-note-55b01d4`。在发布锁内确认无待处理、执行中和未知命令，备份 `order` 与 `django_migrations` 两表到受限目录 `/opt/trade-tools-integrated/backups/maker-close-00a73b8/`，gzip 和 SHA-256 校验通过。迁移计划仅含 `positions.0031_order_maker_close_request`，已先应用并核对，无历史订单回填。
