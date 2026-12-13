@@ -93,11 +93,11 @@ export function IndicatorCandles({ symbol, active, children }: {
       const now = Date.now() / 1000;
       const missing = STOCH_PERIODS.filter((period) => {
         const rows = bars[period];
-        if (!rows || rows.length < 32) return true;
+        if (!rows || rows.length < 34) return true;
         const width = intervalSeconds[period];
         const last = rows.length - 1;
         return rows[last].time + 2 * width <= now ||
-          rows.slice(-32).some((row, i, tail) => i > 0 && row.time - tail[i - 1].time !== width);
+          rows.slice(-34).some((row, i, tail) => i > 0 && row.time - tail[i - 1].time !== width);
       });
       if (missing.length) void load(missing);
       publish();

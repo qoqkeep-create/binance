@@ -85,7 +85,7 @@ function supertrend(candles: Candle[], length = 10, multiplier = 6): SupertrendP
   return result;
 }
 
-function macd(closes: Array<number | null>, fast = 12, slow = 26, signal = 9): MacdPoint[] {
+export function macd(closes: Array<number | null>, fast = 12, slow = 26, signal = 9): MacdPoint[] {
   const fastEma = ema(closes, fast);
   const slowEma = ema(closes, slow);
   const dif = closes.map((_, index) => fastEma[index] !== null && slowEma[index] !== null ? fastEma[index]! - slowEma[index]! : null);

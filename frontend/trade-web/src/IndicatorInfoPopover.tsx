@@ -58,7 +58,7 @@ export function buildIndicatorGuide(key: InfoPaneKey, settings: IndicatorSetting
       { title: "0 轴分界", detail: "DIF、DEA 位于 0 轴上方表示中期多头占优；位于 0 轴下方表示中期空头占优。" },
     ],
     usages: [
-      { title: "金叉 / 死叉", detail: "DIF 上穿 DEA 为金叉（转实心柱），下穿为死叉（转空心柱）；0 轴上方金叉做多、0 轴下方死叉做空质量更高。" },
+      { title: "金叉 / 死叉", detail: "DIF 上穿 DEA 为金叉，下穿为死叉。按主图的入场观察规则，做多优先看水上死叉，其次看水下死叉。做空优先看水下金叉，水上金叉只观察。" },
       { title: "柱体动能切换", detail: "实心柱连续缩短提示多头动能衰减，空心柱连续缩短提示空头抛压减弱，可辅助判断回调或反弹节奏。" },
       { title: "顶 / 底背离", detail: "价格创新高而 DIF 未创新高（顶背离），或价格创新低而 DIF 未创新低（底背离），提示原有趋势可能减速。" },
     ],

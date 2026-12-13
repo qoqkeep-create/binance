@@ -1,6 +1,6 @@
 import { buildChartIndicators } from "../src/lib/chartIndicators.js";
 import { DEFAULT_INDICATORS } from "../src/lib/indicatorSettings.js";
-import { STOCH_PERIODS, readStoch, stochZone, summarizeStoch, type StochReading } from "../src/lib/stochOverview.js";
+import { STOCH_PERIODS, histogramText, macdOutlook, readOverview, stochZone, summarizeStoch, type StochReading } from "../src/lib/stochOverview.js";
 
 function check(value: unknown, reason: string) {
   if (!value) throw new Error(reason);
@@ -34,11 +34,28 @@ const bars = Array.from({ length: 300 }, (_, i) => ({
 }));
 const now = 180 * 300 + 25;
 const stoch = { ...DEFAULT_INDICATORS.stoch, rsi: 8, stoch: 11, k: 4, d: 5 };
-const points = buildChartIndicators(bars, { ...DEFAULT_INDICATORS, stoch }).stoch;
-const last = readStoch("3m", bars, stoch, now);
+const settings = { ...DEFAULT_INDICATORS, stoch, macd: { ...DEFAULT_INDICATORS.macd, fast: 7, slow: 17, signal: 6 } };
+const indicators = buildChartIndicators(bars, settings);
+const points = indicators.stoch;
+const last = readOverview("3m", bars, settings, now);
 check(last.k !== null && last.k === points[299].k && last.d === points[299].d && last.previous?.k === points[298].k, "custom chart settings");
-check(readStoch("3m", bars, stoch, now + 360).k === null, "stale");
-check(readStoch("3m", bars, stoch, now - 180).k === null, "future");
-check(readStoch("3m", bars.filter((_, i) => i !== 293), stoch, now).k === null, "missing interval");
-check(readStoch("3m", [], stoch, now).k === null, "loading");
+check(readOverview("3m", bars, settings, now + 360).k === null, "stale");
+check(readOverview("3m", bars, settings, now - 180).k === null, "future");
+check(readOverview("3m", bars.filter((_, i) => i !== 293), settings, now).k === null, "missing interval");
+check(readOverview("3m", [], settings, now).k === null, "loading");
 console.log("StochRSI overview: zone colors, summary rules, chart parity and gaps passed");
+
+check(JSON.stringify(last.macd) === JSON.stringify(indicators.macd[299]), "MACD must use the chart's custom lengths");
+check(readOverview("3m", bars, settings, now + 360).macd.dif === null, "stale MACD");
+check(readOverview("3m", bars.filter((_, i) => i !== 293), settings, now).macd.dea === null, "MACD after a gap");
+for (const [dif, dea, state, focus] of [
+  [1, 3, "水上死叉", "优先找多"], [-4, -2, "水下死叉", "次选找多"],
+  [-1, -2, "水下金叉", "优先找空"], [3, 2, "水上金叉", "观察"],
+  [-1, 2, "水上死叉", "优先找多"], [1, -2, "水下金叉", "优先找空"],
+  [0, 0, "持平", "观察"], [null, 1, "—", "—"],
+] as const) {
+  const outcome = macdOutlook({ dif, dea, histogram: null });
+  check(outcome.state === state && outcome.focus === focus, "MACD state and priority " + state);
+}
+check(histogramText(null) === "—" && histogramText(0) === "0" && Number(histogramText(-0.0000025)) < 0, "small MACD bar");
+console.log("MACD overview: four states, priority, equality, partial data and custom parameters passed");

@@ -1634,8 +1634,8 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, onSymbolC
           <strong>{symbol.replace(/USDT$/, "")}<span>/USDT</span></strong>
           {symbolQuote}
         </div>
-        {showStochOverview && <StochOverview settings={settings.stoch} dimmed={crosshair?.pane === "main"
-          && crosshair.pointerX <= 266 && crosshair.y >= 28 && crosshair.y <= 132} />}
+        {showStochOverview && <StochOverview settings={settings} dimmed={crosshair?.pane === "main"
+          && crosshair.pointerX <= 304 && crosshair.y >= 28 && crosshair.y <= 231} />}
         {chartOverlay}
         {status === "loading" && <div className="kline-loading" role="status" aria-label="K 线加载中"><span className="kline-bars" aria-hidden="true"><i /><i /><i /><i /></span></div>}
         {status === "ready" && signalFocusStatus !== "idle" && <div className="chart-widget-notice" role="status">

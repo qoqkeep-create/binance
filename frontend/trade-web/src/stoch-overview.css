@@ -3,7 +3,7 @@
   z-index: 4;
   left: 10px;
   top: 30px;
-  width: 252px;
+  width: 290px;
   pointer-events: none;
   border: 1px solid color-mix(in srgb, var(--line-bright) 40%, var(--line));
   border-radius: 7px;
@@ -11,7 +11,7 @@
   color: var(--text);
   font: 12px var(--font-ui);
 }
-.stoch-heading {
+.stoch-heading, .macd-heading {
   display: flex;
   align-items: center;
   gap: 3px;
@@ -20,8 +20,8 @@
   border-bottom: 1px solid var(--line);
   white-space: nowrap;
 }
-.stoch-heading > strong { font-weight: 650; }
-.stoch-heading > button {
+:is(.stoch-heading, .macd-heading) > strong { font-weight: 650; }
+:is(.stoch-heading, .macd-heading) > button {
   display: grid;
   place-items: center;
   padding: 2px;
@@ -30,9 +30,9 @@
   pointer-events: auto;
   cursor: help;
 }
-.stoch-heading > span { margin-left: auto; color: var(--muted); font-weight: 600; }
-.stoch-heading > [data-tone="bull"], .stoch-overview td[data-zone="high"] { color: var(--action-bg); }
-.stoch-heading > [data-tone="bear"], .stoch-overview td[data-zone="low"] { color: var(--red); }
+:is(.stoch-heading, .macd-heading) > span { margin-left: auto; color: var(--muted); font-weight: 600; }
+.stoch-overview [data-tone="bull"], .stoch-overview td[data-zone="high"] { color: var(--action-bg); }
+.stoch-overview [data-tone="bear"], .stoch-overview td[data-zone="low"] { color: var(--red); }
 .stoch-overview table {
   width: 100%;
   table-layout: fixed;
@@ -63,4 +63,13 @@
 .stoch-overview [role="tooltip"] p { margin: 5px 0 0; color: var(--muted); }
 .stoch-heading button:is(:hover, :focus) + [role="tooltip"] { display: block; }
 .stoch-overview[data-dimmed="true"]:not(:hover, :focus-within) { opacity: .12; }
-.kline-stage.is-drawing .stoch-heading > button { pointer-events: none; }
+.kline-stage.is-drawing :is(.stoch-heading, .macd-heading) > button { pointer-events: none; }
+
+.macd-heading { min-height: 29px; border-top: 1px solid var(--line); color: var(--text); }
+.macd-overview td { font-size: 11px; white-space: nowrap; }
+.macd-overview [data-tone="flat"] { color: var(--muted); }
+.macd-overview [data-tone="secondary"] { color: var(--action-bg); font-weight: 400; }
+.stoch-overview #macd-rules { top: 126px; width: 314px; }
+.stoch-overview:has(.macd-heading button:is(:hover, :focus)) #macd-rules { display: block; }
+#macd-rules table { margin-top: 5px; font-size: 11px; text-align: right; }
+#macd-rules th:first-child { text-align: left; }
