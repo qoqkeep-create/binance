@@ -17,6 +17,9 @@ class SnapshotPrewarmTests(SimpleTestCase):
         cache.clear()
         cache.set(COLLECTION_KEY, ["BTCUSDT"])
         self.addCleanup(cache.clear)
+        ranked = patch("market_stream.catalog.published_universe", return_value=["BTCUSDT"])
+        ranked.start()
+        self.addCleanup(ranked.stop)
 
     @staticmethod
     def _marker(symbol: str, interval: str) -> str:

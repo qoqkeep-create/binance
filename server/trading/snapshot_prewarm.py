@@ -46,12 +46,15 @@ SNAPSHOT_PREWARM_MAX_WORKERS = max(1, int(os.getenv("MARKET_SNAPSHOT_PREWARM_MAX
 
 
 def _prewarm_due(now: float) -> list[tuple[float, str, str, int]]:
+    from market_stream.catalog import published_universe
     from market_stream.collection import published_collection, uses_watchlist_collection
 
-    tracked = set(published_collection()) if uses_watchlist_collection() else None
+    tracked = set(published_universe())
+    if uses_watchlist_collection():
+        tracked.intersection_update(published_collection())
     due: list[tuple[float, str, str, int]] = []
     for symbol in PINNED_TRADING_SYMBOLS:
-        if symbol not in ALLOWED_TRADING_SYMBOLS or (tracked is not None and symbol not in tracked):
+        if symbol not in ALLOWED_TRADING_SYMBOLS or symbol not in tracked:
             continue
         for interval, cadence in SNAPSHOT_PREWARM_CADENCE_SECONDS.items():
             try:

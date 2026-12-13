@@ -7,6 +7,8 @@ from django.test import override_settings
 from rest_framework.test import APITestCase
 
 from market_stream.collection import COLLECTION_KEY
+from market_stream.models import MarketCapitalization
+from market_stream.test_fixtures import publish_fixture_universe
 from trading.constants import ALLOWED_TRADING_SYMBOLS
 from trading.views import (
     MARKET_KLINE_HOT_KEY,
@@ -22,6 +24,7 @@ class PublicMarketKlinesApiTests(APITestCase):
     def setUp(self):
         cache.clear()
         cache.set(COLLECTION_KEY, list(ALLOWED_TRADING_SYMBOLS))
+        publish_fixture_universe(*dict.fromkeys(["BTCUSDT", "ETHUSDT", *sorted(ALLOWED_TRADING_SYMBOLS)[:3]]))
         self.addCleanup(cache.clear)
 
     @staticmethod
@@ -68,6 +71,30 @@ class PublicMarketKlinesApiTests(APITestCase):
         )
 
         self.assertEqual(response.status_code, 401)
+
+    @patch("trading.views.binance_get_historical_candles")
+    def test_legacy_chart_routes_reject_outside_rank_even_with_cached_candles(self, fetch):
+        publish_fixture_universe("BTCUSDT")
+        cache.set("trade:market-klines:ETHUSDT:15m:300", {
+            "symbol": "ETHUSDT", "interval": "15m", "candles": [
+                {"t": 1700000000, "o": "100", "h": "110", "l": "90", "c": "105", "v": "12"},
+            ],
+        })
+        public = self.client.get("/v1/trade/market/klines-public/ETHUSDT/15m")
+        self.assertEqual(public.status_code, 400)
+        self.client.force_authenticate(get_user_model().objects.create_user(email="ranked-chart@example.invalid"))
+        private = self.client.get("/v1/trade/market/klines", {"symbol": "ETHUSDT", "interval": "15m", "fresh": 1})
+        self.assertEqual(private.status_code, 400)
+        self.assertIn("市值榜", public.data["message"])
+        self.assertIn("市值榜", private.data["message"])
+        fetch.assert_not_called()
+
+    @patch("trading.views.binance_get_historical_candles")
+    def test_legacy_chart_with_no_ranking_does_not_call_exchange(self, fetch):
+        MarketCapitalization.objects.all().delete()
+        response = self.client.get("/v1/trade/market/klines-public/BTCUSDT/15m")
+        self.assertEqual(response.status_code, 503)
+        fetch.assert_not_called()
 
     def test_cache_lifetime_covers_background_refresh_cadence(self):
         for interval in ("3m", "15m", "1h", "4h", "1d"):

@@ -304,9 +304,10 @@ def _market_kline_warm_entry(symbol: str, interval: str, limit: int) -> bool:
 
 def warm_market_kline_caches() -> None:
     """scheduler 定时调用：常驻预热置顶币种默认周期，并续热最近被请求过的组合。"""
+    from market_stream.catalog import published_universe
     from market_stream.collection import published_collection, uses_watchlist_collection
 
-    allowed = set(ALLOWED_TRADING_SYMBOLS)
+    allowed = set(published_universe()).intersection(ALLOWED_TRADING_SYMBOLS)
     if uses_watchlist_collection():
         allowed.intersection_update(published_collection())
     now = time.time()
@@ -374,12 +375,19 @@ def warm_market_kline_caches() -> None:
 
 
 def _market_klines_response(symbol: str, interval: str, limit: int, *, fresh: bool = False):
+    from market_stream.catalog import published_universe
+
     if not symbol:
         return fail("symbol不能为空")
     if symbol not in ALLOWED_TRADING_SYMBOLS:
         return fail("不支持的交易对")
     if interval not in MARKET_KLINE_INTERVALS:
         return fail("不支持的K线周期")
+    ranked = published_universe()
+    if not ranked:
+        return fail("市值榜正在准备，请稍后重试", code=503, status=503)
+    if symbol not in ranked:
+        return fail("交易对不在当前市值榜范围内")
 
     cache_key = _market_kline_cache_key(symbol, interval, limit)
 
