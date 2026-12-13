@@ -22,6 +22,29 @@ export interface ReviewHit {
 }
 export interface ReviewResult { trades: ReviewTrade[]; skipped: number }
 
+// The review endpoint emits up to 18 integral and 24 fractional digits.
+// Compare magnitudes without rounding to floating point. Missing PnL sorts last.
+function magnitude(pnl: string | null) {
+  if (!pnl) return "";
+  const [whole, fraction = ""] = pnl.replace(/^[+-]/, "").split(".");
+  return whole.padStart(18, "0") + fraction.padEnd(24, "0");
+}
+
+export function rankReviewTrades(trades: readonly ReviewTrade[]) {
+  return [...trades].sort((a, b) => {
+    const left = magnitude(a.pnl);
+    const right = magnitude(b.pnl);
+    return left === right ? 0 : left > right ? -1 : 1;
+  });
+}
+
+export const REVIEW_SHARES = [100, 50, 30, 10] as const;
+export type ReviewShare = typeof REVIEW_SHARES[number];
+
+export function excludedByShare(ranked: ReviewTrade[], share: ReviewShare) {
+  return new Set(ranked.slice(Math.ceil(ranked.length * share / 100)));
+}
+
 export function reviewTime(time: number) {
   const text = new Date((time + 8 * 3600) * 1000).toISOString();
   return text.slice(0, time % 60 ? 19 : 16).replace("T", " ");

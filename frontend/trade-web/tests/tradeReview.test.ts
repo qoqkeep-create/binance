@@ -1,7 +1,8 @@
+import { loadReview, reviewRecords, saveReview } from "../src/lib/reviewCache.js";
 import type { IChartApi, ISeriesApi, Logical } from "lightweight-charts";
 import type { Candle } from "../src/lib/binance.js";
 import {
-  fetchReviewWindow, reviewPoints, reviewPrimitive, reviewRange, reviewTime, reviewWindow, type ReviewTrade,
+  excludedByShare, rankReviewTrades, fetchReviewWindow, reviewPoints, reviewPrimitive, reviewRange, reviewTime, reviewWindow, type ReviewTrade,
 } from "../src/lib/tradeReview.js";
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -69,3 +70,28 @@ current = false;
 draw();
 assert(!overlay.nearest(152, trace[2][1]) && !autoscale(0 as Logical, 3 as Logical), "stale symbol/interval must clear both hits and prices");
 console.log("Trade review time, history, scaled price, zoom and paired overlay checks passed");
+
+const ordered = rankReviewTrades([null, "0", "-20.123456789012345678901231", "100.34", "+100.340",
+  "-1000", "20.123456789012345678901232"].map((pnl) => ({ ...row, pnl })));
+assert(ordered.map((r) => r.pnl).join() === "-1000,100.34,+100.340,20.123456789012345678901232,-20.123456789012345678901231,0,",
+  "absolute PnL ranking must preserve ties, full precision and unknowns last");
+for (const [share, count] of [[100, 7], [50, 4], [30, 3], [10, 1]] as const) {
+  const excluded = excludedByShare(ordered, share);
+  assert(ordered.every((trade, i) => excluded.has(trade) === (i >= count)), "top share must round up");
+}
+const local = new Map<string, string>();
+Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+  getItem: (key: string) => local.get(key), setItem: (key: string, data: string) => local.set(key, data),
+} });
+const clean = reviewRecords({ trades: [{ ...row, preview: "blob:preview" }], skipped: 1, image: "data:image/png" });
+assert(clean && saveReview("alice", clean), "persist a valid response");
+assert(![...local.values()][0].match(/preview|blob:|image/), "never store preview data");
+assert(!loadReview("bob") && !loadReview() && loadReview("alice")?.trades[0].openPrice === row.openPrice, "separate by account");
+assert(saveReview("alice", { trades: ordered, skipped: 0 }) && loadReview("alice")?.trades.length === 7 && local.size === 1,
+  "replace with the most recent full result");
+assert(!reviewRecords({ trades: [{ ...row, closeTime: 0 }] }) && !reviewRecords({ trades: [{ ...row, openPrice: "NaN" }] }), "reject bad cached data");
+local.set([...local.keys()][0], "{");
+assert(!loadReview("alice"), "corrupt cache");
+Object.defineProperty(globalThis, "localStorage", { get() { throw Error("blocked"); } });
+assert(!loadReview("alice") && !saveReview("alice", clean), "disabled local storage");
+console.log("Review ranking, share selection and account-scoped local record cache passed");

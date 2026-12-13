@@ -3,6 +3,7 @@ import {
   type CustomData, type CustomSeriesOptions, type CustomSeriesWhitespaceData,
   type ICustomSeriesPaneRenderer, type ICustomSeriesPaneView, type PaneRendererCustomData, type Time,
 } from "lightweight-charts";
+import { supertrendViewport } from "./supertrendViewport.js";
 
 export interface SupertrendLinePoint extends CustomData<Time> {
   value: number;
@@ -47,7 +48,7 @@ export function createSupertrendLineView(config: SupertrendLineConfig) {
         for (let index = 0; index < bars.length; index += 1) {
           const a = bars[index];
           if (vr && (a.index < vr.from - 1 || a.index > vr.to + 1)) continue;
-          if (a.x < -half || a.x > mediaSize.width + half) continue;
+          if (a.x < -barSpacing || a.x > mediaSize.width) continue;
           const ya = priceConverter(a.value);
           if (ya === null) continue;
           context.strokeStyle = a.direction === 1 ? config.upColor : config.downColor;
@@ -77,19 +78,14 @@ export function createSupertrendLineView(config: SupertrendLineConfig) {
     renderer: () => renderer,
     update(data: PaneRendererCustomData<Time, SupertrendLinePoint>) {
       barSpacing = data.barSpacing;
-      // visibleRange 为 bars 下标区间，换算成逻辑序号供兜底裁剪／autoscale 使用。
-      if (data.visibleRange && data.bars.length) {
-        const fromItem = data.bars[Math.max(0, Math.min(data.bars.length - 1, data.visibleRange.from))];
-        const toItem = data.bars[Math.max(0, Math.min(data.bars.length - 1, data.visibleRange.to - 1))];
-        range = { from: fromItem.time as number, to: toItem.time as number };
-      } else {
-        range = null;
-      }
+      const viewport = supertrendViewport(data.bars, data.visibleRange, data.barSpacing);
+      range = viewport?.range ?? null;
       bars = [];
+      if (!viewport) return;
       for (const bar of data.bars) {
         const point = bar.originalData;
         if (point.value === undefined) continue;
-        bars.push({ x: bar.x, index: bar.time, value: point.value, direction: point.direction });
+        bars.push({ x: viewport.xAt(bar.time), index: bar.time, value: point.value, direction: point.direction });
       }
     },
     priceValueBuilder: (row) => [row.value],

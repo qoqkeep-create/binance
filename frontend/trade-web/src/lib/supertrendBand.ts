@@ -3,6 +3,7 @@ import {
   type CustomData, type CustomSeriesOptions, type CustomSeriesWhitespaceData,
   type ICustomSeriesPaneRenderer, type ICustomSeriesPaneView, type PaneRendererCustomData, type Time,
 } from "lightweight-charts";
+import { supertrendViewport } from "./supertrendViewport.js";
 
 export interface BandPoint extends CustomData<Time> {
   close: number;
@@ -76,12 +77,14 @@ export function createSupertrendBandView(config: BandFillConfig) {
   const view: ICustomSeriesPaneView<Time, BandPoint, CustomSeriesOptions> = {
     renderer: () => renderer,
     update(data: PaneRendererCustomData<Time, BandPoint>) {
-      range = data.visibleRange ? { from: data.visibleRange.from, to: data.visibleRange.to } : null;
+      const viewport = supertrendViewport(data.bars, data.visibleRange, data.barSpacing);
+      range = viewport?.range ?? null;
       bars = [];
+      if (!viewport) return;
       for (const bar of data.bars) {
         const point = bar.originalData;
         if (point.st === undefined || point.close === undefined) continue;
-        bars.push({ x: bar.x, index: bar.time, close: point.close, st: point.st, direction: point.direction });
+        bars.push({ x: viewport.xAt(bar.time), index: bar.time, close: point.close, st: point.st, direction: point.direction });
       }
     },
     priceValueBuilder: (row) => [row.close, row.st],

@@ -3,9 +3,7 @@ import { Check, ChevronRight, ClipboardPaste, Settings2, X } from "lucide-react"
 import { tradeApi, type AccountInfo } from "./lib/tradeApi";
 import { getCopiedPrice } from "./lib/priceClipboard";
 import { priceScaleFormatter } from "./lib/priceFormat";
-import { getKlines, type Candle } from "./lib/binance";
-import { marketRealtime } from "./lib/realtime";
-import { mergeBucketKline, mergeTicker, sourceClosesBucket } from "./lib/candleMerge";
+import { useIndicatorCandles } from "./IndicatorCandles";
 import {
   createEmptyEntryChecklist,
   createEmptyEntryIndicatorMap,
@@ -23,7 +21,6 @@ import {
   type EntryChecklistState,
   type EntryDirection,
   type EntryIndicatorInterval,
-  type EntryIndicatorMap,
   type FibChecklistOption,
   type KeyLevelOption,
 } from "./lib/entryIndicatorGuard";
@@ -102,19 +99,17 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
   const [checklistDraft, setChecklistDraft] = useState<EntryChecklistState>(createEmptyEntryChecklist);
   const [checklistOpen, setChecklistOpen] = useState(false);
   const [checklistPendingOpen, setChecklistPendingOpen] = useState(false);
-  const [entryIndicators, setEntryIndicators] = useState<EntryIndicatorMap>(createEmptyEntryIndicatorMap);
-  const indicatorCandlesRef = useRef<Record<EntryIndicatorInterval, Candle[]>>({
-    "3m": [],
-    "15m": [],
-    "1h": [],
-    "4h": [],
-  });
-  const indicatorClosedThroughRef = useRef<Record<EntryIndicatorInterval, number>>({
-    "3m": 0,
-    "15m": 0,
-    "1h": 0,
-    "4h": 0,
-  });
+  const { bars } = useIndicatorCandles();
+  const entryIndicators = useMemo(() => {
+    const result = createEmptyEntryIndicatorMap();
+    if (checklistOpen && visible) {
+      // Keep the existing four checklist periods and the original 200-bar input.
+      for (const { value } of ENTRY_INDICATOR_INTERVALS) {
+        result[value] = extractEntryIndicators(bars[value]?.slice(-200) ?? []);
+      }
+    }
+    return result;
+  }, [bars, checklistOpen, visible]);
   const [stopDialogOpen, setStopDialogOpen] = useState(false);
   const [strategyDialogOpen, setStrategyDialogOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -506,82 +501,6 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
       setSubmitError((current) => (current === "没有交易计划，无法开仓" ? "" : current));
     }
   }), [symbol, user?.id]);
-
-  useEffect(() => {
-    if (!visible || !symbol) return;
-    let active = true;
-    const controller = new AbortController();
-    indicatorCandlesRef.current = { "3m": [], "15m": [], "1h": [], "4h": [] };
-    indicatorClosedThroughRef.current = { "3m": 0, "15m": 0, "1h": 0, "4h": 0 };
-    setEntryIndicators(createEmptyEntryIndicatorMap());
-
-    const loadIndicators = () => {
-      for (const spec of ENTRY_INDICATOR_INTERVALS) {
-        void getKlines(symbol, spec.value, 200, controller.signal)
-          .then((rows) => {
-            if (!active) return;
-            indicatorCandlesRef.current[spec.value] = rows;
-            const snapshot = extractEntryIndicators(rows);
-            setEntryIndicators((prev) => ({ ...prev, [spec.value]: snapshot }));
-          })
-          .catch(() => { /* keep latest available snapshot */ });
-      }
-    };
-
-    loadIndicators();
-    const unsubscribe = marketRealtime.subscribe({
-      symbol,
-      interval: "1m",
-      handler: (event) => {
-        if (!active) return;
-        if (event.type === "gap") {
-          if (event.symbol === symbol && event.interval === "1m") loadIndicators();
-          return;
-        }
-        if (event.type === "kline") {
-          const incoming = event.candle;
-          const updates: Partial<EntryIndicatorMap> = {};
-          for (const spec of ENTRY_INDICATOR_INTERVALS) {
-            const bucket = Math.floor(incoming.time / spec.seconds) * spec.seconds;
-            const bucketClosed = sourceClosesBucket(bucket, spec.seconds, incoming.time, 60, event.closed);
-            if (bucketClosed) {
-              indicatorClosedThroughRef.current[spec.value] = Math.max(indicatorClosedThroughRef.current[spec.value], bucket);
-            } else if (bucket <= indicatorClosedThroughRef.current[spec.value]) {
-              continue;
-            }
-            const nextRows = mergeBucketKline(indicatorCandlesRef.current[spec.value], incoming, bucket, bucketClosed);
-            indicatorCandlesRef.current[spec.value] = nextRows;
-            updates[spec.value] = extractEntryIndicators(nextRows);
-          }
-          if (Object.keys(updates).length > 0) {
-            setEntryIndicators((prev) => ({ ...prev, ...updates }));
-          }
-        } else if (event.type === "ticker") {
-          const ts = event.eventTime && event.eventTime > 0 ? event.eventTime : Date.now();
-          const sec = Math.floor(ts / 1000);
-          const updates: Partial<EntryIndicatorMap> = {};
-          for (const spec of ENTRY_INDICATOR_INTERVALS) {
-            const bucket = Math.floor(sec / spec.seconds) * spec.seconds;
-            if (bucket <= indicatorClosedThroughRef.current[spec.value]) continue;
-            const currentRows = indicatorCandlesRef.current[spec.value];
-            const nextRows = mergeTicker(currentRows, event.price, bucket);
-            if (nextRows !== currentRows) {
-              indicatorCandlesRef.current[spec.value] = nextRows;
-              updates[spec.value] = extractEntryIndicators(nextRows);
-            }
-          }
-          if (Object.keys(updates).length > 0) {
-            setEntryIndicators((prev) => ({ ...prev, ...updates }));
-          }
-        }
-      },
-    });
-    return () => {
-      active = false;
-      controller.abort();
-      unsubscribe();
-    };
-  }, [symbol, visible]);
 
   const blocked = strategyState === "ready" && !strategy ? "尚未启用止盈策略，请先在账户页启用" : "";
 

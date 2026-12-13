@@ -1,0 +1,66 @@
+.stoch-overview {
+  position: absolute;
+  z-index: 4;
+  left: 10px;
+  top: 30px;
+  width: 252px;
+  pointer-events: none;
+  border: 1px solid color-mix(in srgb, var(--line-bright) 40%, var(--line));
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--bg-elevated) 92%, transparent);
+  color: var(--text);
+  font: 12px var(--font-ui);
+}
+.stoch-heading {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 33px;
+  padding-inline: 8px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.stoch-heading > strong { font-weight: 650; }
+.stoch-heading > button {
+  display: grid;
+  place-items: center;
+  padding: 2px;
+  background: transparent;
+  color: var(--muted-dark);
+  pointer-events: auto;
+  cursor: help;
+}
+.stoch-heading > span { margin-left: auto; color: var(--muted); font-weight: 600; }
+.stoch-heading > [data-tone="bull"], .stoch-overview td[data-zone="high"] { color: var(--action-bg); }
+.stoch-heading > [data-tone="bear"], .stoch-overview td[data-zone="low"] { color: var(--red); }
+.stoch-overview table {
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 0 3px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.stoch-overview th, .stoch-overview td { padding: 0; height: 18px; }
+.stoch-overview th { font-weight: 500; color: var(--muted); }
+.stoch-overview th:first-child { width: 34px; }
+.stoch-overview td { font-weight: 600; }
+.stoch-overview [role="tooltip"] {
+  display: none;
+  position: absolute;
+  left: 0;
+  top: 31px;
+  z-index: 12;
+  width: 264px;
+  padding: 12px;
+  white-space: normal;
+  line-height: 1.6;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  box-shadow: 0 4px 18px #0003;
+}
+.stoch-overview [role="tooltip"] p { margin: 5px 0 0; color: var(--muted); }
+.stoch-heading button:is(:hover, :focus) + [role="tooltip"] { display: block; }
+.stoch-overview[data-dimmed="true"]:not(:hover, :focus-within) { opacity: .12; }
+.kline-stage.is-drawing .stoch-heading > button { pointer-events: none; }

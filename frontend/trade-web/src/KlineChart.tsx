@@ -28,6 +28,7 @@ import type { MacdBarPoint, MacdHistogramConfig } from "./lib/macdHistogram";
 import { createSignalMarkerView, signalMarkerPoint, type SignalMarker, type SignalMarkerPoint } from "./lib/signalMarkerView";
 import { fetchSignalWindow, signalCandleIndex, signalCandleTime, signalFocusRange } from "./lib/signalFocus";
 import { signalSupertrendFactors, type SignalRow } from "./lib/signals";
+import StochOverview from "./StochOverview";
 import { TradeReviewBar, TradeReviewDialog } from "./TradeReview";
 import { fetchReviewWindow, reviewPrimitive, reviewRange, reviewTime, reviewWindow, type ReviewResult, type ReviewTrade } from "./lib/tradeReview";
 import IndicatorSettingsPanel from "./IndicatorSettingsPanel";
@@ -129,7 +130,7 @@ const formatCrosshairTime = (seconds: number) => {
   return `${crosshairWeekdays[d.getDay()]} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
-export default function KlineChart({ symbol, onSymbolChange, reviewSymbols, insightToggle, tradeToggle, tradeDrawer, chartOverlay, planLines = null, showTradeLevels = true, tradeContextVisible = true, tradeRevision = 0, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalInterval, signal, focusTime, focusKey }: {
+export default function KlineChart({ symbol, onSymbolChange, reviewSymbols, showStochOverview = false, insightToggle, tradeToggle, tradeDrawer, chartOverlay, planLines = null, showTradeLevels = true, tradeContextVisible = true, tradeRevision = 0, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalInterval, signal, focusTime, focusKey }: {
   symbol: string;
   insightToggle?: ReactNode;
   tradeToggle?: ReactNode;
@@ -141,6 +142,7 @@ export default function KlineChart({ symbol, onSymbolChange, reviewSymbols, insi
   tradeRevision?: number;
   theme?: "dark" | "light";
   reviewSymbols?: readonly string[];
+  showStochOverview?: boolean;
   onSymbolChange?: (symbol: string) => void;
   onStopPrice?: (price: number) => void;
   onEditManualTakeProfit?: (row: PositionRow, price: number) => void;
@@ -1615,7 +1617,7 @@ export default function KlineChart({ symbol, onSymbolChange, reviewSymbols, insi
           <button type="button" onClick={() => setClearConfirmOpen(false)}>取消</button>
         </div>}
       </div>
-      {reviewOpen && reviewSymbols && <TradeReviewDialog symbol={symbol} available={reviewSymbols} initial={review?.result}
+      {reviewOpen && reviewSymbols && <TradeReviewDialog owner={user?.id} symbol={symbol} available={reviewSymbols} initial={review?.result}
         onClose={() => setReviewOpen(false)} onShow={locateReview} />}
       {review && reviewSymbols && <TradeReviewBar symbol={symbol} available={reviewSymbols} trades={review.result.trades} focus={reviewFocus}
         onLocate={(next, row) => locateReview(review.result, next, row)} onOpen={() => setReviewOpen(true)}
@@ -1626,6 +1628,8 @@ export default function KlineChart({ symbol, onSymbolChange, reviewSymbols, insi
       {tradeDrawer}
       <div className={`kline-stage${activePositionTool || activeLineTool || activeFibTool ? " is-drawing" : ""}`} data-chart-theme={theme} style={{ "--position-tool-main-height": mainPaneHeight > 0 ? `${mainPaneHeight}px` : "100%", "--kline-axis-width": `${axisW || 70}px` } as CSSProperties}>
         <div className="kline-symbol" aria-hidden="true"><strong>{symbol.replace(/USDT$/, "")}<span>/USDT</span></strong></div>
+        {showStochOverview && <StochOverview settings={settings.stoch} dimmed={crosshair?.pane === "main"
+          && crosshair.pointerX <= 266 && crosshair.y >= 28 && crosshair.y <= 132} />}
         {chartOverlay}
         {status === "loading" && <div className="kline-loading" role="status" aria-label="K 线加载中"><span className="kline-bars" aria-hidden="true"><i /><i /><i /><i /></span></div>}
         {status === "ready" && signalFocusStatus !== "idle" && <div className="chart-widget-notice" role="status">

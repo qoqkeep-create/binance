@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChartNoAxesCombined, ClipboardPaste, Crosshair, History, LoaderCircle, X } from "lucide-react";
 import { accountApi, AccountApiError } from "./lib/account";
-import { reviewTime, type ReviewResult, type ReviewTrade } from "./lib/tradeReview";
+import { excludedByShare, rankReviewTrades, REVIEW_SHARES, reviewTime, type ReviewResult, type ReviewShare, type ReviewTrade } from "./lib/tradeReview";
+import { loadReview, reviewRecords, saveReview } from "./lib/reviewCache";
 import "./trade-review.css";
 
 const MAX_BYTES = 1536 * 1024;
@@ -38,49 +39,78 @@ function symbolsOf(trades: ReviewTrade[]) {
 
 type ReviewProps = { symbol: string; available: readonly string[] };
 type DialogProps = ReviewProps & {
+  owner?: string;
   initial?: ReviewResult;
   onClose: () => void;
   onShow: (result: ReviewResult, symbol: string) => void;
 };
 
-export function TradeReviewDialog({ symbol, available, initial, onClose, onShow }: DialogProps) {
+export function TradeReviewDialog({ owner, symbol, available, initial, onClose, onShow }: DialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const pending = useRef<AbortController | null>(null);
-  const [image, setImage] = useState("");
-  const [result, setResult] = useState(initial);
+  const [image, setImage] = useState<{ data: Blob; url: string }>();
+  const [result, setResult] = useState(() => loadReview(owner) ?? initial);
   const [choice, setChoice] = useState(symbol);
+  const grid = useRef<HTMLDivElement>(null);
+  const [share, setShare] = useState<ReviewShare | null>(100);
   const [excluded, setExcluded] = useState<Set<ReviewTrade>>(new Set());
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [stage, setStage] = useState<"empty" | "reading" | "ready" | "sending" | "done">("empty");
 
-  async function parse(file: File) {
+  function resetPreview() {
     pending.current?.abort();
+    pending.current = null;
+    setImage(undefined);
+    setError("");
+    setStage("empty");
+  }
+
+  async function preview(file: File) {
+    resetPreview();
     const controller = new AbortController();
     pending.current = controller;
-    setError("");
-    setBusy(true);
-    setResult(undefined);
-    setExcluded(new Set());
-    setImage("");
+    setStage("reading");
     try {
       const data = await imageData(file);
       if (controller.signal.aborted) return;
-      setImage(URL.createObjectURL(data));
-      const response = await accountApi.reviewTrades(data, controller.signal);
-      if (!controller.signal.aborted) setResult(response);
+      setImage({ data, url: URL.createObjectURL(data) });
+      setStage("ready");
     } catch (err) {
       if (controller.signal.aborted) return;
-      if (err instanceof AccountApiError) setError(err.status === 429 ? "识别过于频繁，请稍后重试" : err.message);
-      else if (err instanceof DOMException && err.name === "AbortError") setError("识别超时，请重试");
-      else setError(err instanceof Error && !(err instanceof DOMException || err instanceof TypeError)
-        ? err.message : "读取截图失败，请检查图片或网络后重试");
-    } finally {
-      if (!controller.signal.aborted) setBusy(false);
+      setStage("empty");
+      setError(err instanceof Error && !(err instanceof DOMException) ? err.message : "无法读取截图，请更换图片");
     }
   }
 
-  useEffect(() => () => { if (image) URL.revokeObjectURL(image); }, [image]);
+  async function submit() {
+    if (!image || stage !== "ready") return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setError("");
+    setStage("sending");
+    try {
+      const response = await accountApi.reviewTrades(image.data, controller.signal);
+      if (controller.signal.aborted) return;
+      const records = reviewRecords(response);
+      if (!records) throw new Error("识别结果不完整，请重新提交");
+      setResult(records);
+      setExcluded(new Set());
+      setShare(100);
+      setChoice(symbol);
+      setStage("done");
+      if (!saveReview(owner, records)) setError("浏览器未能保存本次记录，仍可在本次窗口中显示。");
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      setStage("ready");
+      if (err instanceof AccountApiError) setError(err.status === 429 ? "识别过于频繁，请稍后重试" : err.message);
+      else if (err instanceof DOMException && err.name === "AbortError") setError("识别超时，请重试");
+      else setError(err instanceof Error && !(err instanceof DOMException || err instanceof TypeError)
+        ? err.message : "识别失败，请检查网络后重试");
+    }
+  }
+
+  useEffect(() => () => { if (image) URL.revokeObjectURL(image.url); }, [image]);
 
   useEffect(() => {
     const node = dialog.current!;
@@ -88,7 +118,7 @@ export function TradeReviewDialog({ symbol, available, initial, onClose, onShow 
     const paste = (event: ClipboardEvent) => {
       event.preventDefault();
       const file = Array.from(event.clipboardData?.files ?? []).find((item) => item.type.startsWith("image/"));
-      if (file) void parse(file);
+      if (file) void preview(file);
       else setError("剪贴板中没有图片，请复制交割截图后粘贴");
     };
     document.addEventListener("paste", paste);
@@ -99,7 +129,9 @@ export function TradeReviewDialog({ symbol, available, initial, onClose, onShow 
     };
   }, []);
 
-  const rows = result?.trades ?? [];
+  // A new draft must never appear to be the source of the last successful table.
+  const displayed = stage === "empty" || stage === "done" ? result : undefined;
+  const rows = useMemo(() => rankReviewTrades(displayed?.trades ?? []), [displayed]);
   const selected = rows.filter((row) => available.includes(row.symbol) && !excluded.has(row));
   const symbols = symbolsOf(selected);
   const target = symbols.includes(choice) ? choice : symbols[0];
@@ -116,27 +148,44 @@ export function TradeReviewDialog({ symbol, available, initial, onClose, onShow 
         <input hidden type="file" ref={input} accept="image/png,image/jpeg,image/webp" onChange={(event) => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = "";
-          if (file) void parse(file);
+          if (file) void preview(file);
         }} />
-        <button type="button" className={image || result ? "review-upload compact" : "review-upload"}
+        <button type="button" className={image || displayed ? "review-upload compact" : "review-upload"}
           onClick={() => input.current?.click()} onDragOver={(event) => event.preventDefault()}
-          onDrop={(event) => { event.preventDefault(); const file = event.dataTransfer.files[0]; if (file) void parse(file); }}>
-          {image ? <img src={image} alt="交割截图预览" /> : <ClipboardPaste size={26} />}
-          <span>{busy ? <><LoaderCircle size={15} className="spin" />千问 Flash 正在识别…</> :
-            image || result ? "粘贴或选择新截图" : <>粘贴交割截图 <kbd>⌘ V</kbd> / <kbd>Ctrl V</kbd></>}</span>
-          {!image && !result && !busy && <small>也可以拖入或点击选择图片</small>}
+          onDrop={(event) => { event.preventDefault(); const file = event.dataTransfer.files[0]; if (file) void preview(file); }}>
+          {image ? <img src={image.url} alt="交割截图预览" /> : <ClipboardPaste size={26} />}
+          <span>{stage === "reading" ? "正在读取截图…" : image ? "重新粘贴或选择图片可替换当前截图" :
+            <>粘贴交割截图 <kbd>⌘ V</kbd> / <kbd>Ctrl V</kbd></>}</span>
+          {!image && !displayed && <small>也可以拖入或点击选择图片</small>}
         </button>
-        <p className="review-hint">粘贴或选择后自动发送至阿里云百炼千问 Flash。请先遮挡账号等敏感信息。</p>
+        <div className="review-submit-row">
+          <p className="review-hint">点击提交后才会发送至百炼千问 Flash。请先遮挡敏感信息。</p>
+          {image && <button type="button" onClick={resetPreview}>{stage === "sending" ? "取消识别" : "移除截图"}</button>}
+          <button type="button" className="review-submit" disabled={stage !== "ready"} onClick={submit}>
+            {stage === "sending" ? <><LoaderCircle size={15} className="spin" />正在识别…</> :
+              stage === "done" ? "已识别" : "提交 AI 识别"}
+          </button>
+        </div>
         {error && <p role="alert">{error}</p>}
-        {result && <>
-          <div className="review-summary" role="status">
-            <strong>识别结果 · {rows.length} 笔</strong><span>北京时间（UTC+8）</span>
+        {displayed && <>
+          <div className="review-summary">
+            <strong>{stage === "done" ? "识别结果" : "上次识别"} · {rows.length} 笔</strong>
+            <div className="review-shares" role="group" aria-label="按盈亏绝对值选择">
+              {REVIEW_SHARES.map((percent) => <button key={percent} type="button"
+                aria-pressed={share === percent} onClick={() => {
+                  setShare(percent);
+                  setExcluded(excludedByShare(rows, percent));
+                  grid.current?.scrollTo({ top: 0 });
+                }}>{percent === 100 ? "全选" : `前 ${percent}%`}</button>)}
+            </div>
+            <span role="status">已选 {selected.length} 笔</span>
+            <span>按盈亏绝对值降序 · 北京时间（UTC+8）</span>
           </div>
-          <div className="review-grid">
+          <div className="review-grid" ref={grid}>
             <table>
               <thead><tr>
                 <th>交易对</th><th>方向</th><th>杠杆</th><th>开仓时间</th><th>开仓均价</th>
-                <th>平仓时间</th><th>平仓均价</th><th>数量</th><th>已实现盈亏</th><th>收益率</th>
+                <th>平仓时间</th><th>平仓均价</th><th>数量</th><th aria-sort="descending" title="按绝对值从大到小排列">已实现盈亏 ↓</th><th>收益率</th>
               </tr></thead>
               <tbody>{rows.map((row, i) => {
                 const enabled = available.includes(row.symbol);
@@ -146,20 +195,21 @@ export function TradeReviewDialog({ symbol, available, initial, onClose, onShow 
                       const next = new Set(excluded);
                       if (next.has(row)) next.delete(row); else next.add(row);
                       setExcluded(next);
+                      setShare(null);
                     }} />{row.symbol}</label></td>
                   <td className={row.side}>{row.side === "long" ? "多头" : "空头"}</td>
                   <td>{row.leverage ? row.leverage + "×" : "—"}</td>
-                  <td data-label="开仓">{reviewTime(row.openTime)}</td><td>{row.openPrice}</td>
-                  <td data-label="平仓">{reviewTime(row.closeTime)}</td><td>{row.closePrice}</td>
-                  <td data-label="数量">{row.quantity ?? "—"}</td>
+                  <td>{reviewTime(row.openTime)}</td><td>{row.openPrice}</td>
+                  <td>{reviewTime(row.closeTime)}</td><td>{row.closePrice}</td>
+                  <td>{row.quantity ?? "—"}</td>
                   <td className={profitClass(row.pnl)}>{row.pnl ? row.pnl + " U" : "—"}</td>
                   <td className={profitClass(row.roi)}>{row.roi ? row.roi + "%" : "—"}</td>
                 </tr>;
               })}</tbody>
             </table>
           </div>
-          <p className="review-hint">请核对识别结果，取消勾选有误的记录。图表按交易对分别显示。
-            {result.skipped > 0 && ` 已跳过 ${result.skipped} 笔不完整或非 USDT 记录。`}
+          <p className="review-hint">请核对并取消勾选有误的记录。本机仅保留上次识别的数据，不保存图片。
+            {displayed.skipped > 0 && ` 已跳过 ${displayed.skipped} 笔不完整或非 USDT 记录。`}
             {unavailable > 0 && ` 有 ${unavailable} 笔不在当前行情范围内。`}</p>
         </>}
       </div>
@@ -170,7 +220,7 @@ export function TradeReviewDialog({ symbol, available, initial, onClose, onShow 
           </select>
         </label>}
         <button type="button" className="review-cancel" onClick={onClose}>取消</button>
-        <button type="button" className="review-apply" disabled={!target || busy}
+        <button type="button" className="review-apply" disabled={!target}
           onClick={() => onShow({ trades: selected, skipped: 0 }, target)}>
           <ChartNoAxesCombined size={16} />显示在 K 线图上
         </button>

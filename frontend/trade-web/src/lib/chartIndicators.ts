@@ -126,7 +126,7 @@ function rollingAverage(values: Array<number | null>, index: number, length: num
     : null;
 }
 
-function stochRsi(closes: number[], rsiLength = 14, stochLength = 14, kLength = 3, dLength = 3): StochPoint[] {
+export function stochRsi(closes: number[], rsiLength = 14, stochLength = 14, kLength = 3, dLength = 3): StochPoint[] {
   const rsiValues = rsi(closes, rsiLength);
   const stochastic = rsiValues.map((value, index) => {
     if (value === null) return null;
