@@ -77,7 +77,19 @@ async function run(browser) {
     sessionStorage.setItem("trade-web.tab-account", user.id);
     window.triangles = [];
     const ctx = CanvasRenderingContext2D.prototype;
-    const { beginPath, moveTo, lineTo, fill } = ctx;
+    const { beginPath, moveTo, lineTo, fill, fillRect, fillText } = ctx;
+    window.zoneTags = [];
+    ctx.fillText = function (label, ...args) {
+      if (/^(支撑|压力) [0-9]/.test(label)) window.zoneTags.push(label);
+      return fillText.call(this, label, ...args);
+    };
+    window.bands = [];
+    ctx.fillRect = function (x, y, w, h) {
+      if (/^rgba.*0\.11\)$/.test(this.fillStyle) && h > 0 && w > 0) {
+        window.bands.push({ x, y, w, h, color: this.fillStyle });
+      }
+      return fillRect.call(this, x, y, w, h);
+    };
     ctx.beginPath = function () { this.points = []; return beginPath.call(this); };
     ctx.moveTo = function (x, y) { this.points?.push([x, y]); return moveTo.call(this, x, y); };
     ctx.lineTo = function (x, y) { this.points?.push([x, y]); return lineTo.call(this, x, y); };
@@ -124,6 +136,13 @@ async function run(browser) {
       const flat = url.searchParams.get("symbol") === "ETHUSDT" || step === 3600;
       if (url.searchParams.has("beforeOpenTime")) return reply({ items: [] });
       return reply({ items: Array.from({ length: 300 }, (_, i) => {
+        if (step === 300) {
+          // Three distinct tests on each side, preceded by a flat history.
+          const wave = j => 200 + 6 * Math.sin(Math.max(0, j - 223) * Math.PI / 12);
+          const open = wave(i - 1), close = wave(i);
+          return { openTime: (last - (299 - i) * step) * 1000, openPrice: open, closePrice: close,
+            lowPrice: Math.min(open, close) - .8, highPrice: Math.max(open, close) + .8, volume: 10 };
+        }
         // A bearish body crossing both averages on the second rebound candle also meets the purple rule.
         const close = flat || i <= 260 ? 200 : i <= 295 ? 200 - (i - 260) * .5 : 182.5 + i - 295;
         const open = !flat && i === 297 ? 204 : close - .1;
@@ -169,6 +188,8 @@ async function run(browser) {
     const alignedRight = box => Math.abs(pane.x + pane.width - box.x - box.width - 10) < 3;
     assert(alignedRight(table) && Math.abs(table.y - pane.y - 8) < 2 &&
       [quote, a, b].every(box => box.x + box.width <= table.x), "indicator table at the top right at " + width);
+    const zones = await page.locator(".price-zones").boundingBox();
+    assert(zones.x + zones.width <= table.x && zones.y >= b.y + b.height, "zones fit below signals at " + width);
     const stoch = await panel.locator(".stoch-heading").boundingBox(), macd = await panel.locator(".macd-heading").boundingBox();
     assert(macd.x === stoch.x && macd.y >= stoch.y + stoch.height, "MACD below StochRSI at " + width);
     const plan = await page.locator(".analysis-records-overlay").boundingBox();
@@ -440,6 +461,56 @@ async function run(browser) {
   }
   await page.locator(".pane-hide-indicator").first().waitFor({ state: "detached" });
   await checkLayout();
+  const zones = page.getByRole("group", { name: "支撑压力" });
+  const info = zones.getByRole("button", { name: "支撑压力规则说明" });
+  assert.match(await info.innerText(), /待确认/);
+  await page.evaluate(() => window.bands = []);
+  await switchTo("5m");
+  await zones.getByText("支撑 193.20").waitFor({ timeout: 3000 });
+  await zones.getByText("压力 206.80").waitFor({ timeout: 3000 });
+  await page.waitForFunction(() => new Set(window.bands.map(b => b.color)).size >= 2, undefined, { timeout: 3000 });
+  const bands = await page.evaluate(() => window.bands.slice(-2));
+  assert(bands[0].x > bands[1].x && bands[1].x > 0 && bands[0].y > bands[1].y, "bands start at their respective confirmations");
+  assert((await page.evaluate(() => window.zoneTags)).includes("支撑 193.20"), "price tag in empty right margin");
+  await checkLayout();
+  if (process.env.SHOTS) await page.locator(".kline-stage").screenshot({ path: process.env.SHOTS + "/zones-" + settings.theme + ".png" });
+  await info.click();
+  const details = page.getByRole("dialog", { name: "支撑与压力 · 5m" });
+  await details.waitFor({ timeout: 3000 });
+  assert.equal(await details.getByText("3 次确认", { exact: true }).count(), 2);
+  assert.match(await details.innerText(), /ATR\(14\)/);
+  const [support, resistance] = await details.locator("dd").evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect()));
+  assert(support.x === resistance.x && support.bottom < resistance.top, "price and test count on a separate row per side");
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/zone-rules-" + settings.theme + ".png" });
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 930, height: 850 });
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await checkLayout();
+  assert(await zones.evaluate(el => el.scrollWidth <= el.clientWidth), "both zone prices fit at 930px");
+  await page.setViewportSize({ width: 1920, height: 850 });
+  await info.hover();
+  await zones.getByRole("button", { name: "隐藏支撑压力" }).click();
+  assert.equal(await page.evaluate(() => localStorage.getItem("trade-web.price-zones.1")), "off");
+  await page.evaluate(() => window.bands = []);
+  await switchTo("1h");
+  await switchTo("5m");
+  assert.deepEqual(await page.evaluate(() => window.bands), []);
+  await zones.getByRole("button", { name: "显示支撑压力" }).click();
+  await page.waitForFunction(() => window.bands.length >= 2, undefined, { timeout: 3000 });
+  const box = await page.locator(".kline-container canvas").first().boundingBox();
+  const y = box.y + box.height * .55;
+  await page.mouse.move(box.x + 40, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 40, y, { steps: 12 });
+  await page.mouse.up();
+  await zones.getByText(/待确认/).waitFor({ timeout: 3000 });
+  const auto = page.locator(".view-mode");
+  if (await auto.getAttribute("aria-pressed") === "true") await auto.click();
+  await auto.click();
+  await zones.getByText("压力 206.80").waitFor({ timeout: 3000 });
+  await switchTo("1h");
+  assert.match(await info.innerText(), /待确认/);
+  console.log("Support and resistance bands, viewport history, visibility, details and interval isolation passed");
   assert.deepEqual(errors, []);
   console.log("Indicator hover, rule tooltips, single-line collapse, symbol selection and keyboard expansion passed");
 }

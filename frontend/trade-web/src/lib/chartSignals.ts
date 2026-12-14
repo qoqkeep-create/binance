@@ -1,5 +1,6 @@
 import type { Candle } from "./binance.js";
 import { intervalSeconds, type ChartInterval } from "./analysisIndicators.js";
+import { closedCandleRuns } from "./closedCandles.js";
 import { ema, macd, stochRsi } from "./chartIndicators.js";
 import { crossDirection, EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, SIGNAL_TYPES, signalRule, touchDirection, touchLevel, type SignalRow } from "./signals.js";
 
@@ -11,9 +12,8 @@ export const initialSignalLayers: SignalLayers = Object.fromEntries(SIGNAL_TYPES
 export function detectChartSignals(candles: Candle[], symbol: string, interval: ChartInterval, first: number, closedThrough: number): SignalRow[] {
   const seconds = intervalSeconds[interval];
   const result: SignalRow[] = [];
-  let run: Candle[] = [];
-  function scan() {
-    if (run.length < 144) return;
+  for (const run of closedCandleRuns(candles, seconds, closedThrough)) {
+    if (run.length < 144) continue;
     const closes = run.map(c => c.close);
     const fast = ema(closes, 21), mid = ema(closes, 55), slow = ema(closes, 144);
     const oscillator = stochRsi(closes), convergence = macd(closes);
@@ -40,17 +40,6 @@ export function detectChartSignals(candles: Candle[], symbol: string, interval: 
       if (touched) result.push({ ...makeRow(EMA55_TOUCH_TYPE, touched, level), stoch_k: k, macd_dif: dif, macd_dea: dea });
     }
   }
-  for (const candle of candles) {
-    const { time, high, low, open, close } = candle;
-    if (time > closedThrough) break;
-    if (run.length && time !== run[run.length - 1].time + seconds) {
-      scan();
-      run = [];
-    }
-    if (!candle.seeded && time % seconds === 0 && [open, high, low, close].every(Number.isFinite)
-      && low > 0 && low <= Math.min(open, close) && high >= Math.max(open, close)) run.push(candle);
-  }
-  scan();
   return result;
 }
 

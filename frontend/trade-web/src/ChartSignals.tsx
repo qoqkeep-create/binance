@@ -12,6 +12,7 @@ export interface ChartSignalControls {
 
 export interface MainChartSignalControls extends ChartSignalControls {
   onShowRule: (id: string) => void;
+  history?: { candles: Candle[]; closedThrough: number; seconds: number };
   collect: (symbol: string, interval: ChartInterval, candles: Candle[], closed: number, tail: boolean) => void;
 }
 
@@ -127,11 +128,15 @@ export function useChartSignals(symbol: string, interval: string) {
     return () => { clearTimeout(timer); request.abort(); };
   }, [key, symbol, interval, first]);
 
+  const history = useMemo(() => current && ({
+    candles: prefix?.key === key ? prefix.candles.concat(current.candles) : current.candles,
+    closedThrough: current.closedThrough,
+    seconds: intervalSeconds[current.interval],
+  }), [current, key, prefix]);
   const detected = useMemo(() => {
-    if (!current || first === undefined) return [];
-    const rows = prefix?.key === key ? prefix.candles.concat(current.candles) : current.candles;
-    return detectChartSignals(rows, current.symbol, current.interval, first, current.closedThrough);
-  }, [current, first, key, prefix]);
+    if (!current || !history || first === undefined) return [];
+    return detectChartSignals(history.candles, current.symbol, current.interval, first, history.closedThrough);
+  }, [current, first, history]);
 
   // Keep recent occurrences from previously viewed charts in this tab's list only.
   // Replace the rescanned window so a corrected candle can retract a previous match.
@@ -148,5 +153,5 @@ export function useChartSignals(symbol: string, interval: string) {
   const visible = useMemo(() => visibleChartSignals(detected, symbol, interval, layers, overrides),
     [detected, symbol, interval, layers, overrides]);
   const markers = useMemo(() => [...visible.values()].map(signalRowToMarker), [visible]);
-  return { controls: { layers, onChange, collect }, notice, recent, markers, visible, setRowVisible };
+  return { controls: { layers, onChange, collect, history }, notice, recent, markers, visible, setRowVisible };
 }

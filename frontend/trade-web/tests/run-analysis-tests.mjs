@@ -12,7 +12,7 @@ try {
     "--target", "ES2020", "--module", "ESNext", "--moduleResolution", "Bundler",
     "--lib", "ES2020,DOM", "--skipLibCheck", "--outDir", output,
     "tests/stochOverview.test.ts", "tests/supertrendViewport.test.ts", "tests/indicatorPanes.test.ts",
-    "tests/analysisRecords.test.ts", "tests/chartSignals.test.ts",
+    "tests/analysisRecords.test.ts", "tests/chartSignals.test.ts", "tests/priceZones.test.ts",
     "tests/contractAnalysis.test.ts", "tests/analysisIndicators.test.ts", "tests/chartIndicators.test.ts", "tests/chartPointer.test.ts", "tests/accountPreferences.test.ts", "tests/networkReliability.test.ts", "tests/candleMerge.test.ts", "tests/priceFormat.test.ts", "tests/positionTools.test.ts", "tests/fibTools.test.ts", "tests/positionPnl.test.ts", "tests/colorFormat.test.ts", "tests/marketWatchlist.test.ts", "tests/signals.test.ts", "tests/marketRanking.test.ts", "tests/signalConfig.test.ts", "tests/signalMarkerView.test.ts", "tests/signalFocus.test.ts", "tests/signalNotifications.test.ts", "tests/capitalSweep.test.ts", "tests/entryIndicatorGuard.test.ts",
   ], { cwd: root, stdio: "inherit" });
   writeFileSync(join(output, "package.json"), '{"type":"module"}');
@@ -36,6 +36,8 @@ try {
   execFileSync(process.execPath, [join(output, "tests/marketWatchlist.test.js")], { stdio: "inherit" });
   execFileSync(process.execPath, [join(output, "tests/marketRanking.test.js")], { stdio: "inherit" });
   execFileSync(process.execPath, [join(output, "tests/signals.test.js")], { stdio: "inherit" });
+  execFileSync(process.execPath, [join(output, "tests/priceZones.test.js")], { stdio: "inherit" });
+  execFileSync(process.execPath, [join(root, "tests/priceZoneReplay.test.mjs"), output], { stdio: "inherit" });
   execFileSync(process.execPath, [join(output, "tests/chartSignals.test.js")], { stdio: "inherit" });
   execFileSync(process.execPath, [join(output, "tests/signalConfig.test.js")], { stdio: "inherit" });
   execFileSync(process.execPath, [join(output, "tests/signalMarkerView.test.js")], { stdio: "inherit" });

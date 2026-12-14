@@ -40,7 +40,7 @@ export function ema(values: Array<number | null>, length: number): Array<number 
   return result;
 }
 
-function wilderAtr(candles: Candle[], length: number): Array<number | null> {
+export function wilderAtr(candles: Candle[], length: number): Array<number | null> {
   const result = candles.map(() => null as number | null);
   const trs: number[] = [];
   let atr: number | null = null;
