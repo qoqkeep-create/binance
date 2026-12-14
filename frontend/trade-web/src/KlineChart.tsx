@@ -265,7 +265,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   const settingsRef = useRef(settings);
   const trendRef = useRef(displayedTrend);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
-  const [crosshair, setCrosshair] = useState<{ pointerX: number; x: number; y: number; price: number; pane: "main" | "macd" | "oscillator"; time: number } | null>(null);
+  const [crosshair, setCrosshair] = useState<{ x: number; y: number; price: number; pane: "main" | "macd" | "oscillator"; time: number } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [viewMode, setViewMode] = useState<"auto" | "manual">("auto");
@@ -1121,7 +1121,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
       if (price === null) { clearCrosshair(); return; }
       crosshairActiveRef.current = true;
       refreshLegends(idx);
-      setCrosshair({ pointerX: x, x: barX, y, price, pane, time });
+      setCrosshair({ x: barX, y, price, pane, time });
     };
     const onCrosshairLeave = () => clearCrosshair();
     const stopCrosshairInput = listenChartPointer("move", onCrosshairMove);
@@ -1558,8 +1558,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
           <strong>{symbol.replace(/USDT$/, "")}<span>/USDT</span></strong>
           {symbolQuote}
         </div>
-        {showStochOverview && <StochOverview settings={settings} dimmed={crosshair?.pane === "main"
-          && crosshair.pointerX <= 304 && crosshair.y >= 28 && crosshair.y <= 231} />}
+        {showStochOverview && <StochOverview settings={settings} />}
         {chartOverlay}
         {status === "loading" && <div className="kline-loading" role="status" aria-label="K 线加载中"><span className="kline-bars" aria-hidden="true"><i /><i /><i /><i /></span></div>}
         {status === "ready" && signalFocusStatus !== "idle" && <div className="chart-widget-notice" role="status">

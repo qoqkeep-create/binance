@@ -1,19 +1,31 @@
-import { memo, useMemo } from "react";
-import { Info } from "lucide-react";
+import { memo, useMemo, useState } from "react";
+import { ChevronDown, ChevronUp, Info } from "lucide-react";
 import { useIndicatorCandles } from "./IndicatorCandles";
 import { formatMacdValue, formatStochRsi } from "./lib/entryIndicatorGuard";
 import type { IndicatorSettings } from "./lib/indicatorSettings";
 import { histogramText, macdOutlook, readOverview, STOCH_PERIODS, stochZone, summarizeStoch } from "./lib/stochOverview";
 import "./stoch-overview.css";
 
-export default memo(function StochOverview({ settings, dimmed }: { settings: IndicatorSettings; dimmed: boolean }) {
+export default memo(function StochOverview({ settings }: { settings: IndicatorSettings }) {
+  const [collapsed, setCollapsed] = useState(false);
+  const action = collapsed ? "展开 StochRSI 和 MACD" : "收起 StochRSI 和 MACD";
+  return <section className="stoch-overview" data-collapsed={collapsed} aria-label="实时 StochRSI 与 MACD">
+    <button type="button" className="overview-toggle" title={action} aria-label={action}
+      aria-expanded={!collapsed} onClick={() => setCollapsed(value => !value)}>
+      {collapsed ? <>Stochrsi &amp; MACD<ChevronDown size={16} aria-hidden /></> : <ChevronUp size={16} aria-hidden />}
+    </button>
+    {!collapsed && <OverviewReadings settings={settings} />}
+  </section>;
+});
+
+function OverviewReadings({ settings }: { settings: IndicatorSettings }) {
   const { symbol, bars, loading, now } = useIndicatorCandles();
   const readings = useMemo(() => STOCH_PERIODS.map((period) =>
     readOverview(period, bars[period] ?? [], settings, now)), [bars, settings, now]);
   const summary = summarizeStoch(readings);
   const { stoch, macd } = settings;
   const outlooks = readings.map((row) => macdOutlook(row.macd));
-  return <section className="stoch-overview" data-dimmed={dimmed} aria-label={`${symbol} 实时 StochRSI 与 MACD`}>
+  return <>
     <div className="stoch-heading">
       <strong>StochRSI</strong>
       <button type="button" aria-label="查看 StochRSI 判读规则" aria-describedby="stoch-rules">
@@ -65,5 +77,5 @@ export default memo(function StochOverview({ settings, dimmed }: { settings: Ind
       <p>DIF 高于 DEA 显示金叉，低于 DEA 显示死叉。两线均值非负为水上，负值为水下。</p>
       <p>死叉后找做多位置，水上优先。金叉后水下优先找空，水上只观察。含未收盘行情。</p>
     </div>
-  </section>;
-});
+  </>;
+}

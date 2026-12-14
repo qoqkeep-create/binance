@@ -62,7 +62,33 @@
 }
 .stoch-overview [role="tooltip"] p { margin: 5px 0 0; color: var(--muted); }
 .stoch-heading button:is(:hover, :focus) + [role="tooltip"] { display: block; }
-.stoch-overview[data-dimmed="true"]:not(:hover, :focus-within) { opacity: .12; }
+.stoch-heading { padding-right: 36px; }
+.overview-toggle {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 5px;
+  pointer-events: auto;
+}
+.overview-toggle:hover, .overview-toggle:focus-visible { background: var(--panel-hover); color: var(--text); }
+.stoch-overview[data-collapsed="true"] { width: max-content; }
+.stoch-overview[data-collapsed="true"] .overview-toggle {
+  position: static;
+  width: auto;
+  height: 32px;
+  gap: 12px;
+  padding: 0 8px 0 10px;
+  white-space: nowrap;
+  font: 600 12px var(--font-ui);
+  color: var(--text);
+}
 .kline-stage.is-drawing :is(.stoch-heading, .macd-heading) > button { pointer-events: none; }
 
 .macd-heading { min-height: 29px; border-top: 1px solid var(--line); color: var(--text); }
