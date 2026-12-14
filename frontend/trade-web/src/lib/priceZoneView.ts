@@ -9,10 +9,13 @@ export const zoneColors = {
   dark: { support: "#69b9ff", resistance: "#f7bb60" },
   light: { support: "#1463a8", resistance: "#a65b06" },
 };
-export const zoneFill = { current: "1c", upper: "38" };
+const zoneStyle = {
+  current: { maxHeight: 3, fill: "1c", dash: [5, 3] },
+  upper: { maxHeight: 5, fill: "38", dash: [] },
+};
 
 interface Layer {
-  type: keyof typeof zoneFill;
+  type: keyof typeof zoneStyle;
   interval: KnownInterval;
   levels: ZoneLevels | undefined;
 }
@@ -20,8 +23,8 @@ const labelFont = "600 11px system-ui, sans-serif";
 const gap = 21;
 interface Tag { type: Layer["type"]; y: number; label: string; width: number; color: string }
 
-// Pack adjacent labels in price order. Preserve the true band height and
-// connect displaced tags to their center line in the empty right margin.
+// Pack adjacent labels in price order and connect displaced tags to the
+// center line in the empty right margin.
 function drawTags(ctx: CanvasRenderingContext2D, tags: Tag[], right: number, top: number, bottom: number,
   quote: number | null, theme: keyof typeof zoneColors) {
   const room = Math.max(0, 1 + Math.floor((bottom - top) / gap));
@@ -69,35 +72,42 @@ export function priceZoneView(chart: IChartApi, series: ISeriesApi<"Candlestick"
       target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
         const tags: Tag[] = [];
         const right = mediaSize.width - 10;
+        // Align the edges of the thin stroke to physical pixels at any zoom.
+        const ratio = ctx.getTransform().d;
+        const stroke = Math.max(1, Math.round(ratio));
         ctx.save();
         ctx.font = labelFont;
+        ctx.lineWidth = stroke / ratio;
         for (const { type, interval: source, levels } of layers) {
           if (!levels) continue;
+          const style = zoneStyle[type];
+          ctx.setLineDash(style.dash);
           for (const side of zoneSides) {
             const color = zoneColors[theme][side];
             for (const z of levels[side]) {
               if (z.confirmedAt === null) continue;
               const top = series.priceToCoordinate(z.center + z.radius);
               const bottom = series.priceToCoordinate(z.center - z.radius);
-              const mid = series.priceToCoordinate(z.center);
-              if (top === null || bottom === null || mid === null || bottom < 0 || top > mediaSize.height) continue;
+              const center = series.priceToCoordinate(z.center);
+              if (top === null || bottom === null || center === null || center < 0 || center > mediaSize.height) continue;
+              const mid = (Math.round(center * ratio - stroke / 2) + stroke / 2) / ratio;
+              // Only cap the visual highlight. The full ATR range still governs tests and breaks.
+              const height = Math.min(style.maxHeight, Math.abs(bottom - top));
               const start = confirmationOnChart(z.confirmedAt, intervalSeconds[source], intervalSeconds[interval]);
               // A parent may close in a chart gap. Start at the first available bar after it.
               const index = scale.timeToIndex(start as Time, true);
               if (index === null) continue;
               const x = Math.max(0, scale.logicalToCoordinate(Number(index) as Logical) ?? 0);
-              ctx.fillStyle = color + zoneFill[type];
-              ctx.fillRect(x, top, mediaSize.width - x, bottom - top);
-              ctx.strokeStyle = color + (type === "upper" ? "db" : "ac");
-              ctx.setLineDash(type === "upper" ? [9, 3] : [5, 4]);
-              ctx.lineWidth = 1;
+              ctx.fillStyle = color + style.fill;
+              ctx.fillRect(x, mid - height / 2, mediaSize.width - x, height);
+              ctx.strokeStyle = color;
               ctx.beginPath();
               ctx.moveTo(x, mid);
               ctx.lineTo(mediaSize.width, mid);
               ctx.stroke();
               const label = source + " " + zoneNames[side] + " " + price(z.center) + " · " + z.tests + "次";
               const width = Math.ceil(ctx.measureText(label).width) + 14;
-              if (last !== null && right - width > last + 25 && mid >= 0 && mid <= mediaSize.height) {
+              if (last !== null && right - width > last + 25) {
                 tags.push({ type, y: mid, label, color, width });
               }
             }

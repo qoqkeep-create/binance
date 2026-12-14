@@ -99,10 +99,11 @@ export default function PriceZoneLayer({ chart, series, history, symbol, theme, 
         <header><h2 id="price-zone-title">支撑与压力 · {interval}</h2>
           <form method="dialog"><button className="icon-btn" aria-label="关闭支撑压力说明"><X size={16} /></button></form>
         </header>
-        <p>以画面右端已收盘的 K 线为准。每个周期最多显示离收盘价最近的 {perSide} 个支撑和 {perSide} 个压力。虚线为中心价，左上角的 +N 表示还有 N 个同类区间。</p>
+        <p>横线标出中心价，窄色带仅用于突出位置。确认和突破按下方完整价格区间判定。</p>
+        <p>以画面右端已收盘的 K 线为准。每个周期最多显示离收盘价最近的 {perSide} 个支撑和 {perSide} 个压力。左上角的 +N 表示还有 N 个同类区间。</p>
         {layers.map(({ type, interval: tf, levels }) =>
           <section className="zone-levels" key={type} data-layer={type}>
-            <h3>{tf} · {type === "current" ? "本周期" : "上一级"}<small>{type === "current" ? "浅色填充" : "深色填充"}</small></h3>
+            <h3>{tf} · {type === "current" ? "本周期" : "上一级"}<small>{type === "current" ? "虚线 · 浅色带" : "实线 · 深色带"}</small></h3>
             <dl>
               {sides.map(side => {
                 const list = levels?.[side];

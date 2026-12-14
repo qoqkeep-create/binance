@@ -138,7 +138,7 @@ async function run(browser) {
     sessionStorage.setItem("trade-web.tab-account", user.id);
     window.triangles = [];
     const ctx = CanvasRenderingContext2D.prototype;
-    const { beginPath, moveTo, lineTo, fill, fillRect, fillText } = ctx;
+    const { beginPath, moveTo, lineTo, fill, fillRect, fillText, stroke } = ctx;
     window.zoneTags = [];
     ctx.fillText = function (label, ...args) {
       if (/^\d+[mhdw] (支撑|压力) [0-9]/.test(label)) window.zoneTags.push(label);
@@ -147,9 +147,17 @@ async function run(browser) {
     window.bands = [];
     ctx.fillRect = function (x, y, w, h) {
       if (/^rgba.*0\.(11|22)\)$/.test(this.fillStyle) && h > 0 && w > 0) {
-        window.bands.push({ x, y, w, h, color: this.fillStyle });
+        this.pendingBand = { x, y, w, h, color: this.fillStyle };
+        window.bands.push(this.pendingBand);
       }
       return fillRect.call(this, x, y, w, h);
+    };
+    ctx.stroke = function (...args) {
+      if (this.pendingBand) {
+        Object.assign(this.pendingBand, { path: this.points, dash: this.getLineDash(), lineWidth: this.lineWidth });
+        this.pendingBand = null;
+      }
+      return stroke.apply(this, args);
     };
     ctx.beginPath = function () { this.points = []; return beginPath.call(this); };
     ctx.moveTo = function (x, y) { this.points?.push([x, y]); return moveTo.call(this, x, y); };
@@ -590,8 +598,16 @@ async function run(browser) {
     assert.deepEqual(await zones.locator(".zone-row small").allTextContents(), ["+2", "+2", "+2", "+2"]);
     await page.waitForFunction(() => window.bands.slice(-12).filter(b => b.color.endsWith("0.22)")).length === 6,
       undefined, { timeout: 3000 });
-    const fills = await page.evaluate(() => window.bands.slice(-12).map(b => b.color));
-    assert.equal(fills.filter(c => c.endsWith("0.11)")).length, 6);
+    const fills = await page.evaluate(() => window.bands.slice(-12));
+    assert.equal(fills.filter(b => b.color.endsWith("0.11)")).length, 6);
+    for (const band of fills) {
+      const upperLayer = band.color.endsWith("0.22)");
+      assert(band.h <= (upperLayer ? 5 : 3), "limit the highlight even for wide ATR zones");
+      assert.equal(band.dash.length === 0, upperLayer, "solid upper levels and dashed current levels");
+      assert.equal(band.lineWidth, 1);
+      assert.equal(band.path.length, 2);
+      assert(band.path.every(([, y]) => Math.abs(y - band.y - band.h / 2) < 0.001), "stroke stays centered");
+    }
     const tags = await page.evaluate(() => window.zoneTags.slice(-12));
     assert.equal(new Set(tags).size, 12, "all twelve right labels fit in the wide chart");
     assert(tags.some(t => t.startsWith(tf + " ")) && tags.some(t => t.startsWith(upper + " ")));
@@ -599,6 +615,7 @@ async function run(browser) {
     if (tf === "15m" && process.env.SHOTS) await page.locator(".kline-stage").screenshot({ path: process.env.SHOTS + "/multi-" + settings.theme + ".png" });
     await info.click();
     const modal = page.getByRole("dialog", { name: "支撑与压力 · " + tf });
+    assert.match(await modal.innerText(), /完整价格区间/);
     assert.equal(await modal.getByText("2 次确认", { exact: true }).count(), 12);
     for (const group of await modal.locator(".zone-levels").all()) {
       assert.deepEqual(await group.locator("dt").allTextContents(), ["支撑 1", "支撑 2", "支撑 3", "压力 1", "压力 2", "压力 3"]);
