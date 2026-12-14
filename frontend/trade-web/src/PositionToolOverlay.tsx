@@ -363,6 +363,15 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
     setDraft(null);
   }, [clearSignal]);
 
+  // Let the chart receive each anchor, even over existing lines, handles and Fib bands.
+  const drawing = !!(activeTool || activeLineTool || activeFibTool);
+  useEffect(() => {
+    if (!drawing) return;
+    setSelectedId(null);
+    setSelectedFibId(null);
+    clearLineSelection();
+  }, [drawing]);
+
   useEffect(() => {
     try { window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(toolState)); } catch { /* storage can be unavailable in private contexts */ }
   }, [toolState]);
@@ -819,7 +828,7 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
         const coordinate = line.time !== undefined ? timeToX(line.time) : null;
         if (coordinate === null) return null;
         const selected = selectedLineId === line.id;
-        return <div key={line.id} className={`chart-line-tool vertical ${selected ? "is-selected" : ""}`} style={{ left: coordinate, borderLeft: `${line.lineWidth}px ${line.lineStyle} ${line.color}` }} {...toolPress((event) => {
+        return <div key={line.id} inert={drawing} className={`chart-line-tool vertical ${selected ? "is-selected" : ""}`} style={{ left: coordinate, borderLeft: `${line.lineWidth}px ${line.lineStyle} ${line.color}` }} {...toolPress((event) => {
           event.preventDefault();
           event.stopPropagation();
           setSelectedLineId(line.id);
@@ -831,7 +840,7 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
         })} />;
       })}
     </div>
-    <div className={`position-tool-surface ${activeTool || activeFibTool ? "is-drawing" : ""}`} ref={surfaceRef}>
+    <div className={`position-tool-surface ${drawing ? "is-drawing" : ""}`} ref={surfaceRef}>
       {tradeLayerRef && <div className="chart-trade-layer" ref={tradeLayerRef} />}
       {renderedFibs.map((fib) => {
         const x1 = timeToX(fib.startTime);
@@ -857,6 +866,7 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
         return (
           <div
             key={fib.id}
+            inert={drawing}
             className={`fib-tool-drawing ${selected ? "is-selected" : ""}`}
             onMouseEnter={() => { if (!isDraft) setHoveredFibId(fib.id); }}
             onMouseLeave={() => { if (!isDraft) setHoveredFibId((cur) => cur === fib.id ? null : cur); }}
@@ -943,7 +953,7 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
         if (coordinate === null) return null;
         const selected = selectedLineId === line.id;
         const lineStyle = { top: coordinate, borderTop: `${line.lineWidth}px ${line.lineStyle} ${line.color}` };
-        return <div key={line.id} className={`chart-line-tool horizontal ${selected ? "is-selected" : ""}`} style={lineStyle} {...toolPress((event) => {
+        return <div key={line.id} inert={drawing} className={`chart-line-tool horizontal ${selected ? "is-selected" : ""}`} style={lineStyle} {...toolPress((event) => {
           event.preventDefault();
           event.stopPropagation();
           setSelectedLineId(line.id);
@@ -977,8 +987,8 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
         const bottomHandle: "targetY" | "stopY" = topHandle === "targetY" ? "stopY" : "targetY";
         const topHandleY = Math.min(yTarget, yStop);
         const bottomHandleY = Math.max(yTarget, yStop);
-        const showDetails = selected || (!activeTool && !activeLineTool && position.id === hoveredPositionId);
-        return <div key={position.id} className={`position-tool-drawing ${position.direction} ${selected ? "is-selected" : ""}`} style={{ left, width }}>
+        const showDetails = selected || (!drawing && position.id === hoveredPositionId);
+        return <div key={position.id} inert={drawing} className={`position-tool-drawing ${position.direction} ${selected ? "is-selected" : ""}`} style={{ left, width }}>
           <div className="position-tool-zone target" style={{ top: targetTop, height: targetHeight }} /><div className="position-tool-zone stop" style={{ top: stopTop, height: stopHeight }} />
           <div className="position-tool-edge left-edge" style={{ top: boxTop, height: boxHeight }} {...toolPress((event) => beginHandle(event, position.id, "leftX"))} />
           <div className="position-tool-edge right-edge" style={{ top: boxTop, height: boxHeight }} {...toolPress((event) => beginHandle(event, position.id, "rightX"))} />

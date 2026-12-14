@@ -2,6 +2,66 @@
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 
+async function checkDrawingPriority(page) {
+  const tool = name => page.getByRole("button", { name, exact: true });
+  const pane = await page.locator(".kline-container canvas").first().boundingBox();
+  const x = Math.round(pane.x + pane.width * .4), y = Math.round(pane.y + pane.height * .6);
+  const horizontal = page.locator(".chart-line-tool.horizontal");
+  const vertical = page.locator(".chart-line-tool.vertical");
+  await tool("横线工具").click();
+  await page.mouse.click(x, y);
+  await horizontal.waitFor();
+  await tool("竖线工具").click();
+  await page.mouse.click(x, y);
+  assert.equal(await vertical.count(), 1, "a vertical line can start directly on an existing horizontal line");
+  assert.equal(await horizontal.count(), 1);
+
+  const fib = page.locator(".fib-tool-drawing");
+  await tool("斐波那契回撤").click();
+  await page.mouse.click(x - 130, y);
+  assert.equal(await tool("斐波那契回撤").getAttribute("aria-pressed"), "true");
+  await page.mouse.click(x, y - 110);
+  assert.equal(await fib.count(), 1, "both anchors can land on guide lines");
+  assert.equal(await tool("斐波那契回撤").getAttribute("aria-pressed"), "false");
+  await tool("横线工具").click();
+  await page.mouse.click(x - 65, y - 60);
+  assert.equal(await horizontal.count(), 2, "a line can start inside a Fibonacci band");
+  assert.equal(await page.locator(".chart-line-editor").count(), 1, "only the new drawing is selected");
+  await page.keyboard.press("Delete");
+  assert.equal(await fib.count(), 1, "deleting the new line preserves the drawing underneath");
+  await page.mouse.click(x - 65, y - 60);
+  await page.keyboard.press("Delete");
+  assert.equal(await fib.count(), 0);
+  await page.mouse.click(x, y + 30);
+  await page.keyboard.press("Delete");
+  assert.equal(await vertical.count(), 0);
+
+  await tool("多头测量").click();
+  await page.mouse.click(x, y);
+  const handle = await tool("左右调整宽度").boundingBox();
+  await tool("空头测量").click();
+  await page.mouse.click(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  assert.equal(await page.locator(".position-tool-drawing.short.is-selected").count(), 1,
+    "a new measurement can start at the previous measurement's edge");
+  await page.keyboard.press("Delete");
+  assert.equal(await page.locator(".position-tool-drawing.long").count(), 1);
+  await page.mouse.click(x + 35, y - 15);
+  await page.keyboard.press("Delete");
+  assert.equal(await page.locator(".position-tool-drawing").count(), 0);
+
+  await tool("竖线工具").click();
+  await page.keyboard.press("Escape");
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 30, { steps: 5 });
+  await page.mouse.up();
+  assert.equal(await vertical.count(), 0);
+  assert(Math.abs((await horizontal.boundingBox()).y - (y + 30)) < 2, "Escape restores dragging");
+  await page.keyboard.press("Delete");
+  assert.equal(await horizontal.count(), 0);
+  console.log("All five drawing tools take precedence over earlier drawings and restore editing after placement or Escape");
+}
+
 async function checkOptionalPlan(page, commands, theme) {
   const plan = page.locator(".analysis-records-overlay");
   const bar = plan.locator(".analysis-records-overlay-bar");
@@ -207,6 +267,7 @@ async function run(browser) {
       plan.y >= table.y + table.height, "plan at bottom right above subpanes at " + width);
   };
   await checkLayout();
+  await checkDrawingPriority(page);
   await page.waitForFunction(() => window.triangles.some(b => b.color === "#385bc6"
     && window.triangles.some(p => p.color === "#a855f7" && p.x === b.x && Math.abs(p.y - b.y) > 11)));
   // Allow the measured legend height to reach the chart's automatic price scale before hit testing.
