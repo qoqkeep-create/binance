@@ -1,10 +1,17 @@
-import { accountApi, getAccessToken } from "./account.js";
+import { accountApi, accountWrite, getAccessToken } from "./account.js";
 import { apiPath, v1Path } from "./runtime.js";
 import type { CapitalAccount, CapitalAction, CapitalNormalizeInput, CapitalPreview, CapitalWalletExecute, TransferHistoryPage } from "./capitalSweep.js";
 
 interface Envelope<T> { code: number; message?: string; data: T }
 
 async function request<T>(url: string, init: RequestInit = {}, retry = true): Promise<T> {
+  if (retry && init.method && init.method !== "GET") {
+    return accountWrite(() => send<T>(url, init, retry));
+  }
+  return send<T>(url, init, retry);
+}
+
+async function send<T>(url: string, init: RequestInit, retry: boolean): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set("accept", "application/json");
   // 契约要求显式模式头；web 仅普通合约（带单入口未开放）。
@@ -145,7 +152,7 @@ export const tradeApi = {
     });
     return data.id;
   },
-  async pollCommand(id: string, timeoutMs = 20_000) {
+  pollCommand: (id: string, timeoutMs = 20_000) => accountWrite(async () => {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
       const data = await request<{ status: string; result?: CommandResult }>(apiPath(`/commands/${id}`));
@@ -153,7 +160,7 @@ export const tradeApi = {
       await new Promise((resolve) => setTimeout(resolve, 700));
     }
     return { status: "UNKNOWN" as const };
-  },
+  }),
 };
 
 export interface ExternalSignal {

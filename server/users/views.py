@@ -167,23 +167,23 @@ def _increment_cache_counter(key: str, *, timeout: int) -> int:
     return max(count, local_count if local_stored else 0)
 
 
-def _set_refresh_cookie(response, refresh_token: str):
+def _set_refresh_cookie(response, refresh_token: str, *, name=None, path=None):
     response.set_cookie(
-        settings.AUTH_REFRESH_COOKIE_NAME,
+        name or settings.AUTH_REFRESH_COOKIE_NAME,
         refresh_token,
         max_age=int(settings.SIMPLE_JWT["REFRESH_TOKEN_LIFETIME"].total_seconds()),
         httponly=True,
         secure=settings.AUTH_REFRESH_COOKIE_SECURE,
         samesite=settings.AUTH_REFRESH_COOKIE_SAMESITE,
-        path=settings.AUTH_REFRESH_COOKIE_PATH,
+        path=path or settings.AUTH_REFRESH_COOKIE_PATH,
     )
     return response
 
 
-def _clear_refresh_cookie(response):
+def _clear_refresh_cookie(response, *, name=None, path=None):
     response.delete_cookie(
-        settings.AUTH_REFRESH_COOKIE_NAME,
-        path=settings.AUTH_REFRESH_COOKIE_PATH,
+        name or settings.AUTH_REFRESH_COOKIE_NAME,
+        path=path or settings.AUTH_REFRESH_COOKIE_PATH,
         samesite=settings.AUTH_REFRESH_COOKIE_SAMESITE,
     )
     return response

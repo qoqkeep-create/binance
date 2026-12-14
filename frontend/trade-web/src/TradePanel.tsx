@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronRight, ClipboardPaste, Settings2, X } from "lucide-react";
+import { orderPreferenceKey } from "./lib/savedAccounts";
 import { tradeApi, type AccountInfo } from "./lib/tradeApi";
 import { getCopiedPrice } from "./lib/priceClipboard";
 import { priceScaleFormatter } from "./lib/priceFormat";
@@ -36,16 +37,16 @@ const MAKER_KEYS = {
 } as const;
 const INCLUDE_FEE_KEY = "integrated.chart.order-settings.include-fee";
 
-function readIncludeFee(): boolean {
-  try { const raw = localStorage.getItem(INCLUDE_FEE_KEY); return raw === null ? false : raw === "true"; } catch { return false; }
+function readIncludeFee(owner?: string): boolean {
+  try { const raw = localStorage.getItem(orderPreferenceKey(INCLUDE_FEE_KEY, owner)); return raw === null ? false : raw === "true"; } catch { return false; }
 }
 
 interface StrategyRow { id: string; name: string; is_active: boolean; levels: unknown[] }
 interface MakerPrefs { market: boolean; limit: boolean; takeProfit: boolean }
 
-function readMakerPrefs(): MakerPrefs {
+function readMakerPrefs(owner?: string): MakerPrefs {
   const read = (key: string, fallback: boolean) => {
-    try { const raw = localStorage.getItem(key); return raw === null ? fallback : raw === "true"; } catch { return fallback; }
+    try { const raw = localStorage.getItem(orderPreferenceKey(key, owner)); return raw === null ? fallback : raw === "true"; } catch { return fallback; }
   };
   return { market: read(MAKER_KEYS.market, false), limit: read(MAKER_KEYS.limit, true), takeProfit: read(MAKER_KEYS.takeProfit, false) };
 }
@@ -88,8 +89,8 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
   const [stopInput, setStopInput] = useState("");
   const [orderType, setOrderType] = useState<"market" | "limit">("market");
   const [limitInput, setLimitInput] = useState("");
-  const [maker, setMaker] = useState<MakerPrefs>(readMakerPrefs);
-  const [includeFee, setIncludeFee] = useState(readIncludeFee);
+  const [maker, setMaker] = useState<MakerPrefs>(() => readMakerPrefs(user?.id));
+  const [includeFee, setIncludeFee] = useState(() => readIncludeFee(user?.id));
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsPos, setSettingsPos] = useState<{ right: number; bottom: number; maxHeight: number } | null>(null);
   const settingsBtnRef = useRef<HTMLButtonElement>(null);
@@ -181,7 +182,7 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
 
   function setMakerPref(key: keyof MakerPrefs, value: boolean) {
     setMaker((current) => ({ ...current, [key]: value }));
-    try { localStorage.setItem(MAKER_KEYS[key], String(value)); } catch { /* keep session value */ }
+    try { localStorage.setItem(orderPreferenceKey(MAKER_KEYS[key], user?.id), String(value)); } catch { /* keep session value */ }
   }
 
   const stop = Number(stopInput);
@@ -539,7 +540,7 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
         <span>{risk} U</span><ChevronRight size={13} aria-hidden="true" />
       </button>
     </div>
-    <label className="trade-maker-row trade-fee-row"><span>止损含手续费</span><input type="checkbox" checked={includeFee} onChange={(event) => { setIncludeFee(event.target.checked); try { localStorage.setItem(INCLUDE_FEE_KEY, String(event.target.checked)); } catch { /* keep session value */ } }} /></label>
+    <label className="trade-maker-row trade-fee-row"><span>止损含手续费</span><input type="checkbox" checked={includeFee} onChange={(event) => { setIncludeFee(event.target.checked); try { localStorage.setItem(orderPreferenceKey(INCLUDE_FEE_KEY, user?.id), String(event.target.checked)); } catch { /* keep session value */ } }} /></label>
     <div className="trade-info">
       <div><span>预估仓位</span><strong>{valid ? `${fmt(notional)} U` : "—"}</strong></div>
       <div><span>预估手续费</span><strong>{valid ? `${fmt(fee)} U` : "—"}</strong></div>

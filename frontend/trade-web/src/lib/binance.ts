@@ -1,6 +1,6 @@
 /** Data adapters for the integrated Django market service. */
 
-import { getAccessToken, accountApi } from "./account.js";
+import { getAccessToken, accountApi, accountWrite } from "./account.js";
 import { apiPath } from "./runtime.js";
 import { rankMarketCap, type DailyRanges } from "./marketGroups.js";
 
@@ -54,9 +54,9 @@ export async function getMarketWatchlist(signal?: AbortSignal): Promise<MarketWa
 }
 export async function saveMarketWatchlist(symbols: readonly string[], signal?: AbortSignal): Promise<{ symbols: string[] }> {
   const timeout = AbortSignal.timeout(15_000);
-  return request<{ symbols: string[] }>("/api/market/watchlist", {
+  return accountWrite(() => request<{ symbols: string[] }>("/api/market/watchlist", {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ symbols }), signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-  }, false);
+  }, false));
 }
 export async function getMarketGroups(): Promise<{ top20: MarketRow[]; all: MarketRow[] }> {
   const [catalog, tickers] = await Promise.all([request<MarketCatalogPayload>("/api/market/symbols"), get24hTickers().catch(() => [])]);

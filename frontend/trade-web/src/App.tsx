@@ -102,8 +102,16 @@ function TerminalApp() {
   const [marketCatalog, setMarketCatalog] = useState<MarketGroups>({ top20: [], all: [] });
   const markets = marketCatalog;
   const [preferredSymbol, saveSelectedSymbol] = usePreference("selectedSymbol", "BTCUSDT", isUsdtMarketSymbol);
-  const selectedSymbol = preferredSymbol;
-  const setSelectedSymbol = saveSelectedSymbol;
+  // The account preference seeds a new terminal. Another tab's settings
+  // response must never retarget this tab's chart or order ticket.
+  const [selectedSymbol, selectLocally] = useState(preferredSymbol);
+  const initialSelection = useRef(true);
+  const setSelectedSymbol = useCallback((symbol: string) => {
+    if (!isUsdtMarketSymbol(symbol)) return;
+    initialSelection.current = false;
+    selectLocally(symbol);
+    saveSelectedSymbol(symbol);
+  }, [saveSelectedSymbol]);
   const [chartPreference, setChartPreference] = usePreference<{ interval: string }>("chart", { interval: "15m" });
   const [planLines, setPlanLines] = useState<PlanChartLines | null>(null);
   const [signalTarget, setSignalTarget] = useState<{ row: SignalRow; key: number } | null>(null);
@@ -239,10 +247,12 @@ function TerminalApp() {
 
   useEffect(() => {
     if (!user || hydrating || marketStatus !== "ready" || !watchlist.ready) return;
-    if (activeMarkets.length && !markets.all.some((row) => row.symbol === preferredSymbol)) {
+    if (!initialSelection.current || !markets.all.length) return;
+    initialSelection.current = false;
+    if (activeMarkets.length && !markets.all.some((row) => row.symbol === selectedSymbol)) {
       setSelectedSymbol(activeMarkets[0].symbol);
     }
-  }, [activeMarkets, hydrating, marketStatus, markets.all, preferredSymbol, setSelectedSymbol, user, watchlist.ready]);
+  }, [activeMarkets, hydrating, marketStatus, markets.all, selectedSymbol, setSelectedSymbol, user, watchlist.ready]);
 
   const selected = markets.all.find((row) => row.symbol === selectedSymbol);
   const priceMap = useMemo(() => Object.fromEntries(marketCatalog.all.filter((row) => row.lastPrice > 0).map((row) => [row.symbol, row.lastPrice])), [marketCatalog.all]);
@@ -271,10 +281,9 @@ function TerminalApp() {
     setTradeRevision((revision) => revision + 1);
     void refreshPositions();
   }, [refreshPositions]);
-  const handleOpenSuccess = useCallback((openedSymbol: string) => {
-    setSelectedSymbol(openedSymbol);
+  const handleOpenSuccess = useCallback(() => {
     void refreshPositions();
-  }, [refreshPositions, setSelectedSymbol]);
+  }, [refreshPositions]);
   const handleViewPosition = useCallback((openedSymbol: string) => {
     setSelectedSymbol(openedSymbol);
     setActiveNav("行情");

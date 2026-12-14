@@ -2,6 +2,14 @@
 
 > 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
 
+## Web 账号切换和交易对保持（2026-12-14）
+
+关闭 dotenv、禁用外部网络，使用 SQLite、LocMem 和交易所替身。共享模式运行 `manage.py test web users mobile.tests api_bindings --noinput` 共 136 项通过。覆盖登录、注册开关、刷新凭证轮换与退出、错误身份、密码变更、旧会话迁移和多账号隔离。迁移漂移检查通过。
+
+Web 执行 `npm test` 和 `npm run build` 通过。新增浏览器回归在可加载 Playwright 的 Node 环境中运行 `node tests/accountSwitch.browser.cjs http://127.0.0.1:5173/`，目标为本地 Web 开发入口，拦截全部业务接口和 WebSocket。原版可复现选中 SOL 后，收起侧栏导致设置冲突并跳至 ETH 或 ZEC。修复后两种冲突及延迟保存回执均保持 SOL。
+
+另用 Chrome 对接本机独立内存数据库的 Django 登录、续期、退出及偏好接口，行情与交易使用替身。覆盖深浅主题、同账号重复登录、添加失败、双标签页独立刷新、切换前保存偏好、保存失败与断网保留原账号、旧会话迁移、止损含手续费选项隔离、过期账号及删除当前、其他和最后一个登录状态。未做真实交易、资金操作或通知测试。
+
 ## Web EMA 双线穿越与移除数据回看（2026-12-14）
 
 在 `server/` 使用隔离 SQLite、临时 Redis、模拟行情和通知替身。独立信号模式运行 `manage.py test signal_engine`，146 项中通过 144 项，跳过 MySQL 索引计数和行锁测试。共享模式运行 `manage.py test web mobile.test_signal_notifications market_stream.test_collection market_stream.test_fast_path`，76 项通过。两种模式的迁移漂移检查均通过。

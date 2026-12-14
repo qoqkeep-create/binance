@@ -1,3 +1,4 @@
+import { forgetAccount, initialAccount, rememberAccount } from "./savedAccounts.js";
 import { apiPath } from "./runtime.js";
 
 export interface AccountUser {
@@ -10,7 +11,6 @@ export interface AccountUser {
 
 export interface AccountSession {
   user: AccountUser | null;
-  csrfToken: string | null;
 }
 
 export type AccountSettings = Record<string, unknown>;
@@ -101,17 +101,35 @@ export function acknowledgePreferencePatch(pending: AccountSettings, sent: Accou
   return remaining;
 }
 
-const ACCESS_TOKEN_KEY = "trade-web.access-token";
+// A live document is bound to exactly one account. Switching opens a new
+// document so old timers, sockets and delayed retries cannot use the new JWT.
+let owner: string | null = null;
 let accessToken: string | null = null;
-try { accessToken = window.localStorage.getItem(ACCESS_TOKEN_KEY); } catch { /* storage can be unavailable in private contexts */ }
+let leaving = false;
+let changing = false;
+let writes = 0;
+
+export async function accountWrite<T>(operation: () => Promise<T>): Promise<T> {
+  if (changing || leaving) throw new AccountApiError(409, { message: "正在切换账号，请稍后重试。" });
+  writes++;
+  try { return await operation(); } finally { writes--; }
+}
+
+export async function changeAccount(operation: () => Promise<void>) {
+  if (changing || leaving || writes) throw new AccountApiError(409, { message: "账户操作尚未完成，请稍后再切换。" });
+  changing = true;
+  try { await operation(); } finally { changing = false; }
+}
 
 function setAccessToken(token: string | null) {
-  accessToken = token;
-  try {
-    if (token) window.localStorage.setItem(ACCESS_TOKEN_KEY, token);
-    else window.localStorage.removeItem(ACCESS_TOKEN_KEY);
-  } catch { /* an in-memory session remains usable when storage is blocked */ }
+  accessToken = leaving ? null : token;
   scheduleProactiveRefresh();
+}
+
+export function leaveAccount() {
+  leaving = true;
+  setAccessToken(null);
+  window.location.reload();
 }
 
 export function getAccessToken() { return accessToken; }
@@ -133,10 +151,7 @@ function scheduleProactiveRefresh() {
   proactiveTimer = setTimeout(() => { void refreshToken().catch(() => undefined); }, delay);
 }
 export async function ensureFreshToken(): Promise<string | null> {
-  if (!accessToken) {
-    try { await refreshToken(); } catch { /* remain signed-out */ }
-    return accessToken;
-  }
+  if (!accessToken) return null;
   const exp = tokenExpiry(accessToken);
   if (exp !== null && exp - Date.now() < 90_000) {
     try { await refreshToken(); } catch { /* keep current token */ }
@@ -144,7 +159,7 @@ export async function ensureFreshToken(): Promise<string | null> {
   return accessToken;
 }
 
-type RequestOptions = { settingsOwner?: string; method?: string; body?: unknown; csrfToken?: string | null; signal?: AbortSignal; retryAuth?: boolean };
+type RequestOptions = { settingsOwner?: string; method?: string; body?: unknown; signal?: AbortSignal; retryAuth?: boolean };
 
 function apiUrl(path: string) {
   return apiPath(path);
@@ -173,39 +188,69 @@ function normalizeUser(value: unknown): AccountUser {
   return { id: item.id, email, username, displayName, role: "user" };
 }
 
-function sessionPayload(value: unknown, status: number): AccountSession {
-  if (!value || typeof value !== "object") throw new AccountApiError(status, { message: "账户返回异常，请重新登录。" });
+interface SignedIn { user: AccountUser; accessToken: string }
+
+function sessionPayload(value: unknown, expected?: string): SignedIn {
   const data = value as { accessToken?: unknown; user?: unknown };
-  const token = typeof data?.accessToken === "string" && data.accessToken ? data.accessToken : null;
-  if (token) setAccessToken(token);
-  if (!data?.user) return { user: null, csrfToken: token };
-  return { user: normalizeUser(data.user), csrfToken: token ?? accessToken };
+  const user = normalizeUser(data?.user);
+  if (expected && user.id !== expected) throw new AccountApiError(403, { message: "登录账号不匹配，请重新登录。" });
+  if (typeof data.accessToken !== "string" || !data.accessToken) throw new AccountApiError(401, { message: "请重新登录。" });
+  return { user, accessToken: data.accessToken };
 }
 
-// 单飞刷新：并发 401/主动定时器共用一次请求，避免多路刷新互相把对方刚轮换出的 Cookie 打成黑名单。
+function sessionLock<T>(id: string, action: () => Promise<T>): Promise<T> {
+  return navigator.locks ? navigator.locks.request("trade-web.session." + id, action) : action();
+}
+
+async function restore(id: string, migrate = false, signal?: AbortSignal): Promise<SignedIn> {
+  return sessionLock(id, async () => {
+    const attempt = async () => sessionPayload(await request(`/web/auth/${id}/refresh`, {
+      method: "POST", body: { migrate }, signal, retryAuth: false,
+    }), id);
+    try { return await attempt(); }
+    catch (error) {
+      if (!(error instanceof AccountApiError) || error.status !== 401) throw error;
+      // A browser without Web Locks may still be installing a rotated cookie.
+      await new Promise((resolve) => window.setTimeout(resolve, 800));
+      try { return await attempt(); }
+      catch (retryError) {
+        if (retryError instanceof AccountApiError && retryError.status === 401) {
+          forgetAccount(id);
+          if (id === owner && !leaving) leaveAccount();
+        }
+        throw retryError;
+      }
+    }
+  });
+}
+
+function install(session: SignedIn, makeDefault: boolean): AccountSession {
+  if (leaving) throw new DOMException("Aborted", "AbortError");
+  try { rememberAccount(session.user, makeDefault); }
+  catch {
+    throw new AccountApiError(400, { message: "浏览器无法保存登录状态，请允许本站使用本地存储。" });
+  }
+  if (owner && owner !== session.user.id) {
+    leaveAccount();
+    return { user: null };
+  }
+  owner = session.user.id;
+  setAccessToken(session.accessToken);
+  return { user: session.user };
+}
+
 let refreshInFlight: Promise<string> | null = null;
 async function attemptRefresh(): Promise<string> {
-  const response = await fetch(apiUrl("/auth/refresh"), {
-    method: "POST", credentials: "include", cache: "no-store",
-    headers: { Accept: "application/json", "Content-Type": "application/json", "X-Trading-Mode": "ordinary" }, body: "{}",
-  });
-  let data: unknown;
-  try { data = await response.json(); } catch { throw new AccountApiError(response.status, {}); }
-  const payload = envelope<{ accessToken?: unknown }>(data, response.status);
-  if (typeof payload?.accessToken !== "string" || !payload.accessToken) throw new AccountApiError(401, { message: "登录状态已过期，请重新登录。" });
-  setAccessToken(payload.accessToken);
-  return payload.accessToken;
+  if (!owner || leaving) throw new DOMException("Aborted", "AbortError");
+  const session = await restore(owner);
+  if (leaving) throw new DOMException("Aborted", "AbortError");
+  setAccessToken(session.accessToken);
+  return session.accessToken;
 }
 
 function refreshToken(signal?: AbortSignal): Promise<string> {
   if (!refreshInFlight) {
     refreshInFlight = attemptRefresh()
-      .catch(async (error: unknown) => {
-        if (!(error instanceof AccountApiError) || error.status !== 401) throw error;
-        // 其他窗口可能刚好轮换共享刷新 Cookie，稍候重试一次即可拿到新令牌。
-        await new Promise((resolve) => window.setTimeout(resolve, 800));
-        return attemptRefresh();
-      })
       .finally(() => { refreshInFlight = null; });
   }
   const flight = refreshInFlight;
@@ -222,6 +267,7 @@ function refreshToken(signal?: AbortSignal): Promise<string> {
 }
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  if (leaving) throw new DOMException("Aborted", "AbortError");
   const controller = new AbortController();
   const abort = () => controller.abort();
   options.signal?.addEventListener("abort", abort, { once: true });
@@ -233,7 +279,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       "X-Trading-Mode": "ordinary",
       ...(options.settingsOwner ? { "X-Web-Settings-Owner": options.settingsOwner } : {}),
       ...(options.body === undefined ? {} : { "Content-Type": "application/json" }),
-      ...(options.csrfToken || accessToken ? { Authorization: `Bearer ${options.csrfToken || accessToken}` } : {}),
+      ...(!path.startsWith("/web/auth/") && accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
     };
     const response = await fetch(apiUrl(path), {
       method: options.method ?? "GET",
@@ -246,10 +292,10 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     if (response.status === 204) return undefined as T;
     let data: unknown;
     try { data = await response.json(); } catch { throw new AccountApiError(response.status, { message: "账户服务返回异常，请稍后重试。" }); }
-    if (response.status === 401 && options.retryAuth !== false && !path.includes("/auth/refresh") && !path.includes("/auth/login") && !path.includes("/auth/register") && !path.includes("/auth/logout")) {
+    if (response.status === 401 && options.retryAuth !== false) {
       try {
-        const token = await refreshToken(options.signal);
-        return request<T>(path, { ...options, csrfToken: token, retryAuth: false });
+        await refreshToken(options.signal);
+        return request<T>(path, { ...options, retryAuth: false });
       } catch (error) {
         // 仅在刷新确认过期时退出登录；请求被取消等错误不应清掉本地令牌。
         if (error instanceof AccountApiError && error.status === 401) setAccessToken(null);
@@ -276,21 +322,31 @@ function parseSettings(value: SettingsResponse): SettingsResponse {
 
 export const accountApi = {
   session: async (signal?: AbortSignal): Promise<AccountSession> => {
-    if (!accessToken) return { user: null, csrfToken: null };
-    try {
-      const data = await request<{ user?: unknown }>("/auth/me", { signal });
-      return { user: normalizeUser(data?.user ?? data), csrfToken: accessToken };
-    } catch (error) {
-      if (error instanceof AccountApiError && error.status === 401) setAccessToken(null);
-      throw error;
+    if (!owner) {
+      const initial = initialAccount();
+      if (!initial.owner) return { user: null };
+      const session = await restore(initial.owner, initial.migrate, signal);
+      if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+      return install(session, initial.migrate);
     }
+    const data = await request<{ user?: unknown }>("/auth/me", { signal });
+    const user = normalizeUser(data?.user ?? data);
+    if (user.id !== owner) throw new AccountApiError(403, { message: "登录账号不匹配，请重新登录。" });
+    return { user };
   },
-  login: async (identifier: string, password: string, _csrfToken?: string | null, signal?: AbortSignal) => sessionPayload(await request("/auth/login", { method: "POST", body: { account: identifier, password, agreed: true }, signal, retryAuth: false }), 200),
-  register: async (body: { email: string; password: string; displayName?: string }, _csrfToken?: string | null, signal?: AbortSignal) => sessionPayload(await request("/auth/register", { method: "POST", body: { account: body.email, password: body.password, confirm_password: body.password, agreed: true }, signal, retryAuth: false }), 201),
-  logout: async (_csrfToken: string | null, signal?: AbortSignal) => { try { await request<void>("/auth/logout", { method: "POST", body: {}, signal, retryAuth: false }); } finally { setAccessToken(null); } },
+  login: async (identifier: string, password: string, signal?: AbortSignal) =>
+    install(sessionPayload(await request("/web/auth/login", { method: "POST", body: { account: identifier, password, agreed: true }, signal, retryAuth: false })), true),
+  register: async (body: { email: string; password: string; displayName?: string }, signal?: AbortSignal) =>
+    install(sessionPayload(await request("/web/auth/register", { method: "POST", body: { account: body.email, password: body.password, confirm_password: body.password, agreed: true }, signal, retryAuth: false })), true),
+  switchTo: async (id: string, signal?: AbortSignal) => install(await restore(id, false, signal), true),
+  remove: async (id: string) => sessionLock(id, async () => {
+    await request(`/web/auth/${id}/logout`, { method: "POST", body: {}, retryAuth: false });
+    forgetAccount(id);
+    if (id === owner) leaveAccount();
+  }),
   settings: async (settingsOwner: string, signal?: AbortSignal) => {
     const data = await request<SettingsResponse>("/web/settings", { settingsOwner, signal });
     return parseSettings(data);
   },
-  saveSettings: async (settingsOwner: string, patch: AccountSettings, baseVersion: number, csrfToken: string, signal?: AbortSignal) => parseSettings(await request<SettingsResponse>("/web/settings", { settingsOwner, method: "PATCH", body: { patch, baseVersion }, csrfToken, signal })),
+  saveSettings: async (settingsOwner: string, patch: AccountSettings, baseVersion: number, signal?: AbortSignal) => parseSettings(await request<SettingsResponse>("/web/settings", { settingsOwner, method: "PATCH", body: { patch, baseVersion }, signal })),
 };

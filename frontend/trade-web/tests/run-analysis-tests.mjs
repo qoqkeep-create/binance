@@ -48,7 +48,7 @@ try {
   execFileSync(process.execPath, [join(root, "tests/tradePanel.test.mjs")], { stdio: "inherit" });
   execFileSync(process.execPath, [join(root, "tests/indicatorSettings.test.mjs")], { stdio: "inherit" });
   execFileSync(process.execPath, [join(root, "tests/signalPage.test.mjs")], { stdio: "inherit" });
-  execFileSync(process.execPath, [join(root, "tests/authRefresh.test.mjs")], { stdio: "inherit" });
+  execFileSync(process.execPath, [join(root, "tests/authRefresh.test.mjs"), output], { stdio: "inherit" });
 } finally {
   rmSync(output, { recursive: true, force: true });
 }

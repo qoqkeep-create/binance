@@ -1,5 +1,6 @@
+import { observeAccounts, savedAccounts, type SavedAccount } from "./lib/savedAccounts";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AccountApiError, accountApi, acknowledgePreferencePatch, isPreferenceObject, mergePreferenceSettings, preferenceKeys, preferencePatch, type AccountSession, type AccountSettings, type AccountUser } from "./lib/account";
+import { AccountApiError, accountApi, changeAccount, leaveAccount, acknowledgePreferencePatch, isPreferenceObject, mergePreferenceSettings, preferenceKeys, preferencePatch, type AccountSession, type AccountSettings, type AccountUser } from "./lib/account";
 
 export type SyncStatus = "signed-out" | "loading" | "syncing" | "saved" | "error";
 interface AccountView {
@@ -14,7 +15,9 @@ interface AccountView {
 interface AccountContextValue extends AccountView {
   login: (identifier: string, password: string) => Promise<void>;
   register: (details: { email: string; password: string; displayName?: string }) => Promise<void>;
-  logout: () => Promise<void>;
+  accounts: SavedAccount[];
+  switchAccount: (id: string) => Promise<void>;
+  removeAccount: (id: string) => Promise<void>;
   retrySync: () => void;
   flushPreferences: () => void;
   updatePreference: (key: string, update: (current: unknown) => unknown, fallback?: unknown) => void;
@@ -28,7 +31,7 @@ const messageFor = (error: unknown) => error instanceof AccountApiError ? error.
 export function AccountProvider({ children }: { children: ReactNode }) {
   const [view, setView] = useState<AccountView>({ user: null, settings: {}, hydrating: true, authPending: false, syncStatus: "loading", error: null });
   const user = useRef<AccountUser | null>(null);
-  const csrf = useRef<string | null>(null);
+  const [accounts, setAccounts] = useState(savedAccounts);
   const settings = useRef<AccountSettings>({});
   const dirty = useRef<AccountSettings>({});
   const version = useRef(0);
@@ -66,7 +69,6 @@ export function AccountProvider({ children }: { children: ReactNode }) {
 
   function clearAccount() {
     user.current = null;
-    csrf.current = null;
     settings.current = {};
     dirty.current = {};
     version.current = 0;
@@ -107,13 +109,13 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   async function installSession(session: AccountSession, expected: number) {
     if (expected !== generation.current) return;
     sessionKnown.current = true;
+    setAccounts(savedAccounts());
     if (!session.user) {
       clearAccount();
       publish("signed-out");
       return;
     }
     user.current = session.user;
-    csrf.current = session.csrfToken;
     settings.current = {};
     dirty.current = {};
     version.current = 0;
@@ -131,13 +133,14 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       if (expected !== generation.current) return;
       hydrating.current = false;
+      setAccounts(savedAccounts());
       publish("error", messageFor(error));
     }
   };
 
   flushRef.current = (force = false) => {
     if (writing.current) return writePromise.current ?? Promise.resolve();
-    if (user.current?.role !== "user" || !csrf.current || !hydrated.current || (authPending.current && !force) || !Object.keys(dirty.current).length) return Promise.resolve();
+    if (user.current?.role !== "user" || !hydrated.current || (authPending.current && !force) || !Object.keys(dirty.current).length) return Promise.resolve();
     const expected = generation.current;
     writing.current = true;
     publish("syncing");
@@ -147,7 +150,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       while (expected === generation.current && Object.keys(dirty.current).length) {
         const patch = { ...dirty.current };
         try {
-          const response = await accountApi.saveSettings(user.current!.id, patch, version.current, csrf.current!, controller.current.signal);
+          const response = await accountApi.saveSettings(user.current!.id, patch, version.current, controller.current.signal);
           if (expected !== generation.current) return;
           dirty.current = acknowledgePreferencePatch(dirty.current, patch);
           version.current = response.version;
@@ -196,74 +199,49 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const login = useCallback(async (identifier: string, password: string) => {
-    if (authPending.current) throw new Error("账户操作正在进行，请稍候。");
-    const expected = invalidateRequests();
+  useEffect(() => observeAccounts(() => setAccounts(savedAccounts()), leaveAccount), []);
+
+  const authenticate = useCallback(async (action: () => Promise<AccountSession | void>, leaving = true) => {
+    if (authPending.current || hydrating.current) throw new AccountApiError(409, { message: "账户操作正在进行，请稍候。" });
+    const expected = generation.current;
+    const previousError = lastError.current;
     authPending.current = true;
-    publish(user.current ? "saved" : "signed-out");
+    publish(user.current ? "syncing" : "signed-out");
     try {
-      const response = await accountApi.login(identifier, password, csrf.current, controller.current.signal);
-      await installSession(response, expected);
-    } catch (error) {
-      if (expected === generation.current) publish("error", messageFor(error));
-      throw error;
+      const run = async () => {
+        if (leaving && user.current) {
+          await flushRef.current(true);
+          if (expected !== generation.current) return;
+          if (Object.keys(dirty.current).length) {
+            throw new AccountApiError(409, { message: "设置尚未保存，请重试同步后再切换。" });
+          }
+        }
+        const session = await action();
+        if (expected !== generation.current || !session?.user || user.current?.id === session.user.id) return;
+        await installSession(session, expected);
+      };
+      if (leaving) await changeAccount(run);
+      else await run();
     } finally {
       if (expected === generation.current) {
+        setAccounts(savedAccounts());
         authPending.current = false;
-        publish(hydrated.current && user.current ? Object.keys(dirty.current).length ? "syncing" : "saved" : user.current ? "error" : "signed-out", user.current && !hydrated.current ? lastError.current : null);
+        const pending = Object.keys(dirty.current).length > 0;
+        const error = user.current && (!hydrated.current || pending) ? lastError.current ?? previousError : null;
+        publish(!user.current ? "signed-out" : error ? "error" : pending ? "syncing" : "saved", error);
         schedule();
       }
     }
   }, [publish]);
 
-  const register = useCallback(async (details: { email: string; password: string; displayName?: string }) => {
-    if (authPending.current) throw new Error("账户操作正在进行，请稍候。");
-    const expected = invalidateRequests();
-    authPending.current = true;
-    publish("signed-out");
-    try {
-      const response = await accountApi.register(details, csrf.current, controller.current.signal);
-      await installSession(response, expected);
-    } catch (error) {
-      if (expected === generation.current) publish("error", messageFor(error));
-      throw error;
-    } finally {
-      if (expected === generation.current) {
-        authPending.current = false;
-        publish(hydrated.current && user.current ? Object.keys(dirty.current).length ? "syncing" : "saved" : user.current ? "error" : "signed-out", user.current && !hydrated.current ? lastError.current : null);
-        schedule();
-      }
-    }
-  }, [publish]);
-
-  const logout = useCallback(async () => {
-    if (authPending.current) return;
-    const originalGeneration = generation.current;
-    authPending.current = true;
-    publish("syncing");
-    // Finish the serialized settings write, including edits still in the debounce
-    // window, before ending the session. A failed save stays visible for retry.
-    await flushRef.current(true);
-    if (originalGeneration !== generation.current) return;
-    if (Object.keys(dirty.current).length) {
-      authPending.current = false;
-      publish("error", "设置尚未保存，退出未完成。请重试同步后再退出。");
-      throw new Error("Pending account preferences were not saved");
-    }
-    const expected = invalidateRequests();
-    try {
-      await accountApi.logout(csrf.current, controller.current.signal);
-      if (expected !== generation.current) return;
-      clearAccount();
-      authPending.current = false;
-      publish("signed-out");
-    } catch (error) {
-      if (expected !== generation.current) return;
-      authPending.current = false;
-      if (error instanceof AccountApiError && error.status === 401) { clearAccount(); publish("signed-out"); }
-      else { publish("error", "退出未完成，请检查网络后重试。"); throw error; }
-    }
-  }, [publish]);
+  const login = useCallback((identifier: string, password: string) =>
+    authenticate(() => accountApi.login(identifier, password, controller.current.signal)), [authenticate]);
+  const register = useCallback((details: { email: string; password: string; displayName?: string }) =>
+    authenticate(() => accountApi.register(details, controller.current.signal)), [authenticate]);
+  const switchAccount = useCallback((id: string) =>
+    authenticate(() => accountApi.switchTo(id, controller.current.signal)), [authenticate]);
+  const removeAccount = useCallback((id: string) =>
+    authenticate(() => accountApi.remove(id), user.current?.id === id), [authenticate]);
 
   const retrySync = useCallback(() => {
     if (authPending.current || retrying.current || hydrating.current) return;
@@ -280,7 +258,6 @@ export function AccountProvider({ children }: { children: ReactNode }) {
           await installSession(session, next);
           return;
         }
-        csrf.current = session.csrfToken;
         if (!hydrated.current) await loadSettings(expected);
         else if (Object.keys(dirty.current).length) await flushRef.current();
         else publish("saved");
@@ -306,8 +283,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     window.clearTimeout(timer.current);
     void flushRef.current();
   }, []);
-  const value = useMemo(() => ({ ...view, login, register, logout, retrySync, updatePreference, flushPreferences }),
-    [view, login, register, logout, retrySync, updatePreference, flushPreferences]);
+  const value = useMemo(() => ({ ...view, login, register, accounts, switchAccount, removeAccount, retrySync, updatePreference, flushPreferences }),
+    [view, login, register, accounts, switchAccount, removeAccount, retrySync, updatePreference, flushPreferences]);
   return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;
 }
 

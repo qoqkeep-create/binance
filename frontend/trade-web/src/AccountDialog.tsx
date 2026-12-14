@@ -3,15 +3,17 @@ import { createPortal } from "react-dom";
 import { AlertCircle, ArrowRight, Check, ChevronDown, Cloud, Eye, EyeOff, LogOut, RefreshCw, UserRound, X } from "lucide-react";
 import { useAccount } from "./AccountProvider";
 import { AccountApiError } from "./lib/account";
+import { SavedAccountList } from "./SavedAccountList";
 import "./account.css";
 
 type DialogMode = "login" | "register";
 const syncLabels = { "signed-out": "尚未登录", loading: "正在读取云端设置", syncing: "正在保存设置", saved: "云端已保存", error: "同步未完成" };
 
 export function AccountControl() {
-  const { user, hydrating, authPending, syncStatus, error, logout, retrySync } = useAccount();
+  const { user, hydrating, authPending, syncStatus, error, removeAccount, retrySync } = useAccount();
   const [mode, setMode] = useState<DialogMode | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
   const menuRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const dialogOpener = useRef<HTMLElement | null>(null);
@@ -45,11 +47,16 @@ export function AccountControl() {
         </button>
         {profileOpen && <section className="account-profile-panel" id="account-profile-panel" aria-label="账户与云端同步">
           <div className="account-profile-heading"><span className="account-avatar large">{user.displayName.slice(0, 1).toUpperCase()}</span><div><strong>{user.displayName}</strong><span>{user.email ?? `@${user.username}`}</span></div><span className="account-role">个人账户</span></div>
+          <SavedAccountList onAdd={() => {
+            setProfileOpen(false);
+            dialogOpener.current = triggerRef.current;
+            setMode("login");
+          }} />
           <div className={`account-cloud-status is-${syncStatus}`} role="status"><Cloud size={15} /><span>{syncLabels[syncStatus]}</span>{syncStatus === "saved" && <Check size={13} />}{(syncStatus === "syncing" || syncStatus === "loading") && <RefreshCw size={12} className="spin" />}</div>
           {error && <div className="account-profile-error"><span>{error}</span><button type="button" onClick={retrySync} disabled={hydrating || authPending}><RefreshCw size={11} /> 重试同步</button></div>}
           {syncStatus === "error" && !error && <button className="account-retry-sync" type="button" onClick={retrySync}>重试同步 <RefreshCw size={12} /></button>}
-          <p className="account-sync-description">本页面的主题、交易对、筛选、助手周期与图表周期随账户保存。图表的缩放与临时视图状态不包含在此同步中。</p>
-          <button className="account-logout" type="button" disabled={authPending} onClick={() => { void logout().then(() => setProfileOpen(false)).catch(() => undefined); }}><LogOut size={14} />{authPending ? "正在退出…" : "退出登录"}</button>
+          {logoutError && <div role="alert" className="account-profile-error">{logoutError}</div>}
+          <button className="account-logout" type="button" disabled={authPending} onClick={() => { setLogoutError(""); void removeAccount(user.id).catch((e) => setLogoutError(e instanceof AccountApiError ? e.message : "退出未完成，请重试。")); }}><LogOut size={14} />退出当前账号</button>
         </section>}
       </> : <button ref={triggerRef} type="button" className="account-login-entry" onClick={() => openDialog("login")} aria-haspopup="dialog"><UserRound size={15} /><span>{hydrating ? "账户" : "登录 / 注册"}</span></button>}
     </div>
@@ -58,7 +65,7 @@ export function AccountControl() {
 }
 
 export default function AccountDialog({ initialMode, onClose, returnFocusTo, presentation = "modal" }: { initialMode: DialogMode; onClose: () => void; returnFocusTo: HTMLElement | null; presentation?: "modal" | "page" }) {
-  const { login, register, authPending } = useAccount();
+  const { login, register, authPending, error: sessionError } = useAccount();
   const [mode, setMode] = useState(initialMode);
   const [identifier, setIdentifier] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -70,7 +77,7 @@ export default function AccountDialog({ initialMode, onClose, returnFocusTo, pre
   const dialogRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  onCloseRef.current = () => { if (!submitting && !authPending) onClose(); };
   const titleId = useId();
   const errorId = useId();
   const passwordId = useId();
@@ -136,20 +143,22 @@ export default function AccountDialog({ initialMode, onClose, returnFocusTo, pre
     finally { setSubmitting(false); }
   }
 
-  return createPortal(<div className={`account-modal-backdrop ${presentation === "page" ? "account-page-backdrop" : ""}`} onPointerDown={(event) => { if (presentation !== "page" && event.target === event.currentTarget) onClose(); }}>
+  return createPortal(<div className={`account-modal-backdrop ${presentation === "page" ? "account-page-backdrop" : ""}`} onPointerDown={(event) => { if (!busy && presentation !== "page" && event.target === event.currentTarget) onClose(); }}>
     {presentation === "page" && <div className="account-page-brand" aria-hidden="true"><img className="account-page-logo" src={`${import.meta.env.BASE_URL}favicon.png`} alt="" /><div><strong>ORBITAL</strong><small>MARKET INTELLIGENCE</small></div></div>}
     <div className="account-dialog" ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId}>
-      <header className="account-dialog-heading"><div><span className="account-eyebrow">YOUR WORKSPACE</span><h2 id={titleId}>{mode === "login" ? "欢迎回来" : "创建个人账户"}</h2><p>{mode === "login" ? "登录后，继续你的市场观察。" : "用邮箱注册，保存自己的页面偏好。"}</p></div>{presentation !== "page" && <button type="button" className="account-modal-close" onClick={onClose} aria-label="关闭账户窗口"><X size={18} /></button>}</header>
+      <header className="account-dialog-heading"><div><span className="account-eyebrow">YOUR WORKSPACE</span><h2 id={titleId}>{presentation === "modal" ? "新增账号" : mode === "login" ? "欢迎回来" : "创建个人账户"}</h2><p>{presentation === "modal" ? "登录成功后切换到新账号，当前账号保留在本浏览器。" : mode === "login" ? "登录后，继续你的市场观察。" : "用邮箱注册，保存自己的页面偏好。"}</p></div>{presentation !== "page" && <button type="button" className="account-modal-close" disabled={busy} onClick={onClose} aria-label="关闭账户窗口"><X size={18} /></button>}</header>
+      {presentation === "page" && mode === "login" && <SavedAccountList />}
+      {presentation === "page" && sessionError && <div role="alert" className="account-profile-error">{sessionError}</div>}
       <div className="account-auth-tabs" role="tablist" aria-label="账户操作"><button type="button" role="tab" aria-selected={mode === "login"} className={mode === "login" ? "active" : ""} onClick={() => switchMode("login")} disabled={busy}>登录</button><button type="button" role="tab" aria-selected={mode === "register"} className={mode === "register" ? "active" : ""} onClick={() => switchMode("register")} disabled={busy}>邮箱注册</button></div>
       <form onSubmit={submit} className="account-form" aria-describedby={error ? errorId : undefined}>
-        <label><span>{mode === "login" ? "邮箱 / 用户名" : "邮箱"}</span><input ref={inputRef} type={mode === "register" ? "email" : "text"} value={identifier} onChange={(event) => setIdentifier(event.target.value)} autoComplete={mode === "register" ? "email" : "username"} placeholder={mode === "register" ? "you@example.com" : "输入邮箱或用户名"} maxLength={254} disabled={busy} required /></label>
+        <label><span>{mode === "login" ? "邮箱" : "邮箱"}</span><input ref={inputRef} type={mode === "register" ? "email" : "text"} value={identifier} onChange={(event) => setIdentifier(event.target.value)} autoComplete={mode === "register" ? "email" : "username"} placeholder={mode === "register" ? "you@example.com" : "输入邮箱"} maxLength={254} disabled={busy} required /></label>
         {mode === "register" && <label><span>昵称 <small>选填</small></span><input value={displayName} onChange={(event) => setDisplayName(event.target.value)} autoComplete="nickname" placeholder="你希望显示的名字" maxLength={80} disabled={busy} /></label>}
         <label htmlFor={passwordId}><span>密码</span></label><div className="account-password-field"><input id={passwordId} type={showPassword ? "text" : "password"} value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={mode === "register" ? "new-password" : "current-password"} placeholder={mode === "register" ? "至少 8 个字符" : "输入密码"} maxLength={128} disabled={busy} required /><button type="button" aria-label={showPassword ? "隐藏密码" : "显示密码"} onClick={() => setShowPassword((show) => !show)}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></div>
         {mode === "register" && <label><span>确认密码</span><input type={showPassword ? "text" : "password"} value={confirmation} onChange={(event) => setConfirmation(event.target.value)} autoComplete="new-password" placeholder="再次输入密码" maxLength={128} disabled={busy} required /></label>}
         {error && <div id={errorId} className="account-form-error" role="alert"><AlertCircle size={14} /><span>{error}</span></div>}
         <button className="account-submit" type="submit" disabled={busy}>{busy ? <><RefreshCw size={15} className="spin" /> 正在处理…</> : <>{mode === "login" ? "登录账户" : "注册并登录"}<ArrowRight size={15} /></>}</button>
       </form>
-      <p className="account-auth-note"><Cloud size={13} /><span>登录后保存主题、交易对、筛选、助手周期与图表周期。图表的缩放与临时视图状态不包含在此同步中。</span></p>
+      <p className="account-auth-note"><Cloud size={13} /><span>登录状态会保存在本浏览器。请仅在个人设备上使用快捷切换。</span></p>
     </div>
   </div>, document.body);
 }

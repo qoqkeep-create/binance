@@ -1,9 +1,14 @@
 from django.urls import path
 
+from web.auth import WebLoginView, WebLogoutView, WebRefreshView, WebRegisterView
 from web.signal_monitor import signal_monitor_targets
 from web.views import PlanEntryAlertView, WebSettingsView
 
 urlpatterns = [
+    path("auth/login", WebLoginView.as_view()),
+    path("auth/register", WebRegisterView.as_view()),
+    path("auth/<str:owner>/refresh", WebRefreshView.as_view()),
+    path("auth/<str:owner>/logout", WebLogoutView.as_view()),
     path("settings", WebSettingsView.as_view()),
     path("plan-entry-alert", PlanEntryAlertView.as_view()),
     path("signal-monitor/targets", signal_monitor_targets),
