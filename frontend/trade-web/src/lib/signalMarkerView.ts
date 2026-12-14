@@ -69,6 +69,11 @@ function markerPrice(marker: SignalMarker, bar: MarkerBar) {
 /** 信号三角与显示周期的实际 K 线横向对齐。 */
 export function createSignalMarkerView(config: SignalMarkerViewConfig) {
   let markers: (SignalMarker & { offset: number })[] = [];
+  const counts = new Map<string, number>();
+  const markerExtent = (time: number, position: SignalMarker["position"]) => {
+    const count = counts.get(`${time}:${position}`) ?? 0;
+    return count ? 6 + TRIANGLE_HEIGHT + (count - 1) * (TRIANGLE_HEIGHT + 2) : 0;
+  };
   let bars = new Map<number, MarkerBar>();
   let range: { from: number; to: number } | null = null;
   // Canvas and pointer positions share the pane's CSS-pixel coordinate system.
@@ -100,7 +105,7 @@ export function createSignalMarkerView(config: SignalMarkerViewConfig) {
   const setMarkers = (next: SignalMarker[]) => {
     triangles = [];
     if (!next.length) resolveHover();
-    const counts = new Map<string, number>();
+    counts.clear();
     markers = next.map(marker => {
       const key = `${marker.time}:${marker.position}`;
       const count = counts.get(key) ?? 0;
@@ -177,5 +182,5 @@ export function createSignalMarkerView(config: SignalMarkerViewConfig) {
     isWhitespace: (data): data is CustomSeriesWhitespaceData<Time> => (data as SignalMarkerPoint).value === undefined,
     defaultOptions: () => ({ ...customSeriesDefaultOptions }),
   };
-  return { view, visiblePriceRange, setMarkers, setPointer };
+  return { view, visiblePriceRange, setMarkers, setPointer, markerExtent };
 }

@@ -13,6 +13,7 @@ import { listenChartPointer } from "./lib/chartPointer";
 import { getKlines, type Candle } from "./lib/binance";
 import { tradeApi, isLongSide, type OrderRow, type PositionRow } from "./lib/tradeApi";
 import { chartPnlLabel, projectedPositionPnl } from "./lib/positionPnl";
+import { ENTRY_SIZE, entryCandle, entryTop, positionEntries, type EntryObstacle, type PositionEntry } from "./lib/positionEntryMarkers";
 import { setCopiedPrice } from "./lib/priceClipboard";
 import { priceScaleFormatter, minMoveFor } from "./lib/priceFormat";
 import { intervalSeconds, isChartInterval, type ChartInterval } from "./lib/analysisIndicators";
@@ -243,6 +244,8 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   const loadGenRef = useRef(0);
   const closedThroughRef = useRef(0);
   const positionRef = useRef<PositionRow | null>(null);
+  const entriesRef = useRef<(PositionEntry & { node: HTMLSpanElement })[]>([]);
+  const labelSizesRef = useRef(new Map<string, { width: number; height: number }>());
   const posLineRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const posAxisRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const posLabelRefs = useRef<Map<string, HTMLDivElement>>(new Map());
@@ -355,6 +358,8 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     const base = leftEdge + strip;
     const height = chart.panes()[0]?.getHeight() ?? 0;
     const axisWidth = chart.priceScale("right", 0).width();
+    const width = chart.timeScale().width();
+    const obstacles: EntryObstacle[] = [];
     // Price coordinates belong to the main pane, including when panned outside
     // its viewport. Clip the whole card, not just its centre, before subcharts.
     layer.style.height = `${height}px`;
@@ -370,15 +375,44 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
       if (hidden) continue;
       if (label) {
         const pending = key.startsWith("limit-");
-        label.style.left = pending ? "" : key === "entry" || key === "stop" ? `${base}px` : key === "pnl" ? `${base + strip + 8}px` : `${leftSixth}px`;
+        const left = key === "entry" || key === "stop" ? base : key === "pnl" ? base + strip + 8 : leftSixth;
+        label.style.left = pending ? "" : `${left}px`;
         label.style.right = pending ? `${axisWidth + 8}px` : "";
         label.style.top = `${y}px`;
+        if (entriesRef.current.length) {
+          let size = labelSizesRef.current.get(key);
+          if (!size) {
+            size = { width: label.offsetWidth, height: label.offsetHeight };
+            labelSizesRef.current.set(key, size);
+          }
+          const start = pending ? width - 8 - size.width : left;
+          obstacles.push({ left: start, right: start + size.width, top: y - size.height / 2, bottom: y + size.height / 2 });
+        }
       }
       if (line) {
         line.style.top = `${y}px`;
         line.style.right = `${axisWidth}px`;
       }
       if (axis) axis.style.top = `${y}px`;
+    }
+    for (const { time, text, node } of entriesRef.current) {
+      const candle = entryCandle(candlesRef.current, time, intervalSeconds[intervalRef.current]);
+      const below = text === "B";
+      const x = candle && chart.timeScale().timeToCoordinate(candle.time as Time);
+      const wick = candle && series.priceToCoordinate(below ? candle.low : candle.high);
+      if (!candle || x === null || wick === null || x < 0 || x > width) {
+        node.remove();
+        continue;
+      }
+      const offset = signalViewRef.current?.markerExtent(candle.time, below ? "below-candle" : "above-candle") ?? 0;
+      const top = entryTop(x, below ? wick + offset : wick - offset, below, obstacles);
+      if (top + ENTRY_SIZE <= 0 || top >= height) { node.remove(); continue; }
+      const left = x - ENTRY_SIZE / 2;
+      node.style.left = `${left}px`;
+      node.style.top = `${top}px`;
+      node.style.clipPath = `inset(0 ${Math.max(0, left + ENTRY_SIZE - width)}px 0 0)`;
+      if (node.parentNode !== layer) layer.appendChild(node);
+      obstacles.push({ left, right: left + ENTRY_SIZE, top, bottom: top + ENTRY_SIZE });
     }
   }, []);
   layoutPosLabelsRef.current = layoutPosLabels;
@@ -493,7 +527,12 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
       if (!desired.has(key)) { el.remove(); axes.delete(key); }
     }
     for (const [key, el] of [...labels.entries()]) {
-      if (!desired.has(key)) { el.remove(); labels.delete(key); labelPriceRefs.current.delete(key); }
+      if (!desired.has(key)) {
+        el.remove();
+        labels.delete(key);
+        labelPriceRefs.current.delete(key);
+        labelSizesRef.current.delete(key);
+      }
     }
     desired.forEach((spec, key) => {
       labelPriceRefs.current.set(key, spec.price);
@@ -531,7 +570,10 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
         layer.appendChild(el);
         labels.set(key, el);
       }
-      el.textContent = spec.text;
+      if (el.textContent !== spec.text) {
+        el.textContent = spec.text;
+        labelSizesRef.current.delete(key);
+      }
       el.style.background = spec.labelColor ?? spec.color;
     });
     if (manualTpPreviewRef.current === null) {
@@ -616,36 +658,75 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     syncPositionLines(positionRef.current, candlesRef.current[candlesRef.current.length - 1]?.close);
   }, [status, syncPositionLines]);
 
-  useEffect(() => {
-    if (!showTradeLevels || !tradeContextVisible) return;
-    let active = true;
+  const refreshHoldingsRef = useRef<() => void>(() => {});
+  useLayoutEffect(() => {
+    if (!showTradeLevels || !tradeContextVisible || !user?.id) return;
+    let request: AbortController | undefined;
+    let timer = 0;
     manualTpPreviewRef.current = null;
-    const loadPos = () => Promise.all([
-      tradeApi.positions(),
-      tradeApi.orders(1).catch(() => ({ items: [] as OrderRow[] })),
-    ]).then(([rows, orders]) => {
-      if (!active) return;
-      const row = rows.find((item) => item.symbol === symbol) ?? null;
-      positionRef.current = row;
-      tpOrdersRef.current = (orders.items ?? [])
-        .filter((order) => order.symbol === symbol && order.order_kind.endsWith("take_profit") && order.can_cancel)
-        .map((order) => ({ key: `tp-${order.id}`, price: Number(order.limit_price) }));
-      makerOrdersRef.current = (orders.items ?? [])
-        .filter((order) => order.symbol === symbol && order.order_kind === "maker" && String(order.status) === "0" && Number(order.limit_price) > 0)
-        .map((order) => ({ key: `maker-${order.id}`, price: Number(order.limit_price), long: isLongSide(order.side), amount: Number(order.position_amount) }));
-      syncPositionLines(row, candlesRef.current[candlesRef.current.length - 1]?.close);
-    }).catch(() => undefined);
-    void loadPos();
-    const timer = window.setInterval(loadPos, 5000);
+    const clearEntries = () => {
+      for (const entry of entriesRef.current) entry.node.remove();
+      entriesRef.current = [];
+      labelSizesRef.current.clear();
+    };
+    const loadPos = async () => {
+      window.clearTimeout(timer);
+      request?.abort();
+      const current = new AbortController();
+      request = current;
+      const signal = AbortSignal.any([current.signal, AbortSignal.timeout(15_000)]);
+      try {
+        // A slow order history must not delay showing or clearing a filled position.
+        const pendingOrders = tradeApi.orders(1, signal).catch(() => ({ items: [] as OrderRow[] }));
+        const rows = await tradeApi.positions(signal);
+        if (signal.aborted) return;
+        const row = rows.find((item) => item.symbol === symbol) ?? null;
+        positionRef.current = row;
+        const next = positionEntries(rows, symbol);
+        const previous = entriesRef.current;
+        entriesRef.current = next.map((entry, index) => {
+          const existing = previous[index];
+          if (existing?.text === entry.text && existing.time === entry.time) return existing;
+          existing?.node.remove();
+          const node = document.createElement("span");
+          node.className = "position-entry-marker";
+          node.dataset.positionEntry = entry.text;
+          node.textContent = entry.text;
+          node.setAttribute("role", "img");
+          node.setAttribute("aria-label", entry.text === "B" ? "当前多仓开仓标记" : "当前空仓开仓标记");
+          node.style.width = node.style.height = `${ENTRY_SIZE}px`;
+          node.style.backgroundColor = entry.text === "B" ? BRAND_GREEN : "#F63C55";
+          return { ...entry, node };
+        });
+        for (const stale of previous.slice(next.length)) stale.node.remove();
+        syncPositionLines(row, candlesRef.current[candlesRef.current.length - 1]?.close);
+        const orders = await pendingOrders;
+        if (signal.aborted) return;
+        tpOrdersRef.current = (orders.items ?? [])
+          .filter((order) => order.symbol === symbol && order.order_kind.endsWith("take_profit") && order.can_cancel)
+          .map((order) => ({ key: `tp-${order.id}`, price: Number(order.limit_price) }));
+        makerOrdersRef.current = (orders.items ?? [])
+          .filter((order) => order.symbol === symbol && order.order_kind === "maker" && String(order.status) === "0" && Number(order.limit_price) > 0)
+          .map((order) => ({ key: `maker-${order.id}`, price: Number(order.limit_price), long: isLongSide(order.side), amount: Number(order.position_amount) }));
+        syncPositionLines(row, candlesRef.current[candlesRef.current.length - 1]?.close);
+      } catch { /* Keep the last good snapshot through a failed read. */ }
+      finally {
+        if (!current.signal.aborted) timer = window.setTimeout(loadPos, 5000);
+      }
+    };
+    refreshHoldingsRef.current = loadPos;
+    loadPos();
     return () => {
-      active = false;
-      window.clearInterval(timer);
+      refreshHoldingsRef.current = () => {};
+      window.clearTimeout(timer);
+      request?.abort();
+      clearEntries();
       positionRef.current = null;
       tpOrdersRef.current = [];
       makerOrdersRef.current = [];
       syncPositionLines(null);
     };
-  }, [symbol, showTradeLevels, tradeContextVisible, syncPositionLines]);
+  }, [symbol, showTradeLevels, tradeContextVisible, user?.id, syncPositionLines]);
 
   const refreshPendingLimitsRef = useRef<() => void>(() => {});
   useLayoutEffect(() => {
@@ -684,7 +765,10 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     };
   }, [symbol, showTradeLevels, tradeContextVisible, user?.id, limitAutoscale, syncPositionLines]);
   useEffect(() => {
-    if (tradeRevision > 0) refreshPendingLimitsRef.current();
+    if (tradeRevision > 0) {
+      refreshPendingLimitsRef.current();
+      refreshHoldingsRef.current();
+    }
   }, [tradeRevision]);
 
   // 附图图例数值：无十字线时显示最新一根，十字线移动时显示所在 K 线的指标值。

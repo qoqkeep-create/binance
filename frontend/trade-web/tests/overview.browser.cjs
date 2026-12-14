@@ -161,6 +161,52 @@ async function checkOptionalPlan(page, commands, theme) {
   console.log("Empty plan market and limit entries, saved plan entry, checklist and final confirmation passed with simulated commands");
 }
 
+async function checkPositionEntries(page, positions, theme) {
+  const check = async (period) => {
+    const nodes = page.locator(".chart-trade-layer [data-position-entry]");
+    await page.waitForFunction(() => document.querySelectorAll("[data-position-entry]").length === 2);
+    for (const [i, letter] of ["B", "S"].entries()) {
+      const node = nodes.filter({ hasText: letter });
+      const box = await node.boundingBox();
+      assert.equal(box.width, 16);
+      assert.equal(box.height, 16);
+      assert.equal(await background(node), i ? "rgb(246, 60, 85)" : "rgb(0, 168, 143)");
+      assert(await node.evaluate(el => getComputedStyle(el).pointerEvents === "none"));
+      // A crosshair through the badge must read the actual opening candle.
+      const timestamp = Date.parse(positions[i].opened_at);
+      const label = await page.evaluate(ms => {
+        const d = new Date(ms);
+        return [d.getHours(), d.getMinutes()].map(n => String(n).padStart(2, "0")).join(":");
+      }, Math.floor(timestamp / period) * period);
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.locator(".kline-crosshair-time").filter({ hasText: label }).waitFor({ timeout: 3000 });
+    }
+    await page.mouse.move(0, 0);
+  };
+  await check(900000);
+  if (process.env.SHOTS) await page.locator(".kline-stage").screenshot({ path: process.env.SHOTS + "/entries-" + theme + ".png" });
+  const buy = page.locator('[data-position-entry="B"]');
+  const beforeZoom = await buy.boundingBox();
+  await page.mouse.move(beforeZoom.x + 145, beforeZoom.y);
+  await page.mouse.wheel(0, -120);
+  await page.waitForFunction(oldX => document.querySelector('[data-position-entry="B"]')?.getBoundingClientRect().x < oldX - 3, beforeZoom.x, { timeout: 4000 });
+  await check(900000);
+  const beforeSwitch = await buy.boundingBox();
+  await page.locator(".timeframe").filter({ hasText: /^5m$/i }).click();
+  await page.locator(".timeframe.active").filter({ hasText: /^5m$/i }).waitFor();
+  await page.waitForFunction(oldX => document.querySelector('[data-position-entry="B"]')?.getBoundingClientRect().x < oldX - 40, beforeSwitch.x, { timeout: 5000 });
+  await check(300000);
+  await page.locator(".market-row").filter({ hasText: "ETH" }).first().click();
+  await page.locator(".market-row.selected").filter({ hasText: "ETH" }).waitFor();
+  await page.locator("[data-position-entry]").waitFor({ state: "detached" });
+  await page.locator(".market-row").filter({ hasText: "BTC" }).first().click();
+  await page.locator('[data-position-entry="B"]').waitFor();
+  positions[0].exchange_size = "0";
+  positions.splice(1);
+  await page.waitForFunction(() => !document.querySelector("[data-position-entry]"), null, { timeout: 8000 });
+  console.log("B/S direction, crosshair alignment, zoom, interval remapping, symbol isolation and position removal passed");
+}
+
 async function run(browser) {
   const base = new URL(process.argv[2] || "http://127.0.0.1:5173/");
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, serviceWorkers: "block" });
@@ -168,6 +214,12 @@ async function run(browser) {
   const symbols = ["BTCUSDT", "ETHUSDT"];
   const errors = [];
   const commands = [];
+  const markerTime = Math.floor(Date.now() / 900000) * 900000;
+  const positions = process.env.ENTRY_MARKERS ? [19, 8].map((bars, side) => ({
+    id: side + 1, symbol: "BTCUSDT", side, size: "2", exchange_size: "2", current_price: 190,
+    open_price: side ? 184 : 190, position_amount: 380, leverage: 5, margin: 76, pnl: 0, pnl_ratio: 0,
+    opened_at: new Date(markerTime - bars * 900000 + 419000).toISOString(),
+  })) : [];
   let manyZones = false;
   let version = 1, settings = { selectedSymbol: symbols[0], theme: process.env.THEME || "dark" };
   page.on("pageerror", error => errors.push(error.message));
@@ -223,6 +275,7 @@ async function run(browser) {
     if (path === "/api/market/symbols") return reply({ symbols });
     if (path === "/api/market/watchlist/defaults") return reply({ symbols, availableSymbols: symbols });
     if (path === "/api/market/tickers") return reply({ tickers: symbols.map(symbol => ({ symbol, lastPrice: 100 })) });
+    if (path === "/v1/position/list") return reply(positions);
     if (path === "/v1/strategy/list") return reply([{ id: "active", is_active: true, name: "模拟策略", levels: [] }]);
     if (path === "/api/commands" && req.method() === "POST") {
       commands.push(req.postDataJSON());
@@ -273,6 +326,12 @@ async function run(browser) {
   const toggle = panel.locator(".overview-toggle");
   await panel.locator(".macd-overview").waitFor();
   await page.locator(".market-row.selected").filter({ hasText: "BTC" }).waitFor();
+  if (process.env.ENTRY_MARKERS) {
+    await checkPositionEntries(page, positions, settings.theme);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(commands, []);
+    return;
+  }
   const rect = await panel.boundingBox();
   const legend = page.getByRole("group", { name: "主图信号" });
   const checkLayout = async () => {

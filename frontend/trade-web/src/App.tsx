@@ -290,9 +290,7 @@ function TerminalApp() {
     setTradeRevision((revision) => revision + 1);
     void refreshPositions();
   }, [refreshPositions]);
-  const handleOpenSuccess = useCallback(() => {
-    void refreshPositions();
-  }, [refreshPositions]);
+  const handleOpenSuccess = refreshChartTrading;
   const handleViewPosition = useCallback((openedSymbol: string) => {
     setSelectedSymbol(openedSymbol);
     setActiveNav("行情");

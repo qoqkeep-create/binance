@@ -2,6 +2,12 @@
 
 > 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
 
+## Web 当前持仓入场标记（2026-12-15）
+
+在 `frontend/trade-web` 运行 `npm test` 和 `npm run build`。覆盖持仓方向和有效数量、时区与时间戳、周期边界、缺失 K 线、占位数据、价格标签和同侧叠加三角避让。
+
+启动 `npm run preview -- --host 127.0.0.1 --port 5275 --strictPort`，在可加载 Playwright 的环境中运行 `ENTRY_MARKERS=1 THEME=dark node tests/overview.browser.cjs http://127.0.0.1:5275/`，浅色改为 `THEME=light`。使用模拟持仓检查 B/S 颜色和尺寸，移动十字线核对缩放前后和 15m 切换到 5m 后的开仓时间，切换币种、持仓归零和删除后确认标记消失。去掉 `ENTRY_MARKERS` 复跑主图回归。测试拦截交易接口，不操作真实仓位。
+
 ## Web 信号列表整行高亮（2026-12-15）
 
 在 `frontend/trade-web` 运行 `npm test`、`npm run build` 和下文的 `tests/overview.browser.cjs`。用 Chrome 深浅主题检查「行情 → 信号」中鼠标从规则名称移动到 K 线图标、从信号内容移动到星标和图表操作时，整行背景保持一致。覆盖已选和未选规则，确认图表开关和列表筛选仍能独立操作。在「信号 → 实时配置」检查每条规则只有一个全宽按钮，悬停两端高亮一致，点击左侧只切换配置。
