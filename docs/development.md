@@ -22,6 +22,8 @@
 
 首次加载不能跳过整个清理流程。`0289e2c` 中的 `SharedLoadingHandoffTests.testIdentityChangeReleasesProfileWaitersAndClearsProgress` 会卡在等待共享刷新的步骤。最终把页面状态清理与使旧账号的网络读取失效拆开，保留首次加载的页面清理。这个用例、两个启动回归和一项首轮超时的 K 线缓存校准用例各重复 5 次，20 次均通过。
 
+最终 iOS 源码为 `ab6fd8f`。在相同源码下重跑完整 `TradeToolTests`，534 项通过，0 失败，包含此前一次未在固定等待时间内完成的弹窗关闭测试。隔离双账号界面测试曾被系统保存密码弹窗遮挡，重新安装复测通过，核对了账号、余额和重启后的当前身份。通用 iOS 设备无签名 Release 的 App 和 PositionLiveWidget 构建通过。以上仅为本地测试，不包含 TestFlight 分发和用户手机验收。
+
 ## Web 主图划线优先级（2026-12-15）
 
 在 `frontend/trade-web` 运行 `npm test` 和 `npm run build`。使用下文的 `tests/overview.browser.cjs` 对构建产物做深浅主题 Chrome 回归。模拟账号、行情、交易接口和 WebSocket，通过工具栏及主图鼠标操作验证横竖线交叉、斐波那契两次落在已有线条上、色带内新增横线、在测量框边缘开始反向测量。检查删除新图形保留原图，画完和按 Esc 取消后恢复选中与拖动。
