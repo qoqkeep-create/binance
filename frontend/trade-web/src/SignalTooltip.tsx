@@ -1,0 +1,74 @@
+import { memo, useLayoutEffect, useRef } from "react";
+import { Activity, ArrowDownRight, ArrowUpRight, CandlestickChart, Gauge, MoveDown, MoveUp, TrendingDown, TrendingUp, type LucideIcon } from "lucide-react";
+import { EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, signalRule } from "./lib/signals";
+import type { SignalHover } from "./lib/signalMarkerView";
+import "./signal-tooltip.css";
+
+const values = new Intl.NumberFormat("en-US", { maximumSignificantDigits: 6 });
+function stochValue(k: number, threshold: number) {
+  const rounded = k.toFixed(1);
+  // Avoid rendering a true strict comparison as e.g. 80.0 > 80.
+  return Number(rounded) === threshold ? pair(k, threshold)[0] : rounded;
+}
+
+function pair(a: number, b: number) {
+  const left = values.format(a), right = values.format(b);
+  return left === right && a !== b ? [String(a), String(b)] : [left, right];
+}
+
+function Condition({ icon: Icon, label, value }: { icon: LucideIcon; label: string; value: string }) {
+  return <div><dt><Icon size={14} aria-hidden="true" />{label}</dt><dd>{value}</dd></div>;
+}
+
+export default memo(function SignalTooltip({ hit, symbol, interval }: { hit: SignalHover; symbol: string; interval: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const card = ref.current;
+    if (!card) return;
+    const { offsetWidth: w, offsetHeight: h } = card;
+    const room = hit.width - hit.x;
+    const left = room >= w + 24 || room >= hit.x ? hit.x + 16 : hit.x - w - 16;
+    const height = hit.height >= h + 16 ? hit.height : card.parentElement!.clientHeight;
+    const top = left < 8 || left + w > hit.width - 8
+      ? (hit.y > height / 2 ? hit.y - h - 16 : hit.y + 16)
+      : hit.y - h / 2;
+    card.style.left = Math.max(8, Math.min(left, hit.width - w - 8)) + "px";
+    card.style.top = Math.max(8, Math.min(top, height - h - 8)) + "px";
+  }, [hit]);
+
+  const { time, direction, low, high, open, close, ema21, ema55, ema144, momentum } = hit.details;
+  const long = direction === "long";
+  const rule = signalRule(momentum ? EMA55_TOUCH_TYPE : EMA_CROSS_TYPE);
+  const [fast, slow] = pair(ema21, ema144);
+  const [from, to] = pair(open, close);
+  const [dif, dea] = momentum ? pair(momentum.dif, momentum.dea) : [];
+  const compare = long ? ">" : "<";
+  const date = new Date(time * 1000);
+  const two = (v: number) => String(v).padStart(2, "0");
+  const stamp = `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())} ${two(date.getHours())}:${two(date.getMinutes())}`;
+  const Direction = long ? ArrowUpRight : ArrowDownRight;
+  const lines = [[55, ema55], [144, ema144]];
+  return <div className="signal-tooltip" role="tooltip" ref={ref} data-direction={direction}>
+    <div className="signal-tooltip-heading">
+      <span style={{ color: rule.color }} aria-hidden="true">{long ? "▲" : "▼"}</span>
+      <strong>{rule.name}</strong>
+      <span className="signal-tooltip-side"><Direction size={14} strokeWidth={2.4} aria-hidden="true" />{long ? "做多" : "做空"}</span>
+    </div>
+    <div className="signal-tooltip-meta"><span>{symbol.replace(/USDT$/, "")}/USDT · {interval}</span><time>{stamp}</time></div>
+    <dl>
+      <Condition icon={long ? TrendingUp : TrendingDown} label={`EMA21 ${compare} EMA144`} value={`${fast} ${compare} ${slow}`} />
+      {!momentum && <Condition icon={CandlestickChart} label={long ? "阳线实体" : "阴线实体"} value={`${from} → ${to}`} />}
+      {lines.map(([period, price]) => {
+        if (price < low || price > high) return null;
+        const contact = price > Math.max(open, close) ? "上影线触及" : price < Math.min(open, close) ? "下影线触及" : "实体触及";
+        const verb = momentum ? contact : long ? "上穿" : "下穿";
+        return <Condition key={period} icon={momentum ? CandlestickChart : long ? MoveUp : MoveDown}
+          label={`${verb} EMA${period}`} value={values.format(price)} />;
+      })}
+      {momentum && <>
+        <Condition icon={Gauge} label="StochRSI %K" value={`${stochValue(momentum.k, long ? 20 : 80)} ${long ? "< 20" : "> 80"}`} />
+        <Condition icon={Activity} label={long ? "MACD 水上死叉" : "MACD 水下金叉"} value={`DIF ${dif} ${long ? "<" : ">"} DEA ${dea}`} />
+      </>}
+    </dl>
+  </div>;
+});

@@ -2,12 +2,23 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Eye, EyeOff, Plus, X } from "lucide-react";
 import { getKlines, type Candle } from "./lib/binance";
 import { intervalSeconds, type ChartInterval } from "./lib/analysisIndicators";
-import { detectChartSignals, type SignalDisplay, type SignalLayers } from "./lib/chartSignals";
-import { SIGNAL_TYPES } from "./lib/signals";
+import { detectChartSignals, initialSignalLayers, signalCandleKey, visibleChartSignals, type SignalDisplay, type SignalLayers } from "./lib/chartSignals";
+import { SIGNAL_TYPES, signalRowToMarker, signalsWithinRetentionWindow, type SignalRow } from "./lib/signals";
 
 export interface ChartSignalControls {
   layers: SignalLayers;
   onChange: (id: string, display: SignalDisplay) => void;
+}
+
+export interface MainChartSignalControls extends ChartSignalControls {
+  collect: (symbol: string, interval: ChartInterval, candles: Candle[], closed: number, tail: boolean) => void;
+}
+
+export function SignalChartToggle({ label, shown, onClick }: { label: string; shown: boolean; onClick: () => void }) {
+  const title = shown ? "取消在 K 线上显示" : "添加到 K 线";
+  const Icon = shown ? X : Plus;
+  return <button type="button" className="signal-chart-toggle" title={title} aria-label={title + " " + label}
+    aria-pressed={shown} onClick={onClick}><Icon size={15} aria-hidden="true" /></button>;
 }
 
 export function ChartSignalLegend({ layers, onChange }: ChartSignalControls) {
@@ -41,12 +52,22 @@ interface Snapshot {
 }
 
 const WARMUP = 720; // Same maximum prefix as signal_engine.constants.WARMUP_BARS.
-export function useChartSignals(enabled: boolean, symbol: string, interval: ChartInterval) {
+export function useChartSignals(symbol: string, interval: string) {
+  const [layers, setLayers] = useState(initialSignalLayers);
+  const [overrides, setOverrides] = useState(new Map<string, SignalRow | null>());
+  const [recent, setRecent] = useState<SignalRow[]>([]);
+  const onChange = useCallback((id: string, display: SignalDisplay) => {
+    setLayers(previous => previous[id] === display ? previous : { ...previous, [id]: display });
+  }, []);
+  const setRowVisible = (row: SignalRow, visible: boolean) => {
+    if (visible) onChange(row.signal_type, "visible");
+    setOverrides(previous => new Map(previous).set(signalCandleKey(row), visible ? row : null));
+  };
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const latest = useRef<Snapshot | undefined>(undefined);
   const [prefix, setPrefix] = useState<{ key: string; candles: Candle[] }>();
-  const collect = useCallback((symbol: string, interval: ChartInterval, candles: Candle[], closed: number, tail: boolean) => {
-    if (!enabled || !candles.length) return;
+  const collect = useCallback<MainChartSignalControls["collect"]>((symbol, interval, candles, closed, tail) => {
+    if (!candles.length) return;
     const width = intervalSeconds[interval];
     const last = candles[candles.length - 1].time;
     const cutoff = Math.max(closed, Math.floor(Date.now() / 1000 / width) * width - width);
@@ -57,13 +78,13 @@ export function useChartSignals(enabled: boolean, symbol: string, interval: Char
         && old.candles[0].time === candles[0].time && (tail || old.candles === candles)) return;
     latest.current = { symbol, interval, candles, closedThrough, confirmed: closed };
     setSnapshot(latest.current);
-  }, [enabled]);
+  }, []);
 
   const current = snapshot?.symbol === symbol && snapshot.interval === interval ? snapshot : undefined;
   const first = current?.candles[0].time;
   const key = `${symbol}/${interval}/${first}`;
   useEffect(() => {
-    if (!enabled || first === undefined) return;
+    if (first === undefined) return;
     const request = new AbortController();
     // Fetch the seed separately so it never shifts the viewport or blocks the first chart paint.
     const timer = setTimeout(() => {
@@ -74,12 +95,28 @@ export function useChartSignals(enabled: boolean, symbol: string, interval: Char
         .catch(() => { /* The visible candles can still seed their own indicators. */ });
     }, 120);
     return () => { clearTimeout(timer); request.abort(); };
-  }, [enabled, key, symbol, interval, first]);
+  }, [key, symbol, interval, first]);
 
-  const groups = useMemo(() => {
-    if (!current || first === undefined) return {};
+  const detected = useMemo(() => {
+    if (!current || first === undefined) return [];
     const rows = prefix?.key === key ? prefix.candles.concat(current.candles) : current.candles;
-    return detectChartSignals(rows, intervalSeconds[interval], first, current.closedThrough);
-  }, [current, first, interval, key, prefix]);
-  return { groups, collect };
+    return detectChartSignals(rows, current.symbol, current.interval, first, current.closedThrough);
+  }, [current, first, key, prefix]);
+
+  // Keep recent occurrences from previously viewed charts in this tab's list only.
+  // Replace the rescanned window so a corrected candle can retract a previous match.
+  useEffect(() => {
+    if (!current || first === undefined) return;
+    const now = Date.now();
+    setRecent(previous => signalsWithinRetentionWindow([
+      ...previous.filter(row => row.symbol !== current.symbol || row.interval !== current.interval
+        || row.trigger_open_time! < first * 1000 || row.trigger_open_time! > current.closedThrough * 1000),
+      ...detected,
+    ], now));
+  }, [current, first, detected]);
+
+  const visible = useMemo(() => visibleChartSignals(detected, symbol, interval, layers, overrides),
+    [detected, symbol, interval, layers, overrides]);
+  const markers = useMemo(() => [...visible.values()].map(signalRowToMarker), [visible]);
+  return { controls: { layers, onChange, collect }, recent, markers, visible, setRowVisible };
 }

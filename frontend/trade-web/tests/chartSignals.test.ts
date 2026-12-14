@@ -1,12 +1,13 @@
-import { detectChartSignals, initialSignalLayers, visibleChartSignals } from "../src/lib/chartSignals.js";
-import { EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, EMA55_COLOR } from "../src/lib/signals.js";
+import { detectChartSignals, initialSignalLayers, visibleChartSignals, mergeSignalRows, signalCandleKey } from "../src/lib/chartSignals.js";
+import { EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, EMA55_COLOR, signalRowToMarker, signalIdentity } from "../src/lib/signals.js";
 
 function check(value: unknown, message: string): asserts value {
   if (!value) throw new Error(message);
 }
 
 // Same continuation fixture as the Python detector, reflected for long entries.
-for (const width of [180, 300, 900, 3600, 14400, 86400]) {
+for (const [interval, width] of [["3m", 180], ["5m", 300], ["15m", 900], ["1h", 3600], ["4h", 14400], ["1d", 86400]] as const) {
+  const symbol = "BTCUSDT";
   for (const sign of [1, -1]) {
     const closes = [...Array<number>(170).fill(200), ...Array.from({ length: 35 }, (_, i) => 200 - sign * (i + 1) / 2),
       ...[1, 2, 3].map(i => 200 - sign * 17.5 + sign * i)];
@@ -15,18 +16,29 @@ for (const width of [180, 300, 900, 3600, 14400, 86400]) {
       return { time: i * width, open, close, high: Math.max(open, close) + 10, low: Math.min(open, close) - 10, volume: 1 };
     });
     const time = 206 * width;
-    const groups = detectChartSignals(candles, width, time, time);
-    const visible = visibleChartSignals(groups, initialSignalLayers, []);
+    const rows = detectChartSignals(candles, symbol, interval, time, time);
+    const show = (overrides = new Map()) => visibleChartSignals(rows, symbol, interval, initialSignalLayers, overrides);
+    const visible = [...show().values()].map(signalRowToMarker);
     check(visible.length === 2 && visible.every(m => m.time === time), "only the closed shared candle is marked");
     check(visible.every(m => m.shape === (sign > 0 ? "triangle-down" : "triangle-up")), "correct direction");
-    const selected = groups[EMA55_TOUCH_TYPE][0];
-    check(selected.color === EMA55_COLOR && groups[EMA_CROSS_TYPE].length === 1, "independent markers");
-    check(visibleChartSignals(groups, initialSignalLayers, [selected]).length === 2, "selecting an existing mark cannot duplicate it");
-    check(visibleChartSignals(groups, { [EMA_CROSS_TYPE]: "hidden", [EMA55_TOUCH_TYPE]: "removed" }, []).length === 0, "both controls clear drawings");
-    const next = detectChartSignals(candles, width, time + width, time + width);
-    check(next[EMA55_TOUCH_TYPE].length === 1 && !next[EMA_CROSS_TYPE].length, "seed bars are excluded and newly closed bars appear");
-    const gap = detectChartSignals(candles.filter((_, i) => i !== 130), width, time, time);
-    check(!gap[EMA55_TOUCH_TYPE].length && !gap[EMA_CROSS_TYPE].length, "a gap resets warmup");
+    const selected = rows.find(row => row.signal_type === EMA55_TOUCH_TYPE)!;
+    const key = signalCandleKey(selected);
+    check(selected.trigger_time === (time + width) * 1000 - 1 && selected.trigger_open_time === time * 1000, "list uses source candle timestamps");
+    check(signalRowToMarker(selected).color === EMA55_COLOR && rows.some(r => r.signal_type === EMA_CROSS_TYPE), "independent markers");
+    check(show(new Map([[key, selected]])).size === 2, "selecting an existing mark cannot duplicate it");
+    check(show(new Map([[key, null]])).size === 1, "cancel one of two signals on the same candle");
+    const other = { ...selected, interval: interval === "3m" ? "1h" : "3m" };
+    const otherSymbol = { ...selected, symbol: "ETHUSDT" };
+    const mixed = [other, otherSymbol, ...rows];
+    const all = new Map(mixed.map(row => [signalCandleKey(row), row]));
+    check(visibleChartSignals(mixed, symbol, interval, initialSignalLayers, all).size === 2, "no projections from other periods or symbols");
+    check(visibleChartSignals(mixed, symbol, interval, { [EMA_CROSS_TYPE]: "hidden", [EMA55_TOUCH_TYPE]: "removed" }, all).size === 0, "both controls clear drawings");
+    const next = detectChartSignals(candles, symbol, interval, time + width, time + width);
+    check(next.length === 1 && next[0].signal_type === EMA55_TOUCH_TYPE, "seed bars are excluded and newly closed bars appear");
+    const merged = mergeSignalRows([...mixed, ...next], rows);
+    check(merged.length === 5 && signalIdentity(merged[0]) === signalIdentity(next[0]), "deduplicate within a rule only and show latest first");
+    const gap = detectChartSignals(candles.filter((_, i) => i !== 130), symbol, interval, time, time);
+    check(!gap.length, "a gap resets warmup");
   }
 }
 console.log("Main chart automatic signal detection and selection checks passed");

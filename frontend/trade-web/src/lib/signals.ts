@@ -1,6 +1,6 @@
 import { v1Path } from "./runtime.js";
 import { isUsdtMarketSymbol } from "./marketSymbol.js";
-import type { SignalMarker } from "./signalMarkerView.js";
+import type { SignalDetails, SignalMarker } from "./signalMarkerView.js";
 
 export interface SignalRow {
   symbol: string;
@@ -67,10 +67,9 @@ export function touchDirection(fast: number, slow: number, k: number, dif: numbe
 
 export const SIGNAL_INTERVALS = ["15m", "1h", "4h", "1d"] as const;
 const intervalMs: Record<string, number> = { "15m": 900_000, "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000 };
-export const SIGNAL_INTERVAL_LABEL: Record<string, string> = { "15m": "15 分钟", "1h": "1 小时", "4h": "4 小时", "1d": "1 日" };
+export const SIGNAL_INTERVAL_LABEL: Record<string, string> = { "3m": "3 分钟", "5m": "5 分钟", "15m": "15 分钟", "1h": "1 小时", "4h": "4 小时", "1d": "1 日" };
 // 信号列表保留窗口：与后端一致，条目自触发起保留 3 天。
 export const RECENT_SIGNAL_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
-const WATCH_RECENT_WINDOW_MS = 5 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 15_000;
 const validInterval = (value: string) => (SIGNAL_INTERVALS as readonly string[]).includes(value);
 const visibleText = (value: unknown, max: number): value is string => typeof value === "string" && value.trim().length > 0 && value.length <= max && !/\p{C}/u.test(value);
@@ -139,18 +138,24 @@ export function readNotificationSignal(value: unknown): SignalRow | undefined {
   return validateSignalRows([row], row.interval)[0];
 }
 
-export function candleSignalMarker(type: string, direction: SignalRow["direction"], time: number, high: number, low: number): SignalMarker {
-  const style = type === EMA55_TOUCH_TYPE ? { color: EMA55_COLOR } : {};
+export function candleSignalMarker(details: SignalDetails): SignalMarker {
+  const { time, high, low, direction } = details;
+  const style = details.momentum ? { color: EMA55_COLOR } : {};
   return direction === "short"
-    ? { ...style, time, price: high, position: "above-candle", shape: "triangle-down" }
-    : { ...style, time, price: low, position: "below-candle", shape: "triangle-up" };
+    ? { ...style, time, price: high, position: "above-candle", shape: "triangle-down", details }
+    : { ...style, time, price: low, position: "below-candle", shape: "triangle-up", details };
 }
 
 export function signalRowToMarker(row: SignalRow): SignalMarker {
-  if (row.trigger_open_time !== undefined && row.ohlc) {
-    return candleSignalMarker(row.signal_type, row.direction, row.trigger_open_time / 1000, row.ohlc.high, row.ohlc.low);
+  const { trigger_open_time, ohlc, ema21, ema55, ema144, stoch_k, macd_dif, macd_dea } = row;
+  const touch = row.signal_type === EMA55_TOUCH_TYPE;
+  const momentum = touch && finiteNumber(stoch_k) && finiteNumber(macd_dif) && finiteNumber(macd_dea)
+    ? { k: stoch_k, dif: macd_dif, dea: macd_dea } : undefined;
+  if (trigger_open_time !== undefined && ohlc && finiteNumber(ema21) && finiteNumber(ema55) && finiteNumber(ema144)
+      && (!touch || momentum)) {
+    return candleSignalMarker({ time: trigger_open_time / 1000, direction: row.direction, ...ohlc, ema21, ema55, ema144, momentum });
   }
-  const style = row.signal_type === EMA55_TOUCH_TYPE ? { color: EMA55_COLOR } : {};
+  const style = touch ? { color: EMA55_COLOR } : {};
   return { ...style, time: Math.floor(row.trigger_time / 1000), price: row.price };
 }
 
@@ -229,7 +234,7 @@ export function signalsWithinRetentionWindow(rows: readonly SignalRow[], now: nu
 export function recentOrWatchedSignals(rows: readonly SignalRow[], watched: ReadonlySet<string>, now: number,
   isMonitored: (row: SignalRow) => boolean): SignalRow[] {
   return signalsWithinRetentionWindow(rows, now).filter((row) =>
-    watched.has(signalIdentity(row)) || (row.trigger_time >= now - WATCH_RECENT_WINDOW_MS && isMonitored(row)));
+    watched.has(signalIdentity(row)) || isMonitored(row));
 }
 
 export function signalAge(triggerTime: number, now: number): string {

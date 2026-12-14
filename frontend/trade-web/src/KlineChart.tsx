@@ -25,11 +25,11 @@ import { createSupertrendBandView, type BandPoint, type BandFillConfig } from ".
 import { createSupertrendLineView, type SupertrendLinePoint, type SupertrendLineConfig } from "./lib/supertrendLine";
 import { syncIndicatorPanes, type IndicatorPanes } from "./lib/indicatorPanes";
 import type { MacdBarPoint, MacdHistogramConfig } from "./lib/macdHistogram";
-import { createSignalMarkerView, signalMarkerPoint, type SignalMarker, type SignalMarkerPoint } from "./lib/signalMarkerView";
+import { createSignalMarkerView, signalMarkerPoint, type SignalHover, type SignalMarker, type SignalMarkerPoint } from "./lib/signalMarkerView";
 import { fetchSignalWindow, signalCandleIndex, signalCandleTime, signalFocusRange } from "./lib/signalFocus";
 import StochOverview from "./StochOverview";
-import { ChartSignalLegend, useChartSignals, type ChartSignalControls } from "./ChartSignals";
-import { visibleChartSignals } from "./lib/chartSignals";
+import SignalTooltip from "./SignalTooltip";
+import { ChartSignalLegend, type MainChartSignalControls } from "./ChartSignals";
 import IndicatorSettingsPanel from "./IndicatorSettingsPanel";
 import { PaneInfoPopover, type InfoPaneKey } from "./IndicatorInfoPopover";
 import PositionToolOverlay, { type ChartLineOrientation } from "./PositionToolOverlay";
@@ -147,7 +147,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   onEditManualTakeProfit?: (row: PositionRow, price: number) => void;
   markPrice?: number;
   markers?: SignalMarker[];
-  signalControls?: ChartSignalControls;
+  signalControls?: MainChartSignalControls;
   /** 信号触发秒时间戳（开盘／收盘均可），按当前周期精确定位。 */
   focusTime?: number;
   /** 同一条信号再次点击时更新此值，重新定位。 */
@@ -170,6 +170,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   }), [settings, activeTrend]);
   const [showSettings, setShowSettings] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const studiesRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const bandRef = useRef<ISeriesApi<"Custom", Time, BandPoint | WhitespaceData<Time>> | null>(null);
   const bandConfigRef = useRef<BandFillConfig>({ fillUpColor: BRAND_GREEN, fillDownColor: "#F63C55", fillOpacity: 0.16 });
@@ -183,17 +184,18 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   const stLineConfigRef = useRef<SupertrendLineConfig>({ upColor: BRAND_GREEN, downColor: "#F63C55", lineWidth: 1.3 });
   const indicatorPanesRef = useRef<IndicatorPanes>({});
   const macdConfigRef = useRef<MacdHistogramConfig>({ upColor: BRAND_GREEN, downColor: "#F63C55", zeroColor: "#333B47" });
+  const [signalHover, setSignalHover] = useState<SignalHover | null>(null);
   const signalViewRef = useRef<ReturnType<typeof createSignalMarkerView> | null>(null);
   const signalSeriesRef = useRef<ISeriesApi<"Custom", Time, MarkerSeriesData> | null>(null);
   const layers = signalControls?.layers;
-  const { groups, collect } = useChartSignals(!!layers, symbol, selectedInterval);
-  const alignedMarkers = useMemo(() => (layers ? visibleChartSignals(groups, layers, markers) : markers)
+  const collect = signalControls?.collect;
+  const alignedMarkers = useMemo(() => markers
     .filter((marker) => Number.isFinite(marker.time) && Number.isFinite(marker.price))
     .map((marker) => ({
       ...marker,
       time: signalCandleTime(marker.time, intervalSeconds[selectedInterval]),
       useDisplayWick: signalInterval !== undefined && signalInterval !== selectedInterval,
-    })), [groups, layers, markers, selectedInterval, signalInterval]);
+    })), [markers, selectedInterval, signalInterval]);
   const markersRef = useRef(alignedMarkers);
   // Automatic layers never request a pan. Only explicit navigation and the verification preview can focus.
   const targetTime = Number.isFinite(focusTime) ? focusTime! : !layers && alignedMarkers.length ? Math.max(...alignedMarkers.map((marker) => marker.time)) : null;
@@ -713,6 +715,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     }
   };
   const clearCrosshair = () => {
+    signalViewRef.current?.setPointer(null);
     crosshairActiveRef.current = false;
     const indicators = indicatorsRef.current;
     refreshLegends(indicators && indicators.times.length ? indicators.times.length - 1 : 0);
@@ -726,7 +729,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     const config = settingsRef.current;
     const trend = trendRef.current;
     const { macd, stoch, kdj } = indicatorPanesRef.current;
-    if (symbolRef.current) collect(symbolRef.current, intervalRef.current, candles, closedThroughRef.current, tail);
+    if (symbolRef.current) collect?.(symbolRef.current, intervalRef.current, candles, closedThroughRef.current, tail);
     const indicators = buildChartIndicators(candles, config, trend);
     indicatorsRef.current = indicators;
     const times = indicators.times;
@@ -971,19 +974,37 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     bollUpRef.current = chart.addSeries(LineSeries, { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, ...NO_CROSSHAIR_MARKER, priceFormat: MAIN_PRICE_FORMAT });
     const stLineView = createSupertrendLineView(stLineConfigRef.current);
     stLineRef.current = chart.addCustomSeries(stLineView.view, { priceLineVisible: false, lastValueVisible: false, ...NO_CROSSHAIR_MARKER, priceFormat: MAIN_PRICE_FORMAT, autoscaleInfoProvider: () => visiblePriceScale(stLineView.visiblePriceRange()) }, 0);
-    const signalView = createSignalMarkerView({ visibleRange: liveRange });
+    const signalView = createSignalMarkerView({ visibleRange: liveRange, onHover: setSignalHover });
     signalViewRef.current = signalView;
-    signalSeriesRef.current = chart.addCustomSeries(signalView.view, { priceLineVisible: false, lastValueVisible: false, ...NO_CROSSHAIR_MARKER, priceFormat: MAIN_PRICE_FORMAT, autoscaleInfoProvider: () => visiblePriceScale(signalView.visiblePriceRange()), visible: markersRef.current.length > 0 }, 0);
+    // Reserve extra pixels only while a short marker is on screen. The library already reserves its scale margin.
+    let studyBottom = 0;
+    const signalScale: AutoscaleInfoProvider = () => {
+      const range = signalView.visiblePriceRange();
+      const info = visiblePriceScale(range);
+      if (!info || !range?.above || !studyBottom) return info;
+      const height = chart.panes()[0].getHeight();
+      const top = chart.priceScale("right", 0).options().scaleMargins.top * height;
+      const extra = Math.max(0, studyBottom + range.above + 5 - top);
+      return { ...info, margins: { above: Math.min(height * .25, extra), below: 0 } };
+    };
+    signalSeriesRef.current = chart.addCustomSeries(signalView.view, { priceLineVisible: false, lastValueVisible: false, ...NO_CROSSHAIR_MARKER, priceFormat: MAIN_PRICE_FORMAT, autoscaleInfoProvider: signalScale, visible: markersRef.current.length > 0 }, 0);
     // Pane separator drags do not resize the chart container. Keep every main
     // pane overlay clipped to the actual pane after those drags and study toggles.
     const mainPaneObserver = new ResizeObserver(() => {
       if (chartRef.current !== chart) return;
+      const studies = studiesRef.current;
+      const bottom = studies ? studies.offsetTop + studies.offsetHeight : 0;
+      if (studyBottom !== bottom) {
+        studyBottom = bottom;
+        signalSeriesRef.current?.applyOptions({ autoscaleInfoProvider: signalScale });
+      }
       setMainPaneHeight(chart.panes()[0]?.getHeight() ?? 0);
       scheduleLayoutPosLabels();
       setChartTick((t) => t + 1);
     });
     const mainPaneElement = chart.panes()[0]?.getHTMLElement();
     if (mainPaneElement) mainPaneObserver.observe(mainPaneElement);
+    if (studiesRef.current) mainPaneObserver.observe(studiesRef.current);
     const resizeObserver = new ResizeObserver(() => {
       if (!chartRef.current) return;
       tradeContainerWidthRef.current = container.clientWidth;
@@ -1008,6 +1029,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     // 手动模式左键拖图面＝全向平移不缩放；右侧价格标尺区域留给轴拖拽缩放。
     let vdrag: { startY: number; from: number; to: number } | null = null;
     const onPointerDown = (event: PointerEvent) => {
+      signalView.setPointer(null);
       if ((event.target as HTMLElement).closest(".kline-click-menu")) return;
       setClickMenu(null);
       const rect = container.getBoundingClientRect();
@@ -1126,6 +1148,8 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
         }
       }
       if (price === null) { clearCrosshair(); return; }
+      signalView.setPointer(pane === "main" && !event.buttons && event.target instanceof Node && container.contains(event.target)
+        ? { x, y } : null);
       crosshairActiveRef.current = true;
       refreshLegends(idx);
       setCrosshair({ x: barX, y, price, pane, time });
@@ -1133,9 +1157,11 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     const onCrosshairLeave = () => clearCrosshair();
     const stopCrosshairInput = listenChartPointer("move", onCrosshairMove);
     document.addEventListener("mouseleave", onCrosshairLeave);
+    window.addEventListener("blur", onCrosshairLeave);
     return () => {
       stopCrosshairInput();
       document.removeEventListener("mouseleave", onCrosshairLeave);
+      window.removeEventListener("blur", onCrosshairLeave);
       container.removeEventListener("pointerdown", onPointerDown);
       container.removeEventListener("pointermove", onPointerMove);
       container.removeEventListener("contextmenu", onContextMenu);
@@ -1181,6 +1207,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     if (!chart) return;
     const changed = syncIndicatorPanes(chart, indicatorPanesRef.current, settings, macdConfigRef.current);
     if (changed) {
+      signalViewRef.current?.setPointer(null);
       crosshairActiveRef.current = false;
       setCrosshair(null);
     }
@@ -1561,14 +1588,16 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
       </div>
       {tradeDrawer}
       <div className={`kline-stage${activePositionTool || activeLineTool || activeFibTool ? " is-drawing" : ""}`} data-chart-theme={theme} style={{ "--position-tool-main-height": mainPaneHeight > 0 ? `${mainPaneHeight}px` : "100%", "--kline-axis-width": `${axisW || 70}px` } as CSSProperties}>
-        <div className="kline-symbol">
-          <strong>{symbol.replace(/USDT$/, "")}<span>/USDT</span></strong>
-          {symbolQuote}
-        </div>
-        {(signalControls || showStochOverview) && <div className="kline-studies">
-          {signalControls && <ChartSignalLegend {...signalControls} />}
+        <div ref={studiesRef} className="kline-studies">
+          <div className="kline-instrument">
+            <div className="kline-symbol">
+              <strong>{symbol.replace(/USDT$/, "")}<span>/USDT</span></strong>
+              {symbolQuote}
+            </div>
+            {signalControls && <ChartSignalLegend {...signalControls} />}
+          </div>
           {showStochOverview && <StochOverview settings={settings} />}
-        </div>}
+        </div>
         {chartOverlay}
         {status === "loading" && <div className="kline-loading" role="status" aria-label="K 线加载中"><span className="kline-bars" aria-hidden="true"><i /><i /><i /><i /></span></div>}
         {status === "ready" && signalFocusStatus !== "idle" && <div className="chart-widget-notice" role="status">
@@ -1577,6 +1606,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
         </div>}
         {status === "error" && <div className="chart-widget-notice chart-widget-error"><p role="status">K 线加载失败</p><button className="chart-restore" type="button" onClick={() => setAttempt((previous) => previous + 1)}>重试</button></div>}
         <div ref={containerRef} className="kline-container" />
+        {status === "ready" && signalHover && !clickMenu && <SignalTooltip hit={signalHover} symbol={symbol} interval={signalInterval ?? selectedInterval} />}
         {paneControls.map(({ key, element }) => settings[key].enabled && createPortal(
           <>
             {(key === "macd" || key === "stoch") && (

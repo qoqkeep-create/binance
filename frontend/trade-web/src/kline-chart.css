@@ -20,20 +20,16 @@
 .kline-stage.is-drawing .kline-container canvas { cursor: crosshair; }
 .kline-stage:has(.kline-price) { container: market-chart / inline-size; }
 .kline-symbol {
-  position: absolute;
-  top: 6px;
-  left: 10px;
-  z-index: 3;
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 1px 9px;
   pointer-events: none;
   color: var(--text);
   font: 600 13px/18px var(--font-ui);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.kline-symbol:has(.kline-price) { max-width: calc(100% - var(--kline-axis-width) - 284px); }
 .kline-symbol strong { overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
 .kline-symbol strong span { color: var(--muted); font-size: 9px; font-weight: 500; }
 .kline-change { display: inline-flex; align-items: baseline; gap: 4px; font-size: 12px; }
@@ -42,13 +38,21 @@
 .kline-studies {
   position: absolute;
   z-index: 4;
-  top: 30px;
+  top: 8px;
   left: 10px;
+  right: calc(var(--kline-axis-width) + 276px);
   display: flex;
-  flex-direction: column;
   align-items: flex-start;
-  gap: 5px;
+  gap: 10px;
   pointer-events: none;
+}
+.kline-instrument {
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+  min-width: 185px;
+  max-width: 270px;
+  flex: none;
 }
 .chart-signals {
   display: grid;
@@ -81,12 +85,41 @@
 .chart-signal-row button:last-child:hover { color: var(--red); }
 .chart-signals .chart-signal-restore { justify-self: start; gap: 4px; padding-inline: 7px; font: inherit; }
 
-/* Keep the quote and the collapsed plan controls on one line in a narrow desktop split. */
-@container market-chart (max-width: 640px) {
-  .kline-symbol:has(.kline-price) { max-width: calc(100% - var(--kline-axis-width) - 136px); gap: 6px; }
-  .analysis-records-overlay:not(:has([aria-expanded="true"])) { width: auto; top: 3px; }
+/* Reserve the right edge for the scale and the trade-plan controls. */
+@container market-chart (max-width: 1170px) {
+  .kline-studies { right: calc(var(--kline-axis-width) + 128px); }
+  .kline-instrument { max-width: 226px; }
+  .analysis-records-overlay:not(:has([aria-expanded="true"])) { width: auto; }
   .analysis-records-overlay:not(:has([aria-expanded="true"])) .analysis-records-overlay-title { display: none; }
-  .analysis-records-overlay:not(:has([aria-expanded="true"])) .analysis-records-overlay-bar { padding: 1px 4px; }
+  .analysis-records-overlay:not(:has([aria-expanded="true"])) .analysis-records-overlay-bar { padding: 2px 4px; }
+}
+@container market-chart (max-width: 960px) {
+  .kline-studies { gap: 6px; }
+  .kline-instrument { max-width: 190px; }
+  .kline-symbol { column-gap: 5px; font-size: 12px; }
+  .kline-change { font-size: 11px; }
+}
+@container market-chart (max-width: 875px) {
+  .kline-studies { right: calc(var(--kline-axis-width) + 10px); }
+  .kline-studies:has(.stoch-overview[data-collapsed="false"]) ~ .analysis-records-overlay { top: 130px; }
+}
+@container market-chart (min-width: 520px) and (max-width: 735px) {
+  .kline-studies:has(.stoch-overview[data-collapsed="false"]) ~ .analysis-records-overlay:not(:has([aria-expanded="true"])) {
+    right: auto;
+    left: 10px;
+    top: 126px;
+  }
+  .kline-instrument { min-width: 158px; max-width: 165px; }
+  .chart-signal-name { min-width: 104px; gap: 3px; }
+  .chart-signal-row { padding-inline: 4px 2px; gap: 0; font-size: 11px; }
+  .kline-studies:has(.stoch-overview[data-collapsed="true"]) { gap: 3px; }
+}
+@container market-chart (max-width: 519px) {
+  .kline-studies { flex-wrap: wrap; }
+  .kline-studies .stoch-overview[data-collapsed="false"] { flex-basis: 100%; }
+  .kline-studies:has(.stoch-overview[data-collapsed="false"]) ~ .analysis-records-overlay { top: 8px; }
+  .kline-instrument { max-width: calc(100% - 120px); }
+  .kline-studies:has(.stoch-overview[data-collapsed="true"]) { right: calc(var(--kline-axis-width) + 128px); }
 }
 .indicator-master {
   position: relative;

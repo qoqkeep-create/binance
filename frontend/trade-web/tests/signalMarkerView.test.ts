@@ -1,9 +1,10 @@
-import { createSignalMarkerView, signalMarkerPoint } from "../src/lib/signalMarkerView.js";
+import { createSignalMarkerView, signalMarkerPoint, type SignalHover } from "../src/lib/signalMarkerView.js";
 import type { Coordinate } from "lightweight-charts";
 
 function assert(condition: unknown, message: string): asserts condition { if (!condition) throw new Error(message); }
 const start = 1_800_000_000;
-const marker = createSignalMarkerView({ visibleRange: () => ({ from: 71, to: 72 }) });
+const hits: (SignalHover | null)[] = [];
+const marker = createSignalMarkerView({ onHover: hit => hits.push(hit), visibleRange: () => ({ from: 71, to: 72 }) });
 marker.setMarkers([{ time: start + 900, price: 120 }]);
 const dummyPoint = signalMarkerPoint({ time: start, open: 115, close: 119, high: 130, low: 110, volume: 3 });
 const priceValues = marker.view.priceValueBuilder(dummyPoint);
@@ -68,4 +69,23 @@ marker.setMarkers([{ time: start, price: 500, position: "above-candle", useDispl
 const beforeMissing = paths.length;
 draw();
 assert(paths.length === beforeMissing && marker.visiblePriceRange() === null, "a missing display candle must never fall back to a neighboring wick");
+const details = { time: start + 903, direction: "long" as const, open: 99, close: 105, high: 110, low: 98,
+  ema21: 103, ema55: 102, ema144: 101 };
+marker.setMarkers([{ time: start + 900, price: 98, position: "below-candle", shape: "triangle-up", useDisplayWick: true, details }]);
+draw();
+marker.setPointer({ x: 21, y: 107 });
+assert(hits[hits.length - 1]?.details.time === start + 903, "hit the displayed wick but retain the original event");
+marker.setPointer({ x: 27, y: 101 });
+assert(hits[hits.length - 1] === null, "a corner outside the triangular shape must not keep the tooltip");
+marker.setPointer({ x: 21, y: 107 });
+marker.view.update({
+  bars: [{ x: 53, time: 71, originalData: { ...dummyPoint, candleTime: start + 900, low: 105 }, barColor: "" }],
+  visibleRange: { from: 0, to: 1 }, barSpacing: 16, conflationFactor: 1,
+}, marker.view.defaultOptions());
+draw();
+assert(hits[hits.length - 1] === null, "pan and zoom invalidate the old hit area");
+marker.setPointer({ x: 53, y: 107 });
+assert(hits[hits.length - 1]?.x === 53, "hover follows the triangle after pan");
+marker.setMarkers([]);
+assert(hits[hits.length - 1] === null, "hiding the last signal clears its hover immediately");
 console.log("Signal triangle renderer regression tests passed");

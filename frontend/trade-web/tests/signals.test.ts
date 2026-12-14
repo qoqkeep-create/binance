@@ -43,10 +43,10 @@ const intervalOf = (input: RequestInfo | URL) => new URL(String(input), "https:/
   const rows = [future, freshStar, otherAccount, cutoff, stale, watched];
   const stars = new Set([freshStar, watched].map(signalIdentity));
   const subscribed = (signal: SignalRow) => signal.symbol === "BTCUSDT";
-  equal(recentOrWatchedSignals(rows, stars, now, subscribed), [freshStar, cutoff, watched],
+  equal(recentOrWatchedSignals(rows, stars, now, subscribed), [freshStar, cutoff, stale, watched],
     "the combined list respects monitoring scope, keeps older stars, and includes fresh starred rows once");
-  equal(recentOrWatchedSignals(rows.slice(1), stars, now + 1, subscribed), [freshStar, watched],
-    "aged-out fresh rows expire without a fetch while stars remain");
+  equal(recentOrWatchedSignals(rows.slice(1), stars, now + 1, subscribed), [freshStar, cutoff, stale, watched],
+    "hits remain available after five minutes, including stars outside the current scope");
 }
 async function withFetch(implementation: typeof fetch, test: () => Promise<void>) {
   const original = globalThis.fetch;
@@ -71,7 +71,9 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
     const signals = await fetchSignalList("1h");
     equal(signals.length, 1, "retired rows never enter the feed");
     for (const key of Object.keys(current) as Array<keyof SignalRow>) equal(signals[0][key], current[key], `API preserves ${key}`);
-    equal(signalRowToMarker(signals[0]), { time: open / 1000, price: 98, position: "below-candle", shape: "triangle-up" }, "mark the exact triggering candle");
+    const { details, ...marker } = signalRowToMarker(signals[0]);
+    assert(details?.ema21 === 99.5 && details.close === 101 && !details.momentum, "cross tooltip uses the triggering bar");
+    equal(marker, { time: open / 1000, price: 98, position: "below-candle", shape: "triangle-up" }, "mark the exact triggering candle");
     assert(signalIdentity(current) !== signalIdentity(retired[3]), "old watch entries cannot select new-rule signals");
   });
   const short: SignalRow = { ...current, direction: "short", name: "阴线下穿双均线", ema21: 99.5, ema55: 99, ema144: 100,
@@ -79,7 +81,9 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
   await withFetch(async () => response("1h", [{ ...current, rule_version: "0" }, short, short]), async () => {
     const rows = await fetchRecentSignals(undefined, ["1h"]);
     equal(rows.length, 1, "duplicate deliveries yield a single marker");
-    equal(signalRowToMarker(rows[0]), { time: open / 1000, price: 102, position: "above-candle", shape: "triangle-down" }, "short marker on the high");
+    const { details, ...marker } = signalRowToMarker(rows[0]);
+    assert(details?.direction === "short" && details.time === open / 1000, "short details retain the original time");
+    equal(marker, { time: open / 1000, price: 102, position: "above-candle", shape: "triangle-down" }, "short marker on the high");
   });
   equal(readNotificationSignal(short)?.trigger_open_time, open, "a current notification opens its candle");
   assert(!readNotificationSignal(retired[3]), "retired notifications cannot reopen old signals");
@@ -106,6 +110,7 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
     const parsed = readNotificationSignal(hit);
     assert(parsed && parsed.stoch_k === hit.stoch_k, "the wick tip alone can touch EMA55");
     const marker = signalRowToMarker(parsed);
+    equal(marker.details?.momentum, { k: hit.stoch_k, dif: hit.macd_dif, dea: hit.macd_dea }, "tooltip values survive the signal API");
     equal([marker.color, marker.shape, marker.price], hit === touch
       ? [EMA55_COLOR, "triangle-down", 102] : [EMA55_COLOR, "triangle-up", 96], "purple only on the new rule");
   }

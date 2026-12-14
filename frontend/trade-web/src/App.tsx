@@ -51,7 +51,8 @@ import AnalysisChartOverlay, { type PlanChartLines } from "./analysisNotes/Analy
 import { useMarketWatchlist } from "./useMarketWatchlist";
 import { isUsdtMarketSymbol } from "./lib/marketSymbol";
 import type { MarketGroups } from "./lib/marketGroups";
-import { initialSignalLayers, type SignalDisplay } from "./lib/chartSignals";
+import { useChartSignals } from "./ChartSignals";
+import { signalCandleKey } from "./lib/chartSignals";
 import { SIGNAL_TYPES, signalRule, signalRowToMarker, type SignalRow } from "./lib/signals";
 import { isBitgetSite } from "./lib/siteBrand";
 
@@ -116,16 +117,13 @@ function TerminalApp() {
   }, [saveSelectedSymbol]);
   const [chartPreference, setChartPreference] = usePreference<{ interval: string }>("chart", { interval: "15m" });
   const [planLines, setPlanLines] = useState<PlanChartLines | null>(null);
-  const [signalLayers, setSignalLayers] = useState(initialSignalLayers);
-  const setSignalDisplay = useCallback((id: string, display: SignalDisplay) => {
-    setSignalLayers(previous => previous[id] === display ? previous : { ...previous, [id]: display });
-  }, []);
+  const chartSignals = useChartSignals(selectedSymbol, chartPreference.interval);
   const [signalTarget, setSignalTarget] = useState<{ row: SignalRow; key: number } | null>(null);
   const chartSignal = signalTarget?.row.symbol === selectedSymbol && signalTarget.row.interval === chartPreference.interval ? signalTarget : null;
-  const signalMarkers = useMemo(() => chartSignal ? [signalRowToMarker(chartSignal.row)] : [], [chartSignal]);
+  const signalTime = chartSignal ? signalRowToMarker(chartSignal.row).time : undefined;
   useEffect(() => {
-    if (signalTarget && !chartSignal) setSignalTarget(null);
-  }, [signalTarget, chartSignal]);
+    if (signalTarget && (!chartSignal || !chartSignals.visible.has(signalCandleKey(signalTarget.row)))) setSignalTarget(null);
+  }, [signalTarget, chartSignal, chartSignals.visible]);
   const [showInsightPanel, setShowInsightPanel] = usePreference("showInsightPanel", true, isBoolean);
   const [marketStatus, setMarketStatus] = useState<"loading" | "ready" | "error">("loading");
   const [marketAttempt, setMarketAttempt] = useState(0);
@@ -163,7 +161,7 @@ function TerminalApp() {
   }
 
   function openSignal(row: SignalRow) {
-    setSignalDisplay(row.signal_type, "visible");
+    chartSignals.setRowVisible(row, true);
     setSelectedSymbol(row.symbol);
     setChartPreference((previous) => ({ ...previous, interval: row.interval }));
     setSignalTarget((previous) => ({ row, key: (previous?.key ?? 0) + 1 }));
@@ -460,7 +458,8 @@ function TerminalApp() {
               <button type="button" aria-pressed={railMode === "signals"} onClick={() => setRailMode("signals")}><Radio size={14} aria-hidden="true" />信号</button>
             </div>
           </div>
-          {railMode === "signals" ? <SignalMarketRail notificationActions={notificationActions} markets={markets} watchlistSymbols={watchlist.symbols} active={activeNav === "行情"} selectedSymbol={selectedSymbol} selectedInterval={chartPreference.interval} onOpenSignal={openSignal} onOpenExternal={(symbol) => { setSignalTarget(null); setSelectedSymbol(symbol); setShowAssistant(false); }} onOpenArchive={(kind) => { setSignalKind(signalRule(kind).id); setSignalView("archive"); setActiveNav("信号"); }} /> : <>
+          {railMode === "signals" ? <SignalMarketRail notificationActions={notificationActions} markets={markets} watchlistSymbols={watchlist.symbols} active={activeNav === "行情"} selectedSymbol={selectedSymbol} selectedInterval={chartPreference.interval} chartRows={chartSignals.recent} visibleSignals={chartSignals.visible} signalControls={chartSignals.controls}
+            onOpenSignal={openSignal} onCancelSignal={row => chartSignals.setRowVisible(row, false)} onOpenExternal={(symbol) => { setSignalTarget(null); setSelectedSymbol(symbol); setShowAssistant(false); }} onOpenArchive={(kind) => { setSignalKind(signalRule(kind).id); setSignalView("archive"); setActiveNav("信号"); }} /> : <>
           <button type="button" className="search-box search-trigger" aria-haspopup="dialog" onClick={() => setWatchlistDialogOpen(true)}><Search size={15} aria-hidden="true" /><span>添加自选</span></button>
           <div className="rail-label-row"><span>交易对</span><span>最新价 / 24H</span></div>
           {watchlist.error && <div className="watchlist-error" role="alert"><span>{watchlist.error}</span><button type="button" onClick={watchlist.retry} disabled={watchlist.loading || watchlist.saving}>重试</button><button type="button" onClick={reloadWatchlist} disabled={watchlist.loading || watchlist.saving}>重新读取</button></div>}
@@ -490,8 +489,8 @@ function TerminalApp() {
           </>}
         </aside>
         <main className="chart-workspace" ref={wsRef}>
-          <div className="chart-underlay" inert={showAssistant || undefined}><ErrorBoundary label="K 线图表"><KlineChart symbol={selectedSymbol} symbolQuote={symbolQuote} toolbarNote={<ChartNote />} showStochOverview tradeContextVisible={activeNav === "行情"} tradeRevision={tradeRevision} signalControls={{ layers: signalLayers, onChange: setSignalDisplay }}
-            markers={chartSignal && signalLayers[chartSignal.row.signal_type] === "visible" ? signalMarkers : undefined} focusTime={signalMarkers[0]?.time} focusKey={chartSignal?.key} tradeToggle={tradeToggle} tradeDrawer={tradeDrawer} planLines={planLines} chartOverlay={<AnalysisChartOverlay symbol={selectedSymbol} defaultInterval={chartPreference.interval} storageScope={user?.id} priceMap={priceMap} onPlanLinesChange={setPlanLines} />} insightToggle={!showAssistant && <button className="insight-toggle" type="button" aria-label={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} title={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} aria-pressed={showInsightPanel} onClick={() => setShowInsightPanel((show) => !show)}>{showInsightPanel ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}</button>} theme={theme} onStopPrice={handleStopPrice} onEditManualTakeProfit={handleEditManualTakeProfit} markPrice={priceMap[selectedSymbol]} /></ErrorBoundary></div>
+          <div className="chart-underlay" inert={showAssistant || undefined}><ErrorBoundary label="K 线图表"><KlineChart symbol={selectedSymbol} symbolQuote={symbolQuote} toolbarNote={<ChartNote />} showStochOverview tradeContextVisible={activeNav === "行情"} tradeRevision={tradeRevision} signalControls={chartSignals.controls}
+            markers={chartSignals.markers} focusTime={signalTime} focusKey={chartSignal?.key} tradeToggle={tradeToggle} tradeDrawer={tradeDrawer} planLines={planLines} chartOverlay={<AnalysisChartOverlay symbol={selectedSymbol} defaultInterval={chartPreference.interval} storageScope={user?.id} priceMap={priceMap} onPlanLinesChange={setPlanLines} />} insightToggle={!showAssistant && <button className="insight-toggle" type="button" aria-label={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} title={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} aria-pressed={showInsightPanel} onClick={() => setShowInsightPanel((show) => !show)}>{showInsightPanel ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}</button>} theme={theme} onStopPrice={handleStopPrice} onEditManualTakeProfit={handleEditManualTakeProfit} markPrice={priceMap[selectedSymbol]} /></ErrorBoundary></div>
           {selectedSymbol && showAssistant && <ErrorBoundary label="合约分析助手"><ContractAnalysisAssistant key={selectedSymbol} symbol={selectedSymbol} baseAsset={selected?.baseAsset ?? selectedSymbol.replace(/USDT$/, "")} structuresContainer={structuresContainer} returnFocusTo={assistantOpener.current} onClose={() => setShowAssistant(false)} /></ErrorBoundary>}
         </main>
         {panelVisible && <aside className="insight-panel" ref={setStructuresContainer} aria-label={showAssistant ? undefined : "盘面面板"} aria-labelledby={showAssistant ? "assistant-structures-title" : undefined}>
@@ -541,7 +540,7 @@ function TerminalApp() {
       {activeNav === "历史" && <div className="pg-scroll"><ErrorBoundary label="历史记录"><HistoryPage /></ErrorBoundary></div>}
       {activeNav === "账户" && <div className="pg-scroll"><ErrorBoundary label="账户设置"><AccountPage focus={accountFocus} /></ErrorBoundary></div>}
       {activeNav === "记事" && <div className="pg-scroll"><ErrorBoundary label="记事"><NotesPage storageScope={user?.id} /></ErrorBoundary></div>}
-      {activeNav === "信号" && <ErrorBoundary label="信号"><SignalPage initialType={signalKind} theme={theme} view={signalView} onViewChange={setSignalView} onOpenSymbol={(symbol, interval) => { setSelectedSymbol(symbol); setChartPreference((previous) => ({ ...previous, interval })); setActiveNav("行情"); }} /></ErrorBoundary>}
+      {activeNav === "信号" && <ErrorBoundary label="信号"><SignalPage signalControls={chartSignals.controls} initialType={signalKind} theme={theme} view={signalView} onViewChange={setSignalView} onOpenSymbol={(symbol, interval) => { setSelectedSymbol(symbol); setChartPreference((previous) => ({ ...previous, interval })); setActiveNav("行情"); }} /></ErrorBoundary>}
       {activeNav === "引擎" && <section className="empty-state"><div className="empty-orbit"><Cpu size={34} /></div><h1>引擎模块即将上线</h1><p>信号引擎将在这里管理扫描规则与自定义配置。切换回行情查看实时盘面。</p><button onClick={() => setActiveNav("行情")}><LayoutDashboard size={15} /> 返回行情</button></section>}
       {watchlistDialogOpen && <MarketWatchlistDialog markets={markets.all} symbols={watchlist.symbols} loading={watchlist.loading || marketStatus === "loading"} saving={watchlist.saving} error={watchlist.error} onToggle={(symbol) => { void watchlist.toggle(symbol); }} onSelect={(symbol) => { setSelectedSymbol(symbol); setWatchlistDialogOpen(false); }} onRetry={watchlist.retry} onReload={reloadWatchlist} onClose={() => setWatchlistDialogOpen(false)} />}
       <footer className="statusbar"><span><Wifi size={13} /> {isBitgetSite() ? "Bitget API" : "币安 API"} <strong>{marketStatus === "ready" ? "已同步" : marketStatus === "loading" ? "同步中" : "同步失败"}</strong></span><span><Activity size={13} /> WebSocket <strong className={connection === "live" ? "positive" : ""}>{connectionLabel}</strong></span><span className="statusbar-right">ORBITAL TERMINAL <b>v0.1.0</b></span></footer>

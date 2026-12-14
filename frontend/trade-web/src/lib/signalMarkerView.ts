@@ -5,11 +5,34 @@ import {
 } from "lightweight-charts";
 import type { Candle } from "./binance";
 
+/** Keep the original signal snapshot even when a preview remaps the marker to another timeframe. */
+export interface SignalDetails {
+  time: number;
+  direction: "short" | "long";
+  open: number;
+  close: number;
+  low: number;
+  high: number;
+  ema21: number;
+  ema55: number;
+  ema144: number;
+  momentum?: { k: number; dif: number; dea: number };
+}
+
+export interface SignalHover {
+  details: SignalDetails;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 /** K 线信号标记。time 是实际触发 K 线的开盘秒时间戳。 */
 export interface SignalMarker {
   time: number;
   price: number;
   color?: string;
+  details?: SignalDetails;
   position?: "below-candle" | "above-candle";
   shape?: "triangle-up" | "triangle-down";
   /** 跨周期查看时，将三角贴在显示周期的对应影线处。 */
@@ -29,6 +52,7 @@ export function signalMarkerPoint({ time, high, low }: Candle): SignalMarkerPoin
 }
 
 export interface SignalMarkerViewConfig {
+  onHover?: (hit: SignalHover | null) => void;
   visibleRange?: () => { from: number; to: number } | null;
 }
 
@@ -47,7 +71,35 @@ export function createSignalMarkerView(config: SignalMarkerViewConfig) {
   let markers: (SignalMarker & { offset: number })[] = [];
   let bars = new Map<number, MarkerBar>();
   let range: { from: number; to: number } | null = null;
+  // Canvas and pointer positions share the pane's CSS-pixel coordinate system.
+  let triangles: SignalHover[] = [];
+  let pointer: { x: number; y: number } | null = null;
+  let hovered: SignalHover | null = null;
+  const resolveHover = () => {
+    let hit: SignalHover | null = null;
+    let nearest = Infinity;
+    if (pointer) {
+      for (const triangle of triangles) {
+        const dx = Math.abs(pointer.x - triangle.x);
+        const dy = pointer.y - triangle.y;
+        const fromTip = TRIANGLE_HEIGHT / 2 + (triangle.details.direction === "long" ? dy : -dy);
+        if (fromTip < -1 || fromTip > TRIANGLE_HEIGHT + 1 || dx > TRIANGLE_HALF_WIDTH * fromTip / TRIANGLE_HEIGHT + 1) continue;
+        const distance = dx * dx + dy * dy;
+        if (distance < nearest) { hit = triangle; nearest = distance; }
+      }
+    }
+    if (hovered?.details === hit?.details && hovered?.x === hit?.x && hovered?.y === hit?.y
+        && hovered?.width === hit?.width && hovered?.height === hit?.height) return;
+    hovered = hit;
+    config.onHover?.(hit);
+  };
+  const setPointer = (next: typeof pointer) => {
+    pointer = next;
+    resolveHover();
+  };
   const setMarkers = (next: SignalMarker[]) => {
+    triangles = [];
+    if (!next.length) resolveHover();
     const counts = new Map<string, number>();
     markers = next.map(marker => {
       const key = `${marker.time}:${marker.position}`;
@@ -64,18 +116,21 @@ export function createSignalMarkerView(config: SignalMarkerViewConfig) {
   const visiblePriceRange = () => {
     let min = Infinity;
     let max = -Infinity;
+    let above = 0;
     for (const marker of markers) {
       const bar = visibleBar(marker.time);
       if (!bar) continue;
       const price = markerPrice(marker, bar);
+      if (marker.position === "above-candle") above = Math.max(above, 6 + marker.offset + TRIANGLE_HEIGHT);
       min = Math.min(min, price);
       max = Math.max(max, price);
     }
-    return Number.isFinite(min) && Number.isFinite(max) ? { min, max } : null;
+    return Number.isFinite(min) && Number.isFinite(max) ? { min, max, above } : null;
   };
   const renderer: ICustomSeriesPaneRenderer = {
     draw(target, priceConverter) {
       target.useMediaCoordinateSpace(({ context, mediaSize }) => {
+        triangles = [];
         for (const marker of markers) {
           const bar = visibleBar(marker.time);
           if (!bar || bar.x < -TRIANGLE_HALF_WIDTH || bar.x > mediaSize.width + TRIANGLE_HALF_WIDTH) continue;
@@ -91,7 +146,12 @@ export function createSignalMarkerView(config: SignalMarkerViewConfig) {
           context.lineTo(bar.x + TRIANGLE_HALF_WIDTH, baseY);
           context.closePath();
           context.fill();
+          if (marker.details) {
+            triangles.push({ details: marker.details, x: bar.x, y: (tipY + baseY) / 2,
+              width: mediaSize.width, height: mediaSize.height });
+          }
         }
+        if (pointer) resolveHover();
       });
     },
   };
@@ -117,5 +177,5 @@ export function createSignalMarkerView(config: SignalMarkerViewConfig) {
     isWhitespace: (data): data is CustomSeriesWhitespaceData<Time> => (data as SignalMarkerPoint).value === undefined,
     defaultOptions: () => ({ ...customSeriesDefaultOptions }),
   };
-  return { view, visiblePriceRange, setMarkers };
+  return { view, visiblePriceRange, setMarkers, setPointer };
 }

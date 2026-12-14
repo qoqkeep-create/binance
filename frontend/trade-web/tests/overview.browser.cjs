@@ -21,7 +21,8 @@ async function run(browser) {
     ctx.lineTo = function (x, y) { this.points?.push([x, y]); return lineTo.call(this, x, y); };
     ctx.fill = function (...args) {
       if (this.points?.length === 3 && ["#a855f7", "#385bc6"].includes(this.fillStyle)) {
-        window.triangles.push({ color: this.fillStyle, x: this.points[0][0], y: this.points[0][1] });
+        const { x, y } = this.canvas.getBoundingClientRect();
+        window.triangles.push({ color: this.fillStyle, x: x + this.points[0][0], y: y + (this.points[0][1] + this.points[1][1]) / 2 });
       }
       return fill.apply(this, args);
     };
@@ -41,6 +42,10 @@ async function run(browser) {
     if (path === "/api/market/symbols") return reply({ symbols });
     if (path === "/api/market/watchlist/defaults") return reply({ symbols, availableSymbols: symbols });
     if (path === "/api/market/tickers") return reply({ tickers: symbols.map(symbol => ({ symbol, lastPrice: 100 })) });
+    if (path === "/v1/signal/list") {
+      // No monitored records: chart detections must still reach the list.
+      return reply({ interval: url.searchParams.get("interval"), items: [] });
+    }
     if (path === "/api/market/klines") {
       const step = ({ "1m": 60, "3m": 180, "5m": 300, "15m": 900, "1h": 3600, "4h": 14400 })[url.searchParams.get("interval")] || 900;
       const last = Math.floor(Date.now() / 1000 / step) * step;
@@ -65,7 +70,11 @@ async function run(browser) {
   const legend = page.getByRole("group", { name: "主图信号" });
   const labels = await legend.boundingBox();
   const quote = await page.locator(".kline-symbol").boundingBox();
-  assert(labels.y >= quote.y + quote.height && labels.y + labels.height <= rect.y);
+  const stoch = await panel.locator(".stoch-card").boundingBox(), macd = await panel.locator(".macd-card").boundingBox();
+  assert(labels.y >= quote.y + quote.height && quote.x + quote.width <= rect.x);
+  assert(Math.abs(stoch.y - quote.y) < 2 && stoch.y === macd.y && macd.x >= stoch.x + stoch.width);
+  const plan = await page.locator(".analysis-records-overlay").boundingBox();
+  if (plan) assert(macd.x + macd.width < plan.x || plan.y >= macd.y + macd.height);
   assert.equal(await legend.locator(".chart-signal-row").count(), 2);
   await page.waitForFunction(() => window.triangles.some(b => b.color === "#385bc6"
     && window.triangles.some(p => p.color === "#a855f7" && p.x === b.x && Math.abs(p.y - b.y) > 11)));
@@ -73,6 +82,35 @@ async function run(browser) {
     await panel.getByText("正在同步…", { exact: true }).waitFor({ state: "hidden" });
     await page.screenshot({ path: process.env.SHOTS + "/chart-signals-" + settings.theme + ".png" });
   }
+  const tooltip = page.locator(".signal-tooltip");
+  const stacked = await page.evaluate(() => {
+    const blue = window.triangles.filter(t => t.color === "#385bc6").at(-1);
+    return [blue, window.triangles.findLast(t => t.color === "#a855f7" && t.x === blue.x)];
+  });
+  assert(stacked.every(mark => mark.y > rect.y + rect.height), "automatic scale keeps short triangles below the tables");
+  for (const mark of stacked) {
+    await page.mouse.move(mark.x, mark.y);
+    const isBlue = mark.color === "#385bc6";
+    const heading = isBlue ? "EMA 双线穿越" : "EMA55/144 触线";
+    await tooltip.getByText(heading, { exact: true }).waitFor({ timeout: 4000 });
+    const text = await tooltip.innerText();
+    for (const label of ["做空", "EMA21 < EMA144", ...(isBlue
+      ? ["阴线实体", "204 → 184.5", "下穿 EMA55", "下穿 EMA144"]
+      : ["实体触及 EMA55", "实体触及 EMA144", "StochRSI %K", "> 80", "MACD 水下金叉", "DIF", "> DEA"])]) {
+      assert.ok(text.includes(label), label + " not found in " + text);
+    }
+    assert.equal(await tooltip.evaluate(el => getComputedStyle(el).pointerEvents), "none");
+    const box = await tooltip.boundingBox(), stage = await page.locator(".kline-stage").boundingBox();
+    assert.ok(box.x >= stage.x && box.y >= stage.y && box.x + box.width <= stage.x + stage.width
+      && box.y + box.height <= stage.y + stage.height);
+    assert.ok(box.x + box.width < mark.x || box.x > mark.x);
+    if (process.env.SHOTS) await page.locator(".kline-stage").screenshot({
+      path: process.env.SHOTS + "/" + settings.theme + (isBlue ? "-cross.png" : "-touch.png"),
+    });
+  }
+  await page.mouse.move(stacked[0].x, stacked[0].y + 26);
+  await tooltip.waitFor({ state: "detached", timeout: 3000 });
+  console.log("Hovering stacked markers shows the matching rule, then clears off the triangle");
   const control = name => legend.getByRole("button", { name, exact: true });
   await control("隐藏EMA55/144 触线").click();
   await control("显示EMA55/144 触线").waitFor();
@@ -93,7 +131,31 @@ async function run(browser) {
   await control("恢复信号").click();
   assert.deepEqual(await redraw(), ["#385bc6", "#a855f7"]);
   console.log("Main chart auto-markers, shared candle, position, eye, removal and restore passed");
-  for (const offset of [52, 89, 142, 173]) {
+  const rail = page.locator(".signal-market-rail");
+  const mode = page.locator(".market-rail-switch button");
+  await mode.filter({ hasText: "信号" }).click();
+  await rail.locator(".signal-market-row").first().waitFor({timeout: 3000});
+  const row = rail.locator(".signal-market-row").filter({hasText: "下穿"});
+  const display = row.locator(".signal-chart-toggle");
+  const ruleSwitch = rail.locator(".signal-category").filter({hasText: "EMA55/144"}).locator(".signal-chart-toggle");
+  assert.equal(await display.getAttribute("aria-pressed"), "true");
+  await display.click();
+  assert.deepEqual(await redraw(), ["#a855f7"]);
+  assert.equal(await display.getAttribute("aria-pressed"), "false");
+  await ruleSwitch.click();
+  assert.deepEqual(await redraw(), []);
+  assert.equal(await legend.locator(".chart-signal-row").count(), 1);
+  if (process.env.SHOTS) await page.screenshot({path: process.env.SHOTS + "/rail-" + settings.theme + ".png"});
+  await display.click();
+  assert.deepEqual(await redraw(), ["#385bc6"]);
+  await ruleSwitch.click();
+  assert.deepEqual(await redraw(), ["#385bc6", "#a855f7"]);
+  await row.locator(".signal-market-watch").click();
+  await rail.getByText("仅看星标").click();
+  assert.equal(await rail.locator(".signal-market-row").count(), 1);
+  await rail.getByText("仅看星标").click();
+  console.log("List receives chart-only detections, supports row and layer controls independently of starring");
+  for (const offset of [52, 89]) {
     await page.mouse.move(rect.x + 142, rect.y + offset);
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert.equal(await panel.evaluate(el => getComputedStyle(el).opacity), "1");
@@ -118,8 +180,24 @@ async function run(browser) {
   };
   await switchTo("1h");
   assert.deepEqual(await redraw(), []);
-  await switchTo("15m");
+  assert.equal(await display.getAttribute("aria-pressed"), "false");
+  await switchTo("3m");
+  await rail.locator(".signal-market-periods button").filter({ hasText: /^3m$/ }).click();
+  await rail.locator(".interval-3m").first().waitFor({timeout: 3000});
   assert.deepEqual(await redraw(), ["#385bc6", "#a855f7"]);
+  await rail.locator(".signal-market-periods button").filter({ hasText: /^全部$/ }).click();
+  const stamps = await rail.locator("time").evaluateAll(list => list.map(item => item.dateTime));
+  assert.deepEqual(stamps, [...stamps].sort().reverse());
+  const target = row.filter({hasText: "15m"}).locator(".signal-chart-toggle");
+  assert.equal(await target.getAttribute("aria-pressed"), "false");
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/mixed-" + settings.theme + ".png" });
+  await target.click();
+  await page.locator(".timeframe.active").filter({hasText: /^15m$/i}).waitFor();
+  await page.locator(".kline-loading").waitFor({state:"hidden"});
+  assert.deepEqual(await redraw(), ["#385bc6", "#a855f7"]);
+  assert.equal(await row.filter({hasText:"3m"}).locator(".signal-chart-toggle").getAttribute("aria-pressed"), "false");
+  await mode.filter({ hasText: "行情" }).click();
+  console.log("Switching timeframes filters the main chart without losing recent rows");
   await page.locator(".market-row").filter({ hasText: "ETH" }).first().click();
   await page.locator(".market-row.selected").filter({ hasText: "ETH" }).waitFor();
   assert.equal(await toggle.getAttribute("aria-expanded"), "false");
@@ -128,6 +206,16 @@ async function run(browser) {
   assert.equal(await toggle.getAttribute("aria-expanded"), "true");
   await page.locator(".kline-loading").waitFor({ state: "hidden" });
   assert.deepEqual(await redraw(), []);
+  for (const width of [1024, 1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 850 });
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const quoteRect = await page.locator(".kline-symbol").boundingBox();
+    const a = await panel.locator(".stoch-card").boundingBox(), b = await panel.locator(".macd-card").boundingBox();
+    const planRect = await page.locator(".analysis-records-overlay").boundingBox();
+    assert(a.y === b.y && a.x >= quoteRect.x + quoteRect.width && a.x + a.width <= b.x, "studies side by side at " + width);
+    if (planRect) assert(planRect.x + planRect.width <= a.x || planRect.x >= b.x + b.width
+      || planRect.y >= b.y + b.height, "separate plan controls at " + width);
+  }
   assert.deepEqual(errors, []);
   console.log("Indicator hover, rule tooltips, single-line collapse, symbol selection and keyboard expansion passed");
 }
