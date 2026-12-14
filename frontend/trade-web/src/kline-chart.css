@@ -39,6 +39,48 @@
 .kline-change { display: inline-flex; align-items: baseline; gap: 4px; font-size: 12px; }
 .kline-change small { color: var(--muted); font-size: 10px; font-weight: 500; }
 
+.kline-studies {
+  position: absolute;
+  z-index: 4;
+  top: 30px;
+  left: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  pointer-events: none;
+}
+.chart-signals {
+  display: grid;
+  gap: 2px;
+  font: 500 12px/1 var(--font-ui);
+  color: var(--text);
+}
+.chart-signal-row, .chart-signal-restore {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 3px 1px 8px;
+  border: 1px solid color-mix(in srgb, var(--line-bright) 40%, var(--line));
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--bg-elevated) 90%, transparent);
+}
+.chart-signal-name { display: inline-flex; align-items: center; gap: 6px; flex: 1; min-width: 120px; white-space: nowrap; }
+.chart-signal-name span { font-size: 11px; }
+.chart-signal-row[data-visible="false"] .chart-signal-name { opacity: .55; }
+.chart-signals button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  color: var(--muted);
+  pointer-events: auto;
+}
+.chart-signal-row button { width: 24px; padding: 0; background: transparent; border-radius: 4px; }
+.chart-signals button:is(:hover, :focus-visible) { color: var(--text); background: var(--panel-hover); }
+.chart-signal-row button:last-child:hover { color: var(--red); }
+.chart-signals .chart-signal-restore { justify-self: start; gap: 4px; padding-inline: 7px; font: inherit; }
+
 /* Keep the quote and the collapsed plan controls on one line in a narrow desktop split. */
 @container market-chart (max-width: 640px) {
   .kline-symbol:has(.kline-price) { max-width: calc(100% - var(--kline-axis-width) - 136px); gap: 6px; }

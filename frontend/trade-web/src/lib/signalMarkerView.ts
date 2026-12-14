@@ -44,10 +44,18 @@ function markerPrice(marker: SignalMarker, bar: MarkerBar) {
 
 /** 信号三角与显示周期的实际 K 线横向对齐。 */
 export function createSignalMarkerView(config: SignalMarkerViewConfig) {
-  let markers: SignalMarker[] = [];
+  let markers: (SignalMarker & { offset: number })[] = [];
   let bars = new Map<number, MarkerBar>();
   let range: { from: number; to: number } | null = null;
-  const setMarkers = (next: SignalMarker[]) => { markers = next; };
+  const setMarkers = (next: SignalMarker[]) => {
+    const counts = new Map<string, number>();
+    markers = next.map(marker => {
+      const key = `${marker.time}:${marker.position}`;
+      const count = counts.get(key) ?? 0;
+      counts.set(key, count + 1);
+      return { ...marker, offset: count * (TRIANGLE_HEIGHT + 2) };
+    });
+  };
   const visibleBar = (time: number) => {
     const bar = bars.get(time);
     const vr = config.visibleRange?.() ?? range;
@@ -75,7 +83,8 @@ export function createSignalMarkerView(config: SignalMarkerViewConfig) {
           if (y === null) continue;
           context.fillStyle = marker.color ?? "#385BC6";
           context.beginPath();
-          const tipY = marker.position === "below-candle" ? y + 6 : marker.position === "above-candle" ? y - 6 : y;
+          const distance = 6 + marker.offset;
+          const tipY = marker.position === "below-candle" ? y + distance : marker.position === "above-candle" ? y - distance : y;
           const baseY = marker.shape === "triangle-up" ? tipY + TRIANGLE_HEIGHT : tipY - TRIANGLE_HEIGHT;
           context.moveTo(bar.x, tipY);
           context.lineTo(bar.x - TRIANGLE_HALF_WIDTH, baseY);

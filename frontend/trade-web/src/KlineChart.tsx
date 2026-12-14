@@ -28,6 +28,8 @@ import type { MacdBarPoint, MacdHistogramConfig } from "./lib/macdHistogram";
 import { createSignalMarkerView, signalMarkerPoint, type SignalMarker, type SignalMarkerPoint } from "./lib/signalMarkerView";
 import { fetchSignalWindow, signalCandleIndex, signalCandleTime, signalFocusRange } from "./lib/signalFocus";
 import StochOverview from "./StochOverview";
+import { ChartSignalLegend, useChartSignals, type ChartSignalControls } from "./ChartSignals";
+import { visibleChartSignals } from "./lib/chartSignals";
 import IndicatorSettingsPanel from "./IndicatorSettingsPanel";
 import { PaneInfoPopover, type InfoPaneKey } from "./IndicatorInfoPopover";
 import PositionToolOverlay, { type ChartLineOrientation } from "./PositionToolOverlay";
@@ -127,7 +129,7 @@ const formatCrosshairTime = (seconds: number) => {
   return `${crosshairWeekdays[d.getDay()]} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
-export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStochOverview = false, insightToggle, tradeToggle, tradeDrawer, chartOverlay, planLines = null, showTradeLevels = true, tradeContextVisible = true, tradeRevision = 0, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalInterval, focusTime, focusKey }: {
+export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStochOverview = false, insightToggle, tradeToggle, tradeDrawer, chartOverlay, planLines = null, showTradeLevels = true, tradeContextVisible = true, tradeRevision = 0, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalControls, signalInterval, focusTime, focusKey }: {
   symbol: string;
   symbolQuote?: ReactNode;
   toolbarNote?: ReactNode;
@@ -145,6 +147,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   onEditManualTakeProfit?: (row: PositionRow, price: number) => void;
   markPrice?: number;
   markers?: SignalMarker[];
+  signalControls?: ChartSignalControls;
   /** 信号触发秒时间戳（开盘／收盘均可），按当前周期精确定位。 */
   focusTime?: number;
   /** 同一条信号再次点击时更新此值，重新定位。 */
@@ -182,15 +185,18 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   const macdConfigRef = useRef<MacdHistogramConfig>({ upColor: BRAND_GREEN, downColor: "#F63C55", zeroColor: "#333B47" });
   const signalViewRef = useRef<ReturnType<typeof createSignalMarkerView> | null>(null);
   const signalSeriesRef = useRef<ISeriesApi<"Custom", Time, MarkerSeriesData> | null>(null);
-  const alignedMarkers = useMemo(() => markers
+  const layers = signalControls?.layers;
+  const { groups, collect } = useChartSignals(!!layers, symbol, selectedInterval);
+  const alignedMarkers = useMemo(() => (layers ? visibleChartSignals(groups, layers, markers) : markers)
     .filter((marker) => Number.isFinite(marker.time) && Number.isFinite(marker.price))
     .map((marker) => ({
       ...marker,
       time: signalCandleTime(marker.time, intervalSeconds[selectedInterval]),
       useDisplayWick: signalInterval !== undefined && signalInterval !== selectedInterval,
-    })), [markers, selectedInterval, signalInterval]);
+    })), [groups, layers, markers, selectedInterval, signalInterval]);
   const markersRef = useRef(alignedMarkers);
-  const targetTime = Number.isFinite(focusTime) ? focusTime! : alignedMarkers.length ? Math.max(...alignedMarkers.map((marker) => marker.time)) : null;
+  // Automatic layers never request a pan. Only explicit navigation and the verification preview can focus.
+  const targetTime = Number.isFinite(focusTime) ? focusTime! : !layers && alignedMarkers.length ? Math.max(...alignedMarkers.map((marker) => marker.time)) : null;
   const focusIdentity = targetTime === null ? null : `${symbol}:${selectedInterval}:${targetTime}:${focusKey ?? ""}`;
   const focusRequestRef = useRef({ identity: focusIdentity, symbol, interval: selectedInterval, time: targetTime });
   focusRequestRef.current = { identity: focusIdentity, symbol, interval: selectedInterval, time: targetTime };
@@ -720,6 +726,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     const config = settingsRef.current;
     const trend = trendRef.current;
     const { macd, stoch, kdj } = indicatorPanesRef.current;
+    if (symbolRef.current) collect(symbolRef.current, intervalRef.current, candles, closedThroughRef.current, tail);
     const indicators = buildChartIndicators(candles, config, trend);
     indicatorsRef.current = indicators;
     const times = indicators.times;
@@ -833,7 +840,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     }
     // 最后执行信号定位，避免上面的默认视口把目标 K 线覆盖回最新。
     revealMarkersRef.current?.();
-  }, []);
+  }, [collect]);
 
   // 每次点击只定位一次；异步请求由币种／周期世代与点击身份共同隔离。
   const markerRevealDoneRef = useRef<string | null>(null);
@@ -1558,7 +1565,10 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
           <strong>{symbol.replace(/USDT$/, "")}<span>/USDT</span></strong>
           {symbolQuote}
         </div>
-        {showStochOverview && <StochOverview settings={settings} />}
+        {(signalControls || showStochOverview) && <div className="kline-studies">
+          {signalControls && <ChartSignalLegend {...signalControls} />}
+          {showStochOverview && <StochOverview settings={settings} />}
+        </div>}
         {chartOverlay}
         {status === "loading" && <div className="kline-loading" role="status" aria-label="K 线加载中"><span className="kline-bars" aria-hidden="true"><i /><i /><i /><i /></span></div>}
         {status === "ready" && signalFocusStatus !== "idle" && <div className="chart-widget-notice" role="status">

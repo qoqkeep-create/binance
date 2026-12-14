@@ -19,7 +19,7 @@ export interface ChartIndicatorSeries {
   kdj: KdjPoint[];
 }
 
-function ema(values: Array<number | null>, length: number): Array<number | null> {
+export function ema(values: Array<number | null>, length: number): Array<number | null> {
   const result = values.map(() => null as number | null);
   let count = 0;
   let sum = 0;

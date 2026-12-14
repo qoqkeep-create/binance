@@ -1,8 +1,5 @@
 .stoch-overview {
-  position: absolute;
-  z-index: 4;
-  left: 10px;
-  top: 30px;
+  position: relative;
   width: 290px;
   pointer-events: none;
   border: 1px solid color-mix(in srgb, var(--line-bright) 40%, var(--line));

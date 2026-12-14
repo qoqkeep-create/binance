@@ -51,6 +51,7 @@ import AnalysisChartOverlay, { type PlanChartLines } from "./analysisNotes/Analy
 import { useMarketWatchlist } from "./useMarketWatchlist";
 import { isUsdtMarketSymbol } from "./lib/marketSymbol";
 import type { MarketGroups } from "./lib/marketGroups";
+import { initialSignalLayers, type SignalDisplay } from "./lib/chartSignals";
 import { SIGNAL_TYPES, signalRule, signalRowToMarker, type SignalRow } from "./lib/signals";
 import { isBitgetSite } from "./lib/siteBrand";
 
@@ -115,6 +116,10 @@ function TerminalApp() {
   }, [saveSelectedSymbol]);
   const [chartPreference, setChartPreference] = usePreference<{ interval: string }>("chart", { interval: "15m" });
   const [planLines, setPlanLines] = useState<PlanChartLines | null>(null);
+  const [signalLayers, setSignalLayers] = useState(initialSignalLayers);
+  const setSignalDisplay = useCallback((id: string, display: SignalDisplay) => {
+    setSignalLayers(previous => previous[id] === display ? previous : { ...previous, [id]: display });
+  }, []);
   const [signalTarget, setSignalTarget] = useState<{ row: SignalRow; key: number } | null>(null);
   const chartSignal = signalTarget?.row.symbol === selectedSymbol && signalTarget.row.interval === chartPreference.interval ? signalTarget : null;
   const signalMarkers = useMemo(() => chartSignal ? [signalRowToMarker(chartSignal.row)] : [], [chartSignal]);
@@ -158,6 +163,7 @@ function TerminalApp() {
   }
 
   function openSignal(row: SignalRow) {
+    setSignalDisplay(row.signal_type, "visible");
     setSelectedSymbol(row.symbol);
     setChartPreference((previous) => ({ ...previous, interval: row.interval }));
     setSignalTarget((previous) => ({ row, key: (previous?.key ?? 0) + 1 }));
@@ -484,7 +490,8 @@ function TerminalApp() {
           </>}
         </aside>
         <main className="chart-workspace" ref={wsRef}>
-          <div className="chart-underlay" inert={showAssistant || undefined}><ErrorBoundary label="K 线图表"><KlineChart symbol={selectedSymbol} symbolQuote={symbolQuote} toolbarNote={<ChartNote />} showStochOverview tradeContextVisible={activeNav === "行情"} tradeRevision={tradeRevision} markers={signalMarkers} focusTime={signalMarkers[0]?.time} focusKey={chartSignal?.key} tradeToggle={tradeToggle} tradeDrawer={tradeDrawer} planLines={planLines} chartOverlay={<AnalysisChartOverlay symbol={selectedSymbol} defaultInterval={chartPreference.interval} storageScope={user?.id} priceMap={priceMap} onPlanLinesChange={setPlanLines} />} insightToggle={!showAssistant && <button className="insight-toggle" type="button" aria-label={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} title={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} aria-pressed={showInsightPanel} onClick={() => setShowInsightPanel((show) => !show)}>{showInsightPanel ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}</button>} theme={theme} onStopPrice={handleStopPrice} onEditManualTakeProfit={handleEditManualTakeProfit} markPrice={priceMap[selectedSymbol]} /></ErrorBoundary></div>
+          <div className="chart-underlay" inert={showAssistant || undefined}><ErrorBoundary label="K 线图表"><KlineChart symbol={selectedSymbol} symbolQuote={symbolQuote} toolbarNote={<ChartNote />} showStochOverview tradeContextVisible={activeNav === "行情"} tradeRevision={tradeRevision} signalControls={{ layers: signalLayers, onChange: setSignalDisplay }}
+            markers={chartSignal && signalLayers[chartSignal.row.signal_type] === "visible" ? signalMarkers : undefined} focusTime={signalMarkers[0]?.time} focusKey={chartSignal?.key} tradeToggle={tradeToggle} tradeDrawer={tradeDrawer} planLines={planLines} chartOverlay={<AnalysisChartOverlay symbol={selectedSymbol} defaultInterval={chartPreference.interval} storageScope={user?.id} priceMap={priceMap} onPlanLinesChange={setPlanLines} />} insightToggle={!showAssistant && <button className="insight-toggle" type="button" aria-label={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} title={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} aria-pressed={showInsightPanel} onClick={() => setShowInsightPanel((show) => !show)}>{showInsightPanel ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}</button>} theme={theme} onStopPrice={handleStopPrice} onEditManualTakeProfit={handleEditManualTakeProfit} markPrice={priceMap[selectedSymbol]} /></ErrorBoundary></div>
           {selectedSymbol && showAssistant && <ErrorBoundary label="合约分析助手"><ContractAnalysisAssistant key={selectedSymbol} symbol={selectedSymbol} baseAsset={selected?.baseAsset ?? selectedSymbol.replace(/USDT$/, "")} structuresContainer={structuresContainer} returnFocusTo={assistantOpener.current} onClose={() => setShowAssistant(false)} /></ErrorBoundary>}
         </main>
         {panelVisible && <aside className="insight-panel" ref={setStructuresContainer} aria-label={showAssistant ? undefined : "盘面面板"} aria-labelledby={showAssistant ? "assistant-structures-title" : undefined}>

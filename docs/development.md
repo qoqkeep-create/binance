@@ -2,6 +2,12 @@
 
 > 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
 
+## Web 行情主图信号（2026-12-14）
+
+在 `frontend/trade-web` 运行 `npm test` 和 `npm run build`，用 Playwright 和 Chrome 执行 `node tests/overview.browser.cjs http://127.0.0.1:5173/`。设置 `THEME=light` 可校验浅色，`SHOTS` 可指定截图目录。测试模拟账号、接口、行情与 WebSocket。覆盖六周期多空、收线边界、缺口、重叠三角、重复定位、眼睛、移除和恢复、切币与切周期清空、指标面板收起和展开。
+
+本地验证通过。仓库 BTCUSDT 1h 的 2,026 根样本和三个各 300 根、另附 720 根预热的窗口与 Python 两种检测器逐条对比，时间、方向和价格一致。全样本共 13 个蓝色、66 个紫色标记。
+
 ## iOS 多账号登录（2026-12-14）
 
 在 iPhone 17 模拟器上，`TradeTool` 方案下的 `SavedLoginTests`、`ServerSwitchingTests`、`NativeIntegrationTests`、`NetworkRecoveryTests` 和 `HTTPNetworkRecoveryTests` 共 37 项通过。覆盖旧钥匙串升级、按账号续期、错误身份与过期处理、切换和交易写入互斥、旧读取取消与网络恢复。

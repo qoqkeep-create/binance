@@ -47,6 +47,24 @@ export const SIGNAL_TYPES = [
     description: "价格碰到 EMA55 或 EMA144 任一条即可，影线刚好碰线也算。收盘时，做空要求 EMA21 < EMA144、StochRSI %K > 80、MACD 水下金叉（DEA < DIF < 0）。做多要求 EMA21 > EMA144、%K < 20、MACD 水上死叉（0 < DIF < DEA）。交叉可以发生在更早的 K 线上，只要触线时仍满足上述条件。每根符合条件的 K 线只标一次。使用 StochRSI (14, 14, 3, 3) 和 MACD (12, 26, 9)。" },
 ];
 export const signalRule = (id: string) => SIGNAL_TYPES.find((type) => type.id === id) ?? SIGNAL_TYPES[0];
+
+// Use the same predicates for on-chart detection and validation of received signals.
+export function crossDirection(open: number, close: number, fast: number, mid: number, slow: number) {
+  if (fast > slow && open < Math.min(mid, slow) && close > Math.max(mid, slow)) return "long";
+  if (fast < slow && open > Math.max(mid, slow) && close < Math.min(mid, slow)) return "short";
+  return null;
+}
+
+export function touchLevel(low: number, high: number, mid: number, slow: number) {
+  return low <= mid && mid <= high ? 55 : low <= slow && slow <= high ? 144 : null;
+}
+
+export function touchDirection(fast: number, slow: number, k: number, dif: number, dea: number) {
+  if (fast > slow && k < 20 && dif > 0 && dif < dea) return "long";
+  if (fast < slow && k > 80 && dif < 0 && dif > dea) return "short";
+  return null;
+}
+
 export const SIGNAL_INTERVALS = ["15m", "1h", "4h", "1d"] as const;
 const intervalMs: Record<string, number> = { "15m": 900_000, "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000 };
 export const SIGNAL_INTERVAL_LABEL: Record<string, string> = { "15m": "15 分钟", "1h": "1 小时", "4h": "4 小时", "1d": "1 日" };
@@ -89,28 +107,19 @@ function validateRow(value: unknown, interval: string): SignalRow {
     level: row.level, price: row.price, trigger_time: row.trigger_time, score: row.score, rule_version: signalRule(row.signal_type).version,
     trigger_open_time: stamp, ohlc: { open: ohlc.open, high: ohlc.high, low: ohlc.low, close: ohlc.close },
     ema21, ema55, ema144, parameters: { emaFast: 21, emaMid: 55, emaSlow: 144 } };
-  const long = row.direction === "long";
-  if (long ? ema21 <= ema144 : ema21 >= ema144) throw invalidResponse();
   if (row.signal_type === EMA55_TOUCH_TYPE) {
     const { stoch_k, previous_dif, previous_dea, macd_dif, macd_dea } = row;
-    const level = ohlc.low <= ema55 && ema55 <= ohlc.high ? 55
-      : ohlc.low <= ema144 && ema144 <= ohlc.high ? 144 : null;
+    const level = touchLevel(ohlc.low, ohlc.high, ema55, ema144);
     if (row.level !== level
         || !finiteNumber(stoch_k) || stoch_k < 0 || stoch_k > 100
         || !finiteNumber(previous_dif) || !finiteNumber(previous_dea) || !finiteNumber(macd_dif) || !finiteNumber(macd_dea)
         || params.rsi !== 14 || params.stoch !== 14 || params.k !== 3
         || params.macdFast !== 12 || params.macdSlow !== 26 || params.macdSignal !== 9) throw invalidResponse();
-    const matches = long
-      ? stoch_k < 20 && macd_dif > 0 && macd_dif < macd_dea
-      : stoch_k > 80 && macd_dif < 0 && macd_dif > macd_dea;
-    if (!matches) throw invalidResponse();
+    if (touchDirection(ema21, ema144, stoch_k, macd_dif, macd_dea) !== row.direction) throw invalidResponse();
     return { ...result, stoch_k, previous_dif, previous_dea, macd_dif, macd_dea,
       parameters: { ...result.parameters, rsi: 14, stoch: 14, k: 3, macdFast: 12, macdSlow: 26, macdSignal: 9 } };
   }
-  const crossed = long
-    ? ohlc.open < Math.min(ema55, ema144) && ohlc.close > Math.max(ema55, ema144)
-    : ohlc.open > Math.max(ema55, ema144) && ohlc.close < Math.min(ema55, ema144);
-  if (row.level !== 144 || !crossed) throw invalidResponse();
+  if (row.level !== 144 || crossDirection(ohlc.open, ohlc.close, ema21, ema55, ema144) !== row.direction) throw invalidResponse();
   return result;
 }
 
@@ -130,14 +139,18 @@ export function readNotificationSignal(value: unknown): SignalRow | undefined {
   return validateSignalRows([row], row.interval)[0];
 }
 
+export function candleSignalMarker(type: string, direction: SignalRow["direction"], time: number, high: number, low: number): SignalMarker {
+  const style = type === EMA55_TOUCH_TYPE ? { color: EMA55_COLOR } : {};
+  return direction === "short"
+    ? { ...style, time, price: high, position: "above-candle", shape: "triangle-down" }
+    : { ...style, time, price: low, position: "below-candle", shape: "triangle-up" };
+}
+
 export function signalRowToMarker(row: SignalRow): SignalMarker {
-  const style = row.signal_type === EMA55_TOUCH_TYPE ? { color: EMA55_COLOR } : {};
   if (row.trigger_open_time !== undefined && row.ohlc) {
-    if (row.direction === "short") {
-      return { ...style, time: row.trigger_open_time / 1000, price: row.ohlc.high, position: "above-candle", shape: "triangle-down" };
-    }
-    return { ...style, time: row.trigger_open_time / 1000, price: row.ohlc.low, position: "below-candle", shape: "triangle-up" };
+    return candleSignalMarker(row.signal_type, row.direction, row.trigger_open_time / 1000, row.ohlc.high, row.ohlc.low);
   }
+  const style = row.signal_type === EMA55_TOUCH_TYPE ? { color: EMA55_COLOR } : {};
   return { ...style, time: Math.floor(row.trigger_time / 1000), price: row.price };
 }
 
