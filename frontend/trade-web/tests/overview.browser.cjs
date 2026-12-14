@@ -157,8 +157,14 @@ async function run(browser) {
     const pane = await page.locator(".kline-container canvas").first().boundingBox();
     assert(a.x === quote.x && Math.abs(a.x - pane.x - 10) < 2 && Math.abs(a.y - quote.y - quote.height - 5) < 2,
       "signals below the quote at the top left at " + width);
-    assert(a.y === b.y ? a.x + a.width <= b.x : a.x === b.x && a.y + a.height <= b.y && width < 1280,
-      "signals only wrap on narrow charts at " + width);
+    assert(a.x === b.x && a.y + a.height <= b.y, "signal titles stack vertically at " + width);
+    assert(await labels.evaluateAll(rows => rows.every(row => {
+      const style = getComputedStyle(row);
+      const icon = row.querySelector(".chart-signal-icon");
+      return style.borderWidth === "0px" && style.backgroundColor === "rgba(0, 0, 0, 0)" &&
+        parseFloat(style.fontSize) < 12 && row.scrollWidth <= row.clientWidth &&
+        icon.offsetWidth === icon.offsetHeight && parseFloat(getComputedStyle(icon).borderRadius) > 0;
+    })), "compact frameless titles with square badges at " + width);
     const table = await panel.boundingBox();
     const alignedRight = box => Math.abs(pane.x + pane.width - box.x - box.width - 10) < 3;
     assert(alignedRight(table) && Math.abs(table.y - pane.y - 8) < 2 &&
@@ -212,8 +218,37 @@ async function run(browser) {
   await tooltip.waitFor({ state: "detached", timeout: 3000 });
   console.log("Hovering stacked markers shows the matching rule, then clears off the triangle");
   const control = name => legend.getByRole("button", { name, exact: true });
+  const titles = legend.locator(".chart-signal-name");
+  const hoverRule = name => titles.filter({ hasText: name }).hover();
+  const checkTools = async row => {
+    const states = await legend.getByRole("button").evaluateAll(buttons => buttons.map(button => {
+      const { opacity, pointerEvents } = getComputedStyle(button);
+      return [Number(opacity), pointerEvents];
+    }));
+    assert.deepEqual(states, [0, 0, 1, 1].map(i => i === row ? [1, "auto"] : [0, "none"]));
+  };
+  await checkTools(null);
+  const restingBounds = await legend.boundingBox();
+  await hoverRule("EMA 双线穿越");
+  await checkTools(0);
+  await page.locator(".kline-crosshair-h").waitFor({ state: "detached", timeout: 2000 });
+  assert.deepEqual(await legend.boundingBox(), restingBounds);
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/legend-hover-" + settings.theme + ".png" });
+  await hoverRule("EMA55/144");
+  await checkTools(1);
   await control("隐藏EMA55/144 触线").click();
   await control("显示EMA55/144 触线").waitFor();
+  await page.mouse.move(0, 0);
+  await checkTools(null);
+  await page.keyboard.press("Tab");
+  await checkTools(1);
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Space");
+  await control("隐藏EMA55/144 触线").waitFor();
+  await checkTools(1);
+  await hoverRule("EMA55/144");
+  await control("隐藏EMA55/144 触线").click();
+  console.log("Only the hovered or keyboard-focused signal exposes controls without moving the labels");
   const redraw = async () => {
     await page.evaluate(() => { window.triangles = []; });
     const size = page.viewportSize();
@@ -222,10 +257,13 @@ async function run(browser) {
     return page.evaluate(() => [...new Set(window.triangles.map(t => t.color))].sort());
   };
   assert.deepEqual(await redraw(), ["#385bc6"]);
+  await hoverRule("EMA55/144");
   await control("显示EMA55/144 触线").click();
+  await hoverRule("EMA 双线穿越");
   await control("移除EMA 双线穿越").click();
   assert.equal(await legend.locator(".chart-signal-row").count(), 1);
   assert.deepEqual(await redraw(), ["#a855f7"]);
+  await hoverRule("EMA55/144");
   await control("移除EMA55/144 触线").click();
   assert.deepEqual(await redraw(), []);
   assert.equal(await legend.count(), 0);
@@ -263,6 +301,7 @@ async function run(browser) {
   await secondRule.press("Space");
   assert.deepEqual(await redraw(), ["#385bc6", "#a855f7"]);
   await checkLayout();
+  await hoverRule("EMA55/144");
   await control("隐藏EMA55/144 触线").click();
   assert.equal(await secondRule.getAttribute("aria-pressed"), "true", "hidden rules stay attached");
   assert.deepEqual(await redraw(), ["#385bc6"]);
@@ -275,6 +314,7 @@ async function run(browser) {
   await secondRule.click();
   assert.equal(await notice.innerText(), added);
   assert.deepEqual(await redraw(), ["#385bc6", "#a855f7"]);
+  await hoverRule("EMA 双线穿越");
   await control("移除EMA 双线穿越").click();
   assert.equal(await notice.innerText(), removed);
   assert.equal(await firstRule.getAttribute("aria-pressed"), "false");

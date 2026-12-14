@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChartCandlestick, CircleCheck, CircleMinus, Eye, EyeOff, Plus, X } from "lucide-react";
+import { ChartCandlestick, CircleCheck, CircleMinus, Eye, EyeOff, Plus, Triangle, X } from "lucide-react";
 import { getKlines, type Candle } from "./lib/binance";
 import { intervalSeconds, type ChartInterval } from "./lib/analysisIndicators";
 import { detectChartSignals, initialSignalLayers, signalCandleKey, visibleChartSignals, type SignalDisplay, type SignalLayers } from "./lib/chartSignals";
@@ -46,7 +46,12 @@ export function ChartSignalLegend({ layers, onChange }: ChartSignalControls) {
       const shown = layers[id] === "visible";
       const action = (shown ? "隐藏" : "显示") + name;
       return <div key={id} className="chart-signal-row" data-visible={shown}>
-        <span className="chart-signal-name"><span style={{ color }} aria-hidden="true">▲</span>{name}</span>
+        <span className="chart-signal-name">
+          <span className="chart-signal-icon" style={{ color }} aria-hidden="true">
+            <Triangle size={10} fill="currentColor" />
+          </span>
+          {name}
+        </span>
         <button type="button" aria-label={action} title={action} aria-pressed={shown}
           onClick={() => onChange(id, shown ? "hidden" : "visible")}>
           {shown ? <Eye size={14} /> : <EyeOff size={14} />}

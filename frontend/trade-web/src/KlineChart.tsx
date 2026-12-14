@@ -1110,6 +1110,10 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     // 自绘十字线：round 取整＝越过两根中轴线中点即跳下一根（库 ceil 需到中心才跳）。
     const onCrosshairMove = (event: MouseEvent) => {
       if (event.target instanceof Element && event.target.closest(".kline-click-menu")) return;
+      if (event.target instanceof Element && event.target.closest(".chart-signal-row")) {
+        if (crosshairActiveRef.current) clearCrosshair();
+        return;
+      }
       const api = chartRef.current;
       const candle = candleRef.current;
       if (!api || !candle) return;
