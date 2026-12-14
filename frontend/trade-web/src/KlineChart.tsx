@@ -1609,7 +1609,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
               </div>
               {signalControls && <ChartSignalLegend {...signalControls} />}
               {signalControls && chartRef.current && candleRef.current && user && <PriceZoneLayer
-                key={user.id} owner={user.id} interval={selectedInterval} theme={theme}
+                key={user.id} owner={user.id} symbol={symbol} interval={selectedInterval} theme={theme}
                 chart={chartRef.current} series={candleRef.current} history={status === "ready" ? signalControls.history : undefined}
               />}
             </div>

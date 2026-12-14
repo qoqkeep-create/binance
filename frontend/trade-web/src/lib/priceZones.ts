@@ -1,9 +1,10 @@
 import type { Candle } from "./binance.js";
 import { wilderAtr } from "./chartIndicators.js";
+import { bucketStart, type ChartInterval, type KnownInterval } from "./analysisIndicators.js";
 import { closedCandleRuns } from "./closedCandles.js";
 
 export const ZONE_RULE = {
-  flank: 3, atrLength: 14, halfWidth: 0.35, reaction: 0.75, expiry: 120, breakMargin: 0.5,
+  perSide: 3, flank: 3, atrLength: 14, halfWidth: 0.35, reaction: 0.75, expiry: 120, breakMargin: 0.5,
 } as const;
 
 export type ZoneSide = "support" | "resistance";
@@ -16,7 +17,23 @@ export interface PriceZone {
   lastTest: number;
 }
 
-export type ZonePair = Partial<Record<ZoneSide, PriceZone>>;
+export type ZoneLevels = Record<ZoneSide, PriceZone[]>;
+
+export const upperInterval = {
+  "1m": "3m", "3m": "5m", "5m": "15m", "15m": "1h", "30m": "1h",
+  "1h": "4h", "2h": "4h", "4h": "1d", "1d": "1w",
+} as const satisfies Record<ChartInterval, KnownInterval>;
+
+// Timestamps identify candle opens. Compare their closes, even for 3m / 5m
+// whose boundaries do not nest. Never show a forming parent candle.
+export function upperClosedAt(open: number, seconds: number, upperSeconds: number) {
+  return bucketStart(open + seconds, upperSeconds) - upperSeconds;
+}
+
+export function confirmationOnChart(confirmed: number, sourceSeconds: number, seconds: number) {
+  return (Math.ceil((confirmed + sourceSeconds) / seconds) - 1) * seconds;
+}
+
 const { flank, atrLength, halfWidth, reaction, expiry, breakMargin } = ZONE_RULE;
 
 // Use the last bar of a tied extreme. A touch also needs a close away from the
@@ -50,22 +67,25 @@ function recordTest(levels: PriceZone[], side: ZoneSide, price: number, atr: num
   }
 }
 
-function nearest(levels: PriceZone[], close: number): ZonePair {
+function nearest(levels: PriceZone[], close: number): ZoneLevels {
   const distance = (z: PriceZone) => Math.max(0, Math.abs(z.center - close) - z.radius);
   const ranked = levels.filter(z => z.confirmedAt !== null).sort((a, b) =>
     distance(a) - distance(b) || b.tests - a.tests || b.lastTest - a.lastTest);
-  const first = ranked[0];
-  if (!first) return {};
-  const result: ZonePair = { [first.side]: first };
-  const other = ranked.find(z => z.side !== first.side && Math.abs(z.center - first.center) > first.radius + z.radius);
-  if (other) result[other.side] = other;
+  const result: ZoneLevels = { support: [], resistance: [] };
+  for (const zone of ranked) {
+    const same = result[zone.side];
+    if (same.length === ZONE_RULE.perSide) continue;
+    const opposite = zone.side === "support" ? result.resistance : result.support;
+    if (opposite.some(other => Math.abs(zone.center - other.center) <= zone.radius + other.radius)) continue;
+    same.push(zone);
+  }
   return result;
 }
 
 /** Snapshots keyed by the opening timestamp of each closed bar. Moving the
  * viewport back must not reveal a later test, breakout or change of ranking. */
 export function priceZoneHistory(candles: Candle[], seconds: number, closedThrough: number) {
-  const history = new Map<number, ZonePair>();
+  const history = new Map<number, ZoneLevels>();
   for (const rows of closedCandleRuns(candles, seconds, closedThrough)) {
     const atr = wilderAtr(rows, atrLength);
     let levels: PriceZone[] = [];

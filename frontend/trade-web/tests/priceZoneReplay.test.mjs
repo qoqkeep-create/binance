@@ -15,9 +15,14 @@ let both = 0;
 for (const [index, { time }] of candles.entries()) {
   const replay = priceZoneHistory(candles.slice(0, index + 1), 3600, time);
   assert.deepEqual(full.get(time), replay.get(time), "future candles changed the snapshot at " + time);
-  const { support, resistance } = full.get(time) ?? {};
-  if (support && resistance) {
-    assert(support.center + support.radius < resistance.center - resistance.radius);
+  const { support = [], resistance = [] } = full.get(time) ?? {};
+  for (const list of [support, resistance]) {
+    assert(list.length <= 3);
+    const distance = z => Math.max(0, Math.abs(z.center - candles[index].close) - z.radius);
+    assert(list.every((z, i) => z.tests >= 2 && z.lastTest <= time && (!i || distance(list[i - 1]) <= distance(z))));
+  }
+  if (support.length && resistance.length) {
+    assert(support.every(s => resistance.every(r => s.center + s.radius < r.center - r.radius)));
     both++;
   }
 }

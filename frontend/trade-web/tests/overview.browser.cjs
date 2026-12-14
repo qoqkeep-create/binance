@@ -70,6 +70,7 @@ async function run(browser) {
   const symbols = ["BTCUSDT", "ETHUSDT"];
   const errors = [];
   const commands = [];
+  let manyZones = false;
   let version = 1, settings = { selectedSymbol: symbols[0], theme: process.env.THEME || "dark" };
   page.on("pageerror", error => errors.push(error.message));
   await page.addInitScript(user => {
@@ -80,12 +81,12 @@ async function run(browser) {
     const { beginPath, moveTo, lineTo, fill, fillRect, fillText } = ctx;
     window.zoneTags = [];
     ctx.fillText = function (label, ...args) {
-      if (/^(支撑|压力) [0-9]/.test(label)) window.zoneTags.push(label);
+      if (/^\d+[mhdw] (支撑|压力) [0-9]/.test(label)) window.zoneTags.push(label);
       return fillText.call(this, label, ...args);
     };
     window.bands = [];
     ctx.fillRect = function (x, y, w, h) {
-      if (/^rgba.*0\.11\)$/.test(this.fillStyle) && h > 0 && w > 0) {
+      if (/^rgba.*0\.(11|22)\)$/.test(this.fillStyle) && h > 0 && w > 0) {
         window.bands.push({ x, y, w, h, color: this.fillStyle });
       }
       return fillRect.call(this, x, y, w, h);
@@ -131,11 +132,20 @@ async function run(browser) {
       return reply({ interval: url.searchParams.get("interval"), items: [] });
     }
     if (path === "/api/market/klines") {
-      const step = ({ "1m": 60, "3m": 180, "5m": 300, "15m": 900, "1h": 3600, "4h": 14400 })[url.searchParams.get("interval")] || 900;
-      const last = Math.floor(Date.now() / 1000 / step) * step;
+      const tf = url.searchParams.get("interval");
+      const step = ({ "1m": 60, "3m": 180, "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400, "1w": 604800 })[tf];
+      const offset = tf === "1w" ? 4 * 86400 : 0;
+      const last = Math.floor((Date.now() / 1000 - offset) / step) * step + offset;
       const flat = url.searchParams.get("symbol") === "ETHUSDT" || step === 3600;
       if (url.searchParams.has("beforeOpenTime")) return reply({ items: [] });
       return reply({ items: Array.from({ length: 300 }, (_, i) => {
+        if (manyZones) {
+          const test = (i - 190) / 12;
+          const d = [16, 16, 12, 12, 8, 8, 4, 4][test];
+          const delta = d ? d + (["5m", "1h", "1d"].includes(tf) ? .5 : 0) : 1;
+          return { openTime: (last - (299 - i) * step) * 1000, openPrice: 200, closePrice: 200 + Math.sin(i) * .5,
+            lowPrice: 200 - delta, highPrice: 200 + delta, volume: 12 };
+        }
         if (step === 300) {
           // Three distinct tests on each side, preceded by a flat history.
           const wave = j => 200 + 6 * Math.sin(Math.max(0, j - 223) * Math.PI / 12);
@@ -471,7 +481,7 @@ async function run(browser) {
   await page.waitForFunction(() => new Set(window.bands.map(b => b.color)).size >= 2, undefined, { timeout: 3000 });
   const bands = await page.evaluate(() => window.bands.slice(-2));
   assert(bands[0].x > bands[1].x && bands[1].x > 0 && bands[0].y > bands[1].y, "bands start at their respective confirmations");
-  assert((await page.evaluate(() => window.zoneTags)).includes("支撑 193.20"), "price tag in empty right margin");
+  assert((await page.evaluate(() => window.zoneTags)).includes("5m 支撑 193.20 · 3次"), "price tag in empty right margin");
   await checkLayout();
   if (process.env.SHOTS) await page.locator(".kline-stage").screenshot({ path: process.env.SHOTS + "/zones-" + settings.theme + ".png" });
   await info.click();
@@ -503,13 +513,58 @@ async function run(browser) {
   await page.mouse.down();
   await page.mouse.move(box.x + box.width - 40, y, { steps: 12 });
   await page.mouse.up();
-  await zones.getByText(/待确认/).waitFor({ timeout: 3000 });
+  await zones.locator('.zone-row[data-layer="current"]').getByText(/待确认/).waitFor({ timeout: 3000 });
   const auto = page.locator(".view-mode");
   if (await auto.getAttribute("aria-pressed") === "true") await auto.click();
   await auto.click();
   await zones.getByText("压力 206.80").waitFor({ timeout: 3000 });
   await switchTo("1h");
   assert.match(await info.innerText(), /待确认/);
+  manyZones = true;
+  for (const [tf, upper] of [["3m","5m"], ["5m","15m"], ["15m","1h"], ["1h","4h"], ["4h","1d"], ["1d","1w"]]) {
+    await page.evaluate(() => { window.bands = []; window.zoneTags = []; });
+    await switchTo(tf);
+    await page.waitForFunction(() => document.querySelectorAll(".zone-row small").length === 4, undefined, { timeout: 5000 });
+    assert.deepEqual(await zones.locator(".zone-row b").allTextContents(), [tf, upper]);
+    assert.deepEqual(await zones.locator(".zone-row small").allTextContents(), ["+2", "+2", "+2", "+2"]);
+    await page.waitForFunction(() => window.bands.slice(-12).filter(b => b.color.endsWith("0.22)")).length === 6,
+      undefined, { timeout: 3000 });
+    const fills = await page.evaluate(() => window.bands.slice(-12).map(b => b.color));
+    assert.equal(fills.filter(c => c.endsWith("0.11)")).length, 6);
+    const tags = await page.evaluate(() => window.zoneTags.slice(-12));
+    assert.equal(new Set(tags).size, 12, "all twelve right labels fit in the wide chart");
+    assert(tags.some(t => t.startsWith(tf + " ")) && tags.some(t => t.startsWith(upper + " ")));
+    assert(tags.every(t => t.endsWith(" · 2次")), "independent right side test counts");
+    if (tf === "15m" && process.env.SHOTS) await page.locator(".kline-stage").screenshot({ path: process.env.SHOTS + "/multi-" + settings.theme + ".png" });
+    await info.click();
+    const modal = page.getByRole("dialog", { name: "支撑与压力 · " + tf });
+    assert.equal(await modal.getByText("2 次确认", { exact: true }).count(), 12);
+    for (const group of await modal.locator(".zone-levels").all()) {
+      assert.deepEqual(await group.locator("dt").allTextContents(), ["支撑 1", "支撑 2", "支撑 3", "压力 1", "压力 2", "压力 3"]);
+    }
+    if (tf === "15m" && process.env.SHOTS) await modal.screenshot({ path: process.env.SHOTS + "/multi-rules-" + settings.theme + ".png" });
+    await page.keyboard.press("Escape");
+    if (tf === "15m") {
+      await page.setViewportSize({ width: 930, height: 850 });
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      await checkLayout();
+      assert(await zones.evaluate(el => el.scrollWidth <= el.clientWidth), "two periods fit in the narrow chart");
+      await page.setViewportSize({ width: 1920, height: 850 });
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      // Earliest test in the fixture confirms on candle 205. Pan past it
+      // on the short chart while the parent has moved back only ~35 bars.
+      await page.mouse.move(box.x + 40, y);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width - 40, y, { steps: 16 });
+      await page.mouse.up();
+      await zones.locator('[data-layer="current"]').getByText(/待确认/).waitFor({ timeout: 3000 });
+      assert.match(await zones.locator('[data-layer="upper"]').innerText(), /支撑/);
+      if (await auto.getAttribute("aria-pressed") === "true") await auto.click();
+      await auto.click();
+      await page.waitForFunction(() => document.querySelectorAll(".zone-row small").length === 4);
+    }
+  }
+  console.log("All six chart intervals and their next higher periods show three zones per side with separate opacity and counts");
   console.log("Support and resistance bands, viewport history, visibility, details and interval isolation passed");
   assert.deepEqual(errors, []);
   console.log("Indicator hover, rule tooltips, single-line collapse, symbol selection and keyboard expansion passed");
