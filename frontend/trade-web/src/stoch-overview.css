@@ -1,25 +1,18 @@
 .stoch-overview {
   position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-  flex: 0 1 560px;
-  min-width: 0;
-  gap: 6px;
+  width: 290px;
   pointer-events: none;
-  color: var(--text);
-  font: 12px var(--font-ui);
-}
-.stoch-card, .macd-card, .stoch-overview[data-collapsed="true"] {
   border: 1px solid color-mix(in srgb, var(--line-bright) 40%, var(--line));
   border-radius: 7px;
   background: color-mix(in srgb, var(--bg-elevated) 92%, transparent);
+  color: var(--text);
+  font: 12px var(--font-ui);
 }
-.stoch-card > table { height: calc(100% - 29px); }
 .stoch-heading, .macd-heading {
   display: flex;
   align-items: center;
   gap: 3px;
-  min-height: 29px;
+  min-height: 33px;
   padding-inline: 8px;
   border-bottom: 1px solid var(--line);
   white-space: nowrap;
@@ -66,10 +59,10 @@
 }
 .stoch-overview [role="tooltip"] p { margin: 5px 0 0; color: var(--muted); }
 .stoch-heading button:is(:hover, :focus) + [role="tooltip"] { display: block; }
-.macd-heading { padding-right: 36px; }
+.stoch-heading { padding-right: 36px; }
 .overview-toggle {
   position: absolute;
-  top: 2px;
+  top: 3px;
   right: 3px;
   display: flex;
   align-items: center;
@@ -82,7 +75,7 @@
   pointer-events: auto;
 }
 .overview-toggle:hover, .overview-toggle:focus-visible { background: var(--panel-hover); color: var(--text); }
-.stoch-overview[data-collapsed="true"] { display: block; flex: none; }
+.stoch-overview[data-collapsed="true"] { width: max-content; }
 .stoch-overview[data-collapsed="true"] .overview-toggle {
   position: static;
   width: auto;
@@ -95,45 +88,11 @@
 }
 .kline-stage.is-drawing :is(.stoch-heading, .macd-heading) > button { pointer-events: none; }
 
-
+.macd-heading { min-height: 29px; border-top: 1px solid var(--line); color: var(--text); }
 .macd-overview td { font-size: 11px; white-space: nowrap; }
 .macd-overview [data-tone="flat"] { color: var(--muted); }
 .macd-overview [data-tone="secondary"] { color: var(--action-bg); font-weight: 400; }
-.stoch-overview #macd-rules { left: auto; right: 0; width: 314px; }
+.stoch-overview #macd-rules { top: 126px; width: 314px; }
 .stoch-overview:has(.macd-heading button:is(:hover, :focus)) #macd-rules { display: block; }
 #macd-rules table { margin-top: 5px; font-size: 11px; text-align: right; }
 #macd-rules th:first-child { text-align: left; }
-
-@container market-chart (max-width: 1030px) {
-  .stoch-overview { font-size: 11px; gap: 4px; }
-  .stoch-overview table { font-size: 11px; }
-  .stoch-overview th:first-child { width: 28px; }
-  .stoch-heading, .macd-heading { padding-left: 5px; gap: 2px; }
-  .stoch-heading { padding-right: 5px; }
-  .macd-overview td { font-size: 10px; }
-}
-/* Flip the tables so both studies still fit beside the quote in a split desktop window. */
-@container market-chart (max-width: 735px) {
-  .stoch-overview { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); flex-basis: 390px; }
-  .stoch-heading, .macd-heading { min-height: 42px; flex-wrap: wrap; align-content: center; }
-  .stoch-heading > span, .macd-heading > span { flex-basis: 100%; margin-left: 0; font-size: 10px; }
-  .stoch-card > table, .macd-card > table {
-    display: grid;
-    height: auto;
-    grid-auto-flow: column;
-    grid-template-rows: repeat(6, 18px);
-    grid-template-columns: 28px 1fr 1fr;
-    align-items: center;
-    padding: 2px 1px;
-  }
-  .macd-card > table { grid-template-columns: 26px minmax(0, 1fr) 43px 43px; }
-  .stoch-overview :is(.stoch-card, .macd-card) > table :is(thead, tbody, tr) { display: contents; }
-  .stoch-overview :is(.stoch-card, .macd-card) > table :is(th, td) {
-    width: auto;
-    line-height: 18px;
-    font-size: 10px;
-    white-space: nowrap;
-  }
-  .stoch-overview [role="tooltip"], .stoch-overview #macd-rules { top: 42px; }
-  .stoch-overview #stoch-rules { width: min(264px, 100%); }
-}

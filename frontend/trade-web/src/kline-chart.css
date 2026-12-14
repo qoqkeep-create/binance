@@ -41,22 +41,24 @@
   top: 8px;
   left: 10px;
   right: calc(var(--kline-axis-width) + 276px);
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
   pointer-events: none;
 }
 .kline-instrument {
-  display: grid;
-  justify-items: start;
-  gap: 5px;
-  min-width: 185px;
-  max-width: 270px;
-  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.kline-instrument .kline-symbol { min-width: 0; }
+.kline-studies > .stoch-overview {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
 }
 .chart-signals {
-  display: grid;
-  gap: 2px;
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 5px;
   font: 500 12px/1 var(--font-ui);
   color: var(--text);
 }
@@ -69,7 +71,7 @@
   border-radius: 6px;
   background: color-mix(in srgb, var(--bg-elevated) 90%, transparent);
 }
-.chart-signal-name { display: inline-flex; align-items: center; gap: 6px; flex: 1; min-width: 120px; white-space: nowrap; }
+.chart-signal-name { display: inline-flex; align-items: center; gap: 5px; margin-right: 4px; white-space: nowrap; }
 .chart-signal-name span { font-size: 11px; }
 .chart-signal-row[data-visible="false"] .chart-signal-name { opacity: .55; }
 .chart-signals button {
@@ -83,43 +85,32 @@
 .chart-signal-row button { width: 24px; padding: 0; background: transparent; border-radius: 4px; }
 .chart-signals button:is(:hover, :focus-visible) { color: var(--text); background: var(--panel-hover); }
 .chart-signal-row button:last-child:hover { color: var(--red); }
-.chart-signals .chart-signal-restore { justify-self: start; gap: 4px; padding-inline: 7px; font: inherit; }
+.chart-signals .chart-signal-restore { gap: 4px; padding-inline: 7px; font: inherit; white-space: nowrap; }
 
-/* Reserve the right edge for the scale and the trade-plan controls. */
-@container market-chart (max-width: 1170px) {
+/* Keep the two rule titles together beside the quote. Reserve room for the plan buttons. */
+@container market-chart (max-width: 970px) {
   .kline-studies { right: calc(var(--kline-axis-width) + 128px); }
-  .kline-instrument { max-width: 226px; }
   .analysis-records-overlay:not(:has([aria-expanded="true"])) { width: auto; }
   .analysis-records-overlay:not(:has([aria-expanded="true"])) .analysis-records-overlay-title { display: none; }
   .analysis-records-overlay:not(:has([aria-expanded="true"])) .analysis-records-overlay-bar { padding: 2px 4px; }
+  .analysis-records-overlay:has([aria-expanded="true"]) { top: 54px; }
 }
-@container market-chart (max-width: 960px) {
-  .kline-studies { gap: 6px; }
-  .kline-instrument { max-width: 190px; }
+@container market-chart (max-width: 820px) {
+  .kline-instrument { gap: 6px; }
   .kline-symbol { column-gap: 5px; font-size: 12px; }
   .kline-change { font-size: 11px; }
+  .chart-signal-row { padding-inline: 5px 2px; gap: 0; font-size: 11px; }
+  .chart-signal-name { margin-right: 2px; gap: 3px; }
+  .chart-signal-row button { width: 20px; }
 }
-@container market-chart (max-width: 875px) {
+@container market-chart (max-width: 735px) {
   .kline-studies { right: calc(var(--kline-axis-width) + 10px); }
-  .kline-studies:has(.stoch-overview[data-collapsed="false"]) ~ .analysis-records-overlay { top: 130px; }
+  .analysis-records-overlay:not(:has([aria-expanded="true"])) { top: 58px; }
 }
-@container market-chart (min-width: 520px) and (max-width: 735px) {
-  .kline-studies:has(.stoch-overview[data-collapsed="false"]) ~ .analysis-records-overlay:not(:has([aria-expanded="true"])) {
-    right: auto;
-    left: 10px;
-    top: 126px;
-  }
-  .kline-instrument { min-width: 158px; max-width: 165px; }
-  .chart-signal-name { min-width: 104px; gap: 3px; }
-  .chart-signal-row { padding-inline: 4px 2px; gap: 0; font-size: 11px; }
-  .kline-studies:has(.stoch-overview[data-collapsed="true"]) { gap: 3px; }
-}
-@container market-chart (max-width: 519px) {
-  .kline-studies { flex-wrap: wrap; }
-  .kline-studies .stoch-overview[data-collapsed="false"] { flex-basis: 100%; }
-  .kline-studies:has(.stoch-overview[data-collapsed="false"]) ~ .analysis-records-overlay { top: 8px; }
-  .kline-instrument { max-width: calc(100% - 120px); }
-  .kline-studies:has(.stoch-overview[data-collapsed="true"]) { right: calc(var(--kline-axis-width) + 128px); }
+@container market-chart (max-width: 505px) {
+  .kline-instrument { flex-wrap: wrap; }
+  .analysis-records-overlay:not(:has([aria-expanded="true"])) { top: 8px; }
+  .kline-symbol { flex-basis: 100%; padding-right: 115px; }
 }
 .indicator-master {
   position: relative;

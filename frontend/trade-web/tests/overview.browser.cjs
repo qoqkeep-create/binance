@@ -68,14 +68,27 @@ async function run(browser) {
   await page.locator(".market-row.selected").filter({ hasText: "BTC" }).waitFor();
   const rect = await panel.boundingBox();
   const legend = page.getByRole("group", { name: "主图信号" });
-  const labels = await legend.boundingBox();
-  const quote = await page.locator(".kline-symbol").boundingBox();
-  const stoch = await panel.locator(".stoch-card").boundingBox(), macd = await panel.locator(".macd-card").boundingBox();
-  assert(labels.y >= quote.y + quote.height && quote.x + quote.width <= rect.x);
-  assert(Math.abs(stoch.y - quote.y) < 2 && stoch.y === macd.y && macd.x >= stoch.x + stoch.width);
-  const plan = await page.locator(".analysis-records-overlay").boundingBox();
-  if (plan) assert(macd.x + macd.width < plan.x || plan.y >= macd.y + macd.height);
-  assert.equal(await legend.locator(".chart-signal-row").count(), 2);
+  const checkLayout = async () => {
+    const width = page.viewportSize().width;
+    const quote = await page.locator(".kline-symbol").boundingBox();
+    const labels = legend.locator(".chart-signal-row");
+    assert.equal(await labels.count(), 2);
+    const a = await labels.first().boundingBox(), b = await labels.last().boundingBox();
+    assert(quote.x + quote.width <= a.x && a.x + a.width <= b.x && a.y === b.y,
+      "both signal titles on the right of the quote at " + width);
+    assert(Math.abs(quote.y + quote.height / 2 - a.y - a.height / 2) <= 1, "title row alignment at " + width);
+    const table = await panel.boundingBox();
+    assert(table.x === quote.x && table.y >= Math.max(a.y + a.height, quote.y + quote.height),
+      "indicator table below quote and titles at " + width);
+    const stoch = await panel.locator(".stoch-heading").boundingBox(), macd = await panel.locator(".macd-heading").boundingBox();
+    assert(macd.x === stoch.x && macd.y >= stoch.y + stoch.height, "MACD below StochRSI at " + width);
+    const plan = await page.locator(".analysis-records-overlay").boundingBox();
+    if (plan) {
+      for (const box of [b, table]) assert(box.x + box.width <= plan.x || plan.y >= box.y + box.height
+        || plan.y + plan.height <= box.y, "separate plan controls at " + width);
+    }
+  };
+  await checkLayout();
   await page.waitForFunction(() => window.triangles.some(b => b.color === "#385bc6"
     && window.triangles.some(p => p.color === "#a855f7" && p.x === b.x && Math.abs(p.y - b.y) > 11)));
   if (process.env.SHOTS) {
@@ -87,7 +100,8 @@ async function run(browser) {
     const blue = window.triangles.filter(t => t.color === "#385bc6").at(-1);
     return [blue, window.triangles.findLast(t => t.color === "#a855f7" && t.x === blue.x)];
   });
-  assert(stacked.every(mark => mark.y > rect.y + rect.height), "automatic scale keeps short triangles below the tables");
+  assert(stacked.every(mark => mark.x > rect.x + rect.width || mark.y > rect.y + rect.height),
+    "visible triangles clear the left indicator panel");
   for (const mark of stacked) {
     await page.mouse.move(mark.x, mark.y);
     const isBlue = mark.color === "#385bc6";
@@ -155,7 +169,7 @@ async function run(browser) {
   assert.equal(await rail.locator(".signal-market-row").count(), 1);
   await rail.getByText("仅看星标").click();
   console.log("List receives chart-only detections, supports row and layer controls independently of starring");
-  for (const offset of [52, 89]) {
+  for (const offset of [52, 89, 142, 173]) {
     await page.mouse.move(rect.x + 142, rect.y + offset);
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert.equal(await panel.evaluate(el => getComputedStyle(el).opacity), "1");
@@ -206,15 +220,10 @@ async function run(browser) {
   assert.equal(await toggle.getAttribute("aria-expanded"), "true");
   await page.locator(".kline-loading").waitFor({ state: "hidden" });
   assert.deepEqual(await redraw(), []);
-  for (const width of [1024, 1280, 1440, 1920]) {
+  for (const width of [1024, 1100, 1280, 1366, 1440, 1500, 1600, 1920]) {
     await page.setViewportSize({ width, height: 850 });
     await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-    const quoteRect = await page.locator(".kline-symbol").boundingBox();
-    const a = await panel.locator(".stoch-card").boundingBox(), b = await panel.locator(".macd-card").boundingBox();
-    const planRect = await page.locator(".analysis-records-overlay").boundingBox();
-    assert(a.y === b.y && a.x >= quoteRect.x + quoteRect.width && a.x + a.width <= b.x, "studies side by side at " + width);
-    if (planRect) assert(planRect.x + planRect.width <= a.x || planRect.x >= b.x + b.width
-      || planRect.y >= b.y + b.height, "separate plan controls at " + width);
+    await checkLayout();
   }
   assert.deepEqual(errors, []);
   console.log("Indicator hover, rule tooltips, single-line collapse, symbol selection and keyboard expansion passed");
