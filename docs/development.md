@@ -18,6 +18,8 @@
 
 ## Web 账号切换和交易对保持（2026-12-14）
 
+`tests/accountSwitch.browser.cjs` 增加账户页底部入口回归。Chrome 和 WebKit 均以模拟接口通过新增登录、邮箱注册、失败留在原账号、切换、移除当前和其他登录、右上角同步、余额读取失败、键盘焦点、深浅主题和窄屏布局检查。附加参数 `--account-page-only` 可单测新入口。
+
 关闭 dotenv、禁用外部网络，使用 SQLite、LocMem 和交易所替身。共享模式运行 `manage.py test web users mobile.tests api_bindings --noinput` 共 136 项通过。覆盖登录、注册开关、刷新凭证轮换与退出、错误身份、密码变更、旧会话迁移和多账号隔离。迁移漂移检查通过。
 
 Web 执行 `npm test` 和 `npm run build` 通过。新增浏览器回归在可加载 Playwright 的 Node 环境中运行 `node tests/accountSwitch.browser.cjs http://127.0.0.1:5173/`，目标为本地 Web 开发入口，拦截全部业务接口和 WebSocket。原版可复现选中 SOL 后，收起侧栏导致设置冲突并跳至 ETH 或 ZEC。修复后两种冲突及延迟保存回执均保持 SOL。

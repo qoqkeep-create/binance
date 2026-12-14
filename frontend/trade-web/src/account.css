@@ -122,3 +122,66 @@
 .saved-confirm > div { justify-content: flex-end; gap: 7px; margin-top: 8px; }
 .saved-confirm button { font-size: 11px; padding: 5px 10px; border-radius: 4px; color: var(--text); background: var(--panel-hover); }
 .saved-accounts button:focus-visible { outline-offset: -1px; }
+
+.pg-card.saved-card {
+  --account-active: #2cc9ac;
+  margin: 0;
+  padding: 14px 17px;
+  container-type: inline-size;
+}
+:root[data-theme="light"] .saved-card { --account-active: #06735d; }
+.saved-card .saved-heading { margin: 0; }
+.saved-card .saved-heading strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font: 600 15px/1.4 var(--font-ui);
+}
+.saved-card .saved-heading strong svg { color: var(--muted); }
+.saved-card .saved-heading small {
+  margin: 0;
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: var(--panel-hover);
+  color: var(--muted);
+  font-size: 11px;
+}
+.saved-card .saved-add, .saved-card .saved-action, .saved-card .saved-active {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  font: 500 12px/1.4 var(--font-ui);
+}
+.saved-card .saved-add {
+  color: var(--account-active);
+  border: 1px solid color-mix(in srgb, currentColor 40%, var(--line));
+  border-radius: 6px;
+  padding: 7px 12px;
+}
+.saved-card .saved-add:hover { background: color-mix(in srgb, var(--account-active) 8%, transparent); }
+.saved-card .saved-list { max-height: min(225px, 42dvh); }
+.saved-card .saved-row { gap: 10px; border-radius: 6px; padding: 4px 7px 4px 9px; }
+.saved-card .saved-switch { gap: 10px; padding: 5px 0; }
+.saved-card .saved-switch:disabled { cursor: default; }
+.saved-card .account-avatar { width: 30px; height: 30px; border-radius: 6px; font-size: 13px; }
+.saved-card .is-current .account-avatar { background: color-mix(in srgb, var(--account-active) 12%, transparent); border: 0; }
+.saved-card .saved-identity { font-size: 13px; font-weight: 500; }
+.saved-card .saved-identity small { color: var(--muted); font-size: 12px; font-weight: 400; margin-left: 12px; }
+.saved-card .saved-action { color: var(--text); }
+.saved-card .saved-active, .saved-card .is-current .account-avatar, .saved-card .saved-switch:hover .saved-action { color: var(--account-active); }
+.saved-card .saved-remove { width: 34px; height: 34px; flex: none; }
+.saved-card .saved-confirm, .saved-card .saved-confirm button, .saved-card .account-profile-error { font-size: 12px; }
+.saved-card .saved-confirm button { padding: 7px 12px; }
+.saved-card .account-profile-error { margin: 0; }
+@container (max-width: 480px) {
+  .saved-card .saved-identity { white-space: normal; overflow-wrap: anywhere; }
+  .saved-card .saved-identity small { display: block; margin: 3px 0 0; }
+  .saved-card .saved-switch, .saved-card .saved-row { gap: 6px; }
+  .saved-card .saved-row { padding-inline: 6px 2px; }
+  .saved-card .saved-add { padding-inline: 8px; }
+}
+@container (max-width: 350px) {
+  .saved-card .account-avatar, .saved-card .saved-action svg, .saved-card .saved-active svg { display: none; }
+}

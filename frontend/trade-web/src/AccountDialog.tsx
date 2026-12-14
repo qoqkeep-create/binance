@@ -64,6 +64,14 @@ export function AccountControl() {
   </>;
 }
 
+export function AccountSwitcherCard() {
+  const [opener, setOpener] = useState<HTMLButtonElement | null>(null);
+  return <>
+    <SavedAccountList card onAdd={setOpener} />
+    {opener && <AccountDialog initialMode="login" onClose={() => setOpener(null)} returnFocusTo={opener} />}
+  </>;
+}
+
 export default function AccountDialog({ initialMode, onClose, returnFocusTo, presentation = "modal" }: { initialMode: DialogMode; onClose: () => void; returnFocusTo: HTMLElement | null; presentation?: "modal" | "page" }) {
   const { login, register, authPending, error: sessionError } = useAccount();
   const [mode, setMode] = useState(initialMode);

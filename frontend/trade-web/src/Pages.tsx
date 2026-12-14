@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { useAccount } from "./AccountProvider";
+import { AccountSwitcherCard } from "./AccountDialog";
 import { ApiBindingCard } from "./ApiBindingCard";
 import { AccountRow, StopLossDialog, StrategyDialog, type StrategyRow } from "./AccountDialogs";
 import { CapitalSweepDialog } from "./CapitalSweepDialog";
@@ -223,5 +224,6 @@ export function AccountPage({ focus }: {
       <StrategyDialog open={strategyDialogOpen} onClose={() => setStrategyDialogOpen(false)} onChanged={() => void load(false)} />
       {capitalOpen && user && api?.status === 1 && profile?.position_mode !== "lead" && <CapitalSweepDialog key={`${user.id}:${api.api_key_masked}:${api.alias}`} scope={`${user.id}:ordinary:${api.api_key_masked}:${api.alias}`} onClose={() => setCapitalOpen(false)} onUpdated={() => void load(false)} />}
     </>}
+    <AccountSwitcherCard />
   </div>;
 }
