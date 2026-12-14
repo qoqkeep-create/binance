@@ -96,8 +96,16 @@ final class APIReadRecovery {
     }
 
     private func resetReadSessions() {
-        for session in readSessions.values { session.invalidateAndCancel() }
+        let previous = readSessions
         readSessions = [:]
+        guard !previous.isEmpty else { return }
+        // A cancelled Task may still be entering URLSession.data(for:).
+        // Invalidating its session first raises an Objective-C exception.
+        let pending = Array(reads.values)
+        Task {
+            for read in pending { _ = await read.result }
+            for session in previous.values { session.invalidateAndCancel() }
+        }
     }
 
     private func readSession(for original: URLSession) -> URLSession {
@@ -120,7 +128,10 @@ final class APIReadRecovery {
             let requestGeneration = generation
             let id = UUID()
             let transport = readSession(for: session)
-            let read = Task { try await transport.data(for: request, delegate: delegate) }
+            let read = Task {
+                try Task.checkCancellation()
+                return try await transport.data(for: request, delegate: delegate)
+            }
             reads[id] = read
             do {
                 let result = try await withTaskCancellationHandler {

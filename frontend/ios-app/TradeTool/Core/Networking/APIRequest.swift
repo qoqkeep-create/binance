@@ -25,6 +25,7 @@ struct APIRequest<Response: Decodable> {
     let timeoutInterval: TimeInterval
     let diagnostics: RequestDiagnostics?
     let invalidatesSessionOnUnauthorized: Bool
+    var handlesCookies = true
 
     init(
         path: String,
@@ -105,6 +106,7 @@ struct APIRequest<Response: Decodable> {
         )
         request.httpMethod = method.rawValue
         request.httpBody = body
+        request.httpShouldHandleCookies = handlesCookies
 
         for (field, value) in headers {
             request.setValue(value, forHTTPHeaderField: field)

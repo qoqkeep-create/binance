@@ -4126,6 +4126,29 @@ final class SavedLoginTests: XCTestCase {
         let next = KeychainAuthSessionStore(service: namespace)
         XCTAssertEqual(try next.users(), [added.user, old.user])
         XCTAssertEqual(try next.load(), added)
+        XCTAssertEqual(try next.legacyUserID(), old.user.id)
+        try next.remove(userID: old.user.id)
+        XCTAssertNil(try next.legacyUserID())
+        XCTAssertEqual(try next.load(), added)
+    }
+
+    func testDetachingNativePushDoesNotLogOutOtherSavedUsers() async throws {
+        let namespace = "account-detach-tests.\(UUID().uuidString)"
+        let store = KeychainAuthSessionStore(service: namespace)
+        defer { try? KeychainAuthSessionStore(service: namespace).delete() }
+        let a = session("1")
+        try store.save(a)
+        let native = DetachLoginClient(path: "/api/auth/logout", handlesCookies: false)
+        let scoped = DetachLoginClient(path: "/api/web/auth/1/logout", handlesCookies: true)
+        let service = APIAuthenticationService(apiClient: native, sessionStore: store, accountClient: scoped)
+        await service.detachInstallation()
+        XCTAssertEqual(try store.load(), a)
+        try await service.remove(userID: a.user.id)
+        XCTAssertNil(try KeychainAuthSessionStore(service: namespace).load())
+        let nativeCalls = await native.calls
+        let scopedCalls = await scoped.calls
+        XCTAssertEqual(nativeCalls, 2)
+        XCTAssertEqual(scopedCalls, 1)
     }
 
     func testSwitchRetiresOldReaderAndRemovesOnlySelectedLogin() throws {
@@ -4193,6 +4216,23 @@ final class SavedLoginTests: XCTestCase {
         do { _ = try await store.send("/fixture"); XCTFail() } catch {}
         store.endAccountChange()
         XCTAssertTrue(store.beginAccountChange())
+    }
+}
+
+private actor DetachLoginClient: APIClient {
+    let path: String
+    let handlesCookies: Bool
+    private(set) var calls = 0
+    init(path: String, handlesCookies: Bool) {
+        self.path = path
+        self.handlesCookies = handlesCookies
+    }
+    func send<Response>(_ request: APIRequest<Response>) async throws -> Response where Response: Decodable {
+        calls += 1
+        XCTAssertEqual(request.path, path)
+        let url = try XCTUnwrap(URL(string: "https://login.example.invalid/"))
+        XCTAssertEqual(try request.makeURLRequest(baseURL: url).httpShouldHandleCookies, handlesCookies)
+        return try XCTUnwrap(EmptyResponse() as? Response)
     }
 }
 

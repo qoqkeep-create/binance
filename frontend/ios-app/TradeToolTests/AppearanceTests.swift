@@ -1280,6 +1280,25 @@ final class HTTPNetworkRecoveryTests: XCTestCase {
     XCTAssertEqual(RecoveryHTTPProtocol.count("/bounded-read"), 2, "One read can be retried only once")
   }
 
+  func testImmediateAccountChangeWhileReadsAreBeingScheduled() async throws {
+    let (api, session, _) = makeAPI(parked: 0)
+    defer { session.invalidateAndCancel() }
+    let recovery = try XCTUnwrap(api.readRecovery)
+    let request = URLRequest(url: try XCTUnwrap(URL(string: "https://network-recovery.invalid/account")))
+    for _ in 0..<20 {
+      let context = recovery.makeContext()
+      // Queue retirement on the main actor before data() schedules its child task.
+      let retiring = Task { @MainActor in api.invalidateReadContext() }
+      do {
+        _ = try await recovery.data(for: request, context: context, session: session, delegate: nil)
+        XCTFail("A retired account returned data")
+      } catch is CancellationError {}
+      await retiring.value
+    }
+    let fresh: JSONValue = try await api.send(APIRequest(path: "/new-account", responseMode: .plain))
+    XCTAssertEqual(fresh["ok"], .bool(true))
+  }
+
   func testBindingLogoutAndCallerCancellationPreventOldContextReplay() async {
     for reason in ["binding", "logout", "caller"] {
       let (api, session, events) = makeAPI(parked: .max)

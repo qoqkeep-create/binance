@@ -149,7 +149,9 @@ final class AppContainer: ObservableObject {
         dashboardViewModel.stopRealtime()
         realtimeClient.disconnect()
         strategySignalNotifications.deactivateSession()
-        networkSession.invalidateAndCancel()
+        // Retired clients may be unwinding. Cancel outstanding work without
+        // closing the transport under a task that has not started yet.
+        networkSession.getAllTasks { tasks in tasks.forEach { $0.cancel() } }
     }
 }
 

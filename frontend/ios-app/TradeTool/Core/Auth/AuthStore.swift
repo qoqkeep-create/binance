@@ -180,6 +180,11 @@ final class AuthStore: ObservableObject {
             let next = try await action()
             try Task.checkCancellation()
             guard !retired, previous == session?.user.id else { return }
+            if let previous, previous != next.user.id {
+                await service.detachInstallation()
+                try Task.checkCancellation()
+                guard !retired, previous == session?.user.id else { return }
+            }
             try service.activate(next)
             restoreTask?.cancel()
             if let previous, previous != next.user.id, let onSessionChange {

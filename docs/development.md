@@ -2,6 +2,18 @@
 
 > 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
 
+## iOS 多账号登录（2026-12-14）
+
+在 iPhone 17 模拟器上，`TradeTool` 方案下的 `SavedLoginTests`、`ServerSwitchingTests`、`NativeIntegrationTests`、`NetworkRecoveryTests` 和 `HTTPNetworkRecoveryTests` 共 37 项通过。覆盖旧钥匙串升级、按账号续期、错误身份与过期处理、切换和交易写入互斥、旧读取取消与网络恢复。
+
+`TradeTool Chart Calibration` 方案的 `WebParityUITests` 通过 4 项界面测试，覆盖新增账号、注册入口、取消删除、原退出和找回密码入口，以及完整的双账号切换流程。重启前后都要核对账号和余额，移除第二个账号后第一个仍可使用。仅做模拟器验证，没有实机或 TestFlight 验收。
+
+复测 `testIsolatedAccountSwitchAndRelaunch` 时使用空白测试模拟器，给本地进程与 UI 测试进程配置相同的一次性测试密码环境变量 `INTEGRATION_LOCAL_SWITCH_PASSWORD`。在仓库根目录运行 `server/.venv/bin/python -B frontend/ios-app/scripts/fixtures/saved_logins.py`，看到就绪提示后启动该用例。测试只连接 `127.0.0.1:8787`。Django 认证使用内存 SQLite 和两个虚构账号，根据访问令牌返回 1250 或 2350 的模拟余额。行情和推送均用替身，拒绝交易写入及外部连接。未提供测试密码时该用例跳过。
+
+## Web 主图指标面板（2026-12-14）
+
+在 `frontend/trade-web` 运行 `npm test` 和 `npm run build`。提供 Playwright 和本机 Chrome 后，运行 `node tests/overview.browser.cjs http://127.0.0.1:5173/`。脚本拦截业务接口、行情和 WebSocket，检查鼠标经过时透明度不变、两处说明、收起标题与单行高度、切换交易对和回车展开。Chrome、WebKit 本地通过，Chrome 也通过线上静态资源复测。
+
 ## Web EMA55/144 触线与 MACD 状态（2026-12-14）
 
 `server/signal_engine/test_ema55_touch.py` 和 `frontend/trade-web/tests/signals.test.ts` 覆盖多空反向、两个阈值、两线同侧、延续状态、仅碰 EMA144、影线等于均线、双线去重和旧版本隔离。2,026 根 BTCUSDT 1h 样本在旧版命中 2 条，只扩大触线范围命中 3 条，按触线时的 MACD 状态判断命中 66 条，其中 8 条只触及 EMA144。

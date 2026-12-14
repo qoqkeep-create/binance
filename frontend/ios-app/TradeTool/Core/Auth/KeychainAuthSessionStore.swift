@@ -6,12 +6,14 @@ protocol AuthSessionStoring: AnyObject {
     func save(_ session: AuthSession) throws
     func delete() throws
     func users() throws -> [AuthUser]
+    func legacyUserID() throws -> String?
     func remove(userID: String) throws
     func replace(_ original: AuthSession, with refreshed: AuthSession) throws
     func retire()
 }
 
 extension AuthSessionStoring {
+    func legacyUserID() throws -> String? { nil }
     func users() throws -> [AuthUser] { try load().map { [$0.user] } ?? [] }
     func remove(userID: String) throws { if try load()?.user.id == userID { try delete() } }
     func replace(_ original: AuthSession, with refreshed: AuthSession) throws {
@@ -93,17 +95,21 @@ final class KeychainAuthSessionStore: AuthSessionStoring {
     private struct Accounts: Codable {
         var active: AuthSession?
         var users: [AuthUser]
+        var legacyUserID: String?
     }
     private let lock = NSLock()
     private var retired = false
 
     func retire() { lock.withLock { retired = true } }
+    func legacyUserID() throws -> String? { try lock.withLock { try read().legacyUserID } }
     func load() throws -> AuthSession? { try lock.withLock { try read().active } }
     func users() throws -> [AuthUser] { try lock.withLock { try read().users } }
 
     func save(_ session: AuthSession) throws {
         try lock.withLock {
-            var accounts = try read()
+            var accounts: Accounts
+            do { accounts = try read() }
+            catch AuthSessionStoreError.decoding { accounts = Accounts(active: nil, users: []) }
             let switching = accounts.active.map { $0.user.id != session.user.id } ?? false
             accounts.active = session
             accounts.users.removeAll { $0.id == session.user.id }
@@ -128,6 +134,7 @@ final class KeychainAuthSessionStore: AuthSessionStoring {
         try lock.withLock {
             var accounts = try read()
             accounts.users.removeAll { $0.id == userID }
+            if accounts.legacyUserID == userID { accounts.legacyUserID = nil }
             let leaving = accounts.active?.user.id == userID
             if leaving { accounts.active = nil }
             if accounts.users.isEmpty { try erase() } else { try write(accounts) }
@@ -162,7 +169,7 @@ final class KeychainAuthSessionStore: AuthSessionStoring {
         guard let legacy = try? decoder.decode(AuthSession.self, from: data) else {
             throw AuthSessionStoreError.decoding
         }
-        return Accounts(active: legacy, users: [legacy.user])
+        return Accounts(active: legacy, users: [legacy.user], legacyUserID: legacy.user.id)
     }
 
     private func write(_ accounts: Accounts) throws {

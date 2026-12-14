@@ -6,7 +6,8 @@ protocol AuthenticationService {
     func clearStoredSession() throws
     func login(account: String, password: String) async throws -> AuthSession
     func register(account: String, password: String) async throws -> AuthSession
-    func logout() async
+    func logout() async throws
+    func detachInstallation() async
     func savedUsers() throws -> [AuthUser]
     func activate(_ session: AuthSession) throws
     func resume(userID: String) async throws -> AuthSession
@@ -19,7 +20,8 @@ extension AuthenticationService {
     func savedUsers() throws -> [AuthUser] { try storedSession().map { [$0.user] } ?? [] }
     func activate(_ session: AuthSession) throws {}
     func resume(userID: String) async throws -> AuthSession { throw APIError.invalidResponse }
-    func remove(userID: String) async throws { if try storedSession()?.user.id == userID { await logout() } }
+    func detachInstallation() async {}
+    func remove(userID: String) async throws { if try storedSession()?.user.id == userID { try await logout() } }
     func retire() {}
 }
 
@@ -85,16 +87,26 @@ struct APIAuthenticationService: AuthenticationService {
         let _: EmptyResponse = try await accountClient.send(.json(
             path: "/api/web/auth/\(userID)/logout", method: .post,
             body: [String: Bool](), showsErrorToast: false, timeoutInterval: 10))
-        if try storedSession()?.user.id == userID { await logout() }
-        else { try sessionStore.remove(userID: userID) }
+        if try sessionStore.legacyUserID() == userID {
+            // Only the pre-upgrade user owns the old unscoped cookie.
+            let _: EmptyResponse = try await accountClient.send(APIRequest(
+                path: "/api/auth/logout", method: .post, showsErrorToast: false, timeoutInterval: 8))
+        }
+        if try storedSession()?.user.id == userID { await detachInstallation() }
+        try sessionStore.remove(userID: userID)
     }
 
-    func logout() async {
-        // Preserve the native push installation and Live Activity cleanup.
-        let request = APIRequest<EmptyResponse>(path: "/api/auth/logout", method: .post,
+    func logout() async throws {
+        if let id = try storedSession()?.user.id { try await remove(userID: id) }
+    }
+
+    func detachInstallation() async {
+        // End the outgoing user's native push and Live Activity registration.
+        // A saved account may still own the legacy refresh cookie.
+        var request = APIRequest<EmptyResponse>(path: "/api/auth/logout", method: .post,
             headers: ["X-Push-Installation-ID": PushInstallationIdentity.current()],
-            showsErrorToast: false, timeoutInterval: 8, invalidatesSessionOnUnauthorized: false)
+            showsErrorToast: false, timeoutInterval: 4, invalidatesSessionOnUnauthorized: false)
+        request.handlesCookies = false
         _ = try? await apiClient.send(request)
-        try? clearStoredSession()
     }
 }

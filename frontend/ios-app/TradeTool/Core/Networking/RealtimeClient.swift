@@ -1063,7 +1063,8 @@ final class RealtimeClient: ObservableObject {
                     self.scheduleReconnect()
                 } catch {
                     guard self.shouldStayConnected, self.connectionGeneration == generation else { return }
-                    self.expireSession()
+                    if case APIError.unauthorized = error { self.expireSession() }
+                    else { self.scheduleReconnect() }
                 }
             }
             return

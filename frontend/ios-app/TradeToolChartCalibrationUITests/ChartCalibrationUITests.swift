@@ -4442,15 +4442,29 @@ final class WebParityUITests: XCTestCase {
       secure.typeText(password)
       app.buttons["login.agreement"].tap()
       app.buttons["auth.submit"].tap()
+      let later = app.buttons["以后"].firstMatch
+      if later.waitForExistence(timeout: 3) { later.tap() }
+      let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+      for label in ["不允许", "以后", "Not Now"] {
+        let dismiss = springboard.buttons[label].firstMatch
+        if dismiss.exists { dismiss.tap() }
+      }
     }
     func profile(_ email: String) {
       let tab = app.buttons["我的"].firstMatch
       XCTAssertTrue(tab.waitForExistence(timeout: 15))
-      tab.tap()
       let current = app.buttons["当前账号 " + email]
-      XCTAssertTrue(current.waitForExistence(timeout: 10))
-      app.swipeUp()
-      XCTAssertTrue(app.buttons["profile.logout"].waitForExistence(timeout: 5))
+      for _ in 0..<3 {
+        tapRow(tab)
+        if current.waitForExistence(timeout: 3) { break }
+      }
+      XCTAssertTrue(current.exists)
+      let amount = email.hasPrefix("alpha") ? "1250." : "2350."
+      let balance = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", amount)).firstMatch
+      XCTAssertTrue(balance.waitForExistence(timeout: 8))
+      let logout = app.buttons["profile.logout"]
+      for _ in 0..<3 where !logout.isHittable { app.swipeUp() }
+      XCTAssertTrue(logout.isHittable)
     }
     func tapRow(_ button: XCUIElement) {
       XCTAssertTrue(button.waitForExistence(timeout: 6))
@@ -4461,17 +4475,11 @@ final class WebParityUITests: XCTestCase {
     }
     let first = "alpha@example.invalid", second = "beta@example.invalid"
     app.launch()
-    if !app.buttons["我的"].firstMatch.waitForExistence(timeout: 3) { login(first) }
-    let tab = app.buttons["我的"].firstMatch
-    XCTAssertTrue(tab.waitForExistence(timeout: 15))
-    tab.tap()
-    XCTAssertTrue(app.buttons["accounts.add"].waitForExistence(timeout: 6))
-    app.swipeUp()
-    if !app.buttons["当前账号 " + second].exists {
-      tapRow(app.buttons["accounts.add"])
-      login(second)
-      profile(second)
-    }
+    login(first)
+    profile(first)
+    tapRow(app.buttons["accounts.add"])
+    login(second)
+    profile(second)
     let previous = app.buttons["切换到 " + first]
     capture("saved-two-accounts")
     tapRow(previous)
