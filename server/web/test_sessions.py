@@ -43,7 +43,7 @@ class WebSessionTests(APITestCase):
         self.assertTrue(cookie_a["httponly"])
         self.assertTrue(cookie_a["path"].endswith(f"/api/web/auth/{self.a.pk}/"))
         self.assertNotEqual(cookie_a["path"], cookie_b["path"])
-        self.assertEqual(cookie_a["secure"], settings.AUTH_REFRESH_COOKIE_SECURE)
+        self.assertEqual(bool(cookie_a["secure"]), settings.AUTH_REFRESH_COOKIE_SECURE)
         self.assertEqual(cookie_a["samesite"], settings.AUTH_REFRESH_COOKIE_SAMESITE)
         rotated = self.post("refresh", self.a)
         self.assert_owner(rotated, self.a)
