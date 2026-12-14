@@ -14,7 +14,7 @@ from django.views.decorators.http import require_GET
 
 from market_stream.core import MAX_EXCLUDED_SYMBOLS, is_market_symbol
 from signal_engine import ema
-from signal_engine.constants import FIRST_TOUCH_TYPE, NOTIFICATION_WINDOW_MS, REVERSAL_TYPE, TRIGGER_INTERVALS
+from signal_engine.constants import EMA_CROSS_TYPE, NOTIFICATION_WINDOW_MS, TRIGGER_INTERVALS
 
 SIGNAL_INTERVAL_ERROR = "周期参数不正确，可选：" + "/".join(TRIGGER_INTERVALS)
 
@@ -98,7 +98,7 @@ def signal_archive(request):
         return _json_fail("币种参数不正确，需为 USDT 合约")
     if interval and interval not in TRIGGER_INTERVALS:
         return _json_fail(SIGNAL_INTERVAL_ERROR)
-    if signal_type not in ("", FIRST_TOUCH_TYPE):
+    if signal_type not in ("", EMA_CROSS_TYPE):
         return _json_fail("信号类型不正确")
     if direction and direction not in ("long", "short"):
         return _json_fail("方向参数不正确，可选：long/short")

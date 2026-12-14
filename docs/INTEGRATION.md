@@ -8,7 +8,7 @@
 
 整合版迁往 8.216.45.0（东京服务器），复用 47.80.22.243（首尔服务器）的现有 Binance 生产配置与数据。原 Bitget 环境已隔离保留。应用拓扑与切换状态见 [运维](operations.md#东京生产迁移2026-12-11)。
 
-整合版运行一套 Binance 行情采集器。交易、图表和信号读取同一份已收盘 K 线，信号 API 和信号调度在独立进程中运行。Nginx 将 `/integrated/v1/signal/` 转到本机 8788 端口。当前监控「趋势翻转首次回踩」，多空分别记录 EMA55、EMA144 的首次有效触及。EMA144 另需满足 EMA21 与 EMA144 的方向条件，同根双触合并提醒。5 分钟和 15 分钟只使用 Supertrend 周期 10、倍数 6。1 小时、4 小时和日线同时使用倍数 6 和 3，同根命中两套时合并。发布启用后的新收线驱动实时列表与通知。同规则重启延续监控，单币种单周期的历史验证只读回放，二者共用收线判断。识别独立于自动交易。
+整合版运行一套 Binance 行情采集器。交易、图表和信号读取同一份已收盘 K 线，信号 API 和信号调度在独立进程中运行。Nginx 将 `/integrated/v1/signal/` 转到本机 8788 端口。当前内部信号为 [EMA 双线穿越](signals-and-notifications.md#ema-双线穿越2026-12-14)。EMA21 与 EMA144 的相对位置决定方向，同一根已收盘 K 线的实体必须沿该方向穿过 EMA55 和 EMA144。实时检测、单币验证和全市场历史共用规则。识别独立于自动交易。
 
 ```text
 Binance /market WebSocket -> market_stream -> MySQL 收盘线 + Redis 热数据 / PubSub
@@ -19,11 +19,9 @@ Binance /private 用户流 -> Inbox -> 账户串行归并 / REST 对账 -> Outbo
 原独立 APScheduler -------------------------------------> 原订单保护和维护
 ```
 
-「双周期逆势回踩」也由本机信号进程计算。已收盘的 15 分钟 ST6 决定背景，3 分钟反向 Supertrend 翻转或 EMA 排列形成后，首次触及 3 分钟 EMA55 才生成信号。回算、实时检测与客户端共用实际触发 K 线时间。[规则细节](signals-and-notifications.md#双周期逆势回踩2026-12-06)
-
 Web 终端与 iOS 并列放在 `frontend/trade-web/`。它不启动来源项目的 Flask 服务，使用现有 Django 用户和 `market_stream`：页面认证调用 `/api/auth/*`，偏好调用 `/api/web/settings`，行情快照调用 `/api/market/tickers|symbols|klines`，实时 ticker／K 线订阅 `/ws/v1`。浏览器 WebSocket 以 `bearer.<JWT>` subprotocol 完成鉴权，路径按 `/market/` 或 `/integrated/market/` 自动解析；原 Binance REST/WSS 不在浏览器运行。
 
-实时信号的扫描标的由 47.80.22.243（首尔服务器）从各账号的已保存配置合并。信号进程只同步标的集合，依据共享收盘线检测和记录；全市场行情及历史归档独立。周期由规则固定为 5m、15m、1h、4h、1D。
+8.216.45.0（东京服务器）按账号合并监控分组和排除设置。实时扫描沿用 15m、1h、4h、1d 四个周期。全市场历史按现有行情独立回算。Web 已移除交割截图回看及专用上传接口。
 
 Python 保留原交易业务、Decimal 精度、账户模式、绑定代际、原保护及结算口径。Java 的优势转为独立采集进程、账户事件流、持久化命令、账户串行执行和有界推送；运行时不再启动另一套 Java 交易引擎。
 
@@ -45,7 +43,6 @@ Web 自选与信号分组共用合约市值前 100 的候选池。共享 K 线�
 | `/api/market/tickers`、`/popular`、`/search` | 列表、热门和搜索 |
 | `/api/market/klines` | `symbol/interval/limit/beforeOpenTime/tradingData`；与原 Swift 模型兼容 |
 | `/api/market/watchlist/defaults` | 默认自选；用户编辑由原客户端保存 |
-| `POST /api/web/trade-review` | 登录后以 multipart 的 `image` 字段上传交割截图，由后端请求百炼并返回 `trades`、`skipped`。时间为 Unix 秒，价格为十进制字符串。仅供[图表回看](market-data.md#web-交割截图数据回看2026-12-14) |
 | `/api/web/settings` | Web 页面偏好，按 iOS 用户隔离并以版本号处理并发写入 |
 | `/api/push/devices/register`、`/unregister` | 当前登录用户安装的 APNs token 注册／停用 |
 | `/api/commands`、`/api/commands/<UUID>` | 带幂等键提交、当前用户/模式查询 |

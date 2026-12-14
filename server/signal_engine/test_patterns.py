@@ -14,16 +14,16 @@ from market_stream.models import MarketCandle, MarketSymbol
 from market_stream.service import from_model, persist
 from signal_engine.models import PatternMonitoringStart, PatternScanState, PatternSignal
 from signal_engine.patterns import history_scan, scan_symbol
-from signal_engine.first_touch import FirstTouchDetector, RULE_VERSION, SIGNAL_TYPE
+from signal_engine.ema_cross import EmaCrossDetector, RULE_VERSION, SIGNAL_TYPE
 from signal_engine.indicators import Candle
-from signal_engine.test_st_ema_wick import DURATION, real_rows
+from signal_engine.test_ema_cross import DURATION, cross_rows
 
 
 @override_settings(SIGNAL_MODULE_ONLY=True, ROOT_URLCONF="riskon.urls_signal")
 class PersistentPatternTests(TestCase):
     def setUp(self):
         from market_stream.test_fixtures import publish_fixture_universe
-        self.rows = real_rows()
+        self.rows = cross_rows()
         self.now = len(self.rows) * DURATION + 1
         cache.clear()
         PatternMonitoringStart.objects.create(signal_type=SIGNAL_TYPE, rule_version=RULE_VERSION, started_at_ms=0)
@@ -43,8 +43,7 @@ class PersistentPatternTests(TestCase):
         # normalizes Decimal storage precision differently from in-memory floats.
         rows = MarketCandle.objects.filter(symbol="BTCUSDT", interval="15m").order_by("open_time").values_list(
             "open_time", "open_price", "high_price", "low_price", "close_price", "close_time")
-        detector = FirstTouchDetector("BTCUSDT", "15m")
-        detector.set_universe(["BTCUSDT"])
+        detector = EmaCrossDetector("BTCUSDT", "15m")
         return [hit for row in rows if (hit := detector.feed(row, now_ms=self.now))]
 
     def repair(self, row):
@@ -54,23 +53,16 @@ class PersistentPatternTests(TestCase):
                       "highPrice": str(row.high), "lowPrice": str(row.low), "closePrice": str(row.close),
                       "volume": "1", "quoteVolume": "1"}])
 
-    def test_first_touch_uses_published_rank_on_restart_and_in_history(self):
+    def test_signal_is_independent_of_market_cap_and_supertrend(self):
         from market_stream.test_fixtures import publish_fixture_universe
-        from signal_engine.patterns import prepare_detector
-        others = [f"ALT{i}USDT" for i in range(10)]
-        publish_fixture_universe(*others[:9], "BTCUSDT", others[9])
-        detector = FirstTouchDetector("BTCUSDT", "1h")
-        prepare_detector(detector, self.rows)
-        self.assertEqual((detector.lookback, detector.alternate.lookback), (100, 100))
         self.store(self.rows)
-        scan_symbol("BTCUSDT", "15m", now_ms=self.now)
-        self.assertEqual(PatternSignal.objects.get().payload["parameters"]["supertrendLookback"], 100)
-        publish_fixture_universe(*others, "BTCUSDT")
-        restored = FirstTouchDetector.from_state(detector.to_state())
-        prepare_detector(restored, self.rows)
-        self.assertEqual((restored.lookback, restored.alternate.lookback), (30, 30))
+        self.assertEqual(scan_symbol("BTCUSDT", "15m", now_ms=self.now), 1)
+        payload = PatternSignal.objects.get().payload
+        self.assertEqual(payload["parameters"], {"emaFast": 21, "emaMid": 55, "emaSlow": 144})
+        self.assertNotIn("supertrend_flip_time", payload)
+        publish_fixture_universe(*(f"R{i}USDT" for i in range(12)), "BTCUSDT")
         with patch("signal_engine.patterns.time.time", return_value=self.now / 1000):
-            self.assertEqual(history_scan("BTCUSDT", "15m")[0]["parameters"]["supertrendLookback"], 30)
+            self.assertEqual(history_scan("BTCUSDT", "15m"), [payload])
 
     def test_explicit_history_is_read_only_even_before_monitor_start(self):
         PatternMonitoringStart.objects.all().delete()
@@ -93,7 +85,7 @@ class PersistentPatternTests(TestCase):
         self.assertEqual(scan_symbol("BTCUSDT", "15m", now_ms=self.now), 0)
         self.assertFalse(PatternSignal.objects.exists())
 
-    def test_old_same_version_rows_are_hidden_and_pre_activation_flip_can_still_trigger(self):
+    def test_old_same_version_rows_are_hidden_and_pre_activation_ema_can_still_trigger(self):
         from signal_engine.patterns import scan_interval
         trigger = self.rows[246]
         start = trigger.close_time - 30_000
@@ -111,7 +103,7 @@ class PersistentPatternTests(TestCase):
         with patch("signal_engine.patterns.time.time", return_value=self.now / 1000):
             hits = self.client.get("/v1/signal/list?interval=15m").json()["data"]["items"]
         self.assertEqual([hit["trigger_open_time"] for hit in hits], [trigger.open_time])
-        self.assertLess(hits[0]["supertrend_flip_time"], start)
+        self.assertGreater(hits[0]["ema21"], hits[0]["ema144"])
         self.assertEqual(PatternScanState.objects.get().live_since, start)
 
     def test_expanding_scope_does_not_detect_signals_from_before_a_contract_joined(self):
@@ -164,14 +156,8 @@ class PersistentPatternTests(TestCase):
         with patch("signal_engine.patterns.time.time", return_value=810 * DURATION / 1000):
             expected = history_scan("BTCUSDT", "15m")
         live = list(PatternSignal.objects.order_by("-trigger_time").values_list("payload", flat=True))
-        self.assertEqual(len(live), 7)
-        self.assertEqual([hit["bars_since_flip"] for hit in live if hit["bars_since_flip"] > 30], [85, 85])
+        self.assertEqual([hit["trigger_open_time"] // DURATION for hit in live], [786, 516, 246])
         self.assertEqual(live, expected)
-        with patch("signal_engine.patterns.published_universe", return_value=[]), \
-                patch("signal_engine.patterns.time.time", return_value=810 * DURATION / 1000):
-            ordinary = history_scan("BTCUSDT", "15m")
-        self.assertEqual([hit["trigger_time"] for hit in ordinary],
-                         [hit["trigger_time"] for hit in live if hit["bars_since_flip"] <= 30])
 
     def test_each_bar_persisted_replay_matches_batch(self):
         self.store(self.rows)
@@ -187,34 +173,23 @@ class PersistentPatternTests(TestCase):
         self.assertEqual(PatternSignal.objects.get().payload, batch)
         self.assertEqual(PatternScanState.objects.get().state, state)
 
-    def test_hourly_bearish_flip_persists_both_levels_across_restart_and_replay(self):
+    def test_hourly_cross_persists_across_restart_and_replay(self):
         fixture = Path(__file__).with_name("fixtures") / "japan-btcusdt-1h-20261019.json.gz"
         rows = [Candle.from_row(row) for row in json.loads(gzip.decompress(fixture.read_bytes()))["rows"]]
-        flip = 1791828000000
-        hour = 3600000
-        PatternMonitoringStart.objects.update(started_at_ms=flip)
-        first_time = flip + 8 * hour
-        second_time = flip + 9 * hour
-        self.store([r for r in rows if r.open_time <= second_time], interval="1h")
-        identity = dict(symbol="BTCUSDT", interval="1h", signal_type=SIGNAL_TYPE, flip_open_time=flip)
-        PatternSignal.objects.create(**identity, rule_version="5", trigger_open_time=first_time,
-                                     trigger_time=first_time + hour - 1, payload={"rule_version": "5"})
-        event = PatternSignal.objects.filter(**identity, rule_version=RULE_VERSION).order_by("trigger_open_time")
-
-        scan_symbol("BTCUSDT", "1h", now_ms=first_time + hour)
-        self.assertEqual([row["touch_levels"] for row in event.values_list("payload", flat=True)], [[55]])
-        now = second_time + hour
+        stamp = 1791910800000
+        PatternMonitoringStart.objects.update(started_at_ms=stamp)
+        self.store(rows, "1h")
+        self.assertEqual(scan_symbol("BTCUSDT", "1h", now_ms=stamp + 3_600_000), 1)
+        first = PatternSignal.objects.get()
+        self.assertEqual((first.trigger_open_time, first.payload["direction"]), (stamp, "short"))
+        now = rows[-1].close_time + 1
+        self.assertEqual(scan_symbol("BTCUSDT", "1h", now_ms=now), 3)
+        self.assertEqual(scan_symbol("BTCUSDT", "1h", now_ms=now), 0)
         with patch("signal_engine.patterns.time.time", return_value=now / 1000):
-            payload = self.client.get("/v1/signal/history?symbol=BTCUSDT&interval=1h").json()["data"]["items"]
-        expected = [(first_time, [55]), (second_time, [144])]
-        self.assertEqual([(hit["trigger_open_time"], hit["touch_levels"]) for hit in reversed(payload)
-                          if hit["supertrend_flip_time"] == flip], expected)
-        self.assertEqual(scan_symbol("BTCUSDT", "1h", now_ms=now), 1)
-        PatternScanState.objects.filter(rule_version=RULE_VERSION).update(dirty_from=first_time)
-        scan_symbol("BTCUSDT", "1h", now_ms=now)
-        self.assertEqual([(row["trigger_open_time"], row["touch_levels"])
-                          for row in event.values_list("payload", flat=True)], expected)
-        self.assertTrue(PatternSignal.objects.filter(**identity, rule_version="5").exists())
+            history = history_scan("BTCUSDT", "1h")
+        real = list(PatternSignal.objects.order_by("-trigger_time").values_list("payload", flat=True))
+        self.assertEqual([(r["trigger_open_time"], r["direction"]) for r in real],
+                         [(r["trigger_open_time"], r["direction"]) for r in history if r["trigger_open_time"] >= stamp])
 
     def test_unfinished_stored_candle_cannot_confirm_signal(self):
         self.store(self.rows)
@@ -252,8 +227,7 @@ class PersistentPatternTests(TestCase):
         self.assertFalse(PatternSignal.objects.exists())
         actual = PatternScanState.objects.get()
         self.assertIsNone(actual.dirty_from)
-        detector = FirstTouchDetector("BTCUSDT", "15m")
-        detector.set_universe(["BTCUSDT"])
+        detector = EmaCrossDetector("BTCUSDT", "15m")
         from signal_engine.patterns import ROW_FIELDS
         for row in MarketCandle.objects.order_by("open_time").values_list(*ROW_FIELDS):
             detector.feed(row, now_ms=self.now)
@@ -265,11 +239,11 @@ class PersistentPatternTests(TestCase):
         original = PatternSignal.objects.get().payload
         row = self.rows[246]
         from dataclasses import replace
-        self.repair(replace(row, low=row.close - .02))
+        self.repair(replace(row, open=row.close - .02))
         scan_symbol("BTCUSDT", "15m", now_ms=self.now)
         self.assertEqual(PatternSignal.objects.get().payload, original)
         with patch("signal_engine.patterns.time.time", return_value=self.now / 1000):
-            self.assertEqual(history_scan("BTCUSDT", "15m")[0]["trigger_open_time"], self.rows[247].open_time)
+            self.assertEqual(history_scan("BTCUSDT", "15m"), [])
 
     def test_correction_before_snapshot_within_warmup_rebuilds_only_this_series(self):
         self.store(self.rows)
@@ -287,8 +261,7 @@ class PersistentPatternTests(TestCase):
 
     def expected_detector(self):
         from signal_engine.patterns import ROW_FIELDS
-        detector = FirstTouchDetector("BTCUSDT", "15m")
-        detector.set_universe(["BTCUSDT"])
+        detector = EmaCrossDetector("BTCUSDT", "15m")
         for row in MarketCandle.objects.filter(symbol="BTCUSDT", interval="15m").order_by("open_time").values_list(*ROW_FIELDS):
             detector.feed(row, now_ms=self.now)
         return detector
@@ -312,8 +285,8 @@ class PersistentPatternTests(TestCase):
         self.store(self.rows[:80] + self.rows[135:-1])
         scan_symbol("BTCUSDT", "15m", now_ms=self.now)
         self.store(self.rows[-1:])
-        feed = FirstTouchDetector.feed
-        with patch.object(FirstTouchDetector, "feed", autospec=True, side_effect=feed) as calls:
+        feed = EmaCrossDetector.feed
+        with patch.object(EmaCrossDetector, "feed", autospec=True, side_effect=feed) as calls:
             scan_symbol("BTCUSDT", "15m", now_ms=self.now)
         self.assertEqual(calls.call_count, 1)
 
@@ -405,7 +378,7 @@ class PersistentPatternTests(TestCase):
         self.assertEqual(scan_symbol("UNKNOWNUSDT", "15m", now_ms=self.now), 0)
         self.assertFalse(PatternScanState.objects.exists())
 
-    def test_database_uniqueness_guards_duplicate_flip(self):
+    def test_database_uniqueness_guards_duplicate_cross(self):
         self.store(self.rows)
         scan_symbol("BTCUSDT", "15m", now_ms=self.now)
         record = PatternSignal.objects.get()
@@ -439,8 +412,11 @@ class RetiredRuleCleanupTests(TestCase):
         from django.apps import apps
         from django.db import connection
 
+        from signal_engine.constants import FIRST_TOUCH_TYPE
+
         rules = [("ema-pullback", "1"), ("st-ema-wick-pullback", "2"), ("st-macd-reversal", "1"),
-                 (SIGNAL_TYPE, "1"), (SIGNAL_TYPE, "2"), (SIGNAL_TYPE, "3"), (SIGNAL_TYPE, RULE_VERSION)]
+                 (FIRST_TOUCH_TYPE, "1"), (FIRST_TOUCH_TYPE, "2"), (FIRST_TOUCH_TYPE, "3"),
+                 (SIGNAL_TYPE, RULE_VERSION)]
         for kind, version in rules:
             identity = dict(symbol="BTCUSDT", interval="1h", signal_type=kind, rule_version=version)
             PatternScanState.objects.create(**identity)

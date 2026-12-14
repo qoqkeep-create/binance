@@ -12,7 +12,7 @@ const IndicatorContext = createContext(empty);
 export const useIndicatorCandles = () => useContext(IndicatorContext);
 
 // The checklist and the market overview use one live history per interval.
-// Keep the feed independent of chart panning, trade review and drawer visibility.
+// Keep the feed independent of chart panning and drawer visibility.
 export function IndicatorCandles({ symbol, active, children }: {
   symbol: string; active: boolean; children: ReactNode;
 }) {

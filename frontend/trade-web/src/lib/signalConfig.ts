@@ -1,6 +1,6 @@
 import type { MarketRow } from "./binance.js";
 import { rankMarketCap } from "./marketGroups.js";
-import { EMA144_TOUCH_TYPE, FIRST_TOUCH_INTERVALS, MULTIFRAME_TYPE, SIGNAL_INTERVALS, SIGNAL_TYPES } from "./signals.js";
+import { EMA_CROSS_TYPE, MULTIFRAME_TYPE, SIGNAL_INTERVALS, SIGNAL_TYPES } from "./signals.js";
 
 export const DEFAULT_SYMBOL_GROUP_ID = "default" as const;
 export const DEFAULT_SYMBOL_GROUP_NAME = "默认分组";
@@ -146,12 +146,12 @@ function isLegacySignalDetectionConfig(value: unknown): value is LegacySignalDet
 /** Saved configurations may arrive in any interval order; scans use duration order. */
 export function normalizeSignalIntervals(intervals: unknown): string[] {
   const selected = new Set(Array.isArray(intervals) ? intervals : []);
-  const ordered = FIRST_TOUCH_INTERVALS.filter((interval) => selected.has(interval));
+  const ordered = SIGNAL_INTERVALS.filter((interval) => selected.has(interval));
   return ordered.length ? ordered : ["15m"];
 }
 
 export function fixedSignalPeriods(type: string): boolean {
-  return type === EMA144_TOUCH_TYPE;
+  return type === EMA_CROSS_TYPE;
 }
 
 export function normalizeSignalTargetGroups(value: unknown): SignalTargetGroup[] {
@@ -170,7 +170,7 @@ export function getSignalDetectionConfig(configs: unknown, type: string): Signal
   const config = signalTypes.has(type) && isRecord(configs) && Object.prototype.hasOwnProperty.call(configs, type) ? configs[type] : undefined;
   if (fixedSignalPeriods(type)) {
     return {
-      intervals: [...FIRST_TOUCH_INTERVALS],
+      intervals: [...SIGNAL_INTERVALS],
       targetGroups: isSignalDetectionConfig(config)
         ? normalizeSignalTargetGroups(config.targetGroups)
         : isLegacySignalDetectionConfig(config) ? [] : [DEFAULT_SYMBOL_GROUP_ID],

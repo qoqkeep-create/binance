@@ -13,16 +13,19 @@ from common.request import request_data_mapping
 from common.response import fail, ok
 from web.models import WebSettings
 from web.serializers import SettingsPatchSerializer
-from signal_engine.constants import FIRST_TOUCH_TYPE, SIGNAL_INTERVALS
-from web.validation import SettingsValidationError, merge_settings
+from signal_engine.constants import EMA_CROSS_TYPE, SIGNAL_INTERVALS
+from web.validation import SettingsValidationError, current_signal_configs, merge_settings
 
 
 def _payload(row):
     settings = row.settings if isinstance(row.settings, dict) else {}
     configs = settings.get("signalConfigs")
-    if isinstance(configs, dict) and isinstance(configs.get(FIRST_TOUCH_TYPE), dict):
-        rule = {**configs[FIRST_TOUCH_TYPE], "intervals": list(SIGNAL_INTERVALS)}
-        settings = {**settings, "signalConfigs": {**configs, FIRST_TOUCH_TYPE: rule}}
+    if isinstance(configs, dict):
+        configs = current_signal_configs(configs)
+        if isinstance(configs.get(EMA_CROSS_TYPE), dict):
+            rule = {**configs[EMA_CROSS_TYPE], "intervals": list(SIGNAL_INTERVALS)}
+            configs = {**configs, EMA_CROSS_TYPE: rule}
+        settings = {**settings, "signalConfigs": configs}
     return {
         "settings": settings,
         "version": row.version,

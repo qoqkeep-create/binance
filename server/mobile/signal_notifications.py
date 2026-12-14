@@ -15,11 +15,11 @@ from mobile.models import NotificationDelivery, NotificationEvent
 from mobile.push import (MARKET_SIGNAL_ECHO_TARGET, MARKET_SIGNAL_PREFIX, enqueue_app_notification,
                          is_fresh_signal)
 from positions.profit_alerts import validate_echobell_url
-from signal_engine.constants import ECHOBELL_INTERVALS, FIRST_TOUCH_TYPE, REVERSAL_INTERVAL, REVERSAL_TYPE, SIGNAL_INTERVALS
+from signal_engine.constants import ECHOBELL_INTERVALS, EMA_CROSS_TYPE, SIGNAL_INTERVALS
 from web.signal_monitor import selected_symbols_by_user
 
-RULE_INTERVALS = {FIRST_TOUCH_TYPE: SIGNAL_INTERVALS}
-RULE_NAMES = {FIRST_TOUCH_TYPE: "趋势翻转首次回踩"}
+RULE_INTERVALS = {EMA_CROSS_TYPE: SIGNAL_INTERVALS}
+RULE_NAMES = {EMA_CROSS_TYPE: "EMA 双线穿越"}
 DISPLAY_TZ = dt_timezone(timedelta(hours=8))
 logger = logging.getLogger(__name__)
 

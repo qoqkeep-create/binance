@@ -10,7 +10,7 @@ from market_stream.collection import COLLECTION_KEY, collection_symbols, publish
 from market_stream.core import PREWARM_INTERVALS
 from market_stream.models import MarketHistoryTask, MarketWatchlist
 from market_stream.test_fixtures import publish_fixture_universe
-from signal_engine.constants import FIRST_TOUCH_TYPE
+from signal_engine.constants import EMA_CROSS_TYPE
 from web.models import WebSettings
 from web.signal_monitor import selected_symbols
 
@@ -54,7 +54,7 @@ class WatchlistCollectionTests(TestCase):
         self.assertEqual(prefs.data["code"], 200)
         self.assertEqual(selected_symbols(universe=self.candidates), [monitored])
         row = WebSettings.objects.get(user=self.user)
-        row.settings["signalConfigs"] = {FIRST_TOUCH_TYPE: {"targetGroups": ["default", "top20", "gainers"]}}
+        row.settings["signalConfigs"] = {EMA_CROSS_TYPE: {"targetGroups": ["default", "top20", "gainers"]}}
         row.save(update_fields=["settings"])
         with patch("web.signal_monitor.service.tickers", return_value=[
             {"symbol": symbol, "priceChangePercent24h": 2} for symbol in self.candidates

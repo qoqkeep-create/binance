@@ -12,15 +12,13 @@ from django.conf import settings
 from django.db import transaction
 from django.db.models import OuterRef, Q, Subquery
 
-from market_stream.catalog import published_universe
 from market_stream.models import MarketCandle, MarketSymbol
 from signal_engine import ema
 from signal_engine.constants import (ENTRY_SIGNAL_RETENTION_MS, REVERSAL_BACKGROUND, REVERSAL_INTERVAL,
                                      REVERSAL_TYPE, TRIGGER_INTERVALS, WARMUP_BARS)
-from signal_engine.models import (PatternHistoryRun, PatternHistorySeries, PatternHistorySignal,
+from signal_engine.models import (PatternHistoryRun, PatternHistorySignal,
                                   PatternMonitoringStart, PatternScanState, PatternSignal)
-from signal_engine.first_touch import ALTERNATE_INTERVALS, FirstTouchDetector, RULE_VERSION, SIGNAL_TYPE
-from signal_engine.indicators import SUPERTREND_MULTIPLIER
+from signal_engine.ema_cross import EmaCrossDetector, RULE_VERSION, SIGNAL_TYPE
 from signal_engine.multiframe_reversal import RULE_VERSION as REVERSAL_VERSION, MultiframeReversalDetector
 
 ROW_FIELDS = ("open_time", "open_price", "high_price", "low_price", "close_price", "close_time")
@@ -28,8 +26,6 @@ CHUNK_SIZE = 1000
 REPAIR_BLOCK_BARS = 128
 CATCHUP_BARS = 256
 REORDER_GRACE_MS = 30_000
-# Keep compatible records visible until the current archive has replayed the candle.
-COMPATIBLE_HISTORY_PREDECESSORS = {"10": "9", "11": "10", "12": "11", "13": "12"}
 
 
 def _require_signal_process():
@@ -39,14 +35,12 @@ def _require_signal_process():
 
 def rule_for_interval(interval):
     return ((REVERSAL_TYPE, REVERSAL_VERSION, MultiframeReversalDetector) if interval == REVERSAL_INTERVAL
-            else (SIGNAL_TYPE, RULE_VERSION, FirstTouchDetector))
+            else (SIGNAL_TYPE, RULE_VERSION, EmaCrossDetector))
 
 
 def prepare_detector(detector, rows):
     if isinstance(detector, MultiframeReversalDetector):
         detector.prepare(rows)
-    elif isinstance(detector, FirstTouchDetector) and rows:
-        detector.set_universe(published_universe())
 
 
 def _monitor(now_ms=None, interval=None):
@@ -397,84 +391,18 @@ def recent_records(interval, scope="all", *, now_ms=None, live_since=None, inclu
     query = query.order_by("-trigger_time", "symbol")
     if not include_history or cutoff >= live_since:
         return list(query.values_list("payload", flat=True))
-    run = PatternHistoryRun.objects.filter(
+    run_id = PatternHistoryRun.objects.filter(
         monitor__signal_type=signal_type, monitor__rule_version=version,
         monitor__started_at_ms=live_since,
-    ).values("pk", "completed_series", "total_series").first()
+    ).values_list("pk", flat=True).first()
     historical = PatternHistorySignal.objects.filter(
-        run_id=run["pk"] if run else None, interval=interval,
+        run_id=run_id, interval=interval,
         trigger_time__gte=cutoff, trigger_time__lt=live_since, trigger_time__lte=now_ms,
     ).order_by("-trigger_time", "symbol")
     if allowed is not None:
         historical = historical.filter(symbol__in=allowed)
 
-    fields = ("symbol", "trigger_time", "payload")
-    predecessor = COMPATIBLE_HISTORY_PREDECESSORS.get(version) if signal_type == SIGNAL_TYPE else None
-    if predecessor and (run is None or run["completed_series"] < run["total_series"]):
-        cursor = _recent_archive_coverage(run, interval, live_since, allowed)
-        records = list(query.values_list(*fields)) + list(historical.values_list(*fields))
-        visible = {(symbol, stamp) for symbol, stamp, _ in records}
-        for symbol, stamp, payload in _predecessor_records(predecessor, interval, cutoff, live_since, now_ms, allowed):
-            if stamp <= cursor.get(symbol, cutoff - 1) or (symbol, stamp) in visible:
-                continue
-            payload = _compatible_predecessor_payload(predecessor, interval, payload)
-            if payload is not None:
-                records.append((symbol, stamp, payload))
-                visible.add((symbol, stamp))
-        records.sort(key=lambda row: (-row[1], row[0]))
-        return [payload for _, _, payload in records]
-
     return list(query.values_list("payload", flat=True)) + list(historical.values_list("payload", flat=True))
-
-
-def _compatible_predecessor_payload(version, interval, payload):
-    if RULE_VERSION != "11" or version != "10" or interval in ALTERNATE_INTERVALS:
-        return payload
-    # v10 stored both matches independently, so recover the exact ST6 result.
-    matches = payload.get("supertrend_matches", ())
-    primary = next((match for match in matches if match["multiplier"] == SUPERTREND_MULTIPLIER), None)
-    if primary is None:
-        return None
-    levels = primary["touch_levels"]
-    name = payload["name"].split(" ", 1)[0] + " " + "、".join(f"EMA{level}" for level in levels)
-    flip = primary["flip_open_time"]
-    return {**payload, "name": name, "level": max(levels), "touch_levels": levels,
-            "supertrend_flip_time": flip, "supertrend_flip_close_time": flip + ema.INTERVAL_MS[interval] - 1,
-            "bars_since_flip": primary["bars_since_flip"],
-            "supertrend_matches": [primary]}
-
-
-def _recent_archive_coverage(run, interval, live_since, allowed):
-    if run is None:
-        return {}
-    series = PatternHistorySeries.objects.filter(run_id=run["pk"], interval=interval)
-    if allowed is not None:
-        series = series.filter(symbol__in=allowed)
-    duration = ema.INTERVAL_MS[interval]
-    return {symbol: live_since - 1 if done else open_time + duration - 1
-            for symbol, done, open_time in series.values_list("symbol", "done", "last_open_ms")
-            if done or open_time is not None}
-
-
-def _predecessor_records(version, interval, cutoff, live_since, now_ms, allowed):
-    monitor = PatternMonitoringStart.objects.filter(
-        signal_type=SIGNAL_TYPE, rule_version=version, started_at_ms__lt=live_since,
-    ).values("pk", "started_at_ms").first()
-    if monitor is None:
-        return []
-    previous_start = monitor["started_at_ms"]
-    filters = dict(interval=interval, trigger_time__gte=cutoff, trigger_time__lt=live_since, trigger_time__lte=now_ms)
-    previous_live = PatternSignal.objects.filter(
-        **filters, signal_type=SIGNAL_TYPE, rule_version=version, live_since=previous_start,
-    ).filter(trigger_time__gte=previous_start)
-    previous_archive = PatternHistorySignal.objects.filter(
-        **filters, run__monitor_id=monitor["pk"],
-    ).filter(trigger_time__lt=previous_start)
-    if allowed is not None:
-        previous_live = previous_live.filter(symbol__in=allowed)
-        previous_archive = previous_archive.filter(symbol__in=allowed)
-    return [*previous_live.values_list("symbol", "trigger_time", "payload"),
-            *previous_archive.values_list("symbol", "trigger_time", "payload")]
 
 
 def _closed_candles(symbol, interval, now_ms):

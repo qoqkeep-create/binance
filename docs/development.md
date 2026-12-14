@@ -2,6 +2,14 @@
 
 > 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
 
+## Web EMA 双线穿越与移除数据回看（2026-12-14）
+
+在 `server/` 使用隔离 SQLite、临时 Redis、模拟行情和通知替身。独立信号模式运行 `manage.py test signal_engine`，146 项中通过 144 项，跳过 MySQL 索引计数和行锁测试。共享模式运行 `manage.py test web mobile.test_signal_notifications market_stream.test_collection market_stream.test_fast_path`，76 项通过。两种模式的迁移漂移检查均通过。
+
+覆盖 EMA21 在两线之间、等于 EMA144、阴阳线反向、影线、单线、未收盘、缺口与重启。用 BTC 1 小时样本 2,026 根收线独立批算，命中 4 多、9 空，逐根核对时间与方向。测试验证旧记录不混入新列表、监控分组和空选择保留、旧上传接口返回 404。
+
+`frontend/trade-web` 的 `npm test`、`npm run build` 通过。Chrome 使用模拟账号和行情验证回看入口移除、个人文字、多周期指标、信号规则说明、周期筛选、图表定位、单币验证与全市场历史。未执行真实交易或发送测试通知。
+
 ## Web 持仓 Maker 平仓（2026-12-14）
 
 按钮改名为「Maker 平仓」后，Web 测试与生产构建通过。Chrome 使用模拟持仓复验按钮位于「立即平仓」右侧，挂单状态、确认偏好和市价接管行为保持不变。

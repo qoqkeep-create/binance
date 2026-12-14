@@ -11,7 +11,7 @@ from redis.exceptions import RedisError
 from market_stream.catalog import BUSINESS_UNIVERSE_LIMIT
 from market_stream.core import symbol_name
 from signal_engine import live_queue
-from signal_engine.constants import FIRST_TOUCH_TYPE, REVERSAL_TYPE
+from signal_engine.constants import EMA_CROSS_TYPE, REVERSAL_TYPE
 
 CACHE_KEY = "signal:monitor:targets:v1"
 REVERSAL_CACHE_KEY = "signal:monitor:reversal-targets:v1"
@@ -20,7 +20,7 @@ SNAPSHOT_TTL = 90
 logger = logging.getLogger(__name__)
 
 
-def read_selection(signal_type=FIRST_TOUCH_TYPE):
+def read_selection(signal_type=EMA_CROSS_TYPE):
     if settings.MARKET_PROVIDER == "bitget":
         return "all"
     if not settings.SIGNAL_MONITOR_SOURCE_URL:
@@ -59,7 +59,7 @@ def sync_targets():
         cache.set(REVERSAL_CACHE_KEY, reversal, timeout=SNAPSHOT_TTL)
         if selected != previous or reversal != previous_reversal:
             live_queue.enqueue([live_queue.SCOPE_CHANGED])
-            logger.info("信号监控范围已更新 first_touch=%s reversal=%s", len(selected), len(reversal))
+            logger.info("信号监控范围已更新 ema_cross=%s reversal=%s", len(selected), len(reversal))
         return True
     except (requests.RequestException, ValueError, KeyError, TypeError, RedisError) as exc:
         logger.warning("信号监控范围未同步 (%s)", type(exc).__name__)

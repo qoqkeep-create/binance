@@ -10,7 +10,7 @@ from market_stream.test_fixtures import publish_fixture_universe
 from mobile.models import NotificationDelivery, PushDevice
 from mobile.push import MARKET_SIGNAL_ECHO_TARGET, dispatch_notifications, send_apns
 from mobile.signal_notifications import sync_signal_notifications
-from signal_engine.constants import FIRST_TOUCH_TYPE, NOTIFICATION_WINDOW_MS, REVERSAL_TYPE
+from signal_engine.constants import EMA_CROSS_TYPE, FIRST_TOUCH_TYPE, NOTIFICATION_WINDOW_MS, REVERSAL_TYPE
 from users.models import User
 from web.models import WebSettings
 from web.signal_monitor import selected_symbols_by_user
@@ -40,9 +40,9 @@ class MarketSignalNotificationTests(TestCase):
 
     def signal(self, interval, *, delta=0, **overrides):
         return {"symbol": "BTCUSDT", "interval": interval,
-                "signal_type": REVERSAL_TYPE if interval == "3m" else FIRST_TOUCH_TYPE,
+                "signal_type": REVERSAL_TYPE if interval == "3m" else EMA_CROSS_TYPE,
                 "direction": "long", "trigger_time": self.stamp + delta, "price": 100.0,
-                "rule_version": "2" if interval == "3m" else "12", **overrides}
+                "rule_version": "2" if interval == "3m" else "1", **overrides}
 
     def sync(self, rows):
         with patch("mobile.signal_notifications.requests.get") as get, patch(
@@ -59,7 +59,7 @@ class MarketSignalNotificationTests(TestCase):
         rows = [self.signal("3m"), self.signal("5m"), self.signal("15m"), self.signal("4h"),
                 self.signal("1d", delta=-NOTIFICATION_WINDOW_MS),
                 self.signal("15m", delta=-NOTIFICATION_WINDOW_MS - 1), self.signal("15m", delta=1),
-                self.signal("1h", symbol="foreign contract")]
+                self.signal("1h", signal_type=FIRST_TOUCH_TYPE), self.signal("1h", symbol="foreign contract")]
         self.sync(rows)
         self.sync([{**row, "rule_version": "3"} for row in rows])
         self.assertEqual(NotificationDelivery.objects.count(), 5)
@@ -69,6 +69,7 @@ class MarketSignalNotificationTests(TestCase):
             self.assertEqual(dispatch_notifications(), 5)
             self.assertEqual(dispatch_notifications(), 0)
         self.assertEqual({call.args[1]["interval"] for call in apns.call_args_list}, {"15m", "4h", "1d"})
+        self.assertEqual({call.args[1]["strategyName"] for call in apns.call_args_list}, {"EMA 双线穿越"})
         self.assertEqual({call.args[0]["interval"] for call in echo.call_args_list}, {"4h", "1d"})
         self.assertTrue(all(call.kwargs["channel_url"] == ECHO_URL for call in echo.call_args_list))
 
@@ -89,7 +90,7 @@ class MarketSignalNotificationTests(TestCase):
         config = WebSettings.objects.get(user=self.owner)
         config.settings["excludedSymbols"] = ["BTCUSDT"]
         config.save(update_fields=["settings"])
-        self.assertEqual(selected_symbols_by_user(FIRST_TOUCH_TYPE)[1], {
+        self.assertEqual(selected_symbols_by_user(EMA_CROSS_TYPE)[1], {
             self.owner.pk: set(), self.other.pk: {"BTCUSDT", "ETHUSDT"},
         })
         self.sync([self.signal("15m")])

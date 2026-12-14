@@ -11,7 +11,7 @@ import unicodedata
 
 from rest_framework import serializers
 from market_stream.core import MAX_EXCLUDED_SYMBOLS, is_market_symbol
-from signal_engine.constants import FIRST_TOUCH_TYPE, REVERSAL_INTERVAL, REVERSAL_TYPE, SIGNAL_INTERVALS as _SIGNAL_INTERVALS
+from signal_engine.constants import EMA_CROSS_TYPE, FIRST_TOUCH_TYPE, REVERSAL_TYPE, SIGNAL_INTERVALS as _SIGNAL_INTERVALS
 
 
 class SettingsValidationError(serializers.ValidationError):
@@ -198,11 +198,21 @@ def _validate_signal_symbol_groups(value: object) -> list[dict]:
     return result
 
 
+def current_signal_configs(configs):
+    """Inherit the previous rule's account groups only until the new rule has a selection."""
+    if FIRST_TOUCH_TYPE not in configs:
+        return configs
+    current = dict(configs)
+    previous = current.pop(FIRST_TOUCH_TYPE)
+    current.setdefault(EMA_CROSS_TYPE, previous)
+    return current
+
+
 def _validate_signal_configs(value: object, *, allowed_custom_groups: set[str] | None = None) -> dict:
-    if not isinstance(value, dict) or set(value) - {"ema-pullback", "st-ema-wick-pullback", "st-macd-reversal", FIRST_TOUCH_TYPE, REVERSAL_TYPE}:
+    if not isinstance(value, dict) or set(value) - {"ema-pullback", "st-ema-wick-pullback", "st-macd-reversal", EMA_CROSS_TYPE, FIRST_TOUCH_TYPE, REVERSAL_TYPE}:
         raise SettingsValidationError("信号配置类型无效。")
     result = {}
-    for signal_type, config in value.items():
+    for signal_type, config in current_signal_configs(value).items():
         if not isinstance(config, dict) or set(config) - {"intervals", "targetGroup", "targetGroups"}:
             raise SettingsValidationError("信号配置字段不正确。")
         checked = {}
@@ -238,7 +248,7 @@ def _validate_signal_configs(value: object, *, allowed_custom_groups: set[str] |
             ):
                 raise SettingsValidationError("信号目标币种范围无效或超出数量上限。")
             checked["targetGroups"] = list(dict.fromkeys(target_groups))
-        if signal_type == FIRST_TOUCH_TYPE:
+        if signal_type == EMA_CROSS_TYPE:
             checked["intervals"] = list(_SIGNAL_INTERVALS)
         result[signal_type] = checked
     return result

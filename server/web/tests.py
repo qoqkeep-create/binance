@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from market_stream.models import MarketWatchlist
 from market_stream.test_fixtures import publish_fixture_universe
-from signal_engine.constants import FIRST_TOUCH_TYPE, SIGNAL_INTERVALS
+from signal_engine.constants import EMA_CROSS_TYPE, FIRST_TOUCH_TYPE, SIGNAL_INTERVALS
 from web.models import WebSettings
 
 
@@ -110,19 +110,22 @@ class WebSettingsTests(TestCase):
             "st-macd-reversal": {"intervals": ["1h"], "targetGroups": ["watchlist"]},
         })
 
-    def test_ema144_touch_signal_config_locks_all_intervals(self):
+    def test_trade_review_upload_has_been_removed(self):
+        self.assertEqual(self.client.post("/api/web/trade-review", {}).status_code, 404)
+
+    def test_cross_inherits_previous_groups_and_locks_all_intervals(self):
         WebSettings.objects.create(user=self.first, settings={
             "signalConfigs": {FIRST_TOUCH_TYPE: {"intervals": ["15m"], "targetGroups": ["watchlist"]}},
         })
-        legacy = self.client.get("/api/web/settings").data["data"]["settings"]["signalConfigs"][FIRST_TOUCH_TYPE]
-        self.assertEqual(legacy["intervals"], list(SIGNAL_INTERVALS))
+        legacy = self.client.get("/api/web/settings").data["data"]["settings"]["signalConfigs"][EMA_CROSS_TYPE]
+        self.assertEqual(legacy, {"intervals": list(SIGNAL_INTERVALS), "targetGroups": ["watchlist"]})
         response = self.client.patch("/api/web/settings", {
-            "patch": {"signalConfigs": {"st-ema144-touch": {"intervals": ["15m"], "targetGroups": ["watchlist"]}}},
+            "patch": {"signalConfigs": {EMA_CROSS_TYPE: {"intervals": ["15m"], "targetGroups": []}}},
             "baseVersion": 0,
         }, format="json")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["data"]["settings"]["signalConfigs"], {
-            "st-ema144-touch": {"intervals": list(SIGNAL_INTERVALS), "targetGroups": ["watchlist"]},
+            EMA_CROSS_TYPE: {"intervals": list(SIGNAL_INTERVALS), "targetGroups": []},
         })
         multi = self.client.patch("/api/web/settings", {
             "patch": {"signalConfigs": {"st-macd-reversal": {"intervals": ["15m"], "targetGroups": ["watchlist"]}}},
@@ -160,7 +163,7 @@ class WebSettingsTests(TestCase):
         def select(user, groups, version):
             self.client.force_authenticate(user)
             response = self.client.patch("/api/web/settings", {
-                "patch": {"signalConfigs": {FIRST_TOUCH_TYPE: {"targetGroups": groups}}},
+                "patch": {"signalConfigs": {EMA_CROSS_TYPE: {"targetGroups": groups}}},
                 "baseVersion": version,
             }, format="json")
             self.assertEqual(response.status_code, 200)

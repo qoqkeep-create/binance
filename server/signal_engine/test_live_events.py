@@ -16,11 +16,11 @@ from market_stream.models import MarketCandle, MarketSymbol
 from market_stream.test_fast_path import IsolatedMarketRedisMixin
 from market_stream.test_fixtures import publish_fixture_universe
 from signal_engine import ema, live_queue, monitor_targets, patterns
-from signal_engine.first_touch import RULE_VERSION, SIGNAL_TYPE
+from signal_engine.ema_cross import RULE_VERSION, SIGNAL_TYPE
 from signal_engine.models import PatternMonitoringStart, PatternScanState, PatternSignal
 from signal_engine.scan import LiveScanner
 from signal_engine.scheduler import SignalJobs
-from signal_engine.test_st_ema_wick import DURATION, real_rows
+from signal_engine.test_ema_cross import DURATION, cross_rows
 
 
 @override_settings(SIGNAL_MODULE_ONLY=True)
@@ -28,7 +28,7 @@ class LiveCloseTests(TestCase):
     def setUp(self):
         cache.clear()
         live_queue._offline_until = 0
-        self.rows = real_rows()
+        self.rows = cross_rows()
         self.key = ("BTCUSDT", "15m")
         publish_fixture_universe(self.key[0])
         PatternMonitoringStart.objects.create(signal_type=SIGNAL_TYPE, rule_version=RULE_VERSION,
@@ -338,10 +338,10 @@ class NewCheckpointLockTests(TransactionTestCase):
         """Requires a row-locking DB. No exchange access or production schema is involved."""
         import threading
         from django.db import connections
-        from signal_engine.first_touch import FirstTouchDetector
+        from signal_engine.ema_cross import EmaCrossDetector
 
         MarketSymbol.objects.create(symbol="BTCUSDT", quote_asset="USDT")
-        rows = real_rows()[:230]
+        rows = cross_rows()[:230]
         MarketCandle.objects.bulk_create([
             MarketCandle(symbol="BTCUSDT", interval="15m", open_time=r.open_time, close_time=r.close_time,
                          open_price=str(r.open), high_price=str(r.high), low_price=str(r.low),
@@ -350,7 +350,7 @@ class NewCheckpointLockTests(TransactionTestCase):
         writer_waiting = threading.Event()
         now = rows[-1].close_time + 1
         scan = lambda: patterns.advance_symbol("BTCUSDT", "15m", now_ms=now, live_since=0, observing_since=0)
-        original = FirstTouchDetector.feed
+        original = EmaCrossDetector.feed
 
         def pause_initial(detector, row, **kwargs):
             if row[0] == rows[-1].open_time:
@@ -373,7 +373,7 @@ class NewCheckpointLockTests(TransactionTestCase):
             finally:
                 connections.close_all()
 
-        with ThreadPoolExecutor(max_workers=1) as pool, patch.object(FirstTouchDetector, "feed", new=pause_initial):
+        with ThreadPoolExecutor(max_workers=1) as pool, patch.object(EmaCrossDetector, "feed", new=pause_initial):
             future = pool.submit(writer)
             scan()
             future.result(timeout=10)

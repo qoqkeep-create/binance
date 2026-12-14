@@ -11,11 +11,12 @@ from market_stream.catalog import business_universe
 from market_stream.collection import uses_watchlist_collection
 from market_stream.core import default_watchlist, is_market_symbol
 from market_stream.models import MarketWatchlist
-from signal_engine.constants import FIRST_TOUCH_TYPE, REVERSAL_TYPE
+from signal_engine.constants import EMA_CROSS_TYPE
 from web.models import WebSettings
+from web.validation import current_signal_configs
 
 
-def selected_symbols(signal_type=FIRST_TOUCH_TYPE, *, universe=None):
+def selected_symbols(signal_type=EMA_CROSS_TYPE, *, universe=None):
     selection = selected_symbols_by_user(signal_type, universe=universe)
     if selection is None:
         return None
@@ -33,7 +34,7 @@ def selected_symbols_by_user(signal_type, *, universe=None):
     rows = WebSettings.objects.filter(user__is_active=True)
     for user_id, preferences in rows.values_list("user_id", "settings").iterator():
         configs = preferences.get("signalConfigs")
-        rule = configs.get(signal_type) if isinstance(configs, dict) else None
+        rule = current_signal_configs(configs).get(signal_type) if isinstance(configs, dict) else None
         groups = ["default"]
         if isinstance(rule, dict):
             groups = rule.get("targetGroups", [] if "targetGroup" in rule else ["default"])

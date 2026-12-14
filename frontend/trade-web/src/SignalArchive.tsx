@@ -3,7 +3,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import KlineChart from "./KlineChart";
 import { isChartInterval } from "./lib/analysisIndicators";
 import { allArchiveSignals, archiveSymbol, fetchSignalArchive, type ArchiveFilters, type ArchivePage } from "./lib/signalArchive";
-import { SIGNAL_INTERVALS, SIGNAL_INTERVAL_LABEL, signalIdentity, signalPeriodLabel, signalRowToMarker, type SignalRow } from "./lib/signals";
+import { EMA_CROSS_NAME, SIGNAL_INTERVALS, SIGNAL_INTERVAL_LABEL, signalIdentity, signalPeriodLabel, signalRowToMarker, type SignalRow } from "./lib/signals";
 import "./signal-archive.css";
 
 const statusNames = { pending: "等待扫描", running: "扫描中", completed: "扫描完成" };
@@ -109,16 +109,16 @@ export default function SignalArchive({ theme, navigation }: { theme: "light" | 
     <main className="signal-main signal-archive-main" aria-label={selected ? "历史信号图表" : "全市场历史结果"}>
       <section className="signal-archive-results" hidden={!!selected}>
         <header className="signal-archive-heading">
-          <div><h2>全市场历史信号</h2><p>趋势翻转首次回踩 · 按触发时间倒序</p></div>
+          <div><h2>全市场历史信号</h2><p>{EMA_CROSS_NAME} · 按触发时间倒序</p></div>
           <button type="button" className="signal-archive-control" disabled={loading} onClick={refresh} aria-label="刷新历史结果"><RefreshCw size={14} aria-hidden="true" />刷新</button>
         </header>
         {loading && <p className="signal-archive-status" role="status">正在读取历史信号…</p>}
         {error && <div role="alert" className="signal-archive-status signal-archive-error">{error}<button type="button" className="signal-archive-control" onClick={() => { startRead(); setAttempt((n) => n + 1); }}>重试</button></div>}
         {page && (page.items.length ? <>
-          <div className="signal-archive-columns" aria-hidden="true"><span>合约 / 触线</span><span>周期</span><span>方向</span><span>触发时间（北京时间）</span></div>
+          <div className="signal-archive-columns" aria-hidden="true"><span>合约 / 信号</span><span>周期</span><span>方向</span><span>触发时间（北京时间）</span></div>
           <ul className="signal-archive-list" aria-label="历史信号列表">
             {page.items.map((row) => <li key={signalIdentity(row)}><button type="button" onClick={(event) => { lastButton.current = event.currentTarget; setSelected(row); }}>
-              <span className="signal-archive-contract"><strong>{row.symbol.replace(/USDT$/, "")}<small>/USDT</small></strong><small>{row.reasons ? row.name : row.touch_levels?.map((n) => `EMA${n}`).join(" · ")}</small></span>
+              <span className="signal-archive-contract"><strong>{row.symbol.replace(/USDT$/, "")}<small>/USDT</small></strong><small>{row.name}</small></span>
               <span className={`signal-interval-badge interval-${row.interval}`}>{signalPeriodLabel(row)}</span><span>{row.direction === "long" ? "多头" : "空头"}</span>
               <time dateTime={new Date(row.trigger_time).toISOString()}>{datetime.format(row.trigger_time)}</time>
             </button></li>)}
@@ -134,7 +134,7 @@ export default function SignalArchive({ theme, navigation }: { theme: "light" | 
         <header className="signal-archive-detail"><button type="button" ref={goBack} className="signal-archive-control" onClick={() => setSelected(null)}><ArrowLeft size={14} aria-hidden="true" />返回结果</button>
           <span>历史信号 · {selected.symbol} · {selected.interval} · {datetime.format(selected.trigger_time)} 北京时间</span>
         </header>
-        <KlineChart symbol={selected.symbol} signalInterval={selected.interval} theme={theme} showTradeLevels={false} markers={markers} signal={selected} focusTime={markers[0].time} />
+        <KlineChart symbol={selected.symbol} signalInterval={selected.interval} theme={theme} showTradeLevels={false} markers={markers} focusTime={markers[0].time} />
       </>}
     </main>
   </>;

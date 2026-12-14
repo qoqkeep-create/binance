@@ -5,7 +5,7 @@ import { v1Path } from "./lib/runtime";
 import { getPerpetualSymbols } from "./lib/binance";
 import KlineChart from "./KlineChart";
 import type { SignalMarker } from "./lib/signalMarkerView";
-import { FIRST_TOUCH_INTERVALS, SIGNAL_TYPES, SIGNAL_INTERVALS as INTERVALS, SIGNAL_INTERVAL_LABEL as INTERVAL_LABEL, signalAge, signalPeriodLabel, signalRowToMarker as rowToMarker, validateSignalRows, type SignalRow } from "./lib/signals";
+import { SIGNAL_TYPES, SIGNAL_INTERVALS as INTERVALS, SIGNAL_INTERVAL_LABEL as INTERVAL_LABEL, signalAge, signalPeriodLabel, signalRowToMarker as rowToMarker, validateSignalRows, type SignalRow } from "./lib/signals";
 import { useSignalClock } from "./useSignalClock";
 import { getSignalDetectionConfig } from "./lib/signalConfig";
 import { useSignalConfigurations } from "./useSignalDetection";
@@ -18,7 +18,7 @@ export type { SignalRow } from "./lib/signals";
 interface HistoryPayload { symbol: string; interval: string; window_days: number; items: SignalRow[] }
 interface Envelope<T> { code: number; message?: string; data: T }
 type VerifyInterval = (typeof INTERVALS)[number];
-interface VerifyPreview { symbol: string; interval: VerifyInterval; markers: SignalMarker[]; focusKey: number; signal?: SignalRow }
+interface VerifyPreview { symbol: string; interval: VerifyInterval; markers: SignalMarker[]; focusKey: number }
 export type SignalView = "types" | "verify" | "archive";
 
 async function fetchSignalHistory(symbol: string, interval: string, signal?: AbortSignal): Promise<SignalRow[]> {
@@ -83,9 +83,9 @@ export default function SignalPage({ onOpenSymbol, theme, view, onViewChange }: 
     resetVerifyResult();
   };
 
-  const showPreview = (symbol: string, markers: SignalMarker[], signal?: SignalRow) => {
+  const showPreview = (symbol: string, markers: SignalMarker[]) => {
     setPreview((previous) => markers.length ? {
-      symbol, interval: verifyInterval, markers, signal, focusKey: (previous?.focusKey ?? 0) + 1,
+      symbol, interval: verifyInterval, markers, focusKey: (previous?.focusKey ?? 0) + 1,
     } : null);
   };
 
@@ -167,7 +167,7 @@ export default function SignalPage({ onOpenSymbol, theme, view, onViewChange }: 
                 )}
               </div>
               <div className="signal-verify-intervals" role="group" aria-label="验证时间周期">
-                {FIRST_TOUCH_INTERVALS.map((candidate) => (
+                {INTERVALS.map((candidate) => (
                   <button type="button" key={candidate} className={verifyInterval === candidate ? "active" : ""} aria-pressed={verifyInterval === candidate} onClick={() => pickVerifyInterval(candidate)} title={INTERVAL_LABEL[candidate]}>{candidate === "1d" ? "1D" : candidate}</button>
                 ))}
               </div>
@@ -188,7 +188,7 @@ export default function SignalPage({ onOpenSymbol, theme, view, onViewChange }: 
                       return <button key={rowKey} type="button"
                         className={`signal-market-item${preview?.symbol === row.symbol && preview.interval === row.interval && preview.markers[0]?.time === marker.time ? " selected" : ""}`}
                         title={`${INTERVAL_LABEL[row.interval] ?? row.interval} · ${new Date(row.trigger_time).toLocaleString("zh-CN")}`}
-                        onClick={() => showPreview(row.symbol, [marker], row)}>
+                        onClick={() => showPreview(row.symbol, [marker])}>
                         <SignalContractLabel row={row} />
                         <span className="signal-market-meta">
                           <span className={`signal-interval-badge interval-${row.interval}`}>{signalPeriodLabel(row)}</span>
@@ -207,7 +207,7 @@ export default function SignalPage({ onOpenSymbol, theme, view, onViewChange }: 
             <SignalConfiguration signalType={activeType} onOpenSymbol={onOpenSymbol} />
           ) : preview ? (
             <KlineChart key={`${preview.symbol}-${preview.interval}`} symbol={preview.symbol} signalInterval={preview.interval}
-              theme={theme} showTradeLevels={false} markers={preview.markers} signal={preview.signal} focusTime={preview.markers[0]?.time} focusKey={preview.focusKey} />
+              theme={theme} showTradeLevels={false} markers={preview.markers} focusTime={preview.markers[0]?.time} focusKey={preview.focusKey} />
           ) : !verifyLoading && !verifyError && verifyRows === null && (
             <p className="signal-verify-placeholder">
               {verifySymbol ? `已选 ${verifySymbol} · ${INTERVAL_LABEL[verifyInterval]}，点击「开始验证」查看图表` : "选择币种和周期，开始验证后查看图表"}

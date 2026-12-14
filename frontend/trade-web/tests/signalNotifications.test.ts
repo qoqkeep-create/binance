@@ -1,5 +1,5 @@
 import type { MarketRow } from "../src/lib/binance.js";
-import { EMA144_TOUCH_TYPE, MACD_REVERSAL_TYPE, ST_EMA_WICK_TYPE, signalIdentity, type SignalRow } from "../src/lib/signals.js";
+import { EMA_CROSS_TYPE, MACD_REVERSAL_TYPE, ST_EMA_WICK_TYPE, signalIdentity, type SignalRow } from "../src/lib/signals.js";
 import {
   BOOTSTRAP_FRESH_MS,
   buildSignalScopes,
@@ -98,18 +98,14 @@ equal(notifyScopeKey(reordered), notifyScopeKey(scopes), "price refresh reorderi
 }
 
 {
-  const first: SignalRow = { ...row("SOLUSDT", "1h", now - 3_600_000, EMA144_TOUCH_TYPE),
-    direction: "short", level: 55, rule_version: "5", name: "翻空首触 EMA55" };
-  const sameCandle: SignalRow = { ...first, rule_version: "6", touch_levels: [55] };
-  const nextCandle: SignalRow = { ...sameCandle, trigger_time: now, level: 144, touch_levels: [144], name: "翻空首触 EMA144" };
-  const combined: SignalRow = { ...nextCandle, symbol: "ETHUSDT", touch_levels: [55, 144], name: "翻空首触 EMA55、EMA144" };
+  const first: SignalRow = { ...row("SOLUSDT", "1h", now - 3_600_000, EMA_CROSS_TYPE),
+    direction: "short", level: 144, rule_version: "1", name: "阴线下穿双均线" };
+  const nextCandle = { ...first, trigger_time: now };
   const titles: string[] = [];
   const send = async (candidate: SignalRow) => { titles.push(formatNotifyTitle(candidate)); };
   await deliverNotifyRows([first], false, now, send, () => true);
-  await deliverNotifyRows([sameCandle, nextCandle, nextCandle], false, now, send, () => true);
-  equal(titles, ["新信号 · SOLUSDT 1h 翻空首触 EMA55", "新信号 · SOLUSDT 1h 翻空首触 EMA144"], "a recorded v5 delivery stays seen; the added EMA144 candle notifies once");
-  await deliverNotifyRows([combined, combined], false, now, send, () => true);
-  equal(titles.slice(2), ["新信号 · ETHUSDT 1h 翻空首触 EMA55、EMA144"], "one notification names both targets on their simultaneous first touch");
+  await deliverNotifyRows([first, nextCandle, nextCandle], false, now, send, () => true);
+  equal(titles, ["新信号 · SOLUSDT 1h 阴线下穿双均线", "新信号 · SOLUSDT 1h 阴线下穿双均线"], "one notification per qualifying close");
 }
 
 console.log("signal notifications: scope filtering, bootstrap silence, dedupe rounds, seen retention and copy passed");
