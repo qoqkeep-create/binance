@@ -97,6 +97,10 @@ function TerminalApp() {
   const [notifyMessage, setNotifyMessage] = useState("");
   const [notifyErrorDismissed, setNotifyErrorDismissed] = useState(false);
   const signalRuleDialog = useRef<HTMLDialogElement>(null);
+  const [explainedRules, setExplainedRules] = useState<typeof SIGNAL_TYPES | null>(null);
+  useEffect(() => {
+    if (explainedRules) signalRuleDialog.current?.showModal();
+  }, [explainedRules]);
   useEffect(() => {
     if (!notifyMessage) return;
     const timer = window.setTimeout(() => setNotifyMessage(""), 8000);
@@ -207,7 +211,7 @@ function TerminalApp() {
   }
   const notificationActions = {
     enabled: notifyEnabled, pending: notifyPending,
-    toggle: toggleSignalNotifications, showRule: () => signalRuleDialog.current?.showModal(),
+    toggle: toggleSignalNotifications, showRule: () => setExplainedRules(SIGNAL_TYPES),
   };
 
   function toggleTheme() {
@@ -421,14 +425,19 @@ function TerminalApp() {
         </div>
       </header>
 
-      <dialog ref={signalRuleDialog} className="signal-grade-dialog" aria-labelledby="signal-rule-title" onClick={(event) => {
+      <dialog ref={signalRuleDialog} className="signal-grade-dialog" aria-labelledby="signal-rule-title" onClose={() => setExplainedRules(null)} onClick={(event) => {
         if (event.target === signalRuleDialog.current) signalRuleDialog.current?.close();
       }}>
         <section>
           <header><h2 id="signal-rule-title">信号规则说明</h2><form method="dialog"><button type="submit" className="icon-btn" aria-label="关闭规则说明"><X size={16} /></button></form></header>
-          {SIGNAL_TYPES.map((rule) => <div key={rule.id} className="signal-rule-summary">
+          {explainedRules?.map((rule) => <div key={rule.id} className="signal-rule-summary">
             <strong><span aria-hidden="true" style={{ color: rule.color }}>▲</span> {rule.name}</strong>
-            <p>{rule.description}</p>
+            <p>{rule.trigger}</p>
+            <dl>
+              <dt className="is-long">做多</dt><dd>{rule.long}</dd>
+              <dt className="is-short">做空</dt><dd>{rule.short}</dd>
+            </dl>
+            <p>{rule.note}</p>
           </div>)}
         </section>
       </dialog>
@@ -490,7 +499,8 @@ function TerminalApp() {
           </>}
         </aside>
         <main className="chart-workspace" ref={wsRef}>
-          <div className="chart-underlay" inert={showAssistant || undefined}><ErrorBoundary label="K 线图表"><KlineChart symbol={selectedSymbol} symbolQuote={symbolQuote} toolbarNote={<ChartNote />} showStochOverview tradeContextVisible={activeNav === "行情"} tradeRevision={tradeRevision} signalControls={chartSignals.controls}
+          <div className="chart-underlay" inert={showAssistant || undefined}><ErrorBoundary label="K 线图表"><KlineChart symbol={selectedSymbol} symbolQuote={symbolQuote} toolbarNote={<ChartNote />} showStochOverview tradeContextVisible={activeNav === "行情"} tradeRevision={tradeRevision}
+            signalControls={{ ...chartSignals.controls, onShowRule: id => setExplainedRules([signalRule(id)]) }}
             markers={chartSignals.markers} focusTime={signalTime} focusKey={chartSignal?.key} tradeToggle={tradeToggle} tradeDrawer={tradeDrawer} planLines={planLines} chartOverlay={<AnalysisChartOverlay symbol={selectedSymbol} defaultInterval={chartPreference.interval} storageScope={user?.id} priceMap={priceMap} onPlanLinesChange={setPlanLines} />} insightToggle={!showAssistant && <button className="insight-toggle" type="button" aria-label={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} title={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} aria-pressed={showInsightPanel} onClick={() => setShowInsightPanel((show) => !show)}>{showInsightPanel ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}</button>} theme={theme} onStopPrice={handleStopPrice} onEditManualTakeProfit={handleEditManualTakeProfit} markPrice={priceMap[selectedSymbol]} /></ErrorBoundary></div>
           {selectedSymbol && showAssistant && <ErrorBoundary label="合约分析助手"><ContractAnalysisAssistant key={selectedSymbol} symbol={selectedSymbol} baseAsset={selected?.baseAsset ?? selectedSymbol.replace(/USDT$/, "")} structuresContainer={structuresContainer} returnFocusTo={assistantOpener.current} onClose={() => setShowAssistant(false)} /></ErrorBoundary>}
         </main>

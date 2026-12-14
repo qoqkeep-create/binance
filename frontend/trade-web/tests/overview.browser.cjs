@@ -225,7 +225,26 @@ async function run(browser) {
       const { opacity, pointerEvents } = getComputedStyle(button);
       return [Number(opacity), pointerEvents];
     }));
-    assert.deepEqual(states, [0, 0, 1, 1].map(i => i === row ? [1, "auto"] : [0, "none"]));
+    assert.deepEqual(states, [0, 0, 0, 1, 1, 1].map(i => i === row ? [1, "auto"] : [0, "none"]));
+  };
+  const ruleDialog = page.getByRole("dialog", { name: "信号规则说明" });
+  const inspectRule = async (name, expected, shot) => {
+    const info = control(name + "规则说明");
+    const buttons = legend.locator(".chart-signal-row").filter({ hasText: name }).getByRole("button");
+    assert.equal(await buttons.first().getAttribute("aria-label"), name + "规则说明");
+    assert.match(await buttons.nth(1).getAttribute("aria-label"), /^隐藏|^显示/);
+    const shown = await buttons.nth(1).getAttribute("aria-pressed");
+    await info.click();
+    await ruleDialog.waitFor({ timeout: 2500 });
+    assert.equal(await ruleDialog.locator(".signal-rule-summary").count(), 1);
+    assert.deepEqual(await ruleDialog.locator("dt").allTextContents(), ["做多", "做空"]);
+    const text = await ruleDialog.innerText();
+    for (const part of [name, ...expected]) assert(text.includes(part), part + " missing from " + text);
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/rule-" + shot + "-" + settings.theme + ".png" });
+    if (shot === "cross") await ruleDialog.getByRole("button", { name: "关闭规则说明" }).click();
+    else await page.keyboard.press("Escape");
+    await ruleDialog.waitFor({ state: "hidden" });
+    assert.equal(await buttons.nth(1).getAttribute("aria-pressed"), shown);
   };
   await checkTools(null);
   const restingBounds = await legend.boundingBox();
@@ -234,6 +253,7 @@ async function run(browser) {
   await page.locator(".kline-crosshair-h").waitFor({ state: "detached", timeout: 2000 });
   assert.deepEqual(await legend.boundingBox(), restingBounds);
   if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/legend-hover-" + settings.theme + ".png" });
+  await inspectRule("EMA 双线穿越", ["实体须同时穿过 EMA55 和 EMA144", "阳线", "阴线", "仅影线穿越"], "cross");
   await hoverRule("EMA55/144");
   await checkTools(1);
   await control("隐藏EMA55/144 触线").click();
@@ -258,6 +278,8 @@ async function run(browser) {
   };
   assert.deepEqual(await redraw(), ["#385bc6"]);
   await hoverRule("EMA55/144");
+  await inspectRule("EMA55/144 触线", ["影线刚好碰线也算", "%K < 20", "%K > 80", "0 < DIF < DEA", "DEA < DIF < 0", "更早的 K 线"], "touch");
+  await hoverRule("EMA55/144");
   await control("显示EMA55/144 触线").click();
   await hoverRule("EMA 双线穿越");
   await control("移除EMA 双线穿越").click();
@@ -272,6 +294,11 @@ async function run(browser) {
   const mode = page.locator(".market-rail-switch button");
   await mode.filter({ hasText: "信号" }).click();
   await rail.locator(".signal-market-row").first().waitFor({timeout: 3000});
+  await rail.getByRole("button", { name: "信号规则说明" }).click();
+  await ruleDialog.waitFor({ timeout: 2500 });
+  assert.equal(await ruleDialog.locator(".signal-rule-summary").count(), 2, "rail still explains all rules");
+  await page.mouse.click(8, 8);
+  await ruleDialog.waitFor({ state: "hidden" });
   const selectRule = name => rail.locator(".signal-category > button").filter({ hasText: name }).click();
   const notice = page.locator(".signal-layer-notice");
   const ruleSwitches = rail.locator(".signal-layer-toggle");
@@ -391,6 +418,10 @@ async function run(browser) {
     await page.setViewportSize({ width, height: 850 });
     await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
     await checkLayout();
+    if (width === 930) {
+      await hoverRule("EMA55/144");
+      await inspectRule("EMA55/144 触线", ["MACD 水上死叉", "MACD 水下金叉"], "narrow");
+    }
   }
   await page.setViewportSize({ width: 1024, height: 680 });
   const plan = page.locator(".analysis-records-overlay");

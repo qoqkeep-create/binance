@@ -126,6 +126,12 @@
   .chart-signal-name { gap: 4px; margin-right: 2px; font-size: 10px; }
   .chart-signal-row button { width: 20px; }
 }
+@container market-chart (max-width: 385px) {
+  .chart-signal-row { flex-wrap: wrap; width: 100%; }
+  .chart-signal-name { flex-basis: 100%; min-height: 18px; }
+  .chart-signal-row button { height: 20px; }
+  .chart-signal-row button:first-of-type { margin-left: 20px; }
+}
 .indicator-master {
   position: relative;
   display: flex;

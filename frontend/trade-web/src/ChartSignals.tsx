@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChartCandlestick, CircleCheck, CircleMinus, Eye, EyeOff, Plus, Triangle, X } from "lucide-react";
+import { ChartCandlestick, CircleCheck, CircleMinus, Eye, EyeOff, Info, Plus, Triangle, X } from "lucide-react";
 import { getKlines, type Candle } from "./lib/binance";
 import { intervalSeconds, type ChartInterval } from "./lib/analysisIndicators";
 import { detectChartSignals, initialSignalLayers, signalCandleKey, visibleChartSignals, type SignalDisplay, type SignalLayers } from "./lib/chartSignals";
@@ -11,6 +11,7 @@ export interface ChartSignalControls {
 }
 
 export interface MainChartSignalControls extends ChartSignalControls {
+  onShowRule: (id: string) => void;
   collect: (symbol: string, interval: ChartInterval, candles: Candle[], closed: number, tail: boolean) => void;
 }
 
@@ -38,7 +39,7 @@ export function SignalLayerNotice({ added }: { added: boolean }) {
   </div>;
 }
 
-export function ChartSignalLegend({ layers, onChange }: ChartSignalControls) {
+export function ChartSignalLegend({ layers, onChange, onShowRule }: MainChartSignalControls) {
   const attached = SIGNAL_TYPES.filter(({ id }) => layers[id] !== "removed");
   if (!attached.length) return null;
   return <div className="chart-signals" role="group" aria-label="主图信号">
@@ -52,6 +53,8 @@ export function ChartSignalLegend({ layers, onChange }: ChartSignalControls) {
           </span>
           {name}
         </span>
+        <button type="button" aria-label={name + "规则说明"} aria-haspopup="dialog" title="信号规则说明"
+          onClick={() => onShowRule(id)}><Info size={14} aria-hidden="true" /></button>
         <button type="button" aria-label={action} title={action} aria-pressed={shown}
           onClick={() => onChange(id, shown ? "hidden" : "visible")}>
           {shown ? <Eye size={14} /> : <EyeOff size={14} />}

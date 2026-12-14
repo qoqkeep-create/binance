@@ -36,17 +36,31 @@ export const MACD_REVERSAL_TYPE = "st-macd-reversal";
 export const EMA_CROSS_TYPE = "ema-dual-cross";
 export const EMA_CROSS_VERSION = "1";
 export const EMA_CROSS_NAME = "EMA 双线穿越";
-export const EMA_CROSS_DESCRIPTION = "只看已收盘的 K 线。EMA21 低于 EMA144 时，阴线实体从 EMA55 和 EMA144 上方下穿至两线下方，提示做空。EMA21 高于 EMA144 时，阳线实体从两线下方上穿至两线上方，提示做多。影线穿越、碰线或仅穿过一条线均不触发。";
 export const MULTIFRAME_TYPE = "st-15m-3m-reversal";
 export const EMA55_TOUCH_TYPE = "ema55-stoch-macd";
 export const EMA55_TOUCH_VERSION = "2";
 export const EMA55_COLOR = "#A855F7";
 export const SIGNAL_TYPES = [
-  { id: EMA_CROSS_TYPE, name: EMA_CROSS_NAME, description: EMA_CROSS_DESCRIPTION, version: EMA_CROSS_VERSION, color: "#385BC6" },
-  { id: EMA55_TOUCH_TYPE, name: "EMA55/144 触线", version: EMA55_TOUCH_VERSION, color: EMA55_COLOR,
-    description: "价格碰到 EMA55 或 EMA144 任一条即可，影线刚好碰线也算。收盘时，做空要求 EMA21 < EMA144、StochRSI %K > 80、MACD 水下金叉（DEA < DIF < 0）。做多要求 EMA21 > EMA144、%K < 20、MACD 水上死叉（0 < DIF < DEA）。交叉可以发生在更早的 K 线上，只要触线时仍满足上述条件。每根符合条件的 K 线只标一次。使用 StochRSI (14, 14, 3, 3) 和 MACD (12, 26, 9)。" },
-];
+  {
+    id: EMA_CROSS_TYPE, name: EMA_CROSS_NAME, version: EMA_CROSS_VERSION, color: "#385BC6",
+    trigger: "在 K 线收盘时确认，实体须同时穿过 EMA55 和 EMA144。",
+    long: "EMA21 > EMA144，阳线开盘价低于两条均线，收盘价高于两条均线。",
+    short: "EMA21 < EMA144，阴线开盘价高于两条均线，收盘价低于两条均线。",
+    note: "仅影线穿越、刚好碰线或只穿过一条均线均不触发。",
+  },
+  {
+    id: EMA55_TOUCH_TYPE, name: "EMA55/144 触线", version: EMA55_TOUCH_VERSION, color: EMA55_COLOR,
+    trigger: "K 线触及 EMA55 或 EMA144 任一条即可，影线刚好碰线也算。收盘时确认以下条件。",
+    long: "EMA21 > EMA144，StochRSI %K < 20，MACD 水上死叉（0 < DIF < DEA）。",
+    short: "EMA21 < EMA144，StochRSI %K > 80，MACD 水下金叉（DEA < DIF < 0）。",
+    note: "MACD 交叉可以发生在更早的 K 线上，触线时仍满足条件即可。每根 K 线只标一次。参数为 StochRSI (14, 14, 3, 3) 和 MACD (12, 26, 9)。",
+  },
+].map(rule => ({
+  ...rule,
+  description: `${rule.trigger}做多要求 ${rule.long}做空要求 ${rule.short}${rule.note}`,
+}));
 export const signalRule = (id: string) => SIGNAL_TYPES.find((type) => type.id === id) ?? SIGNAL_TYPES[0];
+export const EMA_CROSS_DESCRIPTION = signalRule(EMA_CROSS_TYPE).description;
 
 // Use the same predicates for on-chart detection and validation of received signals.
 export function crossDirection(open: number, close: number, fast: number, mid: number, slow: number) {
