@@ -38,12 +38,11 @@ const displayedVersion = signalReader.match(/^export const EMA_CROSS_VERSION = "
 assert(emittedVersion !== undefined && emittedVersion === displayedVersion,
   "The Web validator must accept the current rule version emitted by the signal API");
 
-const external = readFileSync(new URL("../src/ExternalSignals.tsx", import.meta.url), "utf8");
-assert(/name: "最近\/观察列表"[^\n]*\n\s*\{ id: EXTERNAL_TYPE, name: "外部信号"/.test(rail),
-  "external signals belong directly below the watchlist");
-assert(external.includes("row.raw_text") && !external.includes("dangerouslySetInnerHTML") &&
-  external.includes("onOpen(row.symbol)") && external.includes("markets.some") && !external.includes("toggleWatch"),
-  "external messages stay plain text and open only a catalog chart");
+const tradeApi = readFileSync(new URL("../src/lib/tradeApi.ts", import.meta.url), "utf8");
+assert(!/ExternalSignals|EXTERNAL_TYPE|外部信号|source=external/.test(rail + app + tradeApi),
+  "Web must not offer or request external signals");
+assert(rail.includes("<SignalLayerButton") && source.includes("<SignalLayerButton"),
+  "both rule lists must offer the per-rule chart toggle");
 
 assert(!source.includes("日本行情探测机"), "Japan probe notice must be removed from signal page rail");
 const configSrc = readFileSync(new URL("../src/SignalConfiguration.tsx", import.meta.url), "utf8");

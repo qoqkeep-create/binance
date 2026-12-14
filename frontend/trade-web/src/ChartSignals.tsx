@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChartCandlestick, CircleMinus, Eye, EyeOff, Plus, X } from "lucide-react";
+import { ChartCandlestick, CircleCheck, CircleMinus, Eye, EyeOff, Plus, X } from "lucide-react";
 import { getKlines, type Candle } from "./lib/binance";
 import { intervalSeconds, type ChartInterval } from "./lib/analysisIndicators";
 import { detectChartSignals, initialSignalLayers, signalCandleKey, visibleChartSignals, type SignalDisplay, type SignalLayers } from "./lib/chartSignals";
@@ -21,16 +21,21 @@ export function SignalChartToggle({ label, shown, onClick }: { label: string; sh
     aria-pressed={shown} onClick={onClick}><Icon size={15} aria-hidden="true" /></button>;
 }
 
-export function SignalLayerButton({ id, layers, onChange }: ChartSignalControls & { id: string }) {
-  const rule = SIGNAL_TYPES.find(rule => rule.id === id);
-  if (!rule) return null;
-  const shown = layers[id] === "visible";
-  const action = shown ? "从 K 线区移除" : "显示在 K 线";
-  const Icon = shown ? CircleMinus : ChartCandlestick;
-  return <button type="button" className="signal-layer-action" aria-pressed={shown} title={rule.name + " · " + action}
-    onClick={() => onChange(id, shown ? "removed" : "visible")}>
-    <Icon size={15} aria-hidden="true" />{action}
+export function SignalLayerButton({ id, name, layers, onChange }: ChartSignalControls & { id: string; name: string }) {
+  // Visibility (the chart's eye) is independent of whether this rule is attached.
+  const added = layers[id] !== "removed";
+  const action = added ? "从 K 线移除" : "添加到 K 线";
+  return <button type="button" className="signal-layer-toggle" aria-pressed={added}
+    aria-label={name + " · " + action} title={action} onClick={() => onChange(id, added ? "removed" : "visible")}>
+    <ChartCandlestick size={16} strokeWidth={2} aria-hidden="true" />
   </button>;
+}
+
+export function SignalLayerNotice({ added }: { added: boolean }) {
+  const Icon = added ? CircleCheck : CircleMinus;
+  return <div className="signal-layer-notice" data-added={added} role="status" aria-atomic="true">
+    <Icon size={17} aria-hidden="true" />{added ? "信号已添加到 K 线" : "信号已从 K 线移除"}
+  </div>;
 }
 
 export function ChartSignalLegend({ layers, onChange }: ChartSignalControls) {
@@ -65,9 +70,17 @@ export function useChartSignals(symbol: string, interval: string) {
   const [layers, setLayers] = useState(initialSignalLayers);
   const [overrides, setOverrides] = useState(new Map<string, SignalRow | null>());
   const [recent, setRecent] = useState<SignalRow[]>([]);
+  const [notice, setNotice] = useState<{ added: boolean } | null>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), 1800);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
   const onChange = useCallback((id: string, display: SignalDisplay) => {
-    setLayers(previous => previous[id] === display ? previous : { ...previous, [id]: display });
-  }, []);
+    if (layers[id] === display) return;
+    if (display === "removed" || layers[id] === "removed") setNotice({ added: display !== "removed" });
+    setLayers(previous => ({ ...previous, [id]: display }));
+  }, [layers]);
   const setRowVisible = (row: SignalRow, visible: boolean) => {
     if (visible) onChange(row.signal_type, "visible");
     setOverrides(previous => new Map(previous).set(signalCandleKey(row), visible ? row : null));
@@ -127,5 +140,5 @@ export function useChartSignals(symbol: string, interval: string) {
   const visible = useMemo(() => visibleChartSignals(detected, symbol, interval, layers, overrides),
     [detected, symbol, interval, layers, overrides]);
   const markers = useMemo(() => [...visible.values()].map(signalRowToMarker), [visible]);
-  return { controls: { layers, onChange, collect }, recent, markers, visible, setRowVisible };
+  return { controls: { layers, onChange, collect }, notice, recent, markers, visible, setRowVisible };
 }

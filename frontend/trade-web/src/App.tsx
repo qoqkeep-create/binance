@@ -51,7 +51,7 @@ import AnalysisChartOverlay, { type PlanChartLines } from "./analysisNotes/Analy
 import { useMarketWatchlist } from "./useMarketWatchlist";
 import { isUsdtMarketSymbol } from "./lib/marketSymbol";
 import type { MarketGroups } from "./lib/marketGroups";
-import { useChartSignals } from "./ChartSignals";
+import { SignalLayerNotice, useChartSignals } from "./ChartSignals";
 import { signalCandleKey } from "./lib/chartSignals";
 import { SIGNAL_TYPES, signalRule, signalRowToMarker, type SignalRow } from "./lib/signals";
 import { isBitgetSite } from "./lib/siteBrand";
@@ -432,6 +432,7 @@ function TerminalApp() {
           </div>)}
         </section>
       </dialog>
+      {chartSignals.notice && <SignalLayerNotice added={chartSignals.notice.added} />}
       {visibleNotifyFeedback && (
         <div className="signal-notify-feedback" role="status">
           <span>{visibleNotifyFeedback}</span>
@@ -459,7 +460,7 @@ function TerminalApp() {
             </div>
           </div>
           {railMode === "signals" ? <SignalMarketRail notificationActions={notificationActions} markets={markets} watchlistSymbols={watchlist.symbols} active={activeNav === "行情"} selectedSymbol={selectedSymbol} selectedInterval={chartPreference.interval} chartRows={chartSignals.recent} visibleSignals={chartSignals.visible} signalControls={chartSignals.controls}
-            onOpenSignal={openSignal} onCancelSignal={row => chartSignals.setRowVisible(row, false)} onOpenExternal={(symbol) => { setSignalTarget(null); setSelectedSymbol(symbol); setShowAssistant(false); }} onOpenArchive={(kind) => { setSignalKind(signalRule(kind).id); setSignalView("archive"); setActiveNav("信号"); }} /> : <>
+            onOpenSignal={openSignal} onCancelSignal={row => chartSignals.setRowVisible(row, false)} onOpenArchive={(kind) => { setSignalKind(signalRule(kind).id); setSignalView("archive"); setActiveNav("信号"); }} /> : <>
           <button type="button" className="search-box search-trigger" aria-haspopup="dialog" onClick={() => setWatchlistDialogOpen(true)}><Search size={15} aria-hidden="true" /><span>添加自选</span></button>
           <div className="rail-label-row"><span>交易对</span><span>最新价 / 24H</span></div>
           {watchlist.error && <div className="watchlist-error" role="alert"><span>{watchlist.error}</span><button type="button" onClick={watchlist.retry} disabled={watchlist.loading || watchlist.saving}>重试</button><button type="button" onClick={reloadWatchlist} disabled={watchlist.loading || watchlist.saving}>重新读取</button></div>}
