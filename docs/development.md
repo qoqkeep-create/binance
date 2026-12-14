@@ -2,6 +2,12 @@
 
 > 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
 
+## Web 币种分组管理（2026-12-15）
+
+在 `frontend/trade-web` 运行 `npm test`、`npm run build` 和 `npm run preview -- --host 127.0.0.1 --port 5208 --strictPort`。在可加载 Playwright 的环境中运行 `node tests/signalGroups.browser.cjs http://127.0.0.1:5208/`，默认使用 Chrome 浅色主题。设置 `BROWSER=webkit` 可换用 WebKit，设置 `THEME=dark` 可验证深色主题。
+
+脚本模拟账号、分组、行情、接口与 WebSocket。在 1280×800、900×560、390×844、600×375 四种视口中，从 18 个已选币种开始，检查搜索单条或无结果、滚到末行、切换空分组、增删币种、校验错误及关闭。比较「确定」的位置，并检查底栏、列表、标签和搜索框的边界。
+
 ## Web 主图划线优先级（2026-12-15）
 
 在 `frontend/trade-web` 运行 `npm test` 和 `npm run build`。使用下文的 `tests/overview.browser.cjs` 对构建产物做深浅主题 Chrome 回归。模拟账号、行情、交易接口和 WebSocket，通过工具栏及主图鼠标操作验证横竖线交叉、斐波那契两次落在已有线条上、色带内新增横线、在测量框边缘开始反向测量。检查删除新图形保留原图，画完和按 Esc 取消后恢复选中与拖动。

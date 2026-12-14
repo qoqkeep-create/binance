@@ -304,10 +304,11 @@ export default function SignalSymbolGroupsDialog({
           </div>
         </section>
       </div>
-      {notice && <p className="signal-selection-error" role="alert">{notice}</p>}
       <footer>
-        <span className="signal-groups-hint">分组与币种自动同步到账号</span>
-        <button className="signal-selection-confirm" type="button" onClick={onClose}>完成</button>
+        {notice
+          ? <span className="signal-groups-hint" role="alert">{notice}</span>
+          : <span className="signal-groups-hint">分组与币种自动同步到账号</span>}
+        <button className="signal-selection-confirm" type="button" onClick={onClose}>确定</button>
       </footer>
     </dialog>,
     document.body,
