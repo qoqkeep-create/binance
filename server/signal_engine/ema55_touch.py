@@ -1,23 +1,23 @@
-"""EMA55 touch on the same close as a MACD cross, filtered by StochRSI and EMA direction."""
+"""EMA55 or EMA144 contact while MACD remains in the required state."""
 
 from signal_engine.constants import EMA55_TOUCH_TYPE as SIGNAL_TYPE
-from signal_engine.ema import MID
+from signal_engine.ema import MID, SLOW
 from signal_engine.ema_cross import EmaDetector
 from signal_engine.indicators import EMAState, finite
 
-RULE_VERSION = "1"
+RULE_VERSION = "2"
 RSI_PERIOD = 14
 STOCH_PERIOD = 14
 K_PERIOD = 3
 MACD_FAST, MACD_SLOW, MACD_SIGNAL = 12, 26, 9
 
 
-def touch_direction(low, high, ema21, ema55, ema144, k, prev_dif, prev_dea, dif, dea):
-    if not low <= ema55 <= high:
+def touch_direction(low, high, ema21, ema55, ema144, k, dif, dea):
+    if not (low <= ema55 <= high or low <= ema144 <= high):
         return None
-    if ema21 < ema144 and k > 80 and prev_dif <= prev_dea and dea < dif < 0:
+    if ema21 < ema144 and k > 80 and dea < dif < 0:
         return "short"
-    if ema21 > ema144 and k < 20 and prev_dif >= prev_dea and dif > 0 and dif < dea:
+    if ema21 > ema144 and k < 20 and 0 < dif < dea:
         return "long"
     return None
 
@@ -95,13 +95,16 @@ class Ema55TouchDetector(EmaDetector):
         if any(x is not None and not finite(x) for x in (k, self.dif, dea)):
             self.reset()
             return None
-        if slow is None or k is None or prev_dea is None:
+        if slow is None or k is None or dea is None:
             return None
-        direction = touch_direction(candle.low, candle.high, fast, mid, slow, k, prev_dif, prev_dea, self.dif, dea)
+        direction = touch_direction(candle.low, candle.high, fast, mid, slow, k, self.dif, dea)
         if direction is None:
             return None
-        name = "EMA55 水上死叉做多" if direction == "long" else "EMA55 水下金叉做空"
-        hit = self.result(candle, direction, name, MID, fast, mid, slow)
+        # Keep one record per bar, even when the range contains both EMAs.
+        level = MID if candle.low <= mid <= candle.high else SLOW
+        lines = "EMA55/144" if level == MID and candle.low <= slow <= candle.high else f"EMA{level}"
+        name = f"{lines} 水上死叉做多" if direction == "long" else f"{lines} 水下金叉做空"
+        hit = self.result(candle, direction, name, level, fast, mid, slow)
         hit.update(stoch_k=k, macd_dif=self.dif, macd_dea=dea, previous_dif=prev_dif, previous_dea=prev_dea)
         hit["parameters"].update(rsi=RSI_PERIOD, stoch=STOCH_PERIOD, k=K_PERIOD,
                                  macdFast=MACD_FAST, macdSlow=MACD_SLOW, macdSignal=MACD_SIGNAL)

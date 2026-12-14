@@ -39,12 +39,12 @@ export const EMA_CROSS_NAME = "EMA 双线穿越";
 export const EMA_CROSS_DESCRIPTION = "只看已收盘的 K 线。EMA21 低于 EMA144 时，阴线实体从 EMA55 和 EMA144 上方下穿至两线下方，提示做空。EMA21 高于 EMA144 时，阳线实体从两线下方上穿至两线上方，提示做多。影线穿越、碰线或仅穿过一条线均不触发。";
 export const MULTIFRAME_TYPE = "st-15m-3m-reversal";
 export const EMA55_TOUCH_TYPE = "ema55-stoch-macd";
-export const EMA55_TOUCH_VERSION = "1";
+export const EMA55_TOUCH_VERSION = "2";
 export const EMA55_COLOR = "#A855F7";
 export const SIGNAL_TYPES = [
   { id: EMA_CROSS_TYPE, name: EMA_CROSS_NAME, description: EMA_CROSS_DESCRIPTION, version: EMA_CROSS_VERSION, color: "#385BC6" },
-  { id: EMA55_TOUCH_TYPE, name: "EMA55 触线共振", version: EMA55_TOUCH_VERSION, color: EMA55_COLOR,
-    description: "同一根已收盘 K 线的最高价和最低价之间包含 EMA55，影线或价格刚好碰线也算。做空要求 StochRSI %K > 80、EMA21 < EMA144，且 MACD 当根在零轴下方金叉。做多要求 %K < 20、EMA21 > EMA144，且当根在零轴上方死叉。DIF、DEA 须同时在对应一侧。使用 StochRSI (14, 14, 3, 3) 和 MACD (12, 26, 9)。" },
+  { id: EMA55_TOUCH_TYPE, name: "EMA55/144 触线", version: EMA55_TOUCH_VERSION, color: EMA55_COLOR,
+    description: "价格碰到 EMA55 或 EMA144 任一条即可，影线刚好碰线也算。收盘时，做空要求 EMA21 < EMA144、StochRSI %K > 80、MACD 水下金叉（DEA < DIF < 0）。做多要求 EMA21 > EMA144、%K < 20、MACD 水上死叉（0 < DIF < DEA）。交叉可以发生在更早的 K 线上，只要触线时仍满足上述条件。每根符合条件的 K 线只标一次。使用 StochRSI (14, 14, 3, 3) 和 MACD (12, 26, 9)。" },
 ];
 export const signalRule = (id: string) => SIGNAL_TYPES.find((type) => type.id === id) ?? SIGNAL_TYPES[0];
 export const SIGNAL_INTERVALS = ["15m", "1h", "4h", "1d"] as const;
@@ -93,15 +93,17 @@ function validateRow(value: unknown, interval: string): SignalRow {
   if (long ? ema21 <= ema144 : ema21 >= ema144) throw invalidResponse();
   if (row.signal_type === EMA55_TOUCH_TYPE) {
     const { stoch_k, previous_dif, previous_dea, macd_dif, macd_dea } = row;
-    if (row.level !== 55 || ema55 < ohlc.low || ema55 > ohlc.high
+    const level = ohlc.low <= ema55 && ema55 <= ohlc.high ? 55
+      : ohlc.low <= ema144 && ema144 <= ohlc.high ? 144 : null;
+    if (row.level !== level
         || !finiteNumber(stoch_k) || stoch_k < 0 || stoch_k > 100
         || !finiteNumber(previous_dif) || !finiteNumber(previous_dea) || !finiteNumber(macd_dif) || !finiteNumber(macd_dea)
         || params.rsi !== 14 || params.stoch !== 14 || params.k !== 3
         || params.macdFast !== 12 || params.macdSlow !== 26 || params.macdSignal !== 9) throw invalidResponse();
-    const crossed = long
-      ? stoch_k < 20 && previous_dif >= previous_dea && macd_dif > 0 && macd_dif < macd_dea
-      : stoch_k > 80 && previous_dif <= previous_dea && macd_dif < 0 && macd_dif > macd_dea;
-    if (!crossed) throw invalidResponse();
+    const matches = long
+      ? stoch_k < 20 && macd_dif > 0 && macd_dif < macd_dea
+      : stoch_k > 80 && macd_dif < 0 && macd_dif > macd_dea;
+    if (!matches) throw invalidResponse();
     return { ...result, stoch_k, previous_dif, previous_dea, macd_dif, macd_dea,
       parameters: { ...result.parameters, rsi: 14, stoch: 14, k: 3, macdFast: 12, macdSlow: 26, macdSignal: 9 } };
   }

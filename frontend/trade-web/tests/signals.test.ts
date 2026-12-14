@@ -95,7 +95,7 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
 {
   const close = stamp(7);
   const base = row("BTCUSDT", "1h", close);
-  const touch = { ...base, signal_type: EMA55_TOUCH_TYPE, level: 55, name: "EMA55 水下金叉做空",
+  const touch = { ...base, signal_type: EMA55_TOUCH_TYPE, rule_version: "2", level: 55, name: "EMA55 水下金叉做空",
     direction: "short" as const, ema21: 97, ema144: 104, ema55: 102, stoch_k: 80.01,
     previous_dif: -2.5, previous_dea: -2, macd_dif: -1, macd_dea: -1.8,
     parameters: { ...base.parameters, rsi: 14, stoch: 14, k: 3, macdFast: 12, macdSlow: 26, macdSignal: 9 } };
@@ -109,8 +109,16 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
     equal([marker.color, marker.shape, marker.price], hit === touch
       ? [EMA55_COLOR, "triangle-down", 102] : [EMA55_COLOR, "triangle-up", 96], "purple only on the new rule");
   }
-  for (const patch of [{ stoch_k: 80 }, { stoch_k: 101 }, { ema55: 102.0001 }, { ema21: 104 },
-    { previous_dif: -1.9 }, { macd_dif: 0 }, { macd_dif: -2 }, { parameters: base.parameters }]) {
+  const lateShort = { ...touch, level: 144, ema55: 103, ema144: 102, previous_dif: -1.9 };
+  const lateLong = { ...long, level: 144, ema55: 95, ema144: 96, previous_dif: 1.9 };
+  for (const hit of [lateShort, lateLong]) {
+    equal(readNotificationSignal(hit)?.level, 144, "EMA144 alone suffices while MACD is still in the required state");
+    equal(readNotificationSignal({ ...hit, rule_version: "1" }), undefined, "stale rule version is ignored");
+  }
+  equal(readNotificationSignal({ ...touch, ema144: 101 })?.level, 55, "both lines create one signal");
+  for (const patch of [{ stoch_k: 80 }, { stoch_k: 101 }, { ema55: 102.0001 }, { ema21: 104 }, { level: 144 },
+    { macd_dif: 0 }, { macd_dif: -2 }, { parameters: base.parameters }, { ...lateLong, stoch_k: 20 },
+    { ...lateLong, macd_dif: 0 }, { ...lateLong, macd_dif: 2 }, { ...lateLong, ema144: 95.9999 }]) {
     await withFetch(async () => response("1h", [{ ...touch, ...patch }]), async () => {
       await rejected(fetchSignalList("1h"), "数据返回异常");
     });
@@ -123,7 +131,7 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
   await withFetch(async (input) => {
     equal(new URL(String(input), "https://example.invalid").searchParams.get("signal_type"), EMA55_TOUCH_TYPE, "archive rule");
     return new Response(JSON.stringify({ code: 200, data: { items: [base, touch], next_cursor: null,
-      progress: { status: "completed", rule_version: "1", total_series: 4, completed_series: 4, matched_signals: 1,
+      progress: { status: "completed", rule_version: "2", total_series: 4, completed_series: 4, matched_signals: 1,
         processed_bars: 320, covered_from_ms: null, covered_to_ms: null, window_from_ms: null, window_to_ms: null } } }));
   }, async () => {
     const result = await fetchSignalArchive(allArchiveSignals, null, new AbortController().signal, EMA55_TOUCH_TYPE);

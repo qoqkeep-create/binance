@@ -30,18 +30,26 @@ def candles(sign=1):
 
 
 class Ema55TouchTests(SimpleTestCase):
-    def test_stoch_thresholds_zero_equality_alignment_and_only_new_cross(self):
+    def test_stoch_thresholds_zero_equality_and_alignment(self):
         for short in (True, False):
-            params = dict(low=99, high=101, ema21=96 if short else 104, ema55=100, ema144=100,
-                          k=80.01 if short else 19.99, prev_dif=0, prev_dea=0,
-                          dif=-1 if short else 1, dea=-2 if short else 2)
+            params = dict(low=99, high=101, ema21=96 if short else 104, ema55=100, ema144=102,
+                          k=80.01 if short else 19.99, dif=-1 if short else 1, dea=-2 if short else 2)
             self.assertEqual(touch_direction(**params), "short" if short else "long")
-            for overrides in (dict(ema21=100), dict(ema21=104 if short else 96), dict(k=80 if short else 20),
-                              dict(prev_dif=1 if short else -1), dict(dif=0), dict(dea=0),
+            for overrides in (dict(ema21=102), dict(ema21=104 if short else 96), dict(k=80 if short else 20),
+                              dict(dif=-3 if short else 3), dict(dif=0), dict(dea=0),
                               dict(dif=params["dea"]), dict(dif=1 if short else -1),
                               dict(ema55=101.001), dict(ema55=98.999)):
                 with self.subTest(short=short, overrides=overrides):
                     self.assertIsNone(touch_direction(**{**params, **overrides}))
+
+    def test_only_ema144_wick_tip_counts_in_both_directions(self):
+        for short in (True, False):
+            params = dict(low=99, high=100, ema21=95 if short else 105, ema55=103,
+                          ema144=100 if short else 99, k=85 if short else 15,
+                          dif=-1 if short else 1, dea=-1.4 if short else 1.4)
+            self.assertEqual(touch_direction(**params), "short" if short else "long")
+            params["ema144"] += .0001 if short else -.0001
+            self.assertIsNone(touch_direction(**params))
 
     def test_wick_only_inclusive_exact_price_and_restart(self):
         for sign, direction in ((1, "short"), (-1, "long")):
@@ -59,6 +67,9 @@ class Ema55TouchTests(SimpleTestCase):
             self.assertEqual((hit["direction"], hit["signal_type"]), (direction, EMA55_TOUCH_TYPE))
             self.assertEqual(detector.from_state(before).feed(trigger, now_ms=now), hit)
             self.assertIsNone(detector.feed(trigger, now_ms=now))
+            later = detector.feed(rows[207], now_ms=now)
+            self.assertEqual((later["direction"], later["rule_version"]), (direction, "2"))
+            self.assertGreater(sign * (later["previous_dif"] - later["previous_dea"]), 0)
             self.assertIsNone(detector.feed(rows[207], now_ms=now))
             level = hit["ema55"]
             self.assertGreater((level - trigger.close) * sign, 0)
@@ -76,8 +87,17 @@ class Ema55TouchTests(SimpleTestCase):
         rows = json.loads(gzip.decompress(fixture.read_bytes()))["rows"]
         detector = Ema55TouchDetector("BTCUSDT", "1h")
         hits = [hit for row in rows if (hit := detector.feed(row, now_ms=rows[-1][5] + 1))]
-        self.assertEqual([(hit["trigger_open_time"], hit["direction"]) for hit in hits],
-                         [(1788127200000, "long"), (1791860400000, "short")])
+        self.assertEqual(len(hits), 66)
+        self.assertEqual(len({hit["trigger_open_time"] for hit in hits}), len(hits))
+        by_stamp = {hit["trigger_open_time"]: hit for hit in hits}
+        for stamp, direction in ((1788012000000, "short"), (1788134400000, "long")):
+            hit = by_stamp[stamp]
+            self.assertEqual((hit["direction"], hit["level"]), (direction, 144))
+            self.assertIn("EMA144", hit["name"])
+        both = [h for h in hits if h["ohlc"]["low"] <= h["ema55"] <= h["ohlc"]["high"]
+                and h["ohlc"]["low"] <= h["ema144"] <= h["ohlc"]["high"]]
+        self.assertTrue(both)
+        self.assertTrue(all(h["level"] == 55 for h in both))
 
 
 @override_settings(SIGNAL_MODULE_ONLY=True, ROOT_URLCONF="riskon.urls_signal", SIGNAL_MONITOR_SOURCE_URL="")
@@ -101,7 +121,7 @@ class BothRulesTests(TestCase):
         with patch("signal_engine.scan.time.time", return_value=self.now / 1000):
             self.assertTrue(worker.step())
             self.assertEqual(set(PatternScanState.objects.values_list("signal_type", flat=True)), set(ACTIVE_SIGNAL_TYPES))
-            self.assertEqual(PatternSignal.objects.get().signal_type, EMA55_TOUCH_TYPE)
+            self.assertEqual(list(PatternSignal.objects.values_list("signal_type", flat=True)), [EMA55_TOUCH_TYPE] * 2)
             stamp = self.rows[206].open_time
             updated = {"symbol": "BTCUSDT", "interval": "15m", "openTime": stamp}
             with patch.object(patterns, "changed_candles", return_value=[updated]), self.captureOnCommitCallbacks(execute=True):
@@ -109,8 +129,8 @@ class BothRulesTests(TestCase):
             self.assertEqual(PatternScanState.objects.filter(dirty_from=stamp).count(), 2)
             self.assertTrue(worker.step())
             self.assertFalse(PatternScanState.objects.exclude(dirty_from=None).exists())
-            self.assertEqual(PatternSignal.objects.count(), 1)
-            for kind, count in ((EMA55_TOUCH_TYPE, 1), (EMA_CROSS_TYPE, 0), ("", 1)):
+            self.assertEqual(PatternSignal.objects.count(), 2)
+            for kind, count in ((EMA55_TOUCH_TYPE, 2), (EMA_CROSS_TYPE, 0), ("", 2)):
                 r = self.client.get("/v1/signal/list", {"interval": "15m", "signal_type": kind})
                 self.assertEqual(len(r.json()["data"]["items"]), count)
             self.assertEqual(self.client.get("/v1/signal/list", {"signal_type": "other"}).status_code, 400)
@@ -125,7 +145,7 @@ class BothRulesTests(TestCase):
             args = dict(interval="15m", symbol="BTCUSDT", signal_type=EMA55_TOUCH_TYPE)
             archive = self.client.get("/v1/signal/archive", args).json()["data"]
             self.assertEqual(archive["progress"]["status"], "completed")
-            self.assertEqual(len(archive["items"]), 1)
+            self.assertEqual(len(archive["items"]), 2)
             self.assertEqual(archive["items"], self.client.get("/v1/signal/history", args).json()["data"]["items"])
             self.assertEqual(self.client.get("/v1/signal/archive").json()["data"]["items"], [])
             self.assertEqual(self.client.get("/v1/signal/notifications").json()["data"]["items"], [])

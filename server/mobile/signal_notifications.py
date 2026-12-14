@@ -19,7 +19,7 @@ from signal_engine.constants import ACTIVE_SIGNAL_TYPES, ECHOBELL_INTERVALS, EMA
 from web.signal_monitor import selected_symbols_by_user
 
 RULE_INTERVALS = dict.fromkeys(ACTIVE_SIGNAL_TYPES, SIGNAL_INTERVALS)
-RULE_NAMES = {EMA_CROSS_TYPE: "EMA 双线穿越", EMA55_TOUCH_TYPE: "EMA55 触线共振"}
+RULE_NAMES = {EMA_CROSS_TYPE: "EMA 双线穿越", EMA55_TOUCH_TYPE: "EMA55/144 触线"}
 DISPLAY_TZ = dt_timezone(timedelta(hours=8))
 logger = logging.getLogger(__name__)
 
