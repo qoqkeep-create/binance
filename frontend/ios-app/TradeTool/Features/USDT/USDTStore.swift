@@ -110,9 +110,13 @@ final class USDTStore: ObservableObject {
 
     func prepareSession(userID: String, signalReadNamespace: String = "default") {
         let identityChanged = self.userID != userID || self.signalReadNamespace != signalReadNamespace
-        // On first appearance /api/auth/me may already be starting for the
-        // restored user. There is no previous account to retire in a new store.
-        if identityChanged && !self.userID.isEmpty { invalidate() }
+        if identityChanged {
+            // Release pre-login view waiters even on first appearance. Only an
+            // existing identity owns old reads: /api/auth/me may already be
+            // starting for the restored user in a new store.
+            if self.userID.isEmpty { resetTradingState() }
+            else { invalidate() }
+        }
         self.userID = userID
         self.signalReadNamespace = signalReadNamespace
         NativeTradingMode.userID = userID
@@ -175,6 +179,10 @@ final class USDTStore: ObservableObject {
 
     func invalidate() {
         (api as? any APIReadContextInvalidating)?.invalidateReadContext()
+        resetTradingState()
+    }
+
+    private func resetTradingState() {
         stopRealtime()
         refreshCompletion?.finish()
         refreshCompletion = nil
