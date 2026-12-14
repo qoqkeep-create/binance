@@ -2,6 +2,12 @@
 
 > 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
 
+## Web 账户页 API 绑定（2026-12-14）
+
+在 `frontend/trade-web` 执行 `npm test` 和 `npm run build`。在可加载 Playwright 的 Node 环境运行 `node tests/apiBinding.browser.cjs http://127.0.0.1:5173/`，默认用 Chrome，设置 `BROWSER=webkit` 可复测 WebKit。通过 `SHOTS` 指定本地截图目录。
+
+两种浏览器引擎均通过 320 到 1400 像素窗口、深浅主题、白名单位置、复制与手动选择、表单校验、切换绑定后清空草稿、绑定和解绑失败后重试、连接异常及读取失败回归。使用模拟账号、业务接口、剪贴板和 WebSocket，无真实绑定、交易或资金操作。Chrome 另通过多账号与交易对保持回归。
+
 ## Web 账号切换和交易对保持（2026-12-14）
 
 关闭 dotenv、禁用外部网络，使用 SQLite、LocMem 和交易所替身。共享模式运行 `manage.py test web users mobile.tests api_bindings --noinput` 共 136 项通过。覆盖登录、注册开关、刷新凭证轮换与退出、错误身份、密码变更、旧会话迁移和多账号隔离。迁移漂移检查通过。

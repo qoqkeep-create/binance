@@ -1,0 +1,167 @@
+.pg-card.api-card {
+  --api-amber: #efbd60;
+  --api-ok: #2cc9ac;
+  container-type: inline-size;
+  padding: 15px 17px 17px;
+  gap: 15px;
+}
+:root[data-theme="light"] .api-card { --api-amber: #945906; --api-ok: #06735d; }
+
+.api-heading, .api-summary, .api-submit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.api-heading { padding-bottom: 13px; border-bottom: 1px solid var(--line); }
+.api-heading h3 {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font: 600 15px/1.4 var(--font-ui);
+  white-space: nowrap;
+}
+.api-heading h3 > svg { color: var(--muted); }
+.api-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 2px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  font: 500 11px/1.45 var(--font-ui);
+  color: var(--muted);
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+.api-status::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.api-status[data-state="已绑定"] { color: var(--api-ok); }
+.api-status:is([data-state="连接异常"], [data-state="读取失败"]) { color: var(--red); }
+
+.api-whitelist {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 0;
+  color: var(--api-amber);
+  font: 12px/1.5 var(--font-ui);
+}
+.api-whitelist > span:first-child, .api-whitelist button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.api-whitelist svg { flex: none; }
+.api-whitelist button {
+  flex: none;
+  padding: 5px 8px;
+  border: 1px solid color-mix(in srgb, currentColor 23%, transparent);
+  border-radius: 5px;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+}
+.api-whitelist button:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
+.api-card code { font: 500 13px/1.3 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .02em; }
+.api-whitelist code { font-weight: 600; user-select: all; }
+.api-copy-feedback {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  pointer-events: none;
+}
+.api-copy-feedback:not(:empty) {
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: var(--text);
+  color: var(--panel);
+  font-size: 11px;
+}
+
+.api-details {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 208px) minmax(104px, 1fr);
+  gap: 15px;
+}
+.api-details.is-bound { grid-template-columns: minmax(0, 1.4fr) minmax(104px, 1fr) minmax(0, 1.1fr) minmax(108px, 1fr); }
+.api-details dt, .api-fields label, .api-submit > span {
+  color: var(--muted);
+  font: 12px/1.45 var(--font-ui);
+}
+.api-details dd {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin: 5px 0 0;
+  color: var(--text);
+  font: 500 13px/1.45 var(--font-ui);
+}
+.api-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  min-width: 92px;
+  padding: 0 13px;
+  height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: 500 12px var(--font-ui);
+}
+.api-action.is-primary { background: var(--action-bg); color: var(--action-text); border-color: transparent; font-weight: 600; }
+.api-action.is-danger { color: var(--red); border-color: color-mix(in srgb, var(--red) 36%, var(--line)); }
+.api-action:hover:enabled { background: var(--panel-hover); }
+.api-action.is-primary:hover:enabled { background: var(--action-bg); filter: brightness(1.1); }
+.api-action.is-danger:hover:enabled { background: color-mix(in srgb, var(--red) 9%, transparent); }
+.api-card button:disabled { cursor: default; opacity: .5; }
+.api-card button:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.api-form { display: grid; gap: 16px; }
+.api-fields { display: grid; grid-template-columns: minmax(0, 208px) repeat(2, minmax(0, 1fr)); gap: 15px; }
+.api-fields label { min-width: 0; display: grid; gap: 6px; }
+.api-fields input {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  padding: 0 11px;
+  height: 37px;
+  font: 13px var(--font-ui);
+  color: var(--text);
+}
+.api-fields input:focus { border-color: var(--api-ok); outline: 2px solid color-mix(in srgb, var(--green) 14%, transparent); }
+.api-submit { gap: 8px; justify-content: flex-end; }
+.api-submit > span { margin-right: auto; }
+.api-submit .api-action:not(.is-primary) { min-width: 64px; }
+.api-card .api-message { margin: 0; color: var(--red); font: 12px/1.55 var(--font-ui); overflow-wrap: anywhere; }
+dialog.api-confirm:not([open]) { display: none; }
+.api-confirm::backdrop { background: rgb(0 0 0 / 50%); }
+.api-confirm p { margin: 0; line-height: 1.7; overflow-wrap: anywhere; }
+
+@container (max-width: 620px) {
+  .api-summary { align-items: flex-end; }
+  .api-details, .api-details.is-bound { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .api-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .api-fields label:first-child { grid-column: 1 / -1; }
+}
+@container (max-width: 525px) {
+  .api-heading { align-items: stretch; flex-direction: column; gap: 10px; }
+  .api-whitelist { flex-wrap: nowrap; gap: 7px; justify-content: space-between; }
+  .api-whitelist > span:first-child { text-wrap: balance; }
+}
+@container (max-width: 450px) {
+  .api-summary { align-items: stretch; flex-direction: column; }
+  .api-fields { grid-template-columns: 1fr; }
+  .api-submit { flex-wrap: wrap; }
+  .api-submit > span { flex-basis: 100%; }
+}
+@container (max-width: 285px) {
+  .api-whitelist button { padding-inline: 5px; gap: 4px; }
+  .api-whitelist code { font-size: 12px; }
+}

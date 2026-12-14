@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { RefreshCw, X } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { useAccount } from "./AccountProvider";
-import { isBitgetSite } from "./lib/siteBrand";
+import { ApiBindingCard } from "./ApiBindingCard";
 import { AccountRow, StopLossDialog, StrategyDialog, type StrategyRow } from "./AccountDialogs";
 import { CapitalSweepDialog } from "./CapitalSweepDialog";
 import { tradeApi, isLongSide, type PositionStrategyLevel, type HistoryRow, type OrderRow, type AccountInfo, type Profile, type ApiInfo } from "./lib/tradeApi";
@@ -151,26 +151,20 @@ export function AccountPage({ focus }: {
   const { user } = useAccount();
   const [info, setInfo] = useState<AccountInfo | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [api, setApi] = useState<ApiInfo | null>(null);
+  const [api, setApi] = useState<ApiInfo | null>();
   const [stopLoss, setStopLoss] = useState(120);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const [stopDialogOpen, setStopDialogOpen] = useState(false);
   const [strategyDialogOpen, setStrategyDialogOpen] = useState(false);
   const [capitalOpen, setCapitalOpen] = useState(false);
   const [strategies, setStrategies] = useState<StrategyRow[]>([]);
-  const [bindOpen, setBindOpen] = useState(false);
-  const [bindForm, setBindForm] = useState({ alias: "", api_key: "", secret_key: "" });
-  const [confirmUnbind, setConfirmUnbind] = useState(false);
-  const [busy, setBusy] = useState(false);
-
   const load = useCallback(async (fresh: boolean, signal?: AbortSignal) => {
     try {
       const [account, prof, apiInfo, strat] = await Promise.all([
         tradeApi.accountInfo(fresh, signal),
         tradeApi.profile(signal).catch(() => null),
-        tradeApi.apiInfo(signal).catch(() => null),
+        tradeApi.apiInfo(signal).catch(() => undefined),
         tradeApi.strategyList(signal).catch(() => []),
       ]);
       setInfo(account);
@@ -200,20 +194,6 @@ export function AccountPage({ focus }: {
     return () => cancelAnimationFrame(frame);
   }, [focus, state]);
 
-  async function runBusy(fn: () => Promise<unknown>, ok: string) {
-    setBusy(true);
-    setNotice("");
-    try {
-      await fn();
-      setNotice(ok);
-      await load(false);
-    } catch (err) {
-      setNotice(err instanceof Error ? err.message : "操作失败");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return <div className="pg-wrap">
     <header className="pg-head"><h2>账户</h2><button type="button" className="pg-refresh" onClick={() => void load(true)} aria-label="刷新余额"><RefreshCw size={14} /></button></header>
     {state === "loading" && <div className="pg-empty"><RefreshCw size={14} className="spin" /> 正在加载账户…</div>}
@@ -229,24 +209,9 @@ export function AccountPage({ focus }: {
         </div>
         {profile?.position_mode !== "lead" && <div className="pg-row"><span>划转、转账与资金记录</span><button type="button" disabled={api?.status !== 1} onClick={() => setCapitalOpen(true)}>归集余额</button></div>}
       </section>
-      <section className="pg-card">
-        <header><strong>{profile?.display_name || profile?.username || "账户"}</strong><span className="pg-tag">{profile?.position_mode === "lead" ? "带单" : "合约"}</span></header>
-        <div className="pg-grid">
-          <div><span>API 绑定</span><strong>{api?.status === 1 ? `已绑定 ${api.api_key_masked}` : "未绑定"}</strong></div>
-          <div><span>别名</span><strong>{api?.alias || "—"}</strong></div>
-        </div>
-        {api?.status === 1 ? (
-          <div className="pg-row"><span>解除绑定将停止实盘交易能力</span><button type="button" className="is-danger" disabled={busy} onClick={() => setConfirmUnbind(true)}>解除绑定</button></div>
-        ) : (
-          <div className="pg-row"><span>{isBitgetSite() ? "绑定 Bitget USDT 永续实盘 API 后可交易" : "绑定 Binance Futures 实盘 API 后可交易"}</span><button type="button" disabled={busy} onClick={() => setBindOpen((open) => !open)}>{bindOpen ? "收起" : "绑定 API"}</button></div>
-        )}
-        {bindOpen && api?.status !== 1 && <div className="pg-bind-form">
-          <label className="trade-field"><span>API 别名</span><input value={bindForm.alias} onChange={(e) => setBindForm((f) => ({ ...f, alias: e.target.value }))} placeholder="如 主账户" /></label>
-          <label className="trade-field"><span>API Key</span><input value={bindForm.api_key} onChange={(e) => setBindForm((f) => ({ ...f, api_key: e.target.value.trim() }))} placeholder={isBitgetSite() ? "Bitget API Key" : "Binance API Key"} /></label>
-          <label className="trade-field"><span>Secret Key</span><input type="password" value={bindForm.secret_key} onChange={(e) => setBindForm((f) => ({ ...f, secret_key: e.target.value.trim() }))} placeholder={isBitgetSite() ? "Bitget Secret Key" : "Binance Secret Key"} /></label>
-          <div className="pg-row"><span>服务端将校验权限与 IP 白名单</span><button type="button" disabled={busy || !bindForm.api_key || !bindForm.secret_key} onClick={() => void runBusy(() => tradeApi.apiBind(bindForm), "绑定成功").then(() => setBindOpen(false))}>{busy ? "绑定中…" : "确认绑定"}</button></div>
-        </div>}
-      </section>
+      <ApiBindingCard key={api ? `${user?.id}:${api.api_key_masked}:${api.alias}` : user?.id}
+        api={api} login={user?.email || user?.displayName || "—"}
+        lead={profile?.position_mode === "lead"} onRefresh={() => load(false)} />
       <section className="pg-card" id="account-strategy">
         <AccountRow label="止盈策略" value={strategies.find((s) => s.is_active)?.name ?? "未启用"} onClick={() => setStrategyDialogOpen(true)} ariaLabel="查看止盈策略" />
 
@@ -257,17 +222,6 @@ export function AccountPage({ focus }: {
       <StopLossDialog open={stopDialogOpen} onClose={() => setStopDialogOpen(false)} onSaved={() => void load(false)} />
       <StrategyDialog open={strategyDialogOpen} onClose={() => setStrategyDialogOpen(false)} onChanged={() => void load(false)} />
       {capitalOpen && user && api?.status === 1 && profile?.position_mode !== "lead" && <CapitalSweepDialog key={`${user.id}:${api.api_key_masked}:${api.alias}`} scope={`${user.id}:ordinary:${api.api_key_masked}:${api.alias}`} onClose={() => setCapitalOpen(false)} onUpdated={() => void load(false)} />}
-      {confirmUnbind && <div className="pg-confirm-backdrop">
-        <div className="pg-confirm" role="dialog" aria-modal="true">
-          <header><strong>解除绑定</strong><button type="button" aria-label="关闭" onClick={() => setConfirmUnbind(false)}><X size={15} /></button></header>
-          <p>解除后实盘开平仓/保护单能力停止；如有持仓或待成交委托将被服务端拒绝。确认解除？</p>
-          <footer>
-            <button type="button" onClick={() => setConfirmUnbind(false)}>取消</button>
-            <button type="button" className="is-danger" disabled={busy} onClick={() => void runBusy(() => tradeApi.apiUnbind(), "已解除绑定").then(() => setConfirmUnbind(false))}>{busy ? "解除中…" : "确认解除"}</button>
-          </footer>
-        </div>
-      </div>}
-      {notice && <div className="pg-notice">{notice}</div>}
     </>}
   </div>;
 }

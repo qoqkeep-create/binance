@@ -498,8 +498,7 @@ button { color: inherit; border: 0; cursor: pointer; }
 .trade-maker-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 26px; color: var(--muted); font: 13px var(--font-ui); }
 .trade-maker-row.is-fixed strong { color: var(--text); font-weight: 500; }
 
-/* 账户：绑定表单 + 策略管理 */
-.pg-bind-form { display: flex; flex-direction: column; gap: 8px; }
+/* 账户：策略管理 */
 .pg-strategy-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .pg-strategy-name { display: inline-flex; gap: 6px; align-items: center; color: var(--text); font: 500 13px var(--font-ui); }
 .pg-tag.is-active { color: var(--green); border-color: var(--green); }
