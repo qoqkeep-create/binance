@@ -41,8 +41,8 @@ assert(emittedVersion !== undefined && emittedVersion === displayedVersion,
 const tradeApi = readFileSync(new URL("../src/lib/tradeApi.ts", import.meta.url), "utf8");
 assert(!/ExternalSignals|EXTERNAL_TYPE|外部信号|source=external/.test(rail + app + tradeApi),
   "Web must not offer or request external signals");
-assert(rail.includes("<SignalLayerButton") && source.includes("<SignalLayerButton"),
-  "both rule lists must offer the per-rule chart toggle");
+assert(rail.includes("<SignalLayerButton") && !source.includes("<SignalLayerButton"),
+  "only the market signal rail offers chart toggles, configuration rows select a rule");
 
 assert(!source.includes("日本行情探测机"), "Japan probe notice must be removed from signal page rail");
 const configSrc = readFileSync(new URL("../src/SignalConfiguration.tsx", import.meta.url), "utf8");

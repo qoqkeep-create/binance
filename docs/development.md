@@ -2,6 +2,10 @@
 
 > 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
 
+## Web 信号列表整行高亮（2026-12-15）
+
+在 `frontend/trade-web` 运行 `npm test`、`npm run build` 和下文的 `tests/overview.browser.cjs`。用 Chrome 深浅主题检查「行情 → 信号」中鼠标从规则名称移动到 K 线图标、从信号内容移动到星标和图表操作时，整行背景保持一致。覆盖已选和未选规则，确认图表开关和列表筛选仍能独立操作。在「信号 → 实时配置」检查每条规则只有一个全宽按钮，悬停两端高亮一致，点击左侧只切换配置。
+
 ## Web 币种分组管理（2026-12-15）
 
 在 `frontend/trade-web` 运行 `npm test`、`npm run build` 和 `npm run preview -- --host 127.0.0.1 --port 5208 --strictPort`。在可加载 Playwright 的环境中运行 `node tests/signalGroups.browser.cjs http://127.0.0.1:5208/`，默认使用 Chrome 浅色主题。设置 `BROWSER=webkit` 可换用 WebKit，设置 `THEME=dark` 可验证深色主题。

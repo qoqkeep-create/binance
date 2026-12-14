@@ -4,7 +4,6 @@ import { Check, ChevronDown, Play, Radio, RefreshCw, Search, X } from "lucide-re
 import { v1Path } from "./lib/runtime";
 import { getPerpetualSymbols } from "./lib/binance";
 import KlineChart from "./KlineChart";
-import { SignalLayerButton, type ChartSignalControls } from "./ChartSignals";
 import type { SignalMarker } from "./lib/signalMarkerView";
 import { SIGNAL_TYPES, SIGNAL_INTERVALS as INTERVALS, SIGNAL_INTERVAL_LABEL as INTERVAL_LABEL, signalAge, signalPeriodLabel, signalRowToMarker as rowToMarker, validateSignalRows, type SignalRow } from "./lib/signals";
 import { useSignalClock } from "./useSignalClock";
@@ -32,8 +31,7 @@ async function fetchSignalHistory(symbol: string, interval: string, type: string
   return validateSignalRows(payload.data.items, interval);
 }
 
-export default function SignalPage({ onOpenSymbol, theme, view, onViewChange, initialType, signalControls }: {
-  signalControls: ChartSignalControls;
+export default function SignalPage({ onOpenSymbol, theme, view, onViewChange, initialType }: {
   initialType: string;
   onOpenSymbol: (symbol: string, interval: string) => void;
   theme: "light" | "dark";
@@ -140,16 +138,13 @@ export default function SignalPage({ onOpenSymbol, theme, view, onViewChange, in
               {SIGNAL_TYPES.map((type) => {
                 const selected = activeType === type.id;
                 const { intervals } = getSignalDetectionConfig(configs, type.id);
-                return <div key={type.id} className="signal-type-row">
-                  <SignalLayerButton id={type.id} name={type.name} {...signalControls} />
-                  <button type="button" className="signal-type" aria-labelledby={`type-${type.id}-name`} aria-describedby={`type-${type.id}-periods`} aria-pressed={selected} onClick={() => { setActiveType(type.id); resetVerifyResult(); }}>
-                    <span className="signal-type-copy">
-                      <strong id={`type-${type.id}-name`}>{type.name}</strong>
-                      <small id={`type-${type.id}-periods`}>周期 {intervals.join(" · ")}</small>
-                    </span>
-                    {selected && <Check className="signal-type-check" size={14} aria-hidden="true" />}
-                  </button>
-                </div>;
+                return <button key={type.id} type="button" className="signal-type" aria-labelledby={`type-${type.id}-name`} aria-describedby={`type-${type.id}-periods`} aria-pressed={selected} onClick={() => { setActiveType(type.id); resetVerifyResult(); }}>
+                  <span className="signal-type-copy">
+                    <strong id={`type-${type.id}-name`}>{type.name}</strong>
+                    <small id={`type-${type.id}-periods`}>周期 {intervals.join(" · ")}</small>
+                  </span>
+                  {selected && <Check className="signal-type-check" size={14} aria-hidden="true" />}
+                </button>;
               })}
             </div>
           ) : (

@@ -2,6 +2,44 @@
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 
+const background = locator => locator.evaluate(el => getComputedStyle(el).backgroundColor);
+
+async function checkRowHover(row, main, actions) {
+  await row.page().mouse.move(0, 0);
+  const idle = await background(row);
+  await main.hover();
+  const hover = await background(row);
+  assert.notEqual(hover, idle, "hover paints the whole row");
+  assert.equal(await background(main), "rgba(0, 0, 0, 0)", "text has no separate hover panel");
+  for (const action of actions) {
+    await action.hover();
+    assert.equal(await background(row), hover, "row stays highlighted over its controls");
+  }
+}
+
+async function checkSignalConfiguration(page, theme) {
+  await page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: /^信号/ }).click();
+  const list = page.getByRole("group", { name: "选择信号类型" });
+  await list.waitFor();
+  const rules = list.getByRole("button");
+  assert.equal(await rules.count(), 2, "one full-width button per rule");
+  assert.equal(await list.locator(".signal-layer-toggle").count(), 0);
+  const next = list.locator('[aria-pressed="false"]');
+  const box = await next.boundingBox();
+  assert.equal(box.width, (await list.boundingBox()).width);
+  const idle = await background(next);
+  await next.hover({ position: { x: 4, y: box.height / 2 } });
+  const hover = await background(next);
+  assert.notEqual(hover, idle);
+  await next.hover({ position: { x: box.width - 4, y: box.height / 2 } });
+  assert.equal(await background(next), hover);
+  if (process.env.SHOTS) await list.screenshot({ path: process.env.SHOTS + "/configuration-" + theme + ".png" });
+  const name = await next.locator("strong").innerText();
+  await next.click({ position: { x: 4, y: box.height / 2 } });
+  assert.equal(await list.locator('[aria-pressed="true"] strong').innerText(), name);
+  assert.equal(await page.locator(".signal-layer-notice").count(), 0);
+}
+
 async function checkDrawingPriority(page) {
   const tool = name => page.getByRole("button", { name, exact: true });
   const pane = await page.locator(".kline-container canvas").first().boundingBox();
@@ -408,6 +446,8 @@ async function run(browser) {
   assert.equal(await rail.getByText("外部信号").count(), 0);
   assert.equal(await rail.locator(".signal-layer-action, .signal-category .signal-chart-toggle").count(), 0);
   assert.equal(await ruleSwitches.count(), 2);
+  const category = rail.locator(".signal-category").filter({ hasText: "EMA 双线穿越" });
+  await checkRowHover(category, category.locator(".signal-market-type-rule"), [firstRule]);
   for (const rule of [firstRule, secondRule]) {
     const box = await rule.boundingBox();
     assert(box.width === box.height && box.width >= 24, "square toggle");
@@ -423,6 +463,10 @@ async function run(browser) {
   assert.equal(await watch.getAttribute("aria-pressed"), "true", "toggle does not change the current filter");
   assert.deepEqual(await redraw(), ["#385bc6"]);
   await selectRule("EMA55/144");
+  const selectedCategory = rail.locator(".signal-category").filter({ hasText: "EMA55/144" });
+  await checkRowHover(selectedCategory, selectedCategory.locator(".signal-market-type-rule"), [secondRule]);
+  await category.locator(".signal-market-type-rule").hover();
+  if (process.env.SHOTS) await rail.locator(".signal-market-types").screenshot({path: process.env.SHOTS + "/market-types-" + settings.theme + ".png"});
   assert.equal(await secondRule.getAttribute("aria-pressed"), "false", "selecting a rule cannot attach it");
   if (process.env.SHOTS) await page.screenshot({path: process.env.SHOTS + "/added-" + settings.theme + ".png"});
   await secondRule.press("Space");
@@ -452,6 +496,7 @@ async function run(browser) {
   console.log("Empty and filled rule squares, chart sync, independent filters and transient notices passed");
   const row = rail.locator(".signal-market-row").filter({hasText: "下穿"});
   const display = row.locator(".signal-chart-toggle");
+  await checkRowHover(row, row.locator(".signal-market-item"), [row.locator(".signal-market-watch"), display]);
   assert.equal(await display.getAttribute("aria-pressed"), "true");
   await display.click();
   assert.deepEqual(await redraw(), ["#a855f7"]);
@@ -644,6 +689,8 @@ async function run(browser) {
   }
   console.log("All six chart intervals and their next higher periods show three zones per side with separate opacity and counts");
   console.log("Support and resistance bands, viewport history, visibility, details and interval isolation passed");
+  await checkSignalConfiguration(page, settings.theme);
+  console.log("Full-row hover and independent market and configuration actions passed");
   assert.deepEqual(errors, []);
   console.log("Indicator hover, rule tooltips, single-line collapse, symbol selection and keyboard expansion passed");
 }

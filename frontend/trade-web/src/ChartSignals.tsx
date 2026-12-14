@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChartCandlestick, CircleCheck, CircleMinus, Eye, EyeOff, Info, Plus, Triangle, X } from "lucide-react";
+import { CircleCheck, CircleMinus, Eye, EyeOff, Info, Plus, Triangle, X } from "lucide-react";
 import { getKlines, type Candle } from "./lib/binance";
 import { intervalSeconds, type ChartInterval } from "./lib/analysisIndicators";
 import { detectChartSignals, initialSignalLayers, signalCandleKey, visibleChartSignals, type SignalDisplay, type SignalLayers } from "./lib/chartSignals";
@@ -29,7 +29,11 @@ export function SignalLayerButton({ id, name, layers, onChange }: ChartSignalCon
   const action = added ? "从 K 线移除" : "添加到 K 线";
   return <button type="button" className="signal-layer-toggle" aria-pressed={added}
     aria-label={name + " · " + action} title={action} onClick={() => onChange(id, added ? "removed" : "visible")}>
-    <ChartCandlestick size={16} strokeWidth={2} aria-hidden="true" />
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
+      <path d="M4.5 4v2.5m0 6V15M11.5 1v2.5m0 6V12" />
+      <rect x="2.5" y="6.5" width="4" height="6" rx=".75" />
+      <rect x="9.5" y="3.5" width="4" height="6" rx=".75" fill="currentColor" />
+    </svg>
   </button>;
 }
 
