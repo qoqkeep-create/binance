@@ -110,7 +110,9 @@ final class USDTStore: ObservableObject {
 
     func prepareSession(userID: String, signalReadNamespace: String = "default") {
         let identityChanged = self.userID != userID || self.signalReadNamespace != signalReadNamespace
-        if identityChanged { invalidate() }
+        // On first appearance /api/auth/me may already be starting for the
+        // restored user. There is no previous account to retire in a new store.
+        if identityChanged && !self.userID.isEmpty { invalidate() }
         self.userID = userID
         self.signalReadNamespace = signalReadNamespace
         NativeTradingMode.userID = userID

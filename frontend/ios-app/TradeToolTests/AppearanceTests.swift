@@ -1280,6 +1280,46 @@ final class HTTPNetworkRecoveryTests: XCTestCase {
     XCTAssertEqual(RecoveryHTTPProtocol.count("/bounded-read"), 2, "One read can be retried only once")
   }
 
+  func testFirstSessionPreparationKeepsScheduledLaunchReadButSwitchRetiresIt() async throws {
+    let (api, session, _) = makeAPI(parked: 0)
+    defer { session.invalidateAndCancel() }
+    let recovery = try XCTUnwrap(api.readRecovery)
+    let store = USDTStore(api: api)
+    let previousUser = NativeTradingMode.userID
+    defer { NativeTradingMode.userID = previousUser }
+    let origin = api.baseURL.absoluteString
+    let request = URLRequest(url: api.baseURL.appendingPathComponent("api/auth/me"))
+    let launch = recovery.makeContext()
+    // Cold restore schedules /me before SwiftUI's first onAppear and .task.
+    let appearing = Task { @MainActor in
+      store.prepareSession(userID: "launch", signalReadNamespace: origin)
+      store.prepareSession(userID: "launch", signalReadNamespace: origin)
+    }
+    _ = try await recovery.data(for: request, context: launch, session: session, delegate: nil)
+    await appearing.value
+    XCTAssertTrue(recovery.isCurrent(launch))
+    XCTAssertEqual(RecoveryHTTPProtocol.count("/api/auth/me"), 1)
+
+    store.prepareSession(userID: "next", signalReadNamespace: origin)
+    XCTAssertFalse(recovery.isCurrent(launch))
+    let next = recovery.makeContext()
+    store.prepareSession(userID: "next", signalReadNamespace: "other-origin")
+    XCTAssertFalse(recovery.isCurrent(next))
+  }
+
+  func testForegroundRecoveryWhileLaunchReadIsBeingScheduled() async throws {
+    let (api, session, events) = makeAPI(parked: 0)
+    defer { session.invalidateAndCancel() }
+    let recovery = try XCTUnwrap(api.readRecovery)
+    let request = URLRequest(url: api.baseURL.appendingPathComponent("api/auth/me"))
+    let context = recovery.makeContext()
+    let foreground = Task { @MainActor in self.path(events, available: true) }
+    _ = try await recovery.data(for: request, context: context, session: session, delegate: nil)
+    await foreground.value
+    XCTAssertTrue(context.retried)
+    XCTAssertEqual(RecoveryHTTPProtocol.count("/api/auth/me"), 1)
+  }
+
   func testImmediateAccountChangeWhileReadsAreBeingScheduled() async throws {
     let (api, session, _) = makeAPI(parked: 0)
     defer { session.invalidateAndCancel() }
