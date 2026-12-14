@@ -23,6 +23,9 @@ export interface SignalRow {
   grade_label?: "良" | "优";
   grade_labels?: Array<"良" | "优">;
   ema155?: number;
+  stoch_k?: number;
+  previous_dif?: number;
+  previous_dea?: number;
   macd_dif?: number;
   macd_dea?: number;
   macd_histogram?: number;
@@ -35,7 +38,15 @@ export const EMA_CROSS_VERSION = "1";
 export const EMA_CROSS_NAME = "EMA 双线穿越";
 export const EMA_CROSS_DESCRIPTION = "只看已收盘的 K 线。EMA21 低于 EMA144 时，阴线实体从 EMA55 和 EMA144 上方下穿至两线下方，提示做空。EMA21 高于 EMA144 时，阳线实体从两线下方上穿至两线上方，提示做多。影线穿越、碰线或仅穿过一条线均不触发。";
 export const MULTIFRAME_TYPE = "st-15m-3m-reversal";
-export const SIGNAL_TYPES = [{ id: EMA_CROSS_TYPE, name: EMA_CROSS_NAME }];
+export const EMA55_TOUCH_TYPE = "ema55-stoch-macd";
+export const EMA55_TOUCH_VERSION = "1";
+export const EMA55_COLOR = "#A855F7";
+export const SIGNAL_TYPES = [
+  { id: EMA_CROSS_TYPE, name: EMA_CROSS_NAME, description: EMA_CROSS_DESCRIPTION, version: EMA_CROSS_VERSION, color: "#385BC6" },
+  { id: EMA55_TOUCH_TYPE, name: "EMA55 触线共振", version: EMA55_TOUCH_VERSION, color: EMA55_COLOR,
+    description: "同一根已收盘 K 线的最高价和最低价之间包含 EMA55，影线或价格刚好碰线也算。做空要求 StochRSI %K > 80、EMA21 < EMA144，且 MACD 当根在零轴下方金叉。做多要求 %K < 20、EMA21 > EMA144，且当根在零轴上方死叉。DIF、DEA 须同时在对应一侧。使用 StochRSI (14, 14, 3, 3) 和 MACD (12, 26, 9)。" },
+];
+export const signalRule = (id: string) => SIGNAL_TYPES.find((type) => type.id === id) ?? SIGNAL_TYPES[0];
 export const SIGNAL_INTERVALS = ["15m", "1h", "4h", "1d"] as const;
 const intervalMs: Record<string, number> = { "15m": 900_000, "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000 };
 export const SIGNAL_INTERVAL_LABEL: Record<string, string> = { "15m": "15 分钟", "1h": "1 小时", "4h": "4 小时", "1d": "1 日" };
@@ -71,24 +82,41 @@ function validateRow(value: unknown, interval: string): SignalRow {
       || stamp + intervalMs[interval] - 1 !== row.trigger_time
       || !ohlc || !finiteNumber(ohlc.open) || !finiteNumber(ohlc.high) || !finiteNumber(ohlc.low) || !finiteNumber(ohlc.close)
       || ohlc.low <= 0 || ohlc.low > Math.min(ohlc.open, ohlc.close) || ohlc.high < Math.max(ohlc.open, ohlc.close)
-      || row.price !== ohlc.close || row.level !== 144
+      || row.price !== ohlc.close
       || !finiteNumber(ema21) || !finiteNumber(ema55) || !finiteNumber(ema144) || Math.min(ema21, ema55, ema144) <= 0
       || params?.emaFast !== 21 || params.emaMid !== 55 || params.emaSlow !== 144) throw invalidResponse();
-  const crossed = row.direction === "long"
-    ? ema21 > ema144 && ohlc.open < Math.min(ema55, ema144) && ohlc.close > Math.max(ema55, ema144)
-    : ema21 < ema144 && ohlc.open > Math.max(ema55, ema144) && ohlc.close < Math.min(ema55, ema144);
-  if (!crossed) throw invalidResponse();
-  return { symbol: row.symbol, interval, direction: row.direction, signal_type: row.signal_type, name: row.name,
-    level: row.level, price: row.price, trigger_time: row.trigger_time, score: row.score, rule_version: EMA_CROSS_VERSION,
+  const result: SignalRow = { symbol: row.symbol, interval, direction: row.direction, signal_type: row.signal_type, name: row.name,
+    level: row.level, price: row.price, trigger_time: row.trigger_time, score: row.score, rule_version: signalRule(row.signal_type).version,
     trigger_open_time: stamp, ohlc: { open: ohlc.open, high: ohlc.high, low: ohlc.low, close: ohlc.close },
     ema21, ema55, ema144, parameters: { emaFast: 21, emaMid: 55, emaSlow: 144 } };
+  const long = row.direction === "long";
+  if (long ? ema21 <= ema144 : ema21 >= ema144) throw invalidResponse();
+  if (row.signal_type === EMA55_TOUCH_TYPE) {
+    const { stoch_k, previous_dif, previous_dea, macd_dif, macd_dea } = row;
+    if (row.level !== 55 || ema55 < ohlc.low || ema55 > ohlc.high
+        || !finiteNumber(stoch_k) || stoch_k < 0 || stoch_k > 100
+        || !finiteNumber(previous_dif) || !finiteNumber(previous_dea) || !finiteNumber(macd_dif) || !finiteNumber(macd_dea)
+        || params.rsi !== 14 || params.stoch !== 14 || params.k !== 3
+        || params.macdFast !== 12 || params.macdSlow !== 26 || params.macdSignal !== 9) throw invalidResponse();
+    const crossed = long
+      ? stoch_k < 20 && previous_dif >= previous_dea && macd_dif > 0 && macd_dif < macd_dea
+      : stoch_k > 80 && previous_dif <= previous_dea && macd_dif < 0 && macd_dif > macd_dea;
+    if (!crossed) throw invalidResponse();
+    return { ...result, stoch_k, previous_dif, previous_dea, macd_dif, macd_dea,
+      parameters: { ...result.parameters, rsi: 14, stoch: 14, k: 3, macdFast: 12, macdSlow: 26, macdSignal: 9 } };
+  }
+  const crossed = long
+    ? ohlc.open < Math.min(ema55, ema144) && ohlc.close > Math.max(ema55, ema144)
+    : ohlc.open > Math.max(ema55, ema144) && ohlc.close < Math.min(ema55, ema144);
+  if (row.level !== 144 || !crossed) throw invalidResponse();
+  return result;
 }
 
 export function validateSignalRows(items: unknown, interval: string): SignalRow[] {
   if (!validInterval(interval) || !Array.isArray(items)) throw invalidResponse();
   const active = items.filter((row) => {
     if (!row || typeof row !== "object" || typeof row.signal_type !== "string") throw invalidResponse();
-    return row.signal_type === EMA_CROSS_TYPE && row.rule_version === EMA_CROSS_VERSION;
+    return SIGNAL_TYPES.some(({ id, version }) => row.signal_type === id && row.rule_version === version);
   });
   return active.map((row) => validateRow(row, interval));
 }
@@ -101,13 +129,14 @@ export function readNotificationSignal(value: unknown): SignalRow | undefined {
 }
 
 export function signalRowToMarker(row: SignalRow): SignalMarker {
+  const style = row.signal_type === EMA55_TOUCH_TYPE ? { color: EMA55_COLOR } : {};
   if (row.trigger_open_time !== undefined && row.ohlc) {
     if (row.direction === "short") {
-      return { time: row.trigger_open_time / 1000, price: row.ohlc.high, position: "above-candle", shape: "triangle-down" };
+      return { ...style, time: row.trigger_open_time / 1000, price: row.ohlc.high, position: "above-candle", shape: "triangle-down" };
     }
-    return { time: row.trigger_open_time / 1000, price: row.ohlc.low, position: "below-candle", shape: "triangle-up" };
+    return { ...style, time: row.trigger_open_time / 1000, price: row.ohlc.low, position: "below-candle", shape: "triangle-up" };
   }
-  return { time: Math.floor(row.trigger_time / 1000), price: row.price };
+  return { ...style, time: Math.floor(row.trigger_time / 1000), price: row.price };
 }
 
 /** The public signal service accepts one interval; every request has a bounded lifetime. */

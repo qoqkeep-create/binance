@@ -14,7 +14,7 @@ from django.views.decorators.http import require_GET
 
 from market_stream.core import MAX_EXCLUDED_SYMBOLS, is_market_symbol
 from signal_engine import ema
-from signal_engine.constants import EMA_CROSS_TYPE, NOTIFICATION_WINDOW_MS, TRIGGER_INTERVALS
+from signal_engine.constants import ACTIVE_SIGNAL_TYPES, NOTIFICATION_WINDOW_MS, TRIGGER_INTERVALS
 
 SIGNAL_INTERVAL_ERROR = "周期参数不正确，可选：" + "/".join(TRIGGER_INTERVALS)
 
@@ -43,11 +43,17 @@ def signal_list(request):
     interval = request.GET.get("interval", "1h")
     if interval not in TRIGGER_INTERVALS:
         return _json_fail(SIGNAL_INTERVAL_ERROR)
+    kind = request.GET.get("signal_type", "")
+    if kind and kind not in ACTIVE_SIGNAL_TYPES:
+        return _json_fail("信号类型不正确")
     scope = "all" if settings.SIGNAL_MONITOR_SOURCE_URL or settings.MARKET_PROVIDER == "bitget" else ema.load_config()["scope"]
     items = []
     if settings.SIGNAL_MODULE_ONLY:
         from signal_engine.patterns import recent_records
-        items = recent_records(interval, scope, include_history=request.GET.get("include_history") == "1")
+        for signal_type in (kind,) if kind else ACTIVE_SIGNAL_TYPES:
+            items.extend(recent_records(interval, scope, include_history=request.GET.get("include_history") == "1",
+                                        signal_type=signal_type))
+        items.sort(key=lambda item: -item["trigger_time"])
     return _json_ok({"interval": interval, "items": items})
 
 
@@ -57,8 +63,8 @@ def signal_notification_candidates(request):
 
     now = int(time.time() * 1000)
     items = [
-        row for interval in TRIGGER_INTERVALS
-        for row in recent_records(interval, now_ms=now, window_ms=NOTIFICATION_WINDOW_MS)
+        row for kind in ACTIVE_SIGNAL_TYPES for interval in TRIGGER_INTERVALS
+        for row in recent_records(interval, now_ms=now, window_ms=NOTIFICATION_WINDOW_MS, signal_type=kind)
     ]
     response = _json_ok({"items": items})
     response["Cache-Control"] = "no-store"
@@ -74,12 +80,15 @@ def signal_history(request):
         return _json_fail("币种参数不正确，需为 USDT 合约（如 BTCUSDT）")
     if interval not in TRIGGER_INTERVALS:
         return _json_fail(SIGNAL_INTERVAL_ERROR)
+    kind = request.GET.get("signal_type", "")
+    if kind and kind not in ACTIVE_SIGNAL_TYPES:
+        return _json_fail("信号类型不正确")
     from market_stream.service import RETENTION_DAYS
     days = min(ema.HISTORY_DAYS, RETENTION_DAYS[interval])
     items = []
     if settings.SIGNAL_MODULE_ONLY and symbol in ema._scope_symbols("all"):
         from signal_engine.patterns import history_scan
-        items = history_scan(symbol, interval, days)
+        items = history_scan(symbol, interval, days, signal_type=kind or None)
     return _json_ok({"symbol": symbol, "interval": interval, "window_days": days, "items": items})
 
 
@@ -98,7 +107,7 @@ def signal_archive(request):
         return _json_fail("币种参数不正确，需为 USDT 合约")
     if interval and interval not in TRIGGER_INTERVALS:
         return _json_fail(SIGNAL_INTERVAL_ERROR)
-    if signal_type not in ("", EMA_CROSS_TYPE):
+    if signal_type and signal_type not in ACTIVE_SIGNAL_TYPES:
         return _json_fail("信号类型不正确")
     if direction and direction not in ("long", "short"):
         return _json_fail("方向参数不正确，可选：long/short")

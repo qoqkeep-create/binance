@@ -64,6 +64,10 @@ for (const configs of [undefined, { "ema-pullback": { intervals: [], targetGroup
   equal(getSignalDetectionConfig(configs, "ema-pullback"), { intervals: ["15m"], targetGroups: [DEFAULT_SYMBOL_GROUP_ID] }, "invalid saved settings must fall back to the default scan group");
 }
 equal(getSignalDetectionConfig({ unknown: validConfig }, "unknown"), { intervals: ["15m"], targetGroups: [DEFAULT_SYMBOL_GROUP_ID] }, "unknown signal types cannot enable unsupported saved settings");
+equal(getSignalDetectionConfig({ "ema-dual-cross": validConfig }, "ema55-stoch-macd"),
+  { intervals: ["15m", "1h", "4h", "1d"], targetGroups: ["watchlist"] }, "new signal inherits EMA monitoring groups");
+equal(getSignalDetectionConfig({ "ema-dual-cross": validConfig, "ema55-stoch-macd": { intervals: ["1h"], targetGroups: [] } }, "ema55-stoch-macd"),
+  { intervals: ["15m", "1h", "4h", "1d"], targetGroups: [] }, "an explicit empty selection disables only the new signal");
 equal(getSignalDetectionConfig({}, "ema-dual-cross"), { intervals: ["15m", "1h", "4h", "1d"], targetGroups: [DEFAULT_SYMBOL_GROUP_ID] }, "the current rule enables its four fixed periods and defaults to the default group");
 equal(getSignalDetectionConfig({ "ema-dual-cross": validConfig }, "ema-dual-cross"), { intervals: ["15m", "1h", "4h", "1d"], targetGroups: ["watchlist"] }, "saved subsets cannot narrow a fixed rule");
 equal(getSignalDetectionConfig({ "ema-pullback": { intervals: ["15m"], targetGroups: [] } }, "ema-pullback"), { intervals: ["15m"], targetGroups: [] }, "explicitly unchecking default group must preserve empty selection");

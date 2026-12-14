@@ -9,6 +9,7 @@ import type { Candle } from "./binance";
 export interface SignalMarker {
   time: number;
   price: number;
+  color?: string;
   position?: "below-candle" | "above-candle";
   shape?: "triangle-up" | "triangle-down";
   /** 跨周期查看时，将三角贴在显示周期的对应影线处。 */
@@ -41,7 +42,7 @@ function markerPrice(marker: SignalMarker, bar: MarkerBar) {
   return marker.price;
 }
 
-/** 蓝色三角与显示周期的实际 K 线横向对齐。 */
+/** 信号三角与显示周期的实际 K 线横向对齐。 */
 export function createSignalMarkerView(config: SignalMarkerViewConfig) {
   let markers: SignalMarker[] = [];
   let bars = new Map<number, MarkerBar>();
@@ -72,7 +73,7 @@ export function createSignalMarkerView(config: SignalMarkerViewConfig) {
           if (!bar || bar.x < -TRIANGLE_HALF_WIDTH || bar.x > mediaSize.width + TRIANGLE_HALF_WIDTH) continue;
           const y = priceConverter(markerPrice(marker, bar));
           if (y === null) continue;
-          context.fillStyle = "#385BC6";
+          context.fillStyle = marker.color ?? "#385BC6";
           context.beginPath();
           const tipY = marker.position === "below-candle" ? y + 6 : marker.position === "above-candle" ? y - 6 : y;
           const baseY = marker.shape === "triangle-up" ? tipY + TRIANGLE_HEIGHT : tipY - TRIANGLE_HEIGHT;

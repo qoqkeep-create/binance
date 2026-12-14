@@ -3,7 +3,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import KlineChart from "./KlineChart";
 import { isChartInterval } from "./lib/analysisIndicators";
 import { allArchiveSignals, archiveSymbol, fetchSignalArchive, type ArchiveFilters, type ArchivePage } from "./lib/signalArchive";
-import { EMA_CROSS_NAME, SIGNAL_INTERVALS, SIGNAL_INTERVAL_LABEL, signalIdentity, signalPeriodLabel, signalRowToMarker, type SignalRow } from "./lib/signals";
+import { signalRule, SIGNAL_TYPES, SIGNAL_INTERVALS, SIGNAL_INTERVAL_LABEL, signalIdentity, signalPeriodLabel, signalRowToMarker, type SignalRow } from "./lib/signals";
 import "./signal-archive.css";
 
 const statusNames = { pending: "等待扫描", running: "扫描中", completed: "扫描完成" };
@@ -12,7 +12,7 @@ const date = new Intl.DateTimeFormat("zh-CN", dateOptions);
 const datetime = new Intl.DateTimeFormat("zh-CN", { ...dateOptions, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const emptyCursors: (string | null)[] = [null];
 
-export default function SignalArchive({ theme, navigation }: { theme: "light" | "dark"; navigation: ReactNode }) {
+export default function SignalArchive({ theme, navigation, signalType, onTypeChange }: { signalType: string; onTypeChange: (kind: string) => void; theme: "light" | "dark"; navigation: ReactNode }) {
   const [filters, setFilters] = useState<ArchiveFilters>(allArchiveSignals);
   const [draft, setDraft] = useState<ArchiveFilters>(allArchiveSignals);
   const [inputError, setInputError] = useState("");
@@ -36,7 +36,7 @@ export default function SignalArchive({ theme, navigation }: { theme: "light" | 
       return;
     }
     const request = new AbortController();
-    fetchSignalArchive(filters, cursor, request.signal)
+    fetchSignalArchive(filters, cursor, request.signal, signalType)
       .then((result) => {
         if (request.signal.aborted) return;
         if (!cursor) firstPage.current = result;
@@ -45,7 +45,7 @@ export default function SignalArchive({ theme, navigation }: { theme: "light" | 
       .catch((cause: unknown) => { if (!request.signal.aborted) setError(cause instanceof Error ? cause.message : "读取历史信号失败"); })
       .finally(() => { if (!request.signal.aborted) setLoading(false); });
     return () => request.abort();
-  }, [filters, cursor, attempt]);
+  }, [filters, cursor, attempt, signalType]);
 
   useEffect(() => {
     if (selected) goBack.current?.focus();
@@ -86,6 +86,9 @@ export default function SignalArchive({ theme, navigation }: { theme: "light" | 
       <div className="signal-rail-head"><h2>历史信号</h2></div>
       {navigation}
       <form className="signal-archive-filters" onSubmit={applyFilters}>
+        <label>信号类型<select value={signalType} onChange={(event) => onTypeChange(event.target.value)}>
+          {SIGNAL_TYPES.map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}
+        </select></label>
         <label>币种<input value={draft.symbol} maxLength={40} autoComplete="off" spellCheck={false} placeholder="全部币种"
           onChange={(event) => { setDraft({ ...draft, symbol: event.target.value }); setInputError(""); }} /></label>
         <label><span id="archive-interval-label">周期</span><select aria-labelledby="archive-interval-label" value={draft.interval} onChange={(event) => setDraft({ ...draft, interval: event.target.value })}>
@@ -109,7 +112,7 @@ export default function SignalArchive({ theme, navigation }: { theme: "light" | 
     <main className="signal-main signal-archive-main" aria-label={selected ? "历史信号图表" : "全市场历史结果"}>
       <section className="signal-archive-results" hidden={!!selected}>
         <header className="signal-archive-heading">
-          <div><h2>全市场历史信号</h2><p>{EMA_CROSS_NAME} · 按触发时间倒序</p></div>
+          <div><h2>全市场历史信号</h2><p>{signalRule(signalType).name} · 按触发时间倒序</p></div>
           <button type="button" className="signal-archive-control" disabled={loading} onClick={refresh} aria-label="刷新历史结果"><RefreshCw size={14} aria-hidden="true" />刷新</button>
         </header>
         {loading && <p className="signal-archive-status" role="status">正在读取历史信号…</p>}

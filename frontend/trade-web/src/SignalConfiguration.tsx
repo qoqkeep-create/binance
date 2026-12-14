@@ -1,4 +1,4 @@
-import { EMA_CROSS_DESCRIPTION, SIGNAL_INTERVAL_LABEL, SIGNAL_INTERVALS } from "./lib/signals";
+import { signalRule, SIGNAL_INTERVAL_LABEL, SIGNAL_INTERVALS } from "./lib/signals";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FolderPlus, LockKeyhole, Plus, RefreshCw, X } from "lucide-react";
@@ -80,7 +80,7 @@ export default function SignalConfiguration({ signalType, onOpenSymbol }: {
           </button>
         </div>
       </div>
-      {fixed && <p className="signal-config-description">{EMA_CROSS_DESCRIPTION}</p>}
+      {fixed && <p className="signal-config-description">{signalRule(signalType).description}</p>}
     </div>
     <section className="signal-config-scan" aria-label="扫描标的">
       <div className="signal-config-scan-heading">

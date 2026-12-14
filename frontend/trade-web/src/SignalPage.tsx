@@ -21,8 +21,8 @@ type VerifyInterval = (typeof INTERVALS)[number];
 interface VerifyPreview { symbol: string; interval: VerifyInterval; markers: SignalMarker[]; focusKey: number }
 export type SignalView = "types" | "verify" | "archive";
 
-async function fetchSignalHistory(symbol: string, interval: string, signal?: AbortSignal): Promise<SignalRow[]> {
-  const response = await fetch(`${v1Path("/signal/history")}?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}`, { signal, headers: { accept: "application/json" } });
+async function fetchSignalHistory(symbol: string, interval: string, type: string, signal?: AbortSignal): Promise<SignalRow[]> {
+  const response = await fetch(`${v1Path("/signal/history")}?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}&signal_type=${encodeURIComponent(type)}`, { signal, headers: { accept: "application/json" } });
   let payload: Envelope<HistoryPayload> | undefined;
   try { payload = await response.json(); } catch { /* fall through */ }
   if (!response.ok || !payload || payload.code !== 200) {
@@ -31,13 +31,14 @@ async function fetchSignalHistory(symbol: string, interval: string, signal?: Abo
   return validateSignalRows(payload.data.items, interval);
 }
 
-export default function SignalPage({ onOpenSymbol, theme, view, onViewChange }: {
+export default function SignalPage({ onOpenSymbol, theme, view, onViewChange, initialType }: {
+  initialType: string;
   onOpenSymbol: (symbol: string, interval: string) => void;
   theme: "light" | "dark";
   view: SignalView;
   onViewChange: (view: SignalView) => void;
 }) {
-  const [activeType, setActiveType] = useState(SIGNAL_TYPES[0].id);
+  const [activeType, setActiveType] = useState(initialType);
   const [configs] = useSignalConfigurations();
   const now = useSignalClock(view === "verify");
 
@@ -45,7 +46,6 @@ export default function SignalPage({ onOpenSymbol, theme, view, onViewChange }: 
   const [verifySymbols, setVerifySymbols] = useState<string[] | null>(null);
   const [symbolDialogOpen, setSymbolDialogOpen] = useState(false);
   const [verifySymbol, setVerifySymbol] = useState<string | null>(null);
-  const [verifyType, setVerifyType] = useState(SIGNAL_TYPES[0].id);
   const [verifyInterval, setVerifyInterval] = useState<VerifyInterval>("1h");
   const [verifyRows, setVerifyRows] = useState<SignalRow[] | null>(null);
   const [verifyLoading, setVerifyLoading] = useState(false);
@@ -102,10 +102,10 @@ export default function SignalPage({ onOpenSymbol, theme, view, onViewChange }: 
       setVerifyLoading(true);
       setVerifyError(null);
       setPreview(null);
-      fetchSignalHistory(verifySymbol, verifyInterval, request.signal)
+      fetchSignalHistory(verifySymbol, verifyInterval, activeType, request.signal)
         .then((rows) => {
           if (verifyRequest.current !== request || request.signal.aborted) return;
-          const matched = rows.filter((row) => row.signal_type === verifyType).sort((a, b) => b.trigger_time - a.trigger_time);
+          const matched = rows.filter((row) => row.signal_type === activeType).sort((a, b) => b.trigger_time - a.trigger_time);
           setVerifyRows(matched);
           showPreview(verifySymbol, matched.map(rowToMarker));
         })
@@ -122,7 +122,7 @@ export default function SignalPage({ onOpenSymbol, theme, view, onViewChange }: 
   </nav>;
 
   if (view === "archive") return <div className="pg-scroll signal-page" data-view="archive">
-    <div className="signal-layout"><SignalArchive navigation={navigation} theme={theme} /></div>
+    <div className="signal-layout"><SignalArchive key={activeType} signalType={activeType} onTypeChange={(kind) => { setActiveType(kind); resetVerifyResult(); }} navigation={navigation} theme={theme} /></div>
   </div>;
 
   return (
@@ -139,7 +139,7 @@ export default function SignalPage({ onOpenSymbol, theme, view, onViewChange }: 
                 {SIGNAL_TYPES.map((type) => {
                   const selected = activeType === type.id;
                   const { intervals } = getSignalDetectionConfig(configs, type.id);
-                  return <button key={type.id} type="button" className="signal-type" aria-labelledby={`type-${type.id}-name`} aria-describedby={`type-${type.id}-periods`} aria-pressed={selected} onClick={() => setActiveType(type.id)}>
+                  return <button key={type.id} type="button" className="signal-type" aria-labelledby={`type-${type.id}-name`} aria-describedby={`type-${type.id}-periods`} aria-pressed={selected} onClick={() => { setActiveType(type.id); resetVerifyResult(); }}>
                     <span className="signal-type-icon"><Activity size={17} aria-hidden="true" /></span>
                     <span className="signal-type-copy">
                       <strong id={`type-${type.id}-name`}>{type.name}</strong>
@@ -154,7 +154,7 @@ export default function SignalPage({ onOpenSymbol, theme, view, onViewChange }: 
             <div className="signal-verify-config">
               <div className="signal-verify-signal">
                 <span>信号</span>
-                <VerifyTypeSelect value={verifyType} onChange={(id) => { setVerifyType(id); pickVerifyInterval("1h"); }} />
+                <VerifyTypeSelect value={activeType} onChange={(id) => { setActiveType(id); resetVerifyResult(); }} />
               </div>
               <div className="signal-verify-symbol-picker">
                 <button type="button" className="search-box search-trigger signal-verify-symbol-trigger" aria-haspopup="dialog" onClick={() => setSymbolDialogOpen(true)}>
@@ -204,7 +204,7 @@ export default function SignalPage({ onOpenSymbol, theme, view, onViewChange }: 
         </aside>
         <main className="signal-main" aria-label={view === "verify" ? "信号验证图表" : "信号配置"}>
           {view === "types" ? (
-            <SignalConfiguration signalType={activeType} onOpenSymbol={onOpenSymbol} />
+            <SignalConfiguration key={activeType} signalType={activeType} onOpenSymbol={onOpenSymbol} />
           ) : preview ? (
             <KlineChart key={`${preview.symbol}-${preview.interval}`} symbol={preview.symbol} signalInterval={preview.interval}
               theme={theme} showTradeLevels={false} markers={preview.markers} focusTime={preview.markers[0]?.time} focusKey={preview.focusKey} />

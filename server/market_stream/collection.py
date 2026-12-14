@@ -19,13 +19,15 @@ def collection_symbols(candidates):
         return candidates
 
     from web.signal_monitor import selected_symbols
+    from signal_engine.constants import ACTIVE_SIGNAL_TYPES
 
     quote = settings.MARKET_QUOTE_ASSET
     watchlists = MarketWatchlist.objects.filter(user__is_active=True, quote_asset=quote)
     selected = {symbol for symbols in watchlists.values_list("symbols", flat=True) for symbol in symbols}
     if get_user_model().objects.filter(is_active=True).exclude(pk__in=watchlists.values("user_id")).exists():
         selected.update(default_watchlist(quote))
-    selected.update(selected_symbols(universe=candidates) or ())
+    for kind in ACTIVE_SIGNAL_TYPES:
+        selected.update(selected_symbols(kind, universe=candidates) or ())
     return [symbol for symbol in candidates if symbol in selected]
 
 

@@ -51,7 +51,7 @@ import AnalysisChartOverlay, { type PlanChartLines } from "./analysisNotes/Analy
 import { useMarketWatchlist } from "./useMarketWatchlist";
 import { isUsdtMarketSymbol } from "./lib/marketSymbol";
 import type { MarketGroups } from "./lib/marketGroups";
-import { EMA_CROSS_NAME, EMA_CROSS_DESCRIPTION, signalRowToMarker, type SignalRow } from "./lib/signals";
+import { SIGNAL_TYPES, signalRule, signalRowToMarker, type SignalRow } from "./lib/signals";
 import { isBitgetSite } from "./lib/siteBrand";
 
 type NavItem = "行情" | "历史" | "账户" | "信号" | "引擎" | "记事";
@@ -88,6 +88,7 @@ function TerminalApp() {
   const watchlist = useMarketWatchlist(user?.id ?? null);
   const [watchlistDialogOpen, setWatchlistDialogOpen] = useState(false);
   const [railMode, setRailMode] = useState<"markets" | "signals">("markets");
+  const [signalKind, setSignalKind] = useState(SIGNAL_TYPES[0].id);
   const [signalView, setSignalView] = useState<SignalView>("types");
   const notifyEnabled = useSyncExternalStore(subscribeNotifyEnabled, readNotifyEnabled);
   const [notifyPending, setNotifyPending] = useState(false);
@@ -420,8 +421,11 @@ function TerminalApp() {
         if (event.target === signalRuleDialog.current) signalRuleDialog.current?.close();
       }}>
         <section>
-          <header><h2 id="signal-rule-title">{EMA_CROSS_NAME}</h2><form method="dialog"><button type="submit" className="icon-btn" aria-label="关闭规则说明"><X size={16} /></button></form></header>
-          <p>{EMA_CROSS_DESCRIPTION}</p>
+          <header><h2 id="signal-rule-title">信号规则说明</h2><form method="dialog"><button type="submit" className="icon-btn" aria-label="关闭规则说明"><X size={16} /></button></form></header>
+          {SIGNAL_TYPES.map((rule) => <div key={rule.id} className="signal-rule-summary">
+            <strong><span aria-hidden="true" style={{ color: rule.color }}>▲</span> {rule.name}</strong>
+            <p>{rule.description}</p>
+          </div>)}
         </section>
       </dialog>
       {visibleNotifyFeedback && (
@@ -450,7 +454,7 @@ function TerminalApp() {
               <button type="button" aria-pressed={railMode === "signals"} onClick={() => setRailMode("signals")}><Radio size={14} aria-hidden="true" />信号</button>
             </div>
           </div>
-          {railMode === "signals" ? <SignalMarketRail notificationActions={notificationActions} markets={markets} watchlistSymbols={watchlist.symbols} active={activeNav === "行情"} selectedSymbol={selectedSymbol} selectedInterval={chartPreference.interval} onOpenSignal={openSignal} onOpenExternal={(symbol) => { setSignalTarget(null); setSelectedSymbol(symbol); setShowAssistant(false); }} onOpenArchive={() => { setSignalView("archive"); setActiveNav("信号"); }} /> : <>
+          {railMode === "signals" ? <SignalMarketRail notificationActions={notificationActions} markets={markets} watchlistSymbols={watchlist.symbols} active={activeNav === "行情"} selectedSymbol={selectedSymbol} selectedInterval={chartPreference.interval} onOpenSignal={openSignal} onOpenExternal={(symbol) => { setSignalTarget(null); setSelectedSymbol(symbol); setShowAssistant(false); }} onOpenArchive={(kind) => { setSignalKind(signalRule(kind).id); setSignalView("archive"); setActiveNav("信号"); }} /> : <>
           <button type="button" className="search-box search-trigger" aria-haspopup="dialog" onClick={() => setWatchlistDialogOpen(true)}><Search size={15} aria-hidden="true" /><span>添加自选</span></button>
           <div className="rail-label-row"><span>交易对</span><span>最新价 / 24H</span></div>
           {watchlist.error && <div className="watchlist-error" role="alert"><span>{watchlist.error}</span><button type="button" onClick={watchlist.retry} disabled={watchlist.loading || watchlist.saving}>重试</button><button type="button" onClick={reloadWatchlist} disabled={watchlist.loading || watchlist.saving}>重新读取</button></div>}
@@ -530,7 +534,7 @@ function TerminalApp() {
       {activeNav === "历史" && <div className="pg-scroll"><ErrorBoundary label="历史记录"><HistoryPage /></ErrorBoundary></div>}
       {activeNav === "账户" && <div className="pg-scroll"><ErrorBoundary label="账户设置"><AccountPage focus={accountFocus} /></ErrorBoundary></div>}
       {activeNav === "记事" && <div className="pg-scroll"><ErrorBoundary label="记事"><NotesPage storageScope={user?.id} /></ErrorBoundary></div>}
-      {activeNav === "信号" && <ErrorBoundary label="信号"><SignalPage theme={theme} view={signalView} onViewChange={setSignalView} onOpenSymbol={(symbol, interval) => { setSelectedSymbol(symbol); setChartPreference((previous) => ({ ...previous, interval })); setActiveNav("行情"); }} /></ErrorBoundary>}
+      {activeNav === "信号" && <ErrorBoundary label="信号"><SignalPage initialType={signalKind} theme={theme} view={signalView} onViewChange={setSignalView} onOpenSymbol={(symbol, interval) => { setSelectedSymbol(symbol); setChartPreference((previous) => ({ ...previous, interval })); setActiveNav("行情"); }} /></ErrorBoundary>}
       {activeNav === "引擎" && <section className="empty-state"><div className="empty-orbit"><Cpu size={34} /></div><h1>引擎模块即将上线</h1><p>信号引擎将在这里管理扫描规则与自定义配置。切换回行情查看实时盘面。</p><button onClick={() => setActiveNav("行情")}><LayoutDashboard size={15} /> 返回行情</button></section>}
       {watchlistDialogOpen && <MarketWatchlistDialog markets={markets.all} symbols={watchlist.symbols} loading={watchlist.loading || marketStatus === "loading"} saving={watchlist.saving} error={watchlist.error} onToggle={(symbol) => { void watchlist.toggle(symbol); }} onSelect={(symbol) => { setSelectedSymbol(symbol); setWatchlistDialogOpen(false); }} onRetry={watchlist.retry} onReload={reloadWatchlist} onClose={() => setWatchlistDialogOpen(false)} />}
       <footer className="statusbar"><span><Wifi size={13} /> {isBitgetSite() ? "Bitget API" : "币安 API"} <strong>{marketStatus === "ready" ? "已同步" : marketStatus === "loading" ? "同步中" : "同步失败"}</strong></span><span><Activity size={13} /> WebSocket <strong className={connection === "live" ? "positive" : ""}>{connectionLabel}</strong></span><span className="statusbar-right">ORBITAL TERMINAL <b>v0.1.0</b></span></footer>

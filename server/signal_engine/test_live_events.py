@@ -263,7 +263,8 @@ class SignalJobSchedulingTests(TransactionTestCase):
         with patch.object(jobs.live, "step", return_value=False), patch("signal_engine.history_jobs.run_history_step", return_value=False) as history, patch("signal_engine.scheduler.time.monotonic", return_value=100), patch("signal_engine.scheduler.time.time", return_value=1100):
             jobs.step()
             jobs.step()
-            self.assertEqual(history.call_count, 1)
+            self.assertEqual([call.kwargs["signal_type"] for call in history.call_args_list],
+                             ["ema-dual-cross", "ema55-stoch-macd"])
 
 
 @skipUnless(os.environ.get("MARKET_TEST_REDIS_BINARY"), "requires an isolated Redis")

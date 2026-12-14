@@ -1,4 +1,4 @@
-import { fetchRecentSignals, fetchSignalList, filterRecentSignals, readNotificationSignal, recentOrWatchedSignals, signalAge, signalIdentity, signalPeriodLabel, signalRowToMarker, signalsWithinRetentionWindow, SIGNAL_INTERVALS, SIGNAL_TYPES, ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, EMA_CROSS_TYPE, EMA_CROSS_VERSION, type SignalRow } from "../src/lib/signals.js";
+import { fetchRecentSignals, fetchSignalList, filterRecentSignals, readNotificationSignal, recentOrWatchedSignals, signalAge, signalIdentity, signalPeriodLabel, signalRowToMarker, signalsWithinRetentionWindow, SIGNAL_INTERVALS, SIGNAL_TYPES, ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, EMA_CROSS_TYPE, EMA_CROSS_VERSION, EMA55_TOUCH_TYPE, EMA55_COLOR, type SignalRow } from "../src/lib/signals.js";
 import { allArchiveSignals, archiveSymbol, fetchSignalArchive } from "../src/lib/signalArchive.js";
 
 function assert(condition: unknown, message: string): asserts condition { if (!condition) throw new Error(message); }
@@ -64,7 +64,7 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
   const open = 1_800_000_000_000;
   const current = row("BTCUSDT", "1h", open + 3_600_000 - 1);
   current.trigger_open_time = open;
-  equal(SIGNAL_TYPES.map(({ id }) => id), [EMA_CROSS_TYPE], "only the active crossing rule is offered");
+  equal(SIGNAL_TYPES.map(({ id }) => id), [EMA_CROSS_TYPE, EMA55_TOUCH_TYPE], "both active rules are offered");
   const retired = ["ema-pullback", ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, "st-ema144-touch"]
     .map((type) => ({ ...current, signal_type: type, rule_version: "13" }));
   await withFetch(async () => response("1h", [...retired, current]), async () => {
@@ -90,6 +90,45 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
       await rejected(fetchSignalList("1h"), "数据返回异常");
     });
   }
+}
+
+{
+  const close = stamp(7);
+  const base = row("BTCUSDT", "1h", close);
+  const touch = { ...base, signal_type: EMA55_TOUCH_TYPE, level: 55, name: "EMA55 水下金叉做空",
+    direction: "short" as const, ema21: 97, ema144: 104, ema55: 102, stoch_k: 80.01,
+    previous_dif: -2.5, previous_dea: -2, macd_dif: -1, macd_dea: -1.8,
+    parameters: { ...base.parameters, rsi: 14, stoch: 14, k: 3, macdFast: 12, macdSlow: 26, macdSignal: 9 } };
+  const long = { ...touch, direction: "long" as const, ema21: 103, ema144: 97, ema55: 96,
+    name: "EMA55 水上死叉做多", ohlc: { ...base.ohlc!, low: 96 }, stoch_k: 19.99,
+    previous_dif: 2, previous_dea: 2, macd_dif: 1, macd_dea: 1.8 };
+  for (const hit of [touch, long]) {
+    const parsed = readNotificationSignal(hit);
+    assert(parsed && parsed.stoch_k === hit.stoch_k, "the wick tip alone can touch EMA55");
+    const marker = signalRowToMarker(parsed);
+    equal([marker.color, marker.shape, marker.price], hit === touch
+      ? [EMA55_COLOR, "triangle-down", 102] : [EMA55_COLOR, "triangle-up", 96], "purple only on the new rule");
+  }
+  for (const patch of [{ stoch_k: 80 }, { stoch_k: 101 }, { ema55: 102.0001 }, { ema21: 104 },
+    { previous_dif: -1.9 }, { macd_dif: 0 }, { macd_dif: -2 }, { parameters: base.parameters }]) {
+    await withFetch(async () => response("1h", [{ ...touch, ...patch }]), async () => {
+      await rejected(fetchSignalList("1h"), "数据返回异常");
+    });
+  }
+  await withFetch(async () => response("1h", [base, long, long]), async () => {
+    const hits = await fetchRecentSignals(undefined, ["1h"]);
+    equal(hits.length, 2, "two rules on one candle keep their own identity");
+    equal(filterRecentSignals(hits, EMA55_TOUCH_TYPE)[0].name, long.name, "filter by the new rule");
+  });
+  await withFetch(async (input) => {
+    equal(new URL(String(input), "https://example.invalid").searchParams.get("signal_type"), EMA55_TOUCH_TYPE, "archive rule");
+    return new Response(JSON.stringify({ code: 200, data: { items: [base, touch], next_cursor: null,
+      progress: { status: "completed", rule_version: "1", total_series: 4, completed_series: 4, matched_signals: 1,
+        processed_bars: 320, covered_from_ms: null, covered_to_ms: null, window_from_ms: null, window_to_ms: null } } }));
+  }, async () => {
+    const result = await fetchSignalArchive(allArchiveSignals, null, new AbortController().signal, EMA55_TOUCH_TYPE);
+    equal(result.items.map((item) => item.signal_type), [EMA55_TOUCH_TYPE], "archive excludes other rules");
+  });
 }
 
 {

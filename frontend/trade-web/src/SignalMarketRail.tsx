@@ -24,7 +24,7 @@ export default function SignalMarketRail({ notificationActions, active, selected
   watchlistSymbols: readonly string[];
   onOpenSignal: (row: SignalRow) => void;
   onOpenExternal: (symbol: string) => void;
-  onOpenArchive: () => void;
+  onOpenArchive: (kind: string) => void;
 }) {
   const [type, setType] = useState<string>(SIGNAL_TYPES[0].id);
   const [interval, setInterval] = useState("all");
@@ -107,7 +107,7 @@ export default function SignalMarketRail({ notificationActions, active, selected
   const categories = [
     { id: WATCH_TYPE, name: "最近/观察列表", count: watchRows.length, Icon: Star },
     { id: EXTERNAL_TYPE, name: "外部信号", count: external.items?.length ?? "—", Icon: Inbox },
-    ...SIGNAL_TYPES.map(({ id, name }) => ({ id, name, count: counts.get(id) ?? 0, Icon: Activity })),
+    ...SIGNAL_TYPES.map(({ id, name, color }) => ({ id, name, color, count: counts.get(id) ?? 0, Icon: Activity })),
   ];
   const scanActive = isWatchMode ? scopes.some((scope) => scope.config.targetGroups.length > 0) : configured;
   const toggleWatch = (row: SignalRow) => {
@@ -120,19 +120,22 @@ export default function SignalMarketRail({ notificationActions, active, selected
       <SignalNotificationButtons {...notificationActions} />
       <button type="button" className="signal-market-refresh" aria-label="刷新最近信号" title="刷新最近信号" disabled={isExternal ? external.refreshing : refreshing || !scanActive} onClick={() => setAttempt((value) => value + 1)}><RefreshCw size={13} className={(isExternal ? external.refreshing : refreshing) ? "spin" : ""} /></button>
     </span></div>
-    <button type="button" className="signal-archive-shortcut" onClick={onOpenArchive}><Archive size={14} aria-hidden="true" />全市场历史<ChevronRight size={14} aria-hidden="true" /></button>
+    <button type="button" className="signal-archive-shortcut" onClick={() => onOpenArchive(type)}><Archive size={14} aria-hidden="true" />全市场历史<ChevronRight size={14} aria-hidden="true" /></button>
     <div className="signal-market-types" role="group" aria-label="信号类型">
-      {categories.map(({ id, name, count, Icon }) => (
+      {categories.map((category) => {
+        const { id, name, count, Icon } = category;
+        return (
         <button key={id} type="button" className={id === WATCH_TYPE ? "signal-market-type-watch" : "signal-market-type-rule"}
           aria-pressed={type === id} onClick={() => setType(id)}>
           <Icon className="signal-market-type-icon" size={16} strokeWidth={1.8} aria-hidden="true" />
           <span className="signal-market-type-name">
+            {"color" in category && <span aria-hidden="true" style={{ color: category.color }}>▲</span>}
             {name}
             {type === id && <Check className="signal-market-type-check" size={12} strokeWidth={2.2} aria-hidden="true" />}
           </span>
           <span className="signal-market-count">{id === EXTERNAL_TYPE || loaded ? count : "—"}</span>
         </button>
-      ))}
+      ); })}
     </div>
     {isExternal ? <ExternalSignals feed={external} selected={selectedSymbol} markets={markets.all} onOpen={onOpenExternal} /> : <>
     <div className="signal-market-periods" role="group" aria-label="信号周期" style={{ gridTemplateColumns: `repeat(${activeIntervals.length + 1}, 1fr)` }}>

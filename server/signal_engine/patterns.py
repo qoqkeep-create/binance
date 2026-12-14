@@ -5,7 +5,7 @@ latest stored candles without publishing events or altering live indicators.
 """
 
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from decimal import Decimal
 
 from django.conf import settings
@@ -14,11 +14,12 @@ from django.db.models import OuterRef, Q, Subquery
 
 from market_stream.models import MarketCandle, MarketSymbol
 from signal_engine import ema
-from signal_engine.constants import (ENTRY_SIGNAL_RETENTION_MS, REVERSAL_BACKGROUND, REVERSAL_INTERVAL,
+from signal_engine.constants import (ACTIVE_SIGNAL_TYPES, EMA55_TOUCH_TYPE, ENTRY_SIGNAL_RETENTION_MS, REVERSAL_BACKGROUND, REVERSAL_INTERVAL,
                                      REVERSAL_TYPE, TRIGGER_INTERVALS, WARMUP_BARS)
 from signal_engine.models import (PatternHistoryRun, PatternHistorySignal,
                                   PatternMonitoringStart, PatternScanState, PatternSignal)
 from signal_engine.ema_cross import EmaCrossDetector, RULE_VERSION, SIGNAL_TYPE
+from signal_engine.ema55_touch import Ema55TouchDetector
 from signal_engine.multiframe_reversal import RULE_VERSION as REVERSAL_VERSION, MultiframeReversalDetector
 
 ROW_FIELDS = ("open_time", "open_price", "high_price", "low_price", "close_price", "close_time")
@@ -33,7 +34,11 @@ def _require_signal_process():
         raise RuntimeError("形态扫描只允许在独立信号进程内运行")
 
 
-def rule_for_interval(interval):
+def rule_for_interval(interval, signal_type=None):
+    if signal_type == EMA55_TOUCH_TYPE:
+        return EMA55_TOUCH_TYPE, Ema55TouchDetector.rule_version, Ema55TouchDetector
+    if signal_type not in (None, SIGNAL_TYPE, REVERSAL_TYPE):
+        raise ValueError("不支持的信号类型")
     return ((REVERSAL_TYPE, REVERSAL_VERSION, MultiframeReversalDetector) if interval == REVERSAL_INTERVAL
             else (SIGNAL_TYPE, RULE_VERSION, EmaCrossDetector))
 
@@ -43,23 +48,23 @@ def prepare_detector(detector, rows):
         detector.prepare(rows)
 
 
-def _monitor(now_ms=None, interval=None):
+def _monitor(now_ms=None, interval=None, *, signal_type=None):
     _require_signal_process()
     now_ms = int(time.time() * 1000) if now_ms is None else now_ms
-    signal_type, version, _ = rule_for_interval(interval)
+    signal_type, version, _ = rule_for_interval(interval, signal_type)
     monitor, _ = PatternMonitoringStart.objects.get_or_create(
         signal_type=signal_type, rule_version=version, defaults={"started_at_ms": now_ms})
     return monitor
 
 
-def start_monitoring(now_ms=None, interval=None):
+def start_monitoring(now_ms=None, interval=None, *, signal_type=None):
     """Only the live scheduler starts an epoch. Container restarts reuse its boundary."""
-    return _monitor(now_ms, interval).started_at_ms
+    return _monitor(now_ms, interval, signal_type=signal_type).started_at_ms
 
 
-def monitored_symbols(symbols, now_ms, interval=None):
+def monitored_symbols(symbols, now_ms, interval=None, *, signal_type=None):
     """Record entry into the monitored pool; a rejoined contract starts a new observation period."""
-    monitor = _monitor(now_ms, interval)
+    monitor = _monitor(now_ms, interval, signal_type=signal_type)
     members = set(symbols)
     if monitor.symbol_starts is not None and members == monitor.symbol_starts.keys():
         return monitor.started_at_ms, monitor.symbol_starts
@@ -74,18 +79,18 @@ def monitored_symbols(symbols, now_ms, interval=None):
     return monitor.started_at_ms, starts
 
 
-def scan_symbol(symbol, interval, *, now_ms=None, live_since=None, observing_since=None):
-    created, _ = advance_symbol(symbol, interval, now_ms=now_ms, live_since=live_since, observing_since=observing_since)
+def scan_symbol(symbol, interval, *, now_ms=None, live_since=None, observing_since=None, signal_type=None):
+    created, _ = advance_symbol(symbol, interval, now_ms=now_ms, live_since=live_since, observing_since=observing_since, signal_type=signal_type)
     return created
 
 
-def advance_symbol(symbol, interval, *, now_ms=None, live_since=None, observing_since=None):
+def advance_symbol(symbol, interval, *, now_ms=None, live_since=None, observing_since=None, signal_type=None):
     """Process an ordered SQL page; report if the consumer should schedule another page."""
     _require_signal_process()
     now_ms = int(time.time() * 1000) if now_ms is None else now_ms
-    signal_type, version, detector_class = rule_for_interval(interval)
+    signal_type, version, detector_class = rule_for_interval(interval, signal_type)
     if live_since is None:
-        live_since = start_monitoring(now_ms, interval)
+        live_since = start_monitoring(now_ms, interval, signal_type=signal_type)
     duration = ema.INTERVAL_MS[interval]
     if observing_since is None:
         observing_since = live_since
@@ -249,18 +254,24 @@ def persist_with_wakeups(rows, write):
         # candles. Lock multi-series batches in a stable order across collectors.
         if REVERSAL_INTERVAL in TRIGGER_INTERVALS and REVERSAL_BACKGROUND in by_interval:
             scope |= Q(interval=REVERSAL_INTERVAL, symbol__in=by_interval[REVERSAL_BACKGROUND])
-        state_filter = Q(signal_type=SIGNAL_TYPE, rule_version=RULE_VERSION)
+        state_filter = Q()
+        for kind in ACTIVE_SIGNAL_TYPES:
+            state_filter |= Q(signal_type=kind, rule_version=rule_for_interval(None, kind)[1])
         if REVERSAL_INTERVAL in TRIGGER_INTERVALS:
             state_filter |= Q(signal_type=REVERSAL_TYPE, rule_version=REVERSAL_VERSION)
         states_query = PatternScanState.objects.filter(scope, state_filter)
-        existing = set(states_query.values_list("symbol", "interval"))
+        # A series can have one independent checkpoint per rule. Serialize
+        # first creation with candle writes until all checkpoints exist.
+        existing = Counter(states_query.values_list("symbol", "interval"))
         missing_symbols = {symbol for interval, symbols in by_interval.items() for symbol in symbols
-                           if (symbol, interval) not in existing}
+                           if existing[symbol, interval] < len(ACTIVE_SIGNAL_TYPES)}
         if missing_symbols:
             list(MarketSymbol.objects.select_for_update().filter(pk__in=missing_symbols)
                  .order_by("pk").values_list("pk", flat=True))
         locked = states_query.select_for_update().order_by("id").only("id", "symbol", "interval", "live_since", "last_open_time", "dirty_from")
-        states = {(state.symbol, state.interval): state for state in locked}
+        states = defaultdict(list)
+        for state in locked:
+            states[state.symbol, state.interval].append(state)
         # Without a checkpoint there is no indicator state to invalidate. A recent
         # upsert still sends a deduplicated hint; deep history stays silent.
         changed = changed_candles(rows) if states else [row for row in rows if row["interval"] in by_interval]
@@ -271,19 +282,21 @@ def persist_with_wakeups(rows, write):
         wakeups = []
         now_ms = int(time.time() * 1000)
         for key, stamps in groups.items():
-            state = states.get(key)
             duration = ema.INTERVAL_MS[key[1]]
-            if state is None or state.live_since is None or state.last_open_time is None:
-                # A deep cache fill must not wake an unobserved historical series.
-                if max(stamps) >= (now_ms // duration - 2) * duration:
-                    wakeups.append(key)
-                continue
-            cursor = state.last_open_time
-            corrected = [stamp for stamp in stamps if cursor - WARMUP_BARS * duration <= stamp <= cursor]
-            if corrected and (state.dirty_from is None or min(corrected) < state.dirty_from):
-                state.dirty_from = min(corrected)
-                state.save(update_fields=["dirty_from"])
-            if corrected or max(stamps) > cursor:
+            latest = max(stamps)
+            # One hint wakes all rules, including one added after an old checkpoint.
+            wake = latest >= (now_ms // duration - 2) * duration and len(states[key]) < len(ACTIVE_SIGNAL_TYPES)
+            for state in states[key]:
+                cursor = state.last_open_time
+                if state.live_since is None or cursor is None:
+                    wake |= latest >= (now_ms // duration - 2) * duration
+                    continue
+                corrected = [stamp for stamp in stamps if cursor - WARMUP_BARS * duration <= stamp <= cursor]
+                if corrected and (state.dirty_from is None or min(corrected) < state.dirty_from):
+                    state.dirty_from = min(corrected)
+                    state.save(update_fields=["dirty_from"])
+                wake |= bool(corrected) or latest > cursor
+            if wake:
                 wakeups.append(key)
         if REVERSAL_INTERVAL in TRIGGER_INTERVALS:
             background_width = ema.INTERVAL_MS[REVERSAL_BACKGROUND]
@@ -292,7 +305,7 @@ def persist_with_wakeups(rows, write):
                 if interval != REVERSAL_BACKGROUND:
                     continue
                 trigger_key = (symbol, REVERSAL_INTERVAL)
-                state = states.get(trigger_key)
+                state = next(iter(states[trigger_key]), None)
                 if state is None or state.last_open_time is None:
                     continue
                 affects = [stamp + background_width - trigger_width for stamp in stamps]
@@ -324,12 +337,12 @@ def changed_candles(rows):
     return changed
 
 
-def scan_interval(interval, scope="all", *, live_since=None, now_ms=None, symbol_starts=None):
+def scan_interval(interval, scope="all", *, live_since=None, now_ms=None, symbol_starts=None, signal_type=None):
     """Read current cursors once. Only probe the indexed candle tail of series that can advance."""
     _require_signal_process()
     now_ms = int(time.time() * 1000) if now_ms is None else now_ms
     if live_since is None:
-        live_since = start_monitoring(now_ms)
+        live_since = start_monitoring(now_ms, signal_type=signal_type)
     duration = ema.INTERVAL_MS[interval]
     first_open = live_since // duration * duration
     last_possible = (now_ms // duration - 1) * duration
@@ -337,18 +350,18 @@ def scan_interval(interval, scope="all", *, live_since=None, now_ms=None, symbol
         return 0
     if symbol_starts is None:
         symbol_starts = {s: live_since for s in ema._scope_symbols(scope) or ()}
-    ready = pending_series(interval, live_since, symbol_starts, now_ms)
+    ready = pending_series(interval, live_since, symbol_starts, now_ms, signal_type=signal_type)
     return sum(scan_symbol(symbol, interval, now_ms=now_ms, live_since=live_since,
-                           observing_since=symbol_starts[symbol]) for symbol in ready)
+                           observing_since=symbol_starts[symbol], signal_type=signal_type) for symbol in ready)
 
 
-def pending_series(interval, live_since, symbol_starts, now_ms):
+def pending_series(interval, live_since, symbol_starts, now_ms, *, signal_type=None):
     duration = ema.INTERVAL_MS[interval]
     first_open = live_since // duration * duration
     last_possible = (now_ms // duration - 1) * duration
     if last_possible < first_open:
         return []
-    signal_type, version, _ = rule_for_interval(interval)
+    signal_type, version, _ = rule_for_interval(interval, signal_type)
     checkpoints = PatternScanState.objects.filter(interval=interval, signal_type=signal_type,
                                                   rule_version=version, live_since=live_since)
     cursors = {symbol: (last, dirty) for symbol, last, dirty, observing_since
@@ -372,9 +385,9 @@ def pending_series(interval, live_since, symbol_starts, now_ms):
 
 
 def recent_records(interval, scope="all", *, now_ms=None, live_since=None, include_history=False,
-                   window_ms=ema.RECENT_SIGNAL_WINDOW_MS):
+                   window_ms=ema.RECENT_SIGNAL_WINDOW_MS, signal_type=None):
     _require_signal_process()
-    signal_type, version, _ = rule_for_interval(interval)
+    signal_type, version, _ = rule_for_interval(interval, signal_type)
     if live_since is None:
         monitors = PatternMonitoringStart.objects.filter(signal_type=signal_type, rule_version=version)
         live_since = monitors.values_list("started_at_ms", flat=True).first()
@@ -431,7 +444,7 @@ def _warmup(query, first_open_time, detector, now_ms):
     return len(rows)
 
 
-def history_scan(symbol, interval, days=ema.HISTORY_DAYS):
+def history_scan(symbol, interval, days=ema.HISTORY_DAYS, *, signal_type=None):
     """Read one contract and interval; explicitly requested history has no live side effects."""
     _require_signal_process()
     now_ms = int(time.time() * 1000)
@@ -439,7 +452,7 @@ def history_scan(symbol, interval, days=ema.HISTORY_DAYS):
     duration = ema.INTERVAL_MS[interval]
     first_open = cutoff // duration * duration
     query = _closed_candles(symbol, interval, now_ms)
-    detector = rule_for_interval(interval)[2](symbol, interval)
+    detector = rule_for_interval(interval, signal_type)[2](symbol, interval)
     _warmup(query, first_open, detector, now_ms)
     hits = []
     for rows in _pages(query.filter(open_time__gte=first_open)):

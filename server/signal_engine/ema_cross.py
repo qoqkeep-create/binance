@@ -16,7 +16,9 @@ def cross_direction(open_price, close_price, fast, mid, slow):
     return None
 
 
-class EmaCrossDetector:
+class EmaDetector:
+    """Shared closed-bar validation, EMA warmup and restart state for EMA-based rules."""
+
     def __init__(self, symbol, interval):
         self.symbol = symbol
         self.interval = interval
@@ -42,15 +44,16 @@ class EmaCrossDetector:
         if any(value is not None and not finite(value) for value in (fast, mid, slow)):
             self.reset()
             return None
-        if fast is None or mid is None or slow is None:
-            return None
-        direction = cross_direction(candle.open, candle.close, fast, mid, slow)
-        if direction is None:
-            return None
+        return self.evaluate(candle, fast, mid, slow)
+
+    def evaluate(self, candle, fast, mid, slow):
+        raise NotImplementedError
+
+    def result(self, candle, direction, name, level, fast, mid, slow):
         return {
             "symbol": self.symbol, "interval": self.interval, "direction": direction,
-            "signal_type": SIGNAL_TYPE, "name": "阳线上穿双均线" if direction == "long" else "阴线下穿双均线",
-            "rule_version": RULE_VERSION, "level": SLOW, "score": 100, "price": candle.close,
+            "signal_type": self.signal_type, "name": name,
+            "rule_version": self.rule_version, "level": level, "score": 100, "price": candle.close,
             "trigger_time": candle.close_time, "trigger_open_time": candle.open_time,
             "ohlc": {"open": candle.open, "high": candle.high, "low": candle.low, "close": candle.close},
             "ema21": fast, "ema55": mid, "ema144": slow,
@@ -59,15 +62,29 @@ class EmaCrossDetector:
 
     def to_state(self):
         return {
-            "rule_version": RULE_VERSION, "symbol": self.symbol, "interval": self.interval,
+            "rule_version": self.rule_version, "symbol": self.symbol, "interval": self.interval,
             "last_open_time": self.last_open_time, "emas": [item.to_state() for item in self.emas],
         }
 
     @classmethod
     def from_state(cls, state):
-        if state["rule_version"] != RULE_VERSION:
-            raise ValueError("双均线穿越规则版本不匹配，须从原始行情重放")
+        if state["rule_version"] != cls.rule_version:
+            raise ValueError("信号规则版本不匹配，须从原始行情重放")
         detector = cls(state["symbol"], state["interval"])
         detector.last_open_time = state["last_open_time"]
         detector.emas = [EMAState.from_state(item) for item in state["emas"]]
         return detector
+
+
+class EmaCrossDetector(EmaDetector):
+    signal_type = SIGNAL_TYPE
+    rule_version = RULE_VERSION
+
+    def evaluate(self, candle, fast, mid, slow):
+        if slow is None:
+            return None
+        direction = cross_direction(candle.open, candle.close, fast, mid, slow)
+        if direction is None:
+            return None
+        name = "阳线上穿双均线" if direction == "long" else "阴线下穿双均线"
+        return self.result(candle, direction, name, SLOW, fast, mid, slow)

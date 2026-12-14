@@ -17,7 +17,7 @@ from django.conf import settings
 from django.db import close_old_connections
 
 from common.errors import safe_error_summary
-from signal_engine.constants import REVERSAL_INTERVAL
+from signal_engine.constants import ACTIVE_SIGNAL_TYPES
 
 logger = logging.getLogger(__name__)
 
@@ -69,8 +69,9 @@ def _purge_entry_signals_job():
 
 class SignalJobs:
     def __init__(self):
-        from signal_engine.scan import LiveScanner
-        self.live = LiveScanner()
+        from signal_engine.scan import LiveRuleGroup
+        self.live = LiveRuleGroup()
+        self.history_rule = 0
         self.history_due = 0
         self.history_idle = 1
 
@@ -88,7 +89,12 @@ class SignalJobs:
         from signal_engine.history_jobs import run_history_step
         for page in range(8):
             started = time.monotonic()
-            if not run_history_step():
+            for _ in ACTIVE_SIGNAL_TYPES:
+                kind = ACTIVE_SIGNAL_TYPES[self.history_rule]
+                self.history_rule = (self.history_rule + 1) % len(ACTIVE_SIGNAL_TYPES)
+                if run_history_step(signal_type=kind):
+                    break
+            else:
                 self.history_idle = min(60, 2 * self.history_idle)
                 self.history_due = started + self.history_idle
                 return
@@ -114,7 +120,8 @@ def start_scheduler():
         return
 
     from signal_engine.patterns import start_monitoring
-    start_monitoring()
+    for kind in ACTIVE_SIGNAL_TYPES:
+        start_monitoring(signal_type=kind)
     logging.getLogger("apscheduler.executors.signals").setLevel(logging.WARNING)
     _scheduler = BackgroundScheduler(executors={"default": ThreadPoolExecutor(2), "signals": ThreadPoolExecutor(1)})
     now = datetime.now()

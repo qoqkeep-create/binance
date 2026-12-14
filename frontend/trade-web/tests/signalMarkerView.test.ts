@@ -44,6 +44,13 @@ draw();
 const downward = paths[paths.length - 1];
 assert(downward.points[0][0] === 21 && downward.points[0][1] < 80, "the short triangle is centered above the high");
 assert(downward.points.slice(1).every((point) => point[1] < downward.points[0][1]), "the short triangle points down");
+marker.setMarkers([
+  { time: start + 900, price: 118, position: "above-candle", shape: "triangle-down", color: "#A855F7" },
+  { time: start + 1800, price: 118, position: "below-candle", shape: "triangle-up" },
+]);
+draw();
+assert(paths[paths.length - 2].color === "#A855F7" && paths[paths.length - 1].color === "#385BC6",
+  "each triangle uses its own rule color without leaking it to the next candle");
 for (const [position, price, gap] of [["above-candle", 130, -6], ["below-candle", 110, 6]] as const) {
   marker.setMarkers([{ time: start + 900, price: 500, position, useDisplayWick: true }]);
   draw();

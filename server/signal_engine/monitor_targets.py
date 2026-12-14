@@ -11,10 +11,10 @@ from redis.exceptions import RedisError
 from market_stream.catalog import BUSINESS_UNIVERSE_LIMIT
 from market_stream.core import symbol_name
 from signal_engine import live_queue
-from signal_engine.constants import EMA_CROSS_TYPE, REVERSAL_TYPE
+from signal_engine.constants import EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, REVERSAL_TYPE
 
 CACHE_KEY = "signal:monitor:targets:v1"
-REVERSAL_CACHE_KEY = "signal:monitor:reversal-targets:v1"
+TOUCH_CACHE_KEY = "signal:monitor:ema55-touch-targets:v1"
 POLL_SECONDS = 15
 SNAPSHOT_TTL = 90
 logger = logging.getLogger(__name__)
@@ -28,7 +28,7 @@ def read_selection(signal_type=EMA_CROSS_TYPE):
             return ()
         from signal_engine import ema
         return ema.load_config(read=live_queue.read_cache)["scope"]
-    return live_queue.read_cache(REVERSAL_CACHE_KEY if signal_type == REVERSAL_TYPE else CACHE_KEY)
+    return live_queue.read_cache(TOUCH_CACHE_KEY if signal_type == EMA55_TOUCH_TYPE else CACHE_KEY)
 
 
 def validated_symbols(symbols):
@@ -52,14 +52,14 @@ def sync_targets():
             raise ValueError("monitor source unavailable")
         data = response.json()["data"]
         selected = validated_symbols(data["symbols"])
-        reversal = validated_symbols(data.get("reversal_symbols", []))
+        touch = validated_symbols(data.get("ema55_symbols", data["symbols"]))
         previous = live_queue.read_cache(CACHE_KEY)
-        previous_reversal = live_queue.read_cache(REVERSAL_CACHE_KEY)
+        previous_touch = live_queue.read_cache(TOUCH_CACHE_KEY)
         cache.set(CACHE_KEY, selected, timeout=SNAPSHOT_TTL)
-        cache.set(REVERSAL_CACHE_KEY, reversal, timeout=SNAPSHOT_TTL)
-        if selected != previous or reversal != previous_reversal:
+        cache.set(TOUCH_CACHE_KEY, touch, timeout=SNAPSHOT_TTL)
+        if selected != previous or touch != previous_touch:
             live_queue.enqueue([live_queue.SCOPE_CHANGED])
-            logger.info("信号监控范围已更新 ema_cross=%s reversal=%s", len(selected), len(reversal))
+            logger.info("信号监控范围已更新 ema_cross=%s ema55=%s", len(selected), len(touch))
         return True
     except (requests.RequestException, ValueError, KeyError, TypeError, RedisError) as exc:
         logger.warning("信号监控范围未同步 (%s)", type(exc).__name__)

@@ -39,11 +39,11 @@ def _start_run(monitor, interval):
     return created
 
 
-def run_history_step(interval=None):
+def run_history_step(interval=None, *, signal_type=None):
     """Initialize once or commit at most one page. Live computation owns the activation boundary."""
     if not settings.SIGNAL_MODULE_ONLY:
         return False
-    signal_type, version, _ = rule_for_interval(interval)
+    signal_type, version, _ = rule_for_interval(interval, signal_type)
     run = PatternHistoryRun.objects.filter(monitor__signal_type=signal_type, monitor__rule_version=version).values(
         "pk", "completed_series", "total_series").first()
     if run is None:
@@ -81,7 +81,7 @@ def run_history_step(interval=None):
         previous_failures = series.failures
         try:
             with transaction.atomic():
-                _replay_page(run, series)
+                _replay_page(run, series, signal_type=signal_type)
         except Exception as exc:
             # Roll back hits and cursor together. A failing series must not block the rest of the pool.
             failures = min(previous_failures + 1, 9)
@@ -119,12 +119,12 @@ def _ascending_page(closed, series, run, lower, limit):
     return list(query.order_by("open_time").values_list(*ROW_FIELDS)[:limit])
 
 
-def _replay_page(run, series):
+def _replay_page(run, series, *, signal_type=None):
     width = ema.INTERVAL_MS[series.interval]
     lower = run.window_from_ms // width * width
     # Include only bars whose close falls inside [window_from, live_since).
     closed = _closed_candles(series.symbol, series.interval, run.window_to_ms)
-    detector_class = rule_for_interval(series.interval)[2]
+    detector_class = rule_for_interval(series.interval, signal_type)[2]
     detector = (detector_class.from_state(series.state) if series.state
                 else detector_class(series.symbol, series.interval))
     limit = PAGE_BARS

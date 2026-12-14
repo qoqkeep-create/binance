@@ -11,7 +11,7 @@ from market_stream.catalog import business_universe
 from market_stream.collection import uses_watchlist_collection
 from market_stream.core import default_watchlist, is_market_symbol
 from market_stream.models import MarketWatchlist
-from signal_engine.constants import EMA_CROSS_TYPE
+from signal_engine.constants import EMA_CROSS_TYPE, EMA55_TOUCH_TYPE
 from web.models import WebSettings
 from web.validation import current_signal_configs
 
@@ -34,7 +34,10 @@ def selected_symbols_by_user(signal_type, *, universe=None):
     rows = WebSettings.objects.filter(user__is_active=True)
     for user_id, preferences in rows.values_list("user_id", "settings").iterator():
         configs = preferences.get("signalConfigs")
-        rule = current_signal_configs(configs).get(signal_type) if isinstance(configs, dict) else None
+        configs = current_signal_configs(configs) if isinstance(configs, dict) else {}
+        rule = configs.get(signal_type)
+        if signal_type == EMA55_TOUCH_TYPE and signal_type not in configs:
+            rule = configs.get(EMA_CROSS_TYPE)
         groups = ["default"]
         if isinstance(rule, dict):
             groups = rule.get("targetGroups", [] if "targetGroup" in rule else ["default"])
@@ -100,7 +103,8 @@ def signal_monitor_targets(request):
     if not expected or not compare_digest(expected.encode(), provided.encode()):
         return JsonResponse({"code": 403}, status=403, headers={"Cache-Control": "no-store"})
     symbols = selected_symbols()
-    if symbols is None:
+    ema55_symbols = selected_symbols(EMA55_TOUCH_TYPE)
+    if symbols is None or ema55_symbols is None:
         return JsonResponse({"code": 503}, status=503, headers={"Cache-Control": "no-store"})
-    return JsonResponse({"code": 200, "data": {"symbols": symbols, "reversal_symbols": []}},
+    return JsonResponse({"code": 200, "data": {"symbols": symbols, "ema55_symbols": ema55_symbols, "reversal_symbols": []}},
                         headers={"Cache-Control": "no-store"})

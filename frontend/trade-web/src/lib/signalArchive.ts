@@ -35,8 +35,9 @@ function isProgress(value: unknown): value is ArchiveProgress {
     && [p.covered_from_ms, p.covered_to_ms, p.window_from_ms, p.window_to_ms].every(positiveTimeOrNull);
 }
 
-export async function fetchSignalArchive(filters: ArchiveFilters, cursor: string | null, signal: AbortSignal): Promise<ArchivePage> {
+export async function fetchSignalArchive(filters: ArchiveFilters, cursor: string | null, signal: AbortSignal, signalType?: string): Promise<ArchivePage> {
   const params = new URLSearchParams({ limit: "50" });
+  if (signalType) params.set("signal_type", signalType);
   if (filters.symbol) params.set("symbol", filters.symbol);
   if (filters.interval) params.set("interval", filters.interval);
   if (filters.direction) params.set("direction", filters.direction);
@@ -51,7 +52,7 @@ export async function fetchSignalArchive(filters: ArchiveFilters, cursor: string
     throw new Error("历史信号数据格式异常");
   const items = data.items.flatMap((row: unknown) => {
     if (!row || typeof row !== "object" || !("interval" in row) || typeof row.interval !== "string") throw new Error("历史信号周期异常");
-    return validateSignalRows([row], row.interval);
+    return validateSignalRows([row], row.interval).filter((hit) => !signalType || hit.signal_type === signalType);
   });
   return { items, progress: data.progress, next_cursor: data.next_cursor };
 }
