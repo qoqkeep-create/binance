@@ -5,6 +5,20 @@ protocol AuthSessionStoring: AnyObject {
     func load() throws -> AuthSession?
     func save(_ session: AuthSession) throws
     func delete() throws
+    func users() throws -> [AuthUser]
+    func remove(userID: String) throws
+    func replace(_ original: AuthSession, with refreshed: AuthSession) throws
+    func retire()
+}
+
+extension AuthSessionStoring {
+    func users() throws -> [AuthUser] { try load().map { [$0.user] } ?? [] }
+    func remove(userID: String) throws { if try load()?.user.id == userID { try delete() } }
+    func replace(_ original: AuthSession, with refreshed: AuthSession) throws {
+        guard try load() == original, refreshed.user.id == original.user.id else { throw CancellationError() }
+        try save(refreshed)
+    }
+    func retire() {}
 }
 
 enum AuthSessionStoreError: LocalizedError {
@@ -74,7 +88,55 @@ final class KeychainAuthSessionStore: AuthSessionStoring {
         self.service = service
     }
 
-    func load() throws -> AuthSession? {
+    // One atomic Keychain item per origin. Inactive accounts only need identity
+    // metadata. URLSession holds the separate, path-scoped refresh cookies.
+    private struct Accounts: Codable {
+        var active: AuthSession?
+        var users: [AuthUser]
+    }
+    private let lock = NSLock()
+    private var retired = false
+
+    func retire() { lock.withLock { retired = true } }
+    func load() throws -> AuthSession? { try lock.withLock { try read().active } }
+    func users() throws -> [AuthUser] { try lock.withLock { try read().users } }
+
+    func save(_ session: AuthSession) throws {
+        try lock.withLock {
+            var accounts = try read()
+            let switching = accounts.active.map { $0.user.id != session.user.id } ?? false
+            accounts.active = session
+            accounts.users.removeAll { $0.id == session.user.id }
+            accounts.users.insert(session.user, at: 0)
+            try write(accounts)
+            // An outgoing HTTP or WebSocket client must never see the next token.
+            if switching { retired = true }
+        }
+    }
+
+    func replace(_ original: AuthSession, with refreshed: AuthSession) throws {
+        try lock.withLock {
+            var accounts = try read()
+            guard accounts.active == original, refreshed.user.id == original.user.id else { throw CancellationError() }
+            accounts.active = refreshed
+            accounts.users = accounts.users.map { $0.id == original.user.id ? refreshed.user : $0 }
+            try write(accounts)
+        }
+    }
+
+    func remove(userID: String) throws {
+        try lock.withLock {
+            var accounts = try read()
+            accounts.users.removeAll { $0.id == userID }
+            let leaving = accounts.active?.user.id == userID
+            if leaving { accounts.active = nil }
+            if accounts.users.isEmpty { try erase() } else { try write(accounts) }
+            if leaving { retired = true }
+        }
+    }
+
+    private func read() throws -> Accounts {
+        guard !retired else { throw CancellationError() }
         var query = baseQuery
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -86,26 +148,25 @@ final class KeychainAuthSessionStore: AuthSessionStoring {
         )
 
         if status == errSecItemNotFound {
-            return nil
+            return Accounts(active: nil, users: [])
         }
 
         guard status == errSecSuccess else {
             throw AuthSessionStoreError.keychain(status)
         }
 
-        guard let data = result as? Data,
-              let session = try? JSONDecoder().decode(
-                AuthSession.self,
-                from: data
-              ) else {
+        guard let data = result as? Data else { throw AuthSessionStoreError.decoding }
+        let decoder = JSONDecoder()
+        if let accounts = try? decoder.decode(Accounts.self, from: data) { return accounts }
+        // Previous releases stored AuthSession directly in this item.
+        guard let legacy = try? decoder.decode(AuthSession.self, from: data) else {
             throw AuthSessionStoreError.decoding
         }
-
-        return session
+        return Accounts(active: legacy, users: [legacy.user])
     }
 
-    func save(_ session: AuthSession) throws {
-        guard let data = try? JSONEncoder().encode(session) else {
+    private func write(_ accounts: Accounts) throws {
+        guard let data = try? JSONEncoder().encode(accounts) else {
             throw AuthSessionStoreError.encoding
         }
 
@@ -142,6 +203,13 @@ final class KeychainAuthSessionStore: AuthSessionStoring {
     }
 
     func delete() throws {
+        try lock.withLock {
+            guard !retired else { throw CancellationError() }
+            try erase()
+        }
+    }
+
+    private func erase() throws {
         let status = SecItemDelete(baseQuery as CFDictionary)
 
         guard status == errSecSuccess || status == errSecItemNotFound else {

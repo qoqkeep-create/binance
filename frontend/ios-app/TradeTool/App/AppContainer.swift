@@ -107,7 +107,9 @@ final class AppContainer: ObservableObject {
             notificationCenter: sessionEvents,
             readRecovery: APIReadRecovery(notificationCenter: sessionEvents)
         )
-        let refresher = MobileSessionRefresher(baseURL: baseURL, network: networkSession, store: sessionStore)
+        let accountClient = URLSessionAPIClient(baseURL: baseURL, session: networkSession,
+            notificationCenter: NotificationCenter())
+        let refresher = MobileSessionRefresher(accountClient: accountClient, store: sessionStore)
         apiClient.refreshAccessToken = { try await refresher.refresh() }
         self.apiClient = apiClient
         self.usdt = USDTStore(api: apiClient)
@@ -134,7 +136,7 @@ final class AppContainer: ObservableObject {
         authStore = AuthStore(
             service: APIAuthenticationService(
                 apiClient: apiClient,
-                sessionStore: sessionStore
+                sessionStore: sessionStore, accountClient: accountClient
             ),
             toastCenter: toastCenter,
             notificationCenter: sessionEvents
@@ -142,6 +144,8 @@ final class AppContainer: ObservableObject {
     }
 
     func prepareForServerChange() {
+        authStore.retire()
+        usdt.invalidate()
         dashboardViewModel.stopRealtime()
         realtimeClient.disconnect()
         strategySignalNotifications.deactivateSession()

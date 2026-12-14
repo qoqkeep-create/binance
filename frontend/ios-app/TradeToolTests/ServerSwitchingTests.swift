@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import Security
 import XCTest
 @testable import TradeTool
 
@@ -4098,5 +4099,109 @@ final class ChartHoldingActionTests: XCTestCase {
         XCTAssertNil(PositionCloseIntent.load(defaults: defaults, storageKey: storageKey, positionID: .number(101)))
         defaults.set(Data("invalid-json".utf8), forKey: storageKey)
         XCTAssertNil(PositionCloseIntent.load(defaults: defaults, storageKey: storageKey, positionID: .number(101)))
+    }
+}
+
+final class SavedLoginTests: XCTestCase {
+    private func session(_ id: String, revision: String = "initial") -> AuthSession {
+        AuthSession(accessToken: "fixture-\(id)-\(revision)",
+            user: AuthUser(id: id, email: "\(id)@example.invalid", displayName: id,
+                           canViewReferenceNotifications: false))
+    }
+
+    func testExistingSingleLoginIsKeptWhenAnotherUserSignsIn() throws {
+        let namespace = "account-upgrade-tests.\(UUID().uuidString)"
+        defer { try? KeychainAuthSessionStore(service: namespace).delete() }
+        let old = session("31"), added = session("52")
+        let existing: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: namespace,
+            kSecAttrAccount as String: "authenticated-session",
+            kSecValueData as String: try JSONEncoder().encode(old)
+        ]
+        XCTAssertEqual(SecItemAdd(existing as CFDictionary, nil), errSecSuccess)
+        let store = KeychainAuthSessionStore(service: namespace)
+        XCTAssertEqual(try store.load(), old)
+        try store.save(added)
+        let next = KeychainAuthSessionStore(service: namespace)
+        XCTAssertEqual(try next.users(), [added.user, old.user])
+        XCTAssertEqual(try next.load(), added)
+    }
+
+    func testSwitchRetiresOldReaderAndRemovesOnlySelectedLogin() throws {
+        let namespace = "account-switch-tests.\(UUID().uuidString)"
+        let first = KeychainAuthSessionStore(service: namespace)
+        defer { try? KeychainAuthSessionStore(service: namespace).delete() }
+        let a = session("1"), b = session("2")
+        try first.save(a)
+        try first.save(b)
+        XCTAssertThrowsError(try first.load())
+        XCTAssertThrowsError(try first.replace(a, with: session("1", revision: "late")))
+        XCTAssertThrowsError(try first.remove(userID: "2"))
+        let next = KeychainAuthSessionStore(service: namespace)
+        XCTAssertEqual(try next.load(), b)
+        XCTAssertEqual(try next.users(), [b.user, a.user])
+        try next.save(b)
+        XCTAssertEqual(try next.users().count, 2)
+        try next.remove(userID: a.user.id)
+        XCTAssertEqual(try next.users(), [b.user])
+        XCTAssertEqual(try next.load(), b)
+        try next.save(a)
+        let last = KeychainAuthSessionStore(service: namespace)
+        try last.remove(userID: a.user.id)
+        let signedOut = KeychainAuthSessionStore(service: namespace)
+        XCTAssertNil(try signedOut.load())
+        XCTAssertEqual(try signedOut.users(), [b.user])
+    }
+
+    func testRefreshRequiresSameOwnerAndOriginalToken() throws {
+        let store = KeychainAuthSessionStore(service: "account-renew-tests.\(UUID().uuidString)")
+        defer { try? store.delete() }
+        let original = session("1"), rotated = session("1", revision: "rotated")
+        try store.save(original)
+        XCTAssertThrowsError(try store.replace(original, with: session("2")))
+        try store.replace(original, with: rotated)
+        XCTAssertThrowsError(try store.replace(original, with: original))
+        XCTAssertEqual(try store.load(), rotated)
+    }
+
+    func testWrongOwnerAndNetworkFailureKeepBothAccountsBut401DropsOnlyTarget() async throws {
+        let namespace = "account-failure-tests.\(UUID().uuidString)"
+        let old = KeychainAuthSessionStore(service: namespace)
+        defer { try? KeychainAuthSessionStore(service: namespace).delete() }
+        let a = session("1"), b = session("2")
+        try old.save(b)
+        try old.save(a)
+        let store = KeychainAuthSessionStore(service: namespace)
+        for failure in [nil, APIError.timeout, .unauthorized(message: nil)] {
+            let client = SavedLoginClient(result: a, failure: failure)
+            let service = APIAuthenticationService(apiClient: client, sessionStore: store, accountClient: client)
+            do { _ = try await service.resume(userID: "2"); XCTFail("An unverified account was accepted") }
+            catch {}
+            XCTAssertEqual(try store.load(), a)
+            if case .unauthorized = failure { XCTAssertEqual(try store.users(), [a.user]) }
+            else { XCTAssertEqual(try store.users(), [a.user, b.user]) }
+        }
+    }
+
+    @MainActor
+    func testSwitchBlocksCommandsAndWrites() async {
+        let store = USDTStore(api: SavedLoginClient(result: session("1"), failure: nil))
+        XCTAssertTrue(store.beginAccountChange())
+        XCTAssertFalse(store.beginAccountChange())
+        do { _ = try await store.command("fixture", payload: [:], key: "fixture"); XCTFail() } catch {}
+        do { _ = try await store.send("/fixture"); XCTFail() } catch {}
+        store.endAccountChange()
+        XCTAssertTrue(store.beginAccountChange())
+    }
+}
+
+private struct SavedLoginClient: APIClient {
+    let result: AuthSession
+    let failure: APIError?
+    func send<Response>(_ request: APIRequest<Response>) async throws -> Response where Response: Decodable {
+        XCTAssertEqual(request.path, "/api/web/auth/2/refresh")
+        if let failure { throw failure }
+        return try XCTUnwrap(result as? Response)
     }
 }

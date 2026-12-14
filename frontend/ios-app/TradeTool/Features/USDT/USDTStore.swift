@@ -38,6 +38,15 @@ private struct LocalSignalReadCursor: Codable, Equatable {
 @MainActor
 final class USDTStore: ObservableObject {
     let api: any APIClient
+    private var writesInFlight = 0
+    private var changingAccount = false
+    func beginAccountChange() -> Bool {
+        guard writesInFlight == 0, !changingAccount else { return false }
+        changingAccount = true
+        return true
+    }
+    func endAccountChange() { changingAccount = false }
+
     let positionSnapshots = FloatingPositionsModel()
     let positionQuotes = PositionLiveQuotes()
     private var positionObservers: Set<AnyCancellable> = []
@@ -229,6 +238,9 @@ final class USDTStore: ObservableObject {
     }
 
     func send(_ path: String, _ body: [String: JSONValue] = [:], method: HTTPMethod = .post) async throws -> JSONValue {
+        guard !changingAccount else { throw APIError.business(code: nil, message: "账号切换中，请稍候") }
+        writesInFlight += 1
+        defer { writesInFlight -= 1 }
         let requestScope = scope
         let request = try APIRequest<JSONValue>.json(path: path, method: method, body: body,
             headers: ["X-Trading-Mode": mode], showsErrorToast: false, timeoutInterval: 60)
@@ -287,6 +299,9 @@ final class USDTStore: ObservableObject {
     }
 
     func command(_ action: String, payload: [String: JSONValue], key: String) async throws -> JSONValue {
+        guard !changingAccount else { throw APIError.business(code: nil, message: "账号切换中，请稍候") }
+        writesInFlight += 1
+        defer { writesInFlight -= 1 }
         let requestScope = scope
         let request = try APIRequest<JSONValue>.json(path: "/api/commands", method: .post,
             body: ["action": JSONValue.string(action), "payload": .object(payload)],

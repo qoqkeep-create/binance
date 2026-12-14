@@ -172,6 +172,7 @@ struct USDTProfileView: View {
         }.clipShape(RoundedRectangle(cornerRadius: 16)).shadow(
           color: scheme == .dark ? .clear : .black.opacity(0.1), radius: 3, y: 3)
         USDTNotice(text: store.notice)
+        SavedLoginAccounts()
         Text("版本号：\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "--")")
           .font(.system(size: 12)).foregroundStyle(WebTheme.muted).frame(maxWidth: .infinity)
         Button {
@@ -201,7 +202,6 @@ struct USDTProfileView: View {
               WebButtonStyle(kind: .secondary, radius: 14))
             Button("确认") {
               logout = false
-              store.invalidate()
               auth.logout()
             }.buttonStyle(WebButtonStyle(radius: 14))
           }

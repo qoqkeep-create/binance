@@ -4400,6 +4400,96 @@ final class WebParityUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["平仓盈亏"].exists)
   }
 
+  func testProfileSavedAccountsAndAddSheet() {
+    launch("profile")
+    let add = app.buttons["accounts.add"]
+    for _ in 0..<4 where !add.isHittable { app.swipeUp() }
+    XCTAssertTrue(add.isHittable)
+    XCTAssertTrue(app.buttons["accounts.current._web_visual_fixture"].exists)
+    capture("saved-accounts")
+    app.buttons["accounts.remove._web_visual_fixture"].tap()
+    XCTAssertTrue(app.alerts["删除登录状态"].waitForExistence(timeout: 5))
+    app.buttons["取消"].tap()
+    add.tap()
+    XCTAssertTrue(app.buttons["auth.submit"].waitForExistence(timeout: 6))
+    app.buttons["注册账号"].tap()
+    XCTAssertTrue(app.buttons["register.submit"].waitForExistence(timeout: 6))
+    app.buttons["返回登录"].tap()
+    app.buttons["accounts.cancelAdd"].tap()
+    XCTAssertTrue(add.waitForExistence(timeout: 6))
+  }
+
+  func testIsolatedAccountSwitchAndRelaunch() throws {
+    let env = ProcessInfo.processInfo.environment
+    guard let password = env["INTEGRATION_LOCAL_SWITCH_PASSWORD"], !password.isEmpty else {
+      throw XCTSkip("Requires the isolated two-user Django fixture and a fresh simulator")
+    }
+    app.launchArguments = ["-selectedAPIOrigin", "http://127.0.0.1:8787/"]
+    addUIInterruptionMonitor(withDescription: "Save password") { alert in
+      for label in ["以后", "暂不", "Not Now"] where alert.buttons[label].exists {
+        alert.buttons[label].tap()
+        return true
+      }
+      return false
+    }
+    func login(_ email: String) {
+      let field = app.textFields.firstMatch
+      XCTAssertTrue(field.waitForExistence(timeout: 12))
+      field.tap()
+      field.typeText(email)
+      let secure = app.secureTextFields.firstMatch
+      secure.tap()
+      secure.typeText(password)
+      app.buttons["login.agreement"].tap()
+      app.buttons["auth.submit"].tap()
+    }
+    func profile(_ email: String) {
+      let tab = app.buttons["我的"].firstMatch
+      XCTAssertTrue(tab.waitForExistence(timeout: 15))
+      tab.tap()
+      let current = app.buttons["当前账号 " + email]
+      XCTAssertTrue(current.waitForExistence(timeout: 10))
+      app.swipeUp()
+      XCTAssertTrue(app.buttons["profile.logout"].waitForExistence(timeout: 5))
+    }
+    func tapRow(_ button: XCUIElement) {
+      XCTAssertTrue(button.waitForExistence(timeout: 6))
+      let bounds = button.frame
+      XCTAssertTrue(app.frame.contains(bounds))
+      app.coordinate(withNormalizedOffset: .zero)
+        .withOffset(CGVector(dx: bounds.midX, dy: bounds.midY)).tap()
+    }
+    let first = "alpha@example.invalid", second = "beta@example.invalid"
+    app.launch()
+    if !app.buttons["我的"].firstMatch.waitForExistence(timeout: 3) { login(first) }
+    let tab = app.buttons["我的"].firstMatch
+    XCTAssertTrue(tab.waitForExistence(timeout: 15))
+    tab.tap()
+    XCTAssertTrue(app.buttons["accounts.add"].waitForExistence(timeout: 6))
+    app.swipeUp()
+    if !app.buttons["当前账号 " + second].exists {
+      tapRow(app.buttons["accounts.add"])
+      login(second)
+      profile(second)
+    }
+    let previous = app.buttons["切换到 " + first]
+    capture("saved-two-accounts")
+    tapRow(previous)
+    XCTAssertTrue(previous.waitForNonExistence(timeout: 10))
+    profile(first)
+    app.terminate()
+    app.launch()
+    profile(first)
+    let remove = app.buttons["删除 " + second + " 的登录状态"]
+    tapRow(remove)
+    app.alerts.buttons["确认删除"].tap()
+    XCTAssertTrue(remove.waitForNonExistence(timeout: 10))
+    XCTAssertTrue(app.buttons["当前账号 " + first].exists)
+    tapRow(app.buttons["删除 " + first + " 的登录状态"])
+    app.alerts.buttons["确认删除"].tap()
+    XCTAssertTrue(app.buttons["auth.submit"].waitForExistence(timeout: 12))
+  }
+
   func testProfileLogoutButtonAndRemovedResearchEntry() {
     launch("profile")
     profileLink("更多功能")

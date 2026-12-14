@@ -21,6 +21,94 @@ struct LoginView: View {
   }
 }
 
+struct SavedLoginAccounts: View {
+  @EnvironmentObject private var auth: AuthStore
+  @EnvironmentObject private var toast: AppToastCenter
+  @State private var adding = false
+  @State private var removing: AuthUser?
+
+  var body: some View {
+    VStack(spacing: 8) {
+      HStack(spacing: 8) {
+        Image(systemName: "person.2").foregroundStyle(WebTheme.secondary)
+        Text("已登录账号").font(.system(size: 16, weight: .semibold))
+        Text(String(auth.accounts.count)).font(.caption.weight(.medium))
+          .foregroundStyle(WebTheme.secondary).padding(.vertical, 3).padding(.horizontal, 7)
+          .background(WebTheme.input, in: Capsule())
+        Spacer(minLength: 0)
+        if auth.session != nil {
+          Button { adding = true } label: {
+            Label("新增账号", systemImage: "plus").font(.system(size: 13, weight: .semibold))
+              .foregroundStyle(BinanceTheme.accentText).frame(minHeight: 44).contentShape(Rectangle())
+          }.accessibilityIdentifier("accounts.add")
+        }
+      }.padding(.horizontal, 6)
+      ForEach(auth.accounts, id: \.id) { account in
+        row(account, current: auth.session?.user.id == account.id)
+      }
+    }
+    .foregroundStyle(WebTheme.text)
+    .buttonStyle(.plain)
+    .padding(10)
+    .background(WebTheme.surface, in: RoundedRectangle(cornerRadius: 16))
+    .overlay { RoundedRectangle(cornerRadius: 16).stroke(WebTheme.border, lineWidth: 1).allowsHitTesting(false) }
+    .disabled(auth.isSubmitting)
+    .webSheet(isPresented: $adding) {
+      NavigationStack {
+        LoginView()
+          .navigationTitle("新增账号").navigationBarTitleDisplayMode(.inline)
+          .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+              Button { adding = false } label: { Image(systemName: "xmark") }
+                .accessibilityLabel("关闭").accessibilityIdentifier("accounts.cancelAdd")
+                .disabled(auth.isSubmitting)
+            }
+          }
+      }.globalAPIToasts(using: toast)
+    }
+    .onChange(of: auth.loginRevision) { _, _ in adding = false }
+    .alert("删除登录状态", isPresented: Binding(
+      get: { removing != nil }, set: { if !$0 { removing = nil } }
+    ), presenting: removing) { account in
+      Button("取消", role: .cancel) {}
+      Button("确认删除", role: .destructive) { Task { await auth.removeAccount(account.id) } }
+    } message: { account in
+      Text("从这台设备移除 \(account.email) 的登录状态？" +
+        (account.id == auth.session?.user.id ? "当前账号将退出登录。" : "") +
+        "账号、API 绑定和持仓保护均保留。")
+    }
+  }
+
+  private func row(_ account: AuthUser, current: Bool) -> some View {
+    HStack(spacing: 0) {
+      Button { Task { await auth.switchAccount(account.id) } } label: {
+        HStack(spacing: 9) {
+          Text(String(account.email.prefix(1)).uppercased()).font(.system(size: 14, weight: .semibold))
+            .frame(width: 32, height: 32)
+            .background(current ? WebTheme.brand.opacity(0.17) : WebTheme.input, in: RoundedRectangle(cornerRadius: 9))
+          Text(account.email).font(.system(size: 14, weight: .medium))
+            .lineLimit(2).truncationMode(.middle).multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+          HStack(spacing: 4) {
+            Image(systemName: current ? "checkmark" : "arrow.left.arrow.right")
+            Text(current ? "当前" : "切换")
+          }.fixedSize().font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(current ? BinanceTheme.positive : BinanceTheme.accentText)
+        }.padding(.leading, 8).frame(minHeight: 48).contentShape(Rectangle())
+      }.disabled(current)
+        .accessibilityLabel((current ? "当前账号 " : "切换到 ") + account.email)
+        .accessibilityIdentifier("accounts.\(current ? "current" : "switch").\(account.id)")
+      Button { removing = account } label: {
+        Image(systemName: "trash").font(.system(size: 14)).foregroundStyle(WebTheme.secondary)
+          .frame(width: 44, height: 44).contentShape(Rectangle())
+      }
+      .accessibilityLabel("删除 " + account.email + " 的登录状态")
+      .accessibilityIdentifier("accounts.remove.\(account.id)")
+    }
+    .background(current ? BinanceTheme.positive.opacity(0.08) : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+  }
+}
+
 private enum AuthDestination: Identifiable {
   case register(email: String)
   case requestReset(email: String)
@@ -179,6 +267,9 @@ private struct AuthForm: View {
           }.buttonStyle(BinancePrimaryButtonStyle()).disabled(!canSubmit)
             .accessibilityIdentifier(mode == .login ? "auth.submit" : "\(mode.identifier).submit").padding(.top, 28)
           modeSwitch.padding(.top, 18)
+          if mode == .login && authStore.session == nil && !authStore.accounts.isEmpty {
+            SavedLoginAccounts().padding(.top, 24)
+          }
           securityNotice.padding(.top, 28)
         }
       }.padding(.horizontal, 24).padding(.top, mode == .login ? 36 : 16).padding(.bottom, 40)

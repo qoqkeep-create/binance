@@ -30,6 +30,17 @@ final class AppRuntime: ObservableObject {
         let factory = makeContainer ?? { AppContainer(baseURL: $0) }
         self.makeContainer = factory
         container = factory(store.current.url)
+        bindAccountChanges()
+    }
+
+    private func bindAccountChanges() {
+        container.authStore.tradingStore = container.usdt
+        container.authStore.onSessionChange = { [weak self, weak source = container] in
+            guard let self, let source, self.container === source else { return }
+            source.prepareForServerChange()
+            self.container = self.makeContainer(source.baseURL)
+            self.bindAccountChanges()
+        }
     }
 
     func switchServer(to server: AppServer) async throws {
@@ -41,5 +52,6 @@ final class AppRuntime: ObservableObject {
         container.prepareForServerChange()
         store.save(server)
         container = makeContainer(server.url)
+        bindAccountChanges()
     }
 }
