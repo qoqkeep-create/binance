@@ -22,7 +22,7 @@ Web 继承已有账号的登录限流、注册开关、密码校验和凭证轮�
 
 整合版迁往 8.216.45.0（东京服务器），复用 47.80.22.243（首尔服务器）的现有 Binance 生产配置与数据。原 Bitget 环境已隔离保留。应用拓扑与切换状态见 [运维](operations.md#东京生产迁移2026-12-11)。
 
-整合版运行一套 Binance 行情采集器。交易、图表和信号读取同一份已收盘 K 线，信号 API 和信号调度在独立进程中运行。Nginx 将 `/integrated/v1/signal/` 转到本机 8788 端口。当前内部信号为 [EMA 双线穿越](signals-and-notifications.md#ema-双线穿越2026-12-14)。EMA21 与 EMA144 的相对位置决定方向，同一根已收盘 K 线的实体必须沿该方向穿过 EMA55 和 EMA144。实时检测、单币验证和全市场历史共用规则。识别独立于自动交易。
+整合版运行一套 Binance 行情采集器。交易、图表和信号读取同一份已收盘 K 线，信号 API 和信号调度在独立进程中运行。Nginx 将 `/integrated/v1/signal/` 转到本机 8788 端口。两条内部信号均由 EMA21 与 EMA144 的相对位置决定方向。[EMA 双线穿越](signals-and-notifications.md#ema-双线穿越2026-12-14)要求实体穿过 EMA55 和 EMA144。[EMA55 触线共振](signals-and-notifications.md#ema55-触线共振2026-12-14)按整根 K 线的高低价判断触线，同时检查 StochRSI 和 MACD 当根交叉。实时检测、单币验证和全市场历史共用规则。识别独立于自动交易。
 
 ```text
 Binance /market WebSocket -> market_stream -> MySQL 收盘线 + Redis 热数据 / PubSub
