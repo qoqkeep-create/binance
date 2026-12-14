@@ -171,6 +171,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   const [showSettings, setShowSettings] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const studiesRef = useRef<HTMLDivElement>(null);
+  const overviewRef = useRef<HTMLElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const bandRef = useRef<ISeriesApi<"Custom", Time, BandPoint | WhitespaceData<Time>> | null>(null);
   const bandConfigRef = useRef<BandFillConfig>({ fillUpColor: BRAND_GREEN, fillDownColor: "#F63C55", fillOpacity: 0.16 });
@@ -326,11 +327,16 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     return Math.min(AUTO_MAX_BARS, Math.max(AUTO_MIN_BARS, Math.round(plot / AUTO_BAR_SPACING)));
   };
 
-  // 自动视图：最新根落在视口 80% 处，右侧留 1/5 空白；跨度不变保持蜡烛密度。
+  // 自动视图保留右侧 1/5 留白。展开指标时按实测宽度补足留白，避免盖住最新 K 线和信号。
   const autoRange = (length: number) => {
     const bars = autoVisibleBars();
     const last = length - 1;
-    return { from: Math.max(0, last - bars * 0.8 + 0.5), to: last + bars * 0.2 - 0.5 };
+    const overview = overviewRef.current;
+    const plot = chartRef.current?.timeScale().width() ?? 0;
+    const inset = overview?.dataset.collapsed === "false" && plot > 0
+      ? Math.min(2 / 3, (overview.offsetWidth + 22) / plot) : 0;
+    const shift = bars * Math.max(0, inset - 0.2);
+    return { from: Math.max(0, last - bars * 0.8 + 0.5 + shift), to: last + bars * 0.2 - 0.5 + shift };
   };
 
   // 持仓线：开仓／止损／现价浮盈亏／已挂止盈单；横线＋方框，方框定位左 1/6 处。
@@ -1017,6 +1023,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
       setChartTick((t) => t + 1);
     });
     resizeObserver.observe(container);
+    if (overviewRef.current) resizeObserver.observe(overviewRef.current);
     // 自动：左右拖动＋滚轮缩放可用，上下（价格轴／触摸竖向）锁定；手动：全向。
     const applyViewMode = (mode: "auto" | "manual") => {
       chart.applyOptions({
@@ -1588,15 +1595,19 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
       </div>
       {tradeDrawer}
       <div className={`kline-stage${activePositionTool || activeLineTool || activeFibTool ? " is-drawing" : ""}`} data-chart-theme={theme} style={{ "--position-tool-main-height": mainPaneHeight > 0 ? `${mainPaneHeight}px` : "100%", "--kline-axis-width": `${axisW || 70}px` } as CSSProperties}>
-        <div ref={studiesRef} className="kline-studies">
-          <div className="kline-symbol">
-            <strong>{symbol.replace(/USDT$/, "")}<span>/USDT</span></strong>
-            {symbolQuote}
+        <div className="kline-main-overlays">
+          <div className="kline-studies">
+            <div ref={studiesRef} className="kline-summary">
+              <div className="kline-symbol">
+                <strong>{symbol.replace(/USDT$/, "")}<span>/USDT</span></strong>
+                {symbolQuote}
+              </div>
+              {signalControls && <ChartSignalLegend {...signalControls} />}
+            </div>
+            {showStochOverview && <StochOverview ref={overviewRef} settings={settings} />}
           </div>
-          {showStochOverview && <StochOverview settings={settings} />}
+          {chartOverlay}
         </div>
-        {signalControls && <ChartSignalLegend {...signalControls} />}
-        {chartOverlay}
         {status === "loading" && <div className="kline-loading" role="status" aria-label="K 线加载中"><span className="kline-bars" aria-hidden="true"><i /><i /><i /><i /></span></div>}
         {status === "ready" && signalFocusStatus !== "idle" && <div className="chart-widget-notice" role="status">
           <p>{signalFocusStatus === "loading" ? "正在定位信号 K 线…" : signalFocusStatus === "missing" ? "暂未取得信号对应的 K 线" : "信号 K 线加载失败"}</p>

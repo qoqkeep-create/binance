@@ -115,8 +115,8 @@ if (!cssSrc.includes(".pg-confirm-backdrop.trade-checklist-backdrop { justify-co
 if (!panel.includes("trade-checklist-score-card") || !panel.includes("evaluateEntryChecklist") || !cssSrc.includes(".trade-checklist-score-card")) {
   throw new Error("开仓信息校验 dialog must render the scoring and recommendation card at the bottom");
 }
-if (!panel.includes("没有交易计划，无法开仓") || !panel.includes("findAnalysisRecord(loadAnalysisRecords(user?.id), symbol)")) {
-  throw new Error("Opening a position without a saved trade plan must be blocked with 没有交易计划，无法开仓");
+if (panel.includes("没有交易计划，无法开仓") || panel.includes("analysisNotes/analysisRecords")) {
+  throw new Error("Opening a position must not depend on a saved chart plan");
 }
 
 console.log("TradePanel v1 contract tests passed");

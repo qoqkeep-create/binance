@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from "react";
+import { memo, useMemo, useState, type Ref } from "react";
 import { ChevronDown, ChevronUp, Info } from "lucide-react";
 import { useIndicatorCandles } from "./IndicatorCandles";
 import { formatMacdValue, formatStochRsi } from "./lib/entryIndicatorGuard";
@@ -6,10 +6,10 @@ import type { IndicatorSettings } from "./lib/indicatorSettings";
 import { histogramText, macdOutlook, readOverview, STOCH_PERIODS, stochZone, summarizeStoch } from "./lib/stochOverview";
 import "./stoch-overview.css";
 
-export default memo(function StochOverview({ settings }: { settings: IndicatorSettings }) {
+export default memo(function StochOverview({ settings, ref }: { settings: IndicatorSettings; ref?: Ref<HTMLElement> }) {
   const [collapsed, setCollapsed] = useState(false);
   const action = collapsed ? "展开 StochRSI 和 MACD" : "收起 StochRSI 和 MACD";
-  return <section className="stoch-overview" data-collapsed={collapsed} aria-label="实时 StochRSI 与 MACD">
+  return <section ref={ref} className="stoch-overview" data-collapsed={collapsed} aria-label="实时 StochRSI 与 MACD">
     <button type="button" className="overview-toggle" title={action} aria-label={action}
       aria-expanded={!collapsed} onClick={() => setCollapsed(value => !value)}>
       {collapsed ? <>Stochrsi &amp; MACD<ChevronDown size={16} aria-hidden /></> : <ChevronUp size={16} aria-hidden />}

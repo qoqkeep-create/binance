@@ -27,7 +27,6 @@ import {
 } from "./lib/entryIndicatorGuard";
 import { StopLossDialog, StrategyDialog } from "./AccountDialogs";
 import { useAccount } from "./AccountProvider";
-import { findAnalysisRecord, loadAnalysisRecords, subscribeAnalysisRecords } from "./analysisNotes/analysisRecords";
 
 const FEE_RATE = 0.001;
 const MAKER_KEYS = {
@@ -207,11 +206,6 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
   }), [symbol, stopInput, risk, strategy, orderType, limitInput, maker.market, includeFee]);
 
   async function submitOpen() {
-    if (!findAnalysisRecord(loadAnalysisRecords(user?.id), symbol)) {
-      setConfirmOpen(false);
-      setSubmitError("没有交易计划，无法开仓");
-      return;
-    }
     if (!isEntryChecklistComplete(checklist)) {
       setConfirmOpen(false);
       openChecklistModal(true);
@@ -497,12 +491,6 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
     }));
   }
 
-  useEffect(() => subscribeAnalysisRecords(user?.id, () => {
-    if (findAnalysisRecord(loadAnalysisRecords(user?.id), symbol)) {
-      setSubmitError((current) => (current === "没有交易计划，无法开仓" ? "" : current));
-    }
-  }), [symbol, user?.id]);
-
   const blocked = strategyState === "ready" && !strategy ? "尚未启用止盈策略，请先在账户页启用" : "";
 
   return <div className="trade-panel">
@@ -566,10 +554,6 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
       disabled={!valid || !strategy || submitting}
       onClick={() => {
         setSubmitError("");
-        if (!findAnalysisRecord(loadAnalysisRecords(user?.id), symbol)) {
-          setSubmitError("没有交易计划，无法开仓");
-          return;
-        }
         if (!isEntryChecklistComplete(checklist)) {
           openChecklistModal(true);
           return;

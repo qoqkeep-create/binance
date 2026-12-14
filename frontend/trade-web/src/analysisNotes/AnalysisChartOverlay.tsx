@@ -50,7 +50,7 @@ function normalizeInterval(interval?: string): string {
   return "1h";
 }
 
-/** K 线图右上角独立交易计划卡片：每币种保留一条，支持内联展开查看、内联编辑、清空、眼睛开关控制计划线与盈亏比计算。 */
+/** 主图右下角的可选交易计划，每个币种保留一条。 */
 export default function AnalysisChartOverlay({
   symbol,
   defaultInterval,
@@ -195,7 +195,7 @@ export default function AnalysisChartOverlay({
 
   function toggleView() {
     setError("");
-    setMode((current) => (current === "view" ? "collapsed" : "view"));
+    setMode((current) => (current === "collapsed" ? "view" : "collapsed"));
   }
 
   async function pasteNumeric(setter: (value: string) => void) {
@@ -287,7 +287,7 @@ export default function AnalysisChartOverlay({
               </em>
             </>
           ) : (
-            <span className="analysis-records-placeholder">填写交易计划</span>
+            <span className="analysis-records-placeholder">交易计划（选填）</span>
           )}
         </span>
         <div className="analysis-records-overlay-actions">
@@ -324,12 +324,12 @@ export default function AnalysisChartOverlay({
           <button
             type="button"
             className={`analysis-records-overlay-btn${mode === "view" ? " active" : ""}`}
-            aria-label={mode === "view" ? "收起交易计划" : "展开交易计划"}
-            aria-expanded={mode === "view"}
-            title={mode === "view" ? "收起交易计划" : "展开交易计划"}
+            aria-label={mode === "collapsed" ? "展开交易计划" : "收起交易计划"}
+            aria-expanded={mode !== "collapsed"}
+            title={mode === "collapsed" ? "展开交易计划" : "收起交易计划"}
             onClick={toggleView}
           >
-            {mode === "view" ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}
+            {mode === "collapsed" ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}
           </button>
         </div>
       </div>
@@ -376,7 +376,7 @@ export default function AnalysisChartOverlay({
           </dl>
         ) : (
           <div className="analysis-records-overlay-empty">
-            <span>暂未填写交易计划</span>
+            <span>不填计划也可开仓</span>
             <button type="button" onClick={openEdit}>立即填写</button>
           </div>
         )

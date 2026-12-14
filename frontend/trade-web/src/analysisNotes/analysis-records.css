@@ -1,13 +1,15 @@
-/* 独立 K 线图右上角交易计划卡片样式：所有类名以 analysis-records- 为前缀，方便单独维护或移除。 */
+/* 计划工具条跟随蜡烛主图底边，详情和编辑表单向上展开。 */
 .analysis-records-overlay {
   position: absolute;
-  top: 8px;
-  right: calc(var(--kline-axis-width, 70px) + 10px);
+  bottom: 8px;
+  max-height: calc(100% - 16px);
+  right: 0;
   z-index: 12;
   display: flex;
-  flex-direction: column;
+  flex-direction: column-reverse;
   align-items: stretch;
-  width: min(256px, calc(100% - var(--kline-axis-width, 70px) - 24px));
+  width: var(--chart-card-width);
+  max-width: 100%;
   border: 1px solid var(--line-bright);
   border-radius: 7px;
   background: color-mix(in srgb, var(--panel) 92%, transparent);
@@ -18,7 +20,9 @@
 }
 
 .analysis-records-overlay-bar {
+  container: plan-bar / inline-size;
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -32,6 +36,8 @@
   min-width: 0;
 }
 .analysis-records-overlay-title strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--text);
   font: 700 11px/1.2 var(--font-ui);
   white-space: nowrap;
@@ -39,7 +45,11 @@
 .analysis-records-overlay-title em {
   font-style: normal;
 }
+@container plan-bar (max-width: 250px) {
+  .analysis-records-overlay-title:has(.analysis-records-placeholder) strong { display: none; }
+}
 .analysis-records-placeholder {
+  flex: none;
   color: var(--muted);
   font: 500 11px/1.2 var(--font-ui);
   white-space: nowrap;
@@ -105,10 +115,16 @@
   background: color-mix(in srgb, var(--green) 12%, var(--bg-elevated));
 }
 
+.analysis-records-overlay > :not(.analysis-records-overlay-bar) {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  border-bottom: 1px solid var(--line);
+}
+
 .analysis-records-overlay-body {
   margin: 0;
   padding: 8px 10px 9px;
-  border-top: 1px solid var(--line);
   background: color-mix(in srgb, var(--bg-elevated) 95%, transparent);
   display: flex;
   flex-direction: column;
@@ -147,7 +163,6 @@
   justify-content: space-between;
   gap: 8px;
   padding: 8px 10px;
-  border-top: 1px solid var(--line);
   background: color-mix(in srgb, var(--bg-elevated) 95%, transparent);
   color: var(--muted);
   font: 11px var(--font-ui);
@@ -166,7 +181,6 @@
   flex-direction: column;
   gap: 7px;
   padding: 9px 10px 10px;
-  border-top: 1px solid var(--line);
   background: color-mix(in srgb, var(--bg-elevated) 96%, transparent);
 }
 

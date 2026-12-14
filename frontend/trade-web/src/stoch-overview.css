@@ -1,6 +1,7 @@
 .stoch-overview {
   position: relative;
-  width: 290px;
+  flex: none;
+  width: var(--chart-card-width);
   pointer-events: none;
   border: 1px solid color-mix(in srgb, var(--line-bright) 40%, var(--line));
   border-radius: 7px;
@@ -45,7 +46,7 @@
 .stoch-overview [role="tooltip"] {
   display: none;
   position: absolute;
-  left: 0;
+  right: 0;
   top: 31px;
   z-index: 12;
   width: 264px;
@@ -96,3 +97,10 @@
 .stoch-overview:has(.macd-heading button:is(:hover, :focus)) #macd-rules { display: block; }
 #macd-rules table { margin-top: 5px; font-size: 11px; text-align: right; }
 #macd-rules th:first-child { text-align: left; }
+
+@container market-chart (max-width: 480px) {
+  .stoch-overview, .stoch-overview table { font-size: 11px; }
+  .stoch-overview .macd-overview td { font-size: 10px; }
+  .stoch-overview th:first-child { width: 26px; }
+  .stoch-heading > span { white-space: normal; text-align: right; }
+}

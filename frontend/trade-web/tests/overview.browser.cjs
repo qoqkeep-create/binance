@@ -2,12 +2,74 @@
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 
+async function checkOptionalPlan(page, commands, theme) {
+  const plan = page.locator(".analysis-records-overlay");
+  const bar = plan.locator(".analysis-records-overlay-bar");
+  const button = name => plan.getByRole("button", { name, exact: true });
+  const panel = page.locator(".trade-panel");
+  const submit = panel.locator(".trade-submit");
+  const saved = plan.locator(".analysis-records-overlay-body");
+  const placeOrder = async action => {
+    const count = commands.length;
+    const limit = action === "limit-create";
+    await panel.getByRole("button", { name: limit ? "限价挂单" : "市价开仓" }).click();
+    if (limit) await panel.getByPlaceholder("输入挂单价格").fill("99");
+    await submit.click();
+    const checklist = page.getByRole("dialog", { name: "开仓信息校验" });
+    const next = checklist.getByRole("button", { name: "确定" });
+    await checklist.waitFor({ timeout: 3000 });
+    assert(await next.isDisabled());
+    for (const group of await checklist.locator(".trade-checklist-section").all()) {
+      await group.getByRole("checkbox").first().check();
+    }
+    await next.click();
+    const dialog = page.getByRole("dialog").filter({ hasText: limit ? "确认挂单" : "确认开仓" });
+    await dialog.waitFor({ timeout: 3000 });
+    assert.equal(commands.length, count, "no command before final confirmation");
+    await dialog.getByRole("button", { name: "确认", exact: true }).click();
+    await dialog.waitFor({ state: "detached", timeout: 3000 });
+    assert.equal(commands.length, count + 1);
+    assert.equal(commands[count].action, action);
+    const { symbol, stop_loss_price, strategy_id, limit_price } = commands[count].payload;
+    assert.deepEqual([symbol, stop_loss_price, strategy_id, limit_price], ["ETHUSDT", "95", "active", limit ? "99" : undefined]);
+    if (!limit) await page.locator(".open-success").getByRole("button", { name: "关闭" }).click();
+  };
+
+  assert.match(await bar.innerText(), /选填/);
+  assert(await submit.isDisabled(), "a stop is still required");
+  await panel.getByPlaceholder("输入止损价").fill("95");
+  await placeOrder("open");
+  await placeOrder("limit-create");
+  assert.match(await bar.innerText(), /选填/);
+  const anchor = await bar.boundingBox();
+  await button("展开交易计划").click();
+  await button("立即填写").click();
+  const form = plan.locator("form");
+  assert.deepEqual(await bar.boundingBox(), anchor, "editing must keep the bottom toolbar in place");
+  const box = await form.boundingBox();
+  assert(box.y < anchor.y && box.y + box.height <= anchor.y + 1, "editor opens upwards");
+  const fields = form.getByRole("textbox");
+  for (const [i, value] of ["100", "98", "94", "112"].entries()) await fields.nth(i).fill(value);
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/plan-" + theme + ".png" });
+  await button("确定").click();
+  await saved.waitFor();
+  assert.deepEqual(await bar.boundingBox(), anchor);
+  assert.match(await saved.innerText(), /112/);
+  await button("收起交易计划").click();
+  await placeOrder("open");
+  await button("展开交易计划").click();
+  assert.match(await saved.innerText(), /112/);
+  await button("收起交易计划").click();
+  console.log("Empty plan market and limit entries, saved plan entry, checklist and final confirmation passed with simulated commands");
+}
+
 async function run(browser) {
   const base = new URL(process.argv[2] || "http://127.0.0.1:5173/");
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, serviceWorkers: "block" });
   const user = { id: "1", email: "chart@example.invalid", displayName: "chart" };
   const symbols = ["BTCUSDT", "ETHUSDT"];
   const errors = [];
+  const commands = [];
   let version = 1, settings = { selectedSymbol: symbols[0], theme: process.env.THEME || "dark" };
   page.on("pageerror", error => errors.push(error.message));
   await page.addInitScript(user => {
@@ -42,6 +104,15 @@ async function run(browser) {
     if (path === "/api/market/symbols") return reply({ symbols });
     if (path === "/api/market/watchlist/defaults") return reply({ symbols, availableSymbols: symbols });
     if (path === "/api/market/tickers") return reply({ tickers: symbols.map(symbol => ({ symbol, lastPrice: 100 })) });
+    if (path === "/v1/strategy/list") return reply([{ id: "active", is_active: true, name: "模拟策略", levels: [] }]);
+    if (path === "/api/commands" && req.method() === "POST") {
+      commands.push(req.postDataJSON());
+      return reply({ id: "mock-" + commands.length });
+    }
+    if (path.startsWith("/api/commands/mock-")) {
+      const data = commands.at(-1).action === "open" ? { position_id: 1 } : {};
+      return reply({ status: "SUCCEEDED", result: { data } });
+    }
     if (url.searchParams.get("source") === "external") errors.push("unexpected external signal request");
     if (path === "/v1/signal/list") {
       // No monitored records: chart detections must still reach the list.
@@ -71,29 +142,41 @@ async function run(browser) {
   const legend = page.getByRole("group", { name: "主图信号" });
   const checkLayout = async () => {
     const width = page.viewportSize().width;
+    // The pane controls are detached before the chart finishes resizing its canvases.
+    await page.waitForFunction(() => {
+      const pane = document.querySelector(".kline-container canvas")?.getBoundingClientRect();
+      const stage = document.querySelector(".kline-stage").getBoundingClientRect();
+      const plan = document.querySelector(".analysis-records-overlay").getBoundingClientRect();
+      if (!pane || (!document.querySelector(".pane-hide-indicator") && pane.height < stage.height - 48)) return false;
+      return Math.abs(pane.bottom - plan.bottom - 8) < 2 && Math.abs(pane.right - plan.right - 10) < 3;
+    }, undefined, { timeout: 3000 });
     const quote = await page.locator(".kline-symbol").boundingBox();
     const labels = legend.locator(".chart-signal-row");
     assert.equal(await labels.count(), 2);
     const a = await labels.first().boundingBox(), b = await labels.last().boundingBox();
     const pane = await page.locator(".kline-container canvas").first().boundingBox();
-    const gap = pane.y + pane.height - a.y - a.height;
-    assert(a.x === quote.x && a.x + a.width <= b.x && a.y === b.y,
-      "signal titles aligned horizontally at the left at " + width);
-    assert(gap >= 6 && gap <= 10, "signals inside the lower left of the candle pane at " + width + ", gap " + gap);
+    assert(a.x === quote.x && Math.abs(a.x - pane.x - 10) < 2 && Math.abs(a.y - quote.y - quote.height - 5) < 2,
+      "signals below the quote at the top left at " + width);
+    assert(a.y === b.y ? a.x + a.width <= b.x : a.x === b.x && a.y + a.height <= b.y && width < 1280,
+      "signals only wrap on narrow charts at " + width);
     const table = await panel.boundingBox();
-    assert(table.x === quote.x && table.y >= quote.y + quote.height && table.y + table.height < a.y,
-      "indicator table below quote and above signals at " + width);
+    const alignedRight = box => Math.abs(pane.x + pane.width - box.x - box.width - 10) < 3;
+    assert(alignedRight(table) && Math.abs(table.y - pane.y - 8) < 2 &&
+      [quote, a, b].every(box => box.x + box.width <= table.x), "indicator table at the top right at " + width);
     const stoch = await panel.locator(".stoch-heading").boundingBox(), macd = await panel.locator(".macd-heading").boundingBox();
     assert(macd.x === stoch.x && macd.y >= stoch.y + stoch.height, "MACD below StochRSI at " + width);
     const plan = await page.locator(".analysis-records-overlay").boundingBox();
-    if (plan) {
-      for (const box of [b, table]) assert(box.x + box.width <= plan.x || plan.y >= box.y + box.height
-        || plan.y + plan.height <= box.y, "separate plan controls at " + width);
-    }
+    assert(alignedRight(plan) && Math.abs(pane.y + pane.height - plan.y - plan.height - 8) < 2 &&
+      plan.y >= table.y + table.height, "plan at bottom right above subpanes at " + width);
   };
   await checkLayout();
   await page.waitForFunction(() => window.triangles.some(b => b.color === "#385bc6"
     && window.triangles.some(p => p.color === "#a855f7" && p.x === b.x && Math.abs(p.y - b.y) > 11)));
+  // Allow the measured legend height to reach the chart's automatic price scale before hit testing.
+  await page.waitForFunction(() => {
+    const labels = document.querySelector(".chart-signals").getBoundingClientRect();
+    return window.triangles.at(-1).y > labels.bottom + 6;
+  });
   if (process.env.SHOTS) {
     await panel.getByText("正在同步…", { exact: true }).waitFor({ state: "hidden" });
     await page.screenshot({ path: process.env.SHOTS + "/chart-signals-" + settings.theme + ".png" });
@@ -103,8 +186,8 @@ async function run(browser) {
     const blue = window.triangles.filter(t => t.color === "#385bc6").at(-1);
     return [blue, window.triangles.findLast(t => t.color === "#a855f7" && t.x === blue.x)];
   });
-  assert(stacked.every(mark => mark.x > rect.x + rect.width || mark.y > rect.y + rect.height),
-    "visible triangles clear the left indicator panel");
+  assert(stacked.every(mark => mark.x + 7 < rect.x || mark.y > rect.y + rect.height),
+    "visible triangles clear the right indicator panel");
   for (const mark of stacked) {
     await page.mouse.move(mark.x, mark.y);
     const isBlue = mark.color === "#385bc6";
@@ -264,22 +347,28 @@ async function run(browser) {
   assert.equal(await toggle.getAttribute("aria-expanded"), "true");
   await page.locator(".kline-loading").waitFor({ state: "hidden" });
   assert.deepEqual(await redraw(), []);
-  for (const width of [1024, 1100, 1280, 1366, 1440, 1500, 1600, 1920]) {
+  for (const width of [930, 970, 1024, 1100, 1280, 1366, 1440, 1500, 1600, 1920]) {
     await page.setViewportSize({ width, height: 850 });
     await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
     await checkLayout();
   }
+  await page.setViewportSize({ width: 1024, height: 680 });
+  const plan = page.locator(".analysis-records-overlay");
+  await plan.getByRole("button", { name: "编辑交易计划" }).click();
+  await page.waitForFunction(() => {
+    const pane = document.querySelector(".kline-container canvas").getBoundingClientRect();
+    const editor = document.querySelector(".analysis-records-overlay-form");
+    return editor.scrollHeight > editor.clientHeight && editor.getBoundingClientRect().top >= pane.top;
+  }, undefined, { timeout: 3000 });
+  await plan.getByRole("button", { name: "取消" }).click();
+  await page.setViewportSize({ width: 1920, height: 850 });
+  await checkOptionalPlan(page, commands, settings.theme);
   for (const name of ["MACD", "StochRSI", "KDJ"]) {
     const button = page.getByRole("button", { name, exact: true });
     if (await button.getAttribute("aria-pressed") === "true") await button.click();
   }
   await page.locator(".pane-hide-indicator").first().waitFor({ state: "detached" });
-  await page.waitForFunction(() => {
-    const bars = document.querySelector(".kline-container canvas").getBoundingClientRect();
-    const labels = document.querySelector(".chart-signals").getBoundingClientRect();
-    const logo = document.querySelector("#tv-attr-logo")?.getBoundingClientRect();
-    return Math.abs(bars.bottom - labels.bottom - 8) < 2 && (!logo || logo.right < labels.left);
-  }, undefined, { timeout: 3000 });
+  await checkLayout();
   assert.deepEqual(errors, []);
   console.log("Indicator hover, rule tooltips, single-line collapse, symbol selection and keyboard expansion passed");
 }
