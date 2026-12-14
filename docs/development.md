@@ -8,6 +8,14 @@
 
 脚本模拟账号、分组、行情、接口与 WebSocket。在 1280×800、900×560、390×844、600×375 四种视口中，从 18 个已选币种开始，检查搜索单条或无结果、滚到末行、切换空分组、增删币种、校验错误及关闭。比较「确定」的位置，并检查底栏、列表、标签和搜索框的边界。
 
+## iOS 安装或更新后的首次启动（2026-12-15）
+
+在 iOS 27.2 的独立 iPhone 17 模拟器运行 `TradeTool` 方案。复现用例在 `HTTPNetworkRecoveryTests`，通过本地 URLProtocol 拦截请求。将 `testFirstSessionPreparationKeepsScheduledLaunchReadButSwitchRetiresIt` 加到 `e68ab85` 的隔离副本，先调度主界面的首次账号初始化，再让登录读取进入 URLSession。旧版触发 `NSGenericException`（`Task created in a session that has been invalidated`），进程收到 SIGABRT。异常栈中的 `APIReadRecovery.data`、`APIClient.swift:123` 和 CFNetwork 创建任务的调用与 12 月 14 日的模拟器报告一致。
+
+`1baac9c` 已让读取层等被取消的请求退出后再关闭网络会话，同一用例在本次修正前仍报 `CancellationError`。修正后，首次与重复准备同一账号共发送一次校验，切换账号或服务地址会淘汰旧请求。`testForegroundRecoveryWhileLaunchReadIsBeingScheduled` 还覆盖了前台恢复与请求创建同时发生的情况。
+
+安装验证采用下文的本地双账号替身。分别测试清空测试设备登录记录后安装、用旧版钥匙串实现写入本地账号后覆盖安装、保留登录再次覆盖安装。每次安装后只启动一次，观察进程至少 15 秒并核对画面，依次显示登录页、行情页、行情页。仅在隔离启动测试中用 `-selectedAPIOrigin` 指定本地地址，运行完整单测时移除这个参数，避免覆盖服务地址持久化断言。
+
 ## Web 主图划线优先级（2026-12-15）
 
 在 `frontend/trade-web` 运行 `npm test` 和 `npm run build`。使用下文的 `tests/overview.browser.cjs` 对构建产物做深浅主题 Chrome 回归。模拟账号、行情、交易接口和 WebSocket，通过工具栏及主图鼠标操作验证横竖线交叉、斐波那契两次落在已有线条上、色带内新增横线、在测量框边缘开始反向测量。检查删除新图形保留原图，画完和按 Esc 取消后恢复选中与拖动。

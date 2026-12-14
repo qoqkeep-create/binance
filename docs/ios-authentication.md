@@ -1,5 +1,11 @@
 # iOS 品牌与认证界面
 
+## 安装或更新后的首次启动（2026-12-15）
+
+没有已保存的会话时显示登录页。已有会话时，`AuthStore.restore()` 先显示当前账号的主界面，并在后台请求 `/api/auth/me`。主界面和实时活动可能先后调用 `USDTStore.prepareSession`。新建的交易数据对象首次接收账号时没有旧账号需要清理，因此保留已经排队的登录校验和首屏读取。同一账号、同一服务地址的重复初始化也保留这些请求。
+
+切换已有账号或服务地址仍会使旧读取失效。网络切换时，读取层等已取消的任务退出后再关闭原有的网络会话，避免在已关闭的会话上创建请求。交易和资金写入不参与读取重试。复现步骤及验证范围见[开发与验证](development.md#ios-安装或更新后的首次启动2026-12-15)。
+
 ## 当前实现
 
 手机桌面名称为 **Binance Tools**，Debug、Debug-Seoul、Release 均一致；Bundle ID 仍为 `com.waibao2025.trade.integrated`，更新安装继续使用同一个应用身份。桌面名称由 Xcode 工程的 `INFOPLIST_KEY_CFBundleDisplayName` 指定，不等同于 App Store Connect 中的商店名称。
