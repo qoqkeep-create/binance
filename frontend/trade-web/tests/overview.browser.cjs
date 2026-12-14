@@ -74,12 +74,14 @@ async function run(browser) {
     const labels = legend.locator(".chart-signal-row");
     assert.equal(await labels.count(), 2);
     const a = await labels.first().boundingBox(), b = await labels.last().boundingBox();
-    assert(quote.x + quote.width <= a.x && a.x + a.width <= b.x && a.y === b.y,
-      "both signal titles on the right of the quote at " + width);
-    assert(Math.abs(quote.y + quote.height / 2 - a.y - a.height / 2) <= 1, "title row alignment at " + width);
+    const pane = await page.locator(".kline-container canvas").first().boundingBox();
+    const gap = pane.y + pane.height - a.y - a.height;
+    assert(a.x === quote.x && a.x + a.width <= b.x && a.y === b.y,
+      "signal titles aligned horizontally at the left at " + width);
+    assert(gap >= 6 && gap <= 10, "signals inside the lower left of the candle pane at " + width + ", gap " + gap);
     const table = await panel.boundingBox();
-    assert(table.x === quote.x && table.y >= Math.max(a.y + a.height, quote.y + quote.height),
-      "indicator table below quote and titles at " + width);
+    assert(table.x === quote.x && table.y >= quote.y + quote.height && table.y + table.height < a.y,
+      "indicator table below quote and above signals at " + width);
     const stoch = await panel.locator(".stoch-heading").boundingBox(), macd = await panel.locator(".macd-heading").boundingBox();
     assert(macd.x === stoch.x && macd.y >= stoch.y + stoch.height, "MACD below StochRSI at " + width);
     const plan = await page.locator(".analysis-records-overlay").boundingBox();
@@ -142,27 +144,52 @@ async function run(browser) {
   assert.deepEqual(await redraw(), ["#a855f7"]);
   await control("移除EMA55/144 触线").click();
   assert.deepEqual(await redraw(), []);
-  await control("恢复信号").click();
-  assert.deepEqual(await redraw(), ["#385bc6", "#a855f7"]);
-  console.log("Main chart auto-markers, shared candle, position, eye, removal and restore passed");
+  assert.equal(await legend.count(), 0);
+  assert.equal(await page.getByText("恢复信号").count(), 0);
   const rail = page.locator(".signal-market-rail");
   const mode = page.locator(".market-rail-switch button");
   await mode.filter({ hasText: "信号" }).click();
   await rail.locator(".signal-market-row").first().waitFor({timeout: 3000});
+  const selectRule = name => rail.locator(".signal-category > button").filter({ hasText: name }).click();
+  const ruleSwitch = rail.locator(".signal-layer-action");
+  const show = "显示在 K 线", remove = "从 K 线区移除";
+  const actionColor = () => ruleSwitch.evaluate(button => getComputedStyle(button).backgroundColor);
+  assert.equal(await rail.locator(".signal-category .signal-chart-toggle").count(), 0);
+  assert.equal(await ruleSwitch.count(), 0, "no bulk action for recent or external signals");
+  await selectRule("EMA 双线穿越");
+  assert.equal(await ruleSwitch.innerText(), show);
+  const listBox = await rail.locator(".signal-market-types").boundingBox(), actionBox = await ruleSwitch.boundingBox();
+  assert(actionBox.y > listBox.y + listBox.height && actionBox.width === listBox.width, "full-width action below the list");
+  const showColor = await actionColor();
+  await ruleSwitch.click();
+  assert.equal(await ruleSwitch.innerText(), remove);
+  assert.notEqual(await actionColor(), showColor);
+  assert.deepEqual(await redraw(), ["#385bc6"]);
+  await selectRule("EMA55/144");
+  assert.equal(await ruleSwitch.innerText(), show);
+  if (process.env.SHOTS) await page.screenshot({path: process.env.SHOTS + "/show-" + settings.theme + ".png"});
+  await ruleSwitch.click();
+  assert.deepEqual(await redraw(), ["#385bc6", "#a855f7"]);
+  await checkLayout();
+  if (process.env.SHOTS) await page.screenshot({path: process.env.SHOTS + "/remove-" + settings.theme + ".png"});
+  await control("隐藏EMA55/144 触线").click();
+  assert.equal(await ruleSwitch.innerText(), show);
+  await ruleSwitch.click();
+  assert.equal(await legend.locator(".chart-signal-row").count(), 2, "showing a hidden layer does not duplicate its title");
+  await ruleSwitch.click();
+  assert.equal(await legend.locator(".chart-signal-row").count(), 1);
+  assert.deepEqual(await redraw(), ["#385bc6"]);
+  assert.equal(await page.getByText("恢复信号").count(), 0);
+  await ruleSwitch.click();
+  await selectRule("最近/观察列表");
+  console.log("Selected rule button, two colors, left-bottom titles and individual removal passed");
   const row = rail.locator(".signal-market-row").filter({hasText: "下穿"});
   const display = row.locator(".signal-chart-toggle");
-  const ruleSwitch = rail.locator(".signal-category").filter({hasText: "EMA55/144"}).locator(".signal-chart-toggle");
   assert.equal(await display.getAttribute("aria-pressed"), "true");
   await display.click();
   assert.deepEqual(await redraw(), ["#a855f7"]);
   assert.equal(await display.getAttribute("aria-pressed"), "false");
-  await ruleSwitch.click();
-  assert.deepEqual(await redraw(), []);
-  assert.equal(await legend.locator(".chart-signal-row").count(), 1);
-  if (process.env.SHOTS) await page.screenshot({path: process.env.SHOTS + "/rail-" + settings.theme + ".png"});
   await display.click();
-  assert.deepEqual(await redraw(), ["#385bc6"]);
-  await ruleSwitch.click();
   assert.deepEqual(await redraw(), ["#385bc6", "#a855f7"]);
   await row.locator(".signal-market-watch").click();
   await rail.getByText("仅看星标").click();
@@ -225,6 +252,17 @@ async function run(browser) {
     await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
     await checkLayout();
   }
+  for (const name of ["MACD", "StochRSI", "KDJ"]) {
+    const button = page.getByRole("button", { name, exact: true });
+    if (await button.getAttribute("aria-pressed") === "true") await button.click();
+  }
+  await page.locator(".pane-hide-indicator").first().waitFor({ state: "detached" });
+  await page.waitForFunction(() => {
+    const bars = document.querySelector(".kline-container canvas").getBoundingClientRect();
+    const labels = document.querySelector(".chart-signals").getBoundingClientRect();
+    const logo = document.querySelector("#tv-attr-logo")?.getBoundingClientRect();
+    return Math.abs(bars.bottom - labels.bottom - 8) < 2 && (!logo || logo.right < labels.left);
+  }, undefined, { timeout: 3000 });
   assert.deepEqual(errors, []);
   console.log("Indicator hover, rule tooltips, single-line collapse, symbol selection and keyboard expansion passed");
 }

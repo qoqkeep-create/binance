@@ -4,7 +4,7 @@ import { Activity, Check, ChevronDown, Play, Radio, RefreshCw, Search, X } from 
 import { v1Path } from "./lib/runtime";
 import { getPerpetualSymbols } from "./lib/binance";
 import KlineChart from "./KlineChart";
-import { SignalChartToggle, type ChartSignalControls } from "./ChartSignals";
+import { SignalLayerButton, type ChartSignalControls } from "./ChartSignals";
 import type { SignalMarker } from "./lib/signalMarkerView";
 import { SIGNAL_TYPES, SIGNAL_INTERVALS as INTERVALS, SIGNAL_INTERVAL_LABEL as INTERVAL_LABEL, signalAge, signalPeriodLabel, signalRowToMarker as rowToMarker, validateSignalRows, type SignalRow } from "./lib/signals";
 import { useSignalClock } from "./useSignalClock";
@@ -141,21 +141,17 @@ export default function SignalPage({ onOpenSymbol, theme, view, onViewChange, in
                 {SIGNAL_TYPES.map((type) => {
                   const selected = activeType === type.id;
                   const { intervals } = getSignalDetectionConfig(configs, type.id);
-                  const shown = signalControls.layers[type.id] === "visible";
-                  return <div className="signal-type-row" key={type.id}>
-                    <button type="button" className="signal-type" aria-labelledby={`type-${type.id}-name`} aria-describedby={`type-${type.id}-periods`} aria-pressed={selected} onClick={() => { setActiveType(type.id); resetVerifyResult(); }}>
-                      <span className="signal-type-icon"><Activity size={17} aria-hidden="true" /></span>
-                      <span className="signal-type-copy">
-                        <strong id={`type-${type.id}-name`}>{type.name}</strong>
-                        <small id={`type-${type.id}-periods`}>周期 {intervals.join(" · ")}</small>
-                      </span>
-                      {selected && <Check className="signal-type-check" size={14} aria-hidden="true" />}
-                    </button>
-                    <SignalChartToggle label={type.name} shown={shown}
-                      onClick={() => signalControls.onChange(type.id, shown ? "removed" : "visible")} />
-                  </div>;
+                  return <button key={type.id} type="button" className="signal-type" aria-labelledby={`type-${type.id}-name`} aria-describedby={`type-${type.id}-periods`} aria-pressed={selected} onClick={() => { setActiveType(type.id); resetVerifyResult(); }}>
+                    <span className="signal-type-icon"><Activity size={17} aria-hidden="true" /></span>
+                    <span className="signal-type-copy">
+                      <strong id={`type-${type.id}-name`}>{type.name}</strong>
+                      <small id={`type-${type.id}-periods`}>周期 {intervals.join(" · ")}</small>
+                    </span>
+                    {selected && <Check className="signal-type-check" size={14} aria-hidden="true" />}
+                  </button>;
                 })}
               </div>
+              <SignalLayerButton id={activeType} {...signalControls} />
             </>
           ) : (
             <div className="signal-verify-config">

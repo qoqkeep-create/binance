@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Activity, Archive, Check, ChevronRight, Inbox, RefreshCw, Star } from "lucide-react";
 import { fetchRecentSignals, filterRecentSignals, recentOrWatchedSignals, signalAge, signalsWithinRetentionWindow, signalIdentity, signalPeriodLabel, SIGNAL_INTERVALS, SIGNAL_INTERVAL_LABEL, SIGNAL_TYPES, type SignalRow } from "./lib/signals";
-import { SignalChartToggle, type ChartSignalControls } from "./ChartSignals";
+import { SignalChartToggle, SignalLayerButton, type ChartSignalControls } from "./ChartSignals";
 import { mergeSignalRows, signalCandleKey } from "./lib/chartSignals";
 import SignalNotificationButtons, { type SignalNotificationActions } from "./SignalNotificationButtons";
 import SignalContractLabel from "./SignalContractLabel";
@@ -139,7 +139,6 @@ export default function SignalMarketRail({ notificationActions, active, selected
     <div className="signal-market-types" role="group" aria-label="信号类型">
       {categories.map((category) => {
         const { id, name, count, Icon } = category;
-        const shown = signalControls.layers[id] === "visible";
         return <div key={id} className="signal-category">
           <button type="button" className={id === WATCH_TYPE ? "signal-market-type-watch" : "signal-market-type-rule"}
             aria-pressed={type === id} onClick={() => setType(id)}>
@@ -151,11 +150,10 @@ export default function SignalMarketRail({ notificationActions, active, selected
             </span>
             <span className="signal-market-count">{id === EXTERNAL_TYPE || loaded || count ? count : "—"}</span>
           </button>
-          {"color" in category && <SignalChartToggle label={name} shown={shown}
-            onClick={() => signalControls.onChange(id, shown ? "removed" : "visible")} />}
         </div>;
       })}
     </div>
+    <SignalLayerButton id={type} {...signalControls} />
     {isExternal ? <ExternalSignals feed={external} selected={selectedSymbol} markets={markets.all} onOpen={onOpenExternal} /> : <>
     <div className="signal-market-periods" role="group" aria-label="信号周期" style={{ gridTemplateColumns: `repeat(${LIST_INTERVALS.length + 1}, 1fr)` }}>
       {["all", ...LIST_INTERVALS].map((candidate) => <button type="button" key={candidate} className={interval === candidate ? "active" : ""} aria-pressed={interval === candidate} onClick={() => setInterval(candidate)} title={candidate === "3m" || candidate === "5m" ? SIGNAL_INTERVAL_LABEL[candidate] + " · 来自已查看的主图" : SIGNAL_INTERVAL_LABEL[candidate]}>{candidate === "all" ? "全部" : candidate === "1d" ? "1D" : candidate}</button>)}

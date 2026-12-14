@@ -43,26 +43,34 @@
   right: calc(var(--kline-axis-width) + 276px);
   pointer-events: none;
 }
-.kline-instrument {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.kline-instrument .kline-symbol { min-width: 0; }
 .kline-studies > .stoch-overview {
   position: absolute;
   top: calc(100% + 5px);
   left: 0;
 }
+/* Anchor to the candle pane, independently of the indicator panes below it. */
 .chart-signals {
+  position: absolute;
+  z-index: 4;
+  bottom: calc(100% - var(--position-tool-main-height) + 8px);
+  left: 10px;
+  right: calc(var(--kline-axis-width) + 10px);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  flex: none;
+  max-height: 94px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  pointer-events: none;
   gap: 5px;
   font: 500 12px/1 var(--font-ui);
   color: var(--text);
 }
-.chart-signal-row, .chart-signal-restore {
+/* With no subpanes the chart attribution moves into the candle pane. */
+.kline-stage:not(:has(.pane-hide-indicator)) .chart-signals { left: 54px; }
+.chart-signal-row {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -85,9 +93,8 @@
 .chart-signal-row button { width: 24px; padding: 0; background: transparent; border-radius: 4px; }
 .chart-signals button:is(:hover, :focus-visible) { color: var(--text); background: var(--panel-hover); }
 .chart-signal-row button:last-child:hover { color: var(--red); }
-.chart-signals .chart-signal-restore { gap: 4px; padding-inline: 7px; font: inherit; white-space: nowrap; }
 
-/* Keep the two rule titles together beside the quote. Reserve room for the plan buttons. */
+/* Reserve the right edge for the trade-plan controls. */
 @container market-chart (max-width: 970px) {
   .kline-studies { right: calc(var(--kline-axis-width) + 128px); }
   .analysis-records-overlay:not(:has([aria-expanded="true"])) { width: auto; }
@@ -96,7 +103,6 @@
   .analysis-records-overlay:has([aria-expanded="true"]) { top: 54px; }
 }
 @container market-chart (max-width: 820px) {
-  .kline-instrument { gap: 6px; }
   .kline-symbol { column-gap: 5px; font-size: 12px; }
   .kline-change { font-size: 11px; }
   .chart-signal-row { padding-inline: 5px 2px; gap: 0; font-size: 11px; }
@@ -108,9 +114,8 @@
   .analysis-records-overlay:not(:has([aria-expanded="true"])) { top: 58px; }
 }
 @container market-chart (max-width: 505px) {
-  .kline-instrument { flex-wrap: wrap; }
   .analysis-records-overlay:not(:has([aria-expanded="true"])) { top: 8px; }
-  .kline-symbol { flex-basis: 100%; padding-right: 115px; }
+  .kline-symbol { padding-right: 115px; }
 }
 .indicator-master {
   position: relative;

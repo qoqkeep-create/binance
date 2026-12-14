@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Eye, EyeOff, Plus, X } from "lucide-react";
+import { ChartCandlestick, CircleMinus, Eye, EyeOff, Plus, X } from "lucide-react";
 import { getKlines, type Candle } from "./lib/binance";
 import { intervalSeconds, type ChartInterval } from "./lib/analysisIndicators";
 import { detectChartSignals, initialSignalLayers, signalCandleKey, visibleChartSignals, type SignalDisplay, type SignalLayers } from "./lib/chartSignals";
@@ -21,11 +21,23 @@ export function SignalChartToggle({ label, shown, onClick }: { label: string; sh
     aria-pressed={shown} onClick={onClick}><Icon size={15} aria-hidden="true" /></button>;
 }
 
+export function SignalLayerButton({ id, layers, onChange }: ChartSignalControls & { id: string }) {
+  const rule = SIGNAL_TYPES.find(rule => rule.id === id);
+  if (!rule) return null;
+  const shown = layers[id] === "visible";
+  const action = shown ? "从 K 线区移除" : "显示在 K 线";
+  const Icon = shown ? CircleMinus : ChartCandlestick;
+  return <button type="button" className="signal-layer-action" aria-pressed={shown} title={rule.name + " · " + action}
+    onClick={() => onChange(id, shown ? "removed" : "visible")}>
+    <Icon size={15} aria-hidden="true" />{action}
+  </button>;
+}
+
 export function ChartSignalLegend({ layers, onChange }: ChartSignalControls) {
-  const removed = SIGNAL_TYPES.filter(({ id }) => layers[id] === "removed");
+  const attached = SIGNAL_TYPES.filter(({ id }) => layers[id] !== "removed");
+  if (!attached.length) return null;
   return <div className="chart-signals" role="group" aria-label="主图信号">
-    {SIGNAL_TYPES.map(({ id, color, name }) => {
-      if (layers[id] === "removed") return null;
+    {attached.map(({ id, color, name }) => {
       const shown = layers[id] === "visible";
       const action = (shown ? "隐藏" : "显示") + name;
       return <div key={id} className="chart-signal-row" data-visible={shown}>
@@ -37,9 +49,6 @@ export function ChartSignalLegend({ layers, onChange }: ChartSignalControls) {
         <button type="button" aria-label={`移除${name}`} title="从主图移除" onClick={() => onChange(id, "removed")}><X size={14} /></button>
       </div>;
     })}
-    {removed.length > 0 && <button type="button" className="chart-signal-restore"
-      onClick={() => removed.forEach(({ id }) => onChange(id, "visible"))}
-      title={removed.map(({ name }) => name).join("、")}><Plus size={13} />恢复信号</button>}
   </div>;
 }
 

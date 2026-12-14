@@ -1589,15 +1589,13 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
       {tradeDrawer}
       <div className={`kline-stage${activePositionTool || activeLineTool || activeFibTool ? " is-drawing" : ""}`} data-chart-theme={theme} style={{ "--position-tool-main-height": mainPaneHeight > 0 ? `${mainPaneHeight}px` : "100%", "--kline-axis-width": `${axisW || 70}px` } as CSSProperties}>
         <div ref={studiesRef} className="kline-studies">
-          <div className="kline-instrument">
-            <div className="kline-symbol">
-              <strong>{symbol.replace(/USDT$/, "")}<span>/USDT</span></strong>
-              {symbolQuote}
-            </div>
-            {signalControls && <ChartSignalLegend {...signalControls} />}
+          <div className="kline-symbol">
+            <strong>{symbol.replace(/USDT$/, "")}<span>/USDT</span></strong>
+            {symbolQuote}
           </div>
           {showStochOverview && <StochOverview settings={settings} />}
         </div>
+        {signalControls && <ChartSignalLegend {...signalControls} />}
         {chartOverlay}
         {status === "loading" && <div className="kline-loading" role="status" aria-label="K 线加载中"><span className="kline-bars" aria-hidden="true"><i /><i /><i /><i /></span></div>}
         {status === "ready" && signalFocusStatus !== "idle" && <div className="chart-widget-notice" role="status">
