@@ -1,3 +1,11 @@
+## Web 静态资源压缩验收（2026-12-15）
+
+北京时间 08:43，8.216.45.0（东京服务器）从 `trade-web-20261215-entry-markers-b7c9f7b` 切换到 `trade-web-20261215-static-gzip-0823a71`。08:44 应用 `ad1df6f` 的图标缓存配置。Nginx 配置检查和重载通过，保留原有 HTTP/2 指令弃用提示。后端仍为 `integrated-quick-0be948b`，八个容器健康，未修改 5 Mbps 带宽套餐。回退时一并恢复上一版 Web 软链接及 `0823a71` 上一提交的 `deploy/integrated/nginx-location.conf`，检查后重载 Nginx。
+
+8.216.45.0（东京服务器）域名和 IP 的 HTTPS 健康检查、八份静态文件的 SHA-256、gzip 和 identity 响应校验通过。行情入口 HTML、JS、CSS 和图标各取一次，响应体从 2,037,058 字节减至 339,188 字节，减少 83.35%，不含响应头和数据接口。交易计划页 HTML、JS 和 CSS 合计从 70,413 字节降至 18,349 字节。详见[验证方法](development.md#web-静态资源压缩2026-12-15)。
+
+在 8.216.45.0（东京服务器）发布的页面上用 Chrome 验证，初次加载时图标只下载一次，同一浏览器再次打开时 JS、CSS 和图标的网络传输量均为零。入口 HTML 仍重新验证。主图深浅主题和持仓标记回归使用模拟数据，未发起真实交易。
+
 ## 5 Mbps 公网带宽评估（2026-12-15）
 
 8.216.45.0（东京服务器）按用户提供的 5 Mbps 公网出带宽评估。北京时间 12 月 14 日 08:30 至 15 日 08:30，主网卡 eth0 的 144 段约 10 分钟采样中，出站平均 0.30 Mbps，P95 为 0.82 Mbps，最高 9.74 Mbps。03:08 至 03:47 有云备份运行，日志指向东京 OSS 内网端点。去掉 03:00 至 04:00 的 6 段后，其余 138 段出站平均 0.18 Mbps，P95 为 0.50 Mbps，最高 1.60 Mbps。以上含内网，无法直接换算成公网使用率。口径见[阿里云 ECS 公网与内网带宽](https://help.aliyun.com/zh/ecs/user-guide/network-bandwidth)和[OSS 内网端点](https://help.aliyun.com/zh/oss/user-guide/access-oss-via-bucket-domain-name)。
