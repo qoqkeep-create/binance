@@ -181,9 +181,11 @@ async function checkCurrentColumn(panel, interval) {
   const cells = await active.evaluate(th => [...th.closest("table").rows]
     .map(row => row.cells[th.cellIndex]).filter(Boolean).map(cell => cell.getBoundingClientRect()));
   assert.equal(cells.length, 6);
+  const inset = await panel.evaluate(el => el.closest(".kline-studies").clientWidth <= 530 ? 2 : 4);
   assert(cells.every(cell => Math.abs(cell.x + cell.width / 2 - box.x - box.width / 2) <= 1 &&
-    box.width <= cell.width && box.width >= cell.width - 6 && box.y <= cell.y &&
+    Math.abs(cell.width - box.width - 2 * inset) < 1 && box.y <= cell.y &&
     box.y + box.height >= cell.bottom), "one rounded fill covers both indicators on " + interval);
+  assert.equal(box.height, cells.at(-1).bottom - cells[0].top, "fill ends at the first and last rows");
 }
 
 async function checkManualProfit(page, commands, theme) {

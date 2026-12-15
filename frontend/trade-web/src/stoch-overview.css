@@ -36,8 +36,8 @@
 .overview-readings { display: grid; }
 .overview-current {
   grid-row: 1;
-  margin: 2px;
-  border-radius: 9px;
+  margin: 3px 4px;
+  border-radius: 6px;
   background: rgb(133 179 255 / 16%);
   pointer-events: none;
 }
@@ -119,6 +119,7 @@
 }
 
 @container market-chart (max-width: 530px) {
+  .overview-current { margin-inline: 2px; }
   .stoch-overview[data-period="1d"] .macd-overview td { font-size: 10px; }
 }
 @container market-chart (max-width: 468px) {
