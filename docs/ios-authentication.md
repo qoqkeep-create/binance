@@ -1,5 +1,11 @@
 # iOS 品牌与认证界面
 
+## iOS 访问凭证与自动续期（2026-12-15）
+
+iOS 在登录或注册时发送 `X-Platform: ios`。账号作用域接口在签名的续期凭证中写入 `session_client=ios`，将访问凭证有效期设为 2 小时。续期时同时核对签名中的标记与本次请求平台。平台字段用于选择有效期，不能证明设备身份。Web 和鸿蒙继续使用 15 分钟。旧会话没有标记，仍支持自动续期，需在新版认证逻辑生效后用密码登录一次才能获得 2 小时有效期。
+
+自动续期凭证仍为 14 天，每次成功后轮换并废弃上一张。访问凭证临近到期（含剩余 60 秒）时，iOS 在读取和实时连接握手前先续期。设备本地只读取过期时间用于调度，鉴权仍由后端执行。不可解析的凭证沿用 401 或实时连接 4401 处理。退出和切换账号时旧任务不能写回新账号。延长访问有效期会增加已泄露访问凭证的可用时间。
+
 ## 安装或更新后的首次启动（2026-12-15）
 
 没有已保存的会话时显示登录页。已有会话时，`AuthStore.restore()` 先显示当前账号的主界面，并在后台请求 `/api/auth/me`。主界面和实时活动可能先后调用 `USDTStore.prepareSession`。新建的交易数据对象首次接收账号时没有旧账号需要清理，因此保留已经排队的登录校验和首屏读取。同一账号、同一服务地址的重复初始化也保留这些请求。
@@ -32,9 +38,11 @@ App 图标采用橙色到珊瑚红的渐变底色与象牙白折带 B 标记。`
 
 | 功能 | 整合后端接口 | 行为 |
 | --- | --- | --- |
-| 登录 | `POST /api/auth/login` | `account` 为邮箱，提交 `password` 和 `agreed`，沿用 AuthStore / Keychain 与刷新机制 |
-| 注册状态 | `GET /v1/auth/admin-settings` | 读取 `open_registration` 仅作前置提示：仅当客户端确知“已关闭”时禁用注册按钮；加载中或获取失败一律放行，由服务端 `POST /api/auth/register` 最终裁决（2026-11-29 收紧，避免一次网络抖动把已开放的注册误锁死） |
-| 注册 | `POST /api/auth/register` | 沿用邮箱、密码、确认密码和同意协议字段；后端仍执行开关、限流和密码校验 |
+| 登录 | `POST /api/web/auth/login` | `account` 为邮箱，提交 `password` 和 `agreed`，沿用 AuthStore / Keychain 与刷新机制 |
+| 注册状态 | `GET /v1/auth/admin-settings` | 读取 `open_registration` 仅作前置提示：仅当客户端确知“已关闭”时禁用注册按钮；加载中或获取失败一律放行，由服务端 `POST /api/web/auth/register` 最终裁决（2026-11-29 收紧，避免一次网络抖动把已开放的注册误锁死） |
+| 注册 | `POST /api/web/auth/register` | 沿用邮箱、密码、确认密码和同意协议字段；后端仍执行开关、限流和密码校验 |
+| 续期 | `POST /api/web/auth/{userID}/refresh` | 只使用该账号的 HttpOnly Cookie，兼容原有单账号迁移 |
+| 退出 | `POST /api/web/auth/{userID}/logout` | 撤销该账号的续期凭证 |
 | 找回密码 | `POST /v1/auth/password-reset/request` | 提交 `email`，统一提示避免泄露账号是否存在；禁用重复请求 |
 | 确认重置 | `POST /v1/auth/password-reset/confirm` | 解析已交给 App 的 `reset_uid` / `reset_token`，提交 `uid`、`token`、`new_password`、`confirm_password` |
 | 用户协议 / 隐私政策 | 本地原生内容 | 不依赖新接口，品牌名称同步更新 |

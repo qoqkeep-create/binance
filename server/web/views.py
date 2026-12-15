@@ -13,7 +13,7 @@ from common.request import request_data_mapping
 from common.response import fail, ok
 from web.models import WebSettings
 from web.serializers import SettingsPatchSerializer
-from signal_engine.constants import ACTIVE_SIGNAL_TYPES, SIGNAL_INTERVALS
+from signal_engine.constants import RULE_INTERVALS
 from web.validation import SettingsValidationError, current_signal_configs, merge_settings
 
 
@@ -22,8 +22,8 @@ def _payload(row):
     configs = settings.get("signalConfigs")
     if isinstance(configs, dict):
         configs = current_signal_configs(configs)
-        configs = {kind: {**rule, "intervals": list(SIGNAL_INTERVALS)}
-                   if kind in ACTIVE_SIGNAL_TYPES and isinstance(rule, dict) else rule
+        configs = {kind: {**rule, "intervals": list(RULE_INTERVALS[kind])}
+                   if kind in RULE_INTERVALS and isinstance(rule, dict) else rule
                    for kind, rule in configs.items()}
         settings = {**settings, "signalConfigs": configs}
     return {

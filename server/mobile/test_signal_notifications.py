@@ -10,7 +10,7 @@ from market_stream.test_fixtures import publish_fixture_universe
 from mobile.models import NotificationDelivery, PushDevice
 from mobile.push import MARKET_SIGNAL_ECHO_TARGET, dispatch_notifications, send_apns
 from mobile.signal_notifications import sync_signal_notifications
-from signal_engine.constants import EMA55_TOUCH_TYPE, EMA_CROSS_TYPE, FIRST_TOUCH_TYPE, NOTIFICATION_WINDOW_MS, REVERSAL_TYPE
+from signal_engine.constants import DAILY_TOUCH_TYPE, EMA55_TOUCH_TYPE, EMA_CROSS_TYPE, FIRST_TOUCH_TYPE, NOTIFICATION_WINDOW_MS, REVERSAL_TYPE
 from users.models import User
 from web.models import WebSettings
 from web.signal_monitor import selected_symbols_by_user
@@ -52,6 +52,13 @@ class MarketSignalNotificationTests(TestCase):
             get.return_value.json.return_value = {"code": 200, "data": {"items": rows}}
             sync_signal_notifications()
             self.assertFalse(get.call_args.kwargs["allow_redirects"])
+
+    def test_daily_touch_ignores_intraday_and_deduplicates_apns_and_echo(self):
+        self.sync([self.signal("4h", signal_type=DAILY_TOUCH_TYPE)])
+        self.assertFalse(NotificationDelivery.objects.exists())
+        for _ in range(2):
+            self.sync([self.signal("1d", signal_type=DAILY_TOUCH_TYPE)])
+        self.assertEqual(NotificationDelivery.objects.count(), 2)
 
     def test_same_candle_different_rules_keep_independent_receipts(self):
         signals = [self.signal("15m", signal_type=kind, rule_version="1")

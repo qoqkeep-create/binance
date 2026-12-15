@@ -3,7 +3,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import KlineChart from "./KlineChart";
 import { isChartInterval } from "./lib/analysisIndicators";
 import { allArchiveSignals, archiveSymbol, fetchSignalArchive, type ArchiveFilters, type ArchivePage } from "./lib/signalArchive";
-import { signalRule, SIGNAL_TYPES, SIGNAL_INTERVALS, SIGNAL_INTERVAL_LABEL, signalIdentity, signalPeriodLabel, signalRowToMarker, type SignalRow } from "./lib/signals";
+import { signalRule, SIGNAL_TYPES, signalIntervals, SIGNAL_INTERVAL_LABEL, signalIdentity, signalPeriodLabel, signalRowToMarker, type SignalRow } from "./lib/signals";
 import "./signal-archive.css";
 
 const statusNames = { pending: "等待扫描", running: "扫描中", completed: "扫描完成" };
@@ -13,8 +13,10 @@ const datetime = new Intl.DateTimeFormat("zh-CN", { ...dateOptions, hour: "2-dig
 const emptyCursors: (string | null)[] = [null];
 
 export default function SignalArchive({ theme, navigation, signalType, onTypeChange }: { signalType: string; onTypeChange: (kind: string) => void; theme: "light" | "dark"; navigation: ReactNode }) {
-  const [filters, setFilters] = useState<ArchiveFilters>(allArchiveSignals);
-  const [draft, setDraft] = useState<ArchiveFilters>(allArchiveSignals);
+  const periods = signalIntervals(signalType);
+  const initial = periods.length === 1 ? { ...allArchiveSignals, interval: periods[0] } : allArchiveSignals;
+  const [filters, setFilters] = useState<ArchiveFilters>(initial);
+  const [draft, setDraft] = useState<ArchiveFilters>(initial);
   const [inputError, setInputError] = useState("");
   const [cursors, setCursors] = useState(emptyCursors);
   const [attempt, setAttempt] = useState(0);
@@ -92,7 +94,7 @@ export default function SignalArchive({ theme, navigation, signalType, onTypeCha
         <label>币种<input value={draft.symbol} maxLength={40} autoComplete="off" spellCheck={false} placeholder="全部币种"
           onChange={(event) => { setDraft({ ...draft, symbol: event.target.value }); setInputError(""); }} /></label>
         <label><span id="archive-interval-label">周期</span><select aria-labelledby="archive-interval-label" value={draft.interval} onChange={(event) => setDraft({ ...draft, interval: event.target.value })}>
-          <option value="">全部周期</option>{SIGNAL_INTERVALS.map((interval) => <option key={interval} value={interval}>{SIGNAL_INTERVAL_LABEL[interval]}</option>)}
+          {periods.length > 1 && <option value="">全部周期</option>}{periods.map((interval) => <option key={interval} value={interval}>{SIGNAL_INTERVAL_LABEL[interval]}</option>)}
         </select></label>
         <label><span id="archive-direction-label">方向</span><select aria-labelledby="archive-direction-label" value={draft.direction} onChange={(event) => setDraft({ ...draft, direction: event.target.value })}>
           <option value="">全部方向</option><option value="long">多头</option><option value="short">空头</option>

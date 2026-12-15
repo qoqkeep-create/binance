@@ -14,11 +14,12 @@ from django.db.models import OuterRef, Q, Subquery
 
 from market_stream.models import MarketCandle, MarketSymbol
 from signal_engine import ema
-from signal_engine.constants import (ACTIVE_SIGNAL_TYPES, EMA55_TOUCH_TYPE, ENTRY_SIGNAL_RETENTION_MS, REVERSAL_BACKGROUND, REVERSAL_INTERVAL,
+from signal_engine.constants import (ACTIVE_SIGNAL_TYPES, DAILY_TOUCH_TYPE, EMA55_TOUCH_TYPE, RULES_BY_INTERVAL, ENTRY_SIGNAL_RETENTION_MS, REVERSAL_BACKGROUND, REVERSAL_INTERVAL,
                                      REVERSAL_TYPE, TRIGGER_INTERVALS, WARMUP_BARS)
 from signal_engine.models import (PatternHistoryRun, PatternHistorySignal,
                                   PatternMonitoringStart, PatternScanState, PatternSignal)
 from signal_engine.ema_cross import EmaCrossDetector, RULE_VERSION, SIGNAL_TYPE
+from signal_engine.daily_touch import DailyTouchDetector
 from signal_engine.ema55_touch import Ema55TouchDetector
 from signal_engine.multiframe_reversal import RULE_VERSION as REVERSAL_VERSION, MultiframeReversalDetector
 
@@ -35,6 +36,10 @@ def _require_signal_process():
 
 
 def rule_for_interval(interval, signal_type=None):
+    if signal_type == DAILY_TOUCH_TYPE:
+        if interval and interval != "1d":
+            raise ValueError("日线双触仅支持 1d")
+        return DAILY_TOUCH_TYPE, DailyTouchDetector.rule_version, DailyTouchDetector
     if signal_type == EMA55_TOUCH_TYPE:
         return EMA55_TOUCH_TYPE, Ema55TouchDetector.rule_version, Ema55TouchDetector
     if signal_type not in (None, SIGNAL_TYPE, REVERSAL_TYPE):
@@ -264,7 +269,7 @@ def persist_with_wakeups(rows, write):
         # first creation with candle writes until all checkpoints exist.
         existing = Counter(states_query.values_list("symbol", "interval"))
         missing_symbols = {symbol for interval, symbols in by_interval.items() for symbol in symbols
-                           if existing[symbol, interval] < len(ACTIVE_SIGNAL_TYPES)}
+                           if existing[symbol, interval] < len(RULES_BY_INTERVAL[interval])}
         if missing_symbols:
             list(MarketSymbol.objects.select_for_update().filter(pk__in=missing_symbols)
                  .order_by("pk").values_list("pk", flat=True))
@@ -285,7 +290,7 @@ def persist_with_wakeups(rows, write):
             duration = ema.INTERVAL_MS[key[1]]
             latest = max(stamps)
             # One hint wakes all rules, including one added after an old checkpoint.
-            wake = latest >= (now_ms // duration - 2) * duration and len(states[key]) < len(ACTIVE_SIGNAL_TYPES)
+            wake = latest >= (now_ms // duration - 2) * duration and len(states[key]) < len(RULES_BY_INTERVAL[key[1]])
             for state in states[key]:
                 cursor = state.last_open_time
                 if state.live_since is None or cursor is None:

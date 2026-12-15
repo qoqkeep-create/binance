@@ -121,3 +121,8 @@ equal(selectSignalTargets(markets, [], "default", normalizedGroups).map((row) =>
 equal(selectConfiguredSignalTargets(markets, watchlist, ["default", "custom:majors"], normalizedGroups).map((row) => row.symbol), ["COIN0USDT", "COIN1USDT", "COIN3USDT"], "default and custom groups union in selection order");
 
 console.log("signal configurations: explicit empty defaults, legacy compatibility, multiple group unions, validation, normalization and account isolation passed");
+
+equal(getSignalDetectionConfig({ "ema-dual-cross": validConfig }, "ema-daily-dual-touch"),
+  { intervals: ["1d"], targetGroups: ["watchlist"] }, "daily signal inherits groups only");
+equal(getSignalDetectionConfig({ "ema-daily-dual-touch": { intervals: ["15m"], targetGroups: [] } }, "ema-daily-dual-touch"),
+  { intervals: ["1d"], targetGroups: [] }, "explicit empty daily scope with fixed daily interval");

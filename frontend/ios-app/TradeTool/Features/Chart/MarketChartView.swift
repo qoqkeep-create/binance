@@ -382,13 +382,15 @@ private struct MarketChartDetailView: View {
         .accessibilityIdentifier("market-chart-header")
     }
 
+    @State private var showConnectionStatus = false
+
     private var chart: some View {
         let activeSignalMarker = viewModel.interval == signalInterval &&
             viewModel.chartDataFrame?.stream.interval == signalInterval.rawValue ? signalMarker : nil
         return ZStack {
             KlineChartSceneView(
                 frame: viewModel.chartDataFrame,
-                recoveryMessage: viewModel.recoveryState.message,
+                recoveryMessage: viewModel.recoveryState.message ?? (showConnectionStatus ? viewModel.connectionMessage : nil),
                 recoveryFailure: viewModel.recoveryState.failureMessage,
                 preservesPresentedChart: viewModel.preservesPresentedChart,
                 onRetryLoading: { Task { await viewModel.retryLoading() } },
@@ -443,6 +445,13 @@ private struct MarketChartDetailView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("market-chart-plot")
+        .task(id: viewModel.connectionMessage != nil) {
+            showConnectionStatus = false
+            guard viewModel.connectionMessage != nil else { return }
+            // Avoid flashing a banner on a healthy foreground handshake.
+            do { try await Task.sleep(for: .milliseconds(800)) } catch { return }
+            showConnectionStatus = true
+        }
     }
 
     private var positionMarkerExclusions: [CGRect] {

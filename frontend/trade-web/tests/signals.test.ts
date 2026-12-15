@@ -1,4 +1,4 @@
-import { fetchRecentSignals, fetchSignalList, filterRecentSignals, readNotificationSignal, recentOrWatchedSignals, signalAge, signalIdentity, signalPeriodLabel, signalRowToMarker, signalsWithinRetentionWindow, SIGNAL_INTERVALS, SIGNAL_TYPES, ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, EMA_CROSS_TYPE, EMA_CROSS_VERSION, EMA55_TOUCH_TYPE, EMA55_COLOR, type SignalRow } from "../src/lib/signals.js";
+import { DAILY_TOUCH_TYPE, DAILY_TOUCH_COLOR, fetchRecentSignals, fetchSignalList, filterRecentSignals, readNotificationSignal, recentOrWatchedSignals, signalAge, signalIdentity, signalPeriodLabel, signalRowToMarker, signalsWithinRetentionWindow, SIGNAL_INTERVALS, SIGNAL_TYPES, ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, EMA_CROSS_TYPE, EMA_CROSS_VERSION, EMA55_TOUCH_TYPE, EMA55_COLOR, type SignalRow } from "../src/lib/signals.js";
 import { allArchiveSignals, archiveSymbol, fetchSignalArchive } from "../src/lib/signalArchive.js";
 
 function assert(condition: unknown, message: string): asserts condition { if (!condition) throw new Error(message); }
@@ -64,7 +64,7 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
   const open = 1_800_000_000_000;
   const current = row("BTCUSDT", "1h", open + 3_600_000 - 1);
   current.trigger_open_time = open;
-  equal(SIGNAL_TYPES.map(({ id }) => id), [EMA_CROSS_TYPE, EMA55_TOUCH_TYPE], "both active rules are offered");
+  equal(SIGNAL_TYPES.map(({ id }) => id), [EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, DAILY_TOUCH_TYPE], "all active rules are offered");
   const retired = ["ema-pullback", ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, "st-ema144-touch"]
     .map((type) => ({ ...current, signal_type: type, rule_version: "13" }));
   await withFetch(async () => response("1h", [...retired, current]), async () => {
@@ -317,4 +317,21 @@ console.log("signals: four-period merge, identity, sorting, filters, response va
     assert((await rejected(pending)) instanceof DOMException, "leaving archive cancels in-flight read");
   });
   console.log("signal archive: read-only archive route, unbounded age, mixed periods, cursor, filters, invalid responses and cancellation passed");
+}
+
+for (const direction of ["short", "long"] as const) {
+  const example: SignalRow = { ...row("BTCUSDT", "1d", stamp(8), DAILY_TOUCH_TYPE),
+    direction, ema21: direction === "short" ? 95 : 105, ema55: 98, ema144: 102,
+    ohlc: { open: 101, close: 101, high: 102, low: 98 } };
+  const parsed = readNotificationSignal(example);
+  assert(parsed && parsed.direction === direction, "daily contacts at exact wick tips");
+  const mark = signalRowToMarker(parsed);
+  equal([mark.color, mark.details?.signalType, mark.shape], [DAILY_TOUCH_COLOR, DAILY_TOUCH_TYPE,
+    direction === "short" ? "triangle-down" : "triangle-up"], "daily marker preserves rule identity");
+  for (const invalid of [{ ema55: 97 }, { ema144: 103 }, { ema21: 102 },
+      { interval: "4h", trigger_open_time: example.trigger_time - 14_400_000 + 1 }]) {
+    let rejected = false;
+    try { readNotificationSignal({ ...example, ...invalid }); } catch { rejected = true; }
+    assert(rejected, "reject invalid daily contact");
+  }
 }

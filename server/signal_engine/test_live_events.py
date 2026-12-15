@@ -264,7 +264,7 @@ class SignalJobSchedulingTests(TransactionTestCase):
             jobs.step()
             jobs.step()
             self.assertEqual([call.kwargs["signal_type"] for call in history.call_args_list],
-                             ["ema-dual-cross", "ema55-stoch-macd"])
+                             ["ema-dual-cross", "ema55-stoch-macd", "ema-daily-dual-touch"])
 
 
 @skipUnless(os.environ.get("MARKET_TEST_REDIS_BINARY"), "requires an isolated Redis")

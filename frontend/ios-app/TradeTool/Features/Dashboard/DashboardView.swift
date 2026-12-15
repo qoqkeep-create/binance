@@ -198,7 +198,7 @@ struct DashboardView: View {
 
             Spacer()
 
-            MarketLatencyBadge(latency: realtimeClient.latency,
+            MarketLatencyBadge(latency: realtimeClient.latency, connectionMessage: realtimeClient.connectionMessage,
                 isRefreshing: realtimeClient.isTestingLatency) {
                 realtimeClient.requestLatencyTest()
             }
@@ -352,6 +352,7 @@ struct DashboardView: View {
 
 private struct MarketLatencyBadge: View {
     let latency: RealtimeLatency
+    let connectionMessage: String?
     let isRefreshing: Bool
     let retry: () -> Void
     private var showsProgress: Bool { isRefreshing || latency == .measuring }
@@ -374,7 +375,7 @@ private struct MarketLatencyBadge: View {
                         .scaleEffect(0.65)
                 }
             }.frame(width: 10, height: 10).accessibilityHidden(true)
-            Text(latency == .measuring ? "-- ms" : latency.text)
+            Text(connectionMessage ?? (latency == .measuring ? "-- ms" : latency.text))
                 .font(.system(size: 11, weight: .medium)).monospacedDigit()
                 .contentTransition(.identity)
             HStack(alignment: .bottom, spacing: 2) {
@@ -387,8 +388,8 @@ private struct MarketLatencyBadge: View {
           }.foregroundStyle(color).frame(minWidth: 66, minHeight: 44).contentShape(Rectangle())
         }.buttonStyle(.plain)
             .accessibilityLabel("网络延迟")
-            .accessibilityValue(latency.text + ", " + latency.quality.rawValue
-                + (showsProgress ? ", 正在刷新" : ""))
+            .accessibilityValue(connectionMessage ?? (latency.text + ", " + latency.quality.rawValue
+                + (showsProgress ? ", 正在刷新" : "")))
             .accessibilityHint("点击立即重新测量")
             .accessibilityIdentifier("market.latency")
     }

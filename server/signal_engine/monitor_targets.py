@@ -11,10 +11,11 @@ from redis.exceptions import RedisError
 from market_stream.catalog import BUSINESS_UNIVERSE_LIMIT
 from market_stream.core import symbol_name
 from signal_engine import live_queue
-from signal_engine.constants import EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, REVERSAL_TYPE
+from signal_engine.constants import DAILY_TOUCH_TYPE, EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, REVERSAL_TYPE
 
 CACHE_KEY = "signal:monitor:targets:v1"
 TOUCH_CACHE_KEY = "signal:monitor:ema55-touch-targets:v1"
+DAILY_CACHE_KEY = "signal:monitor:daily-touch-targets:v1"
 POLL_SECONDS = 15
 SNAPSHOT_TTL = 90
 logger = logging.getLogger(__name__)
@@ -28,7 +29,8 @@ def read_selection(signal_type=EMA_CROSS_TYPE):
             return ()
         from signal_engine import ema
         return ema.load_config(read=live_queue.read_cache)["scope"]
-    return live_queue.read_cache(TOUCH_CACHE_KEY if signal_type == EMA55_TOUCH_TYPE else CACHE_KEY)
+    keys = {EMA55_TOUCH_TYPE: TOUCH_CACHE_KEY, DAILY_TOUCH_TYPE: DAILY_CACHE_KEY}
+    return live_queue.read_cache(keys.get(signal_type, CACHE_KEY))
 
 
 def validated_symbols(symbols):
@@ -53,13 +55,16 @@ def sync_targets():
         data = response.json()["data"]
         selected = validated_symbols(data["symbols"])
         touch = validated_symbols(data.get("ema55_symbols", data["symbols"]))
+        daily = validated_symbols(data.get("daily_symbols", data["symbols"]))
+        previous_daily = live_queue.read_cache(DAILY_CACHE_KEY)
         previous = live_queue.read_cache(CACHE_KEY)
         previous_touch = live_queue.read_cache(TOUCH_CACHE_KEY)
         cache.set(CACHE_KEY, selected, timeout=SNAPSHOT_TTL)
         cache.set(TOUCH_CACHE_KEY, touch, timeout=SNAPSHOT_TTL)
-        if selected != previous or touch != previous_touch:
+        cache.set(DAILY_CACHE_KEY, daily, timeout=SNAPSHOT_TTL)
+        if selected != previous or touch != previous_touch or daily != previous_daily:
             live_queue.enqueue([live_queue.SCOPE_CHANGED])
-            logger.info("信号监控范围已更新 ema_cross=%s ema55=%s", len(selected), len(touch))
+            logger.info("信号监控范围已更新 ema_cross=%s ema55=%s daily=%s", len(selected), len(touch), len(daily))
         return True
     except (requests.RequestException, ValueError, KeyError, TypeError, RedisError) as exc:
         logger.warning("信号监控范围未同步 (%s)", type(exc).__name__)

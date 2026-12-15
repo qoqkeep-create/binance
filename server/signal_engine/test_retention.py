@@ -24,14 +24,14 @@ class EntrySignalRetentionTests(TestCase):
                     direction="long", trigger_time=stamp, payload={})
 
         with patch("signal_engine.retention.time.sleep"):
-            self.assertEqual(purge_expired_entry_signals(now_ms=now, batch_size=1), {"archive": 4, "live": 4})
+            self.assertEqual(purge_expired_entry_signals(now_ms=now, batch_size=1), {"archive": len(ENTRY_SIGNAL_TYPES), "live": len(ENTRY_SIGNAL_TYPES)})
             self.assertEqual(purge_expired_entry_signals(now_ms=now, batch_size=1), {"archive": 0, "live": 0})
 
         self.assertEqual(list(PatternSignal.objects.filter(trigger_time__lt=cutoff).values_list("signal_type", flat=True)),
                          ["other"])
         self.assertEqual(PatternHistorySignal.objects.filter(trigger_time__lt=cutoff).count(), 1)
-        self.assertEqual(PatternHistoryRun.objects.count(), 5)
-        self.assertEqual(PatternMonitoringStart.objects.count(), 5)
+        self.assertEqual(PatternHistoryRun.objects.count(), len(ENTRY_SIGNAL_TYPES) + 1)
+        self.assertEqual(PatternMonitoringStart.objects.count(), len(ENTRY_SIGNAL_TYPES) + 1)
 
     def test_archive_hides_expired_hits_before_cleanup_and_reports_retained_count(self):
         now = 1_800_000_000_000

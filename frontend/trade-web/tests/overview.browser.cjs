@@ -22,9 +22,9 @@ async function checkSignalConfiguration(page, theme) {
   const list = page.getByRole("group", { name: "选择信号类型" });
   await list.waitFor();
   const rules = list.getByRole("button");
-  assert.equal(await rules.count(), 2, "one full-width button per rule");
+  assert.equal(await rules.count(), 3, "one full-width button per rule");
   assert.equal(await list.locator(".signal-layer-toggle").count(), 0);
-  const next = list.locator('[aria-pressed="false"]');
+  const next = list.locator('[aria-pressed="false"]').first();
   const box = await next.boundingBox();
   assert.equal(box.width, (await list.boundingBox()).width);
   const idle = await background(next);
@@ -38,6 +38,10 @@ async function checkSignalConfiguration(page, theme) {
   await next.click({ position: { x: 4, y: box.height / 2 } });
   assert.equal(await list.locator('[aria-pressed="true"] strong').innerText(), name);
   assert.equal(await page.locator(".signal-layer-notice").count(), 0);
+  await rules.filter({ hasText: "日线双触" }).click();
+  assert.deepEqual(await page.locator(".signal-config-period").allTextContents(), ["1 日"]);
+  await page.getByText("单币验证", { exact: true }).click();
+  assert.deepEqual(await page.locator(".signal-verify-intervals button").allTextContents(), ["1D"]);
 }
 
 async function checkDrawingPriority(page) {
@@ -210,6 +214,7 @@ async function checkPositionEntries(page, positions, theme) {
 async function run(browser) {
   const base = new URL(process.argv[2] || "http://127.0.0.1:5173/");
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, serviceWorkers: "block" });
+  const longDay = process.env.THEME === "light";
   const user = { id: "1", email: "chart@example.invalid", displayName: "chart" };
   const symbols = ["BTCUSDT", "ETHUSDT"];
   const errors = [];
@@ -253,7 +258,7 @@ async function run(browser) {
     ctx.moveTo = function (x, y) { this.points?.push([x, y]); return moveTo.call(this, x, y); };
     ctx.lineTo = function (x, y) { this.points?.push([x, y]); return lineTo.call(this, x, y); };
     ctx.fill = function (...args) {
-      if (this.points?.length === 3 && ["#a855f7", "#385bc6"].includes(this.fillStyle)) {
+      if (this.points?.length === 3 && ["#a855f7", "#385bc6", "#e47b19"].includes(this.fillStyle)) {
         const { x, y } = this.canvas.getBoundingClientRect();
         window.triangles.push({ color: this.fillStyle, x: x + this.points[0][0], y: y + (this.points[0][1] + this.points[1][1]) / 2 });
       }
@@ -315,6 +320,10 @@ async function run(browser) {
         // A bearish body crossing both averages on the second rebound candle also meets the purple rule.
         const close = flat || i <= 260 ? 200 : i <= 295 ? 200 - (i - 260) * .5 : 182.5 + i - 295;
         const open = !flat && i === 297 ? 204 : close - .1;
+        if (tf === "1d" && longDay) {
+          return { openTime: (last - (299 - i) * step) * 1000, openPrice: 400 - open, highPrice: 401 - Math.min(open, close),
+            lowPrice: 399 - Math.max(open, close), closePrice: 400 - close, volume: 10 };
+        }
         return { openTime: (last - (299 - i) * step) * 1000, openPrice: open, highPrice: Math.max(open, close) + 1,
           lowPrice: close - 1, closePrice: close, volume: 10 };
       }) });
@@ -496,18 +505,18 @@ async function run(browser) {
   await rail.locator(".signal-market-row").first().waitFor({timeout: 3000});
   await rail.getByRole("button", { name: "信号规则说明" }).click();
   await ruleDialog.waitFor({ timeout: 2500 });
-  assert.equal(await ruleDialog.locator(".signal-rule-summary").count(), 2, "rail still explains all rules");
+  assert.equal(await ruleDialog.locator(".signal-rule-summary").count(), 3, "rail still explains all rules");
   await page.mouse.click(8, 8);
   await ruleDialog.waitFor({ state: "hidden" });
   const selectRule = name => rail.locator(".signal-category > button").filter({ hasText: name }).click();
   const notice = page.locator(".signal-layer-notice");
   const ruleSwitches = rail.locator(".signal-layer-toggle");
-  const firstRule = ruleSwitches.first(), secondRule = ruleSwitches.last();
+  const firstRule = ruleSwitches.first(), secondRule = ruleSwitches.nth(1);
   const watch = rail.locator(".signal-market-type-watch");
   const added = "信号已添加到 K 线", removed = "信号已从 K 线移除";
   assert.equal(await rail.getByText("外部信号").count(), 0);
   assert.equal(await rail.locator(".signal-layer-action, .signal-category .signal-chart-toggle").count(), 0);
-  assert.equal(await ruleSwitches.count(), 2);
+  assert.equal(await ruleSwitches.count(), 3);
   const category = rail.locator(".signal-category").filter({ hasText: "EMA 双线穿越" });
   await checkRowHover(category, category.locator(".signal-market-type-rule"), [firstRule]);
   for (const rule of [firstRule, secondRule]) {
@@ -596,7 +605,26 @@ async function run(browser) {
   await switchTo("1h");
   assert.deepEqual(await redraw(), []);
   assert.equal(await display.getAttribute("aria-pressed"), "false");
+  await switchTo("1d");
+  assert.equal(await legend.locator(".chart-signal-row").count(), 3);
+  assert.deepEqual(await redraw(), ["#385bc6", "#a855f7", "#e47b19"]);
+  const daily = await page.evaluate(() => window.triangles.findLast(t => t.color === "#e47b19"));
+  await page.mouse.move(daily.x, daily.y);
+  await tooltip.getByText("日线双触", { exact: true }).waitFor({ timeout: 4000 });
+  const dailyDetails = await tooltip.innerText();
+  for (const label of [longDay ? "做多" : "做空", longDay ? "EMA21 > EMA144" : "EMA21 < EMA144", "触及 EMA55", "触及 EMA144"]) assert.ok(dailyDetails.includes(label));
+  assert.doesNotMatch(dailyDetails, /MACD|StochRSI|阴线实体|阳线实体/);
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/daily-" + settings.theme + ".png" });
+  await hoverRule("日线双触");
+  await control("隐藏日线双触").click();
+  assert.deepEqual(await redraw(), ["#385bc6", "#a855f7"]);
+  await control("显示日线双触").click();
+  await selectRule("日线双触");
+  assert.deepEqual(await rail.locator(".signal-market-periods button").allTextContents(), ["1D"]);
+  await rail.locator(".signal-market-row").filter({ hasText: "日线双触" }).first().waitFor({timeout: 3000});
+  await selectRule("最近/观察列表");
   await switchTo("3m");
+  assert.equal(await legend.getByText("日线双触").count(), 0);
   await rail.locator(".signal-market-periods button").filter({ hasText: /^3m$/ }).click();
   await rail.locator(".interval-3m").first().waitFor({timeout: 3000});
   assert.deepEqual(await redraw(), ["#385bc6", "#a855f7"]);

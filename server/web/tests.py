@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from market_stream.models import MarketWatchlist
 from market_stream.test_fixtures import publish_fixture_universe
-from signal_engine.constants import EMA55_TOUCH_TYPE, EMA_CROSS_TYPE, FIRST_TOUCH_TYPE, SIGNAL_INTERVALS
+from signal_engine.constants import DAILY_TOUCH_TYPE, EMA55_TOUCH_TYPE, EMA_CROSS_TYPE, FIRST_TOUCH_TYPE, SIGNAL_INTERVALS
 from web.models import WebSettings
 
 
@@ -149,6 +149,7 @@ class WebSettingsTests(TestCase):
         def targets():
             return self.client.get("/api/web/signal-monitor/targets", HTTP_X_SIGNAL_MONITOR_KEY="test-monitor-key").json()["data"]
         self.assertEqual(targets()["ema55_symbols"], ["ETHUSDT"])
+        self.assertEqual(targets()["daily_symbols"], ["ETHUSDT"])
         response = self.client.patch("/api/web/settings", {
             "patch": {"signalConfigs": {EMA55_TOUCH_TYPE: {"intervals": ["1h"], "targetGroups": []}}},
             "baseVersion": 0,
@@ -157,6 +158,14 @@ class WebSettingsTests(TestCase):
         self.assertEqual(response.data["data"]["settings"]["signalConfigs"][EMA55_TOUCH_TYPE],
                          {"intervals": list(SIGNAL_INTERVALS), "targetGroups": []})
         self.assertEqual(targets()["ema55_symbols"], [])
+        self.assertEqual(targets()["daily_symbols"], ["ETHUSDT"])
+        response = self.client.patch("/api/web/settings", {
+            "patch": {"signalConfigs": {DAILY_TOUCH_TYPE: {"intervals": ["4h"], "targetGroups": []}}},
+            "baseVersion": 1,
+        }, format="json")
+        self.assertEqual(response.data["data"]["settings"]["signalConfigs"][DAILY_TOUCH_TYPE],
+                         {"intervals": ["1d"], "targetGroups": []})
+        self.assertEqual(targets()["daily_symbols"], [])
         self.assertEqual(targets()["symbols"], ["ETHUSDT"])
 
     @override_settings(SIGNAL_MONITOR_KEY="test-monitor-key")
@@ -171,7 +180,7 @@ class WebSettingsTests(TestCase):
         }, format="json")
         self.assertEqual(response.status_code, 200)
         targets = self.client.get("/api/web/signal-monitor/targets", HTTP_X_SIGNAL_MONITOR_KEY="test-monitor-key")
-        self.assertEqual(targets.json()["data"], {"symbols": [], "ema55_symbols": [], "reversal_symbols": []})
+        self.assertEqual(targets.json()["data"], {"symbols": [], "ema55_symbols": [], "daily_symbols": [], "reversal_symbols": []})
 
     @override_settings(SIGNAL_MONITOR_KEY="test-monitor-key")
     def test_monitor_feed_uses_only_explicit_active_account_targets(self):

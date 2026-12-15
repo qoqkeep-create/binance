@@ -2,13 +2,13 @@ import type { Candle } from "./binance.js";
 import { intervalSeconds, type ChartInterval } from "./analysisIndicators.js";
 import { closedCandleRuns } from "./closedCandles.js";
 import { ema, macd, stochRsi } from "./chartIndicators.js";
-import { crossDirection, EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, SIGNAL_TYPES, signalRule, touchDirection, touchLevel, type SignalRow } from "./signals.js";
+import { dailyTouchDirection, DAILY_TOUCH_TYPE, crossDirection, EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, SIGNAL_TYPES, signalRule, touchDirection, touchLevel, type SignalRow } from "./signals.js";
 
 export type SignalDisplay = "visible" | "hidden" | "removed";
 export type SignalLayers = Record<string, SignalDisplay>;
 export const initialSignalLayers: SignalLayers = Object.fromEntries(SIGNAL_TYPES.map(({ id }) => [id, "visible"]));
 
-// Chart indicators are configurable. The two signals always use their own fixed parameters.
+// Chart indicators are configurable. The signals always use their own fixed parameters.
 export function detectChartSignals(candles: Candle[], symbol: string, interval: ChartInterval, first: number, closedThrough: number): SignalRow[] {
   const seconds = intervalSeconds[interval];
   const result: SignalRow[] = [];
@@ -35,9 +35,12 @@ export function detectChartSignals(candles: Candle[], symbol: string, interval: 
       if (!level) continue;
       const { dif, dea } = convergence[i];
       const k = oscillator[i].k;
-      if (k === null || dif === null || dea === null) continue;
-      const touched = touchDirection(a, c, k, dif, dea);
-      if (touched) result.push({ ...makeRow(EMA55_TOUCH_TYPE, touched, level), stoch_k: k, macd_dif: dif, macd_dea: dea });
+      if (k !== null && dif !== null && dea !== null) {
+        const touched = touchDirection(a, c, k, dif, dea);
+        if (touched) result.push({ ...makeRow(EMA55_TOUCH_TYPE, touched, level), stoch_k: k, macd_dif: dif, macd_dea: dea });
+      }
+      const daily = dailyTouchDirection(interval, low, high, a, b, c);
+      if (daily) result.push(makeRow(DAILY_TOUCH_TYPE, daily, 144));
     }
   }
   return result;
@@ -59,7 +62,8 @@ export function mergeSignalRows(first: readonly SignalRow[], second: readonly Si
 export function visibleChartSignals(detected: SignalRow[], symbol: string, interval: string, layers: SignalLayers,
   overrides: ReadonlyMap<string, SignalRow | null>) {
   const rows = new Map<string, SignalRow>();
-  const matches = (row: SignalRow) => row.symbol === symbol && row.interval === interval && layers[row.signal_type] === "visible";
+  const matches = (row: SignalRow) => row.symbol === symbol && row.interval === interval
+    && (row.signal_type !== DAILY_TOUCH_TYPE || interval === "1d") && layers[row.signal_type] === "visible";
   for (const [key, row] of overrides) if (row && matches(row)) rows.set(key, row);
   for (const row of detected) {
     const key = signalCandleKey(row);

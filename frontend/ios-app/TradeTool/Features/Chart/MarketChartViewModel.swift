@@ -67,6 +67,7 @@ final class MarketChartViewModel: ObservableObject {
     @Published private(set) var isLoadingOlderHistory = false
     @Published private(set) var hasMoreHistory = true
     @Published private(set) var lastError: String?
+    @Published private(set) var connectionMessage: String?
     @Published private(set) var recoveryState = MarketChartRecoveryState.idle
     @Published private(set) var ticker: MarketTickerPayload?
     @Published private(set) var realtimePrice: Double?
@@ -128,6 +129,7 @@ final class MarketChartViewModel: ObservableObject {
     }
     private var foregroundSnapshotReservation: ForegroundSnapshotReservation?
     private var connectionObservation: AnyCancellable?
+    private var networkObservation: AnyCancellable?
     private var unavailableSince: Date?
     private var isRealtimeDisconnected = false
     private var staleChartTask: Task<Void, Never>?
@@ -215,6 +217,7 @@ final class MarketChartViewModel: ObservableObject {
         self.chartIndicatorParametersStore = chartIndicatorParametersStore
         chartIndicatorSelection = chartIndicatorSelectionStore.load()
         chartIndicatorParameters = chartIndicatorParametersStore.load()
+        realtimeClient.$connectionMessage.removeDuplicates().assign(to: &$connectionMessage)
         self.frameScheduler = ChartFrameScheduler { [weak self] frame in
             self?.chartDataFrame = frame
         }
@@ -265,6 +268,19 @@ final class MarketChartViewModel: ObservableObject {
         connectionObservation = realtimeClient.$state.dropFirst().sink { [weak self] state in
             self?.realtimeConnectionChanged(state)
         }
+        networkObservation = realtimeClient.networkRestored.sink { [weak self] in
+            guard let self, !self.isSuspendedForBackground else { return }
+            let sessionID = self.chartPipelineSessionID
+            let epoch = self.chartPipelineEpoch
+            Task { [weak self] in
+                // A returning path can serve HTTPS before the socket handshake.
+                // Reuse the foreground reservation to avoid cancelling that read on ready.
+                guard let self, self.realtimeTask != nil, !self.isSuspendedForBackground,
+                      self.chartPipelineSessionID == sessionID, self.chartPipelineEpoch == epoch,
+                      self.realtimeClient.state != .connected else { return }
+                await self.beginRealtimeEpoch(reservingForegroundSnapshot: true)
+            }
+        }
 
         subscribe()
         reload()
@@ -287,6 +303,7 @@ final class MarketChartViewModel: ObservableObject {
     func stop() {
         cancelRecoveryDeadline()
         connectionObservation = nil
+        networkObservation = nil
         staleChartTask?.cancel()
         staleChartTask = nil
         unavailableSince = nil

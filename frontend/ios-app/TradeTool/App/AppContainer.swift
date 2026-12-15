@@ -110,7 +110,7 @@ final class AppContainer: ObservableObject {
         let accountClient = URLSessionAPIClient(baseURL: baseURL, session: networkSession,
             notificationCenter: NotificationCenter())
         let refresher = MobileSessionRefresher(accountClient: accountClient, store: sessionStore)
-        apiClient.refreshAccessToken = { try await refresher.refresh() }
+        apiClient.refreshAccessToken = { try await refresher.refresh(replacing: $0) }
         self.apiClient = apiClient
         self.usdt = USDTStore(api: apiClient)
         let realtimeClient = RealtimeClient(
@@ -120,7 +120,7 @@ final class AppContainer: ObservableObject {
         ) {
             try? sessionStore.load()?.accessToken
         }
-        realtimeClient.refreshAccessToken = { try await refresher.refresh() }
+        realtimeClient.refreshAccessToken = { try await refresher.refresh(replacing: $0) }
         self.realtimeClient = realtimeClient
         let strategySignalNotifications = StrategySignalNotificationManager(
             apiClient: apiClient

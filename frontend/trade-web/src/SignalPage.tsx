@@ -5,7 +5,7 @@ import { v1Path } from "./lib/runtime";
 import { getPerpetualSymbols } from "./lib/binance";
 import KlineChart from "./KlineChart";
 import type { SignalMarker } from "./lib/signalMarkerView";
-import { SIGNAL_TYPES, SIGNAL_INTERVALS as INTERVALS, SIGNAL_INTERVAL_LABEL as INTERVAL_LABEL, signalAge, signalPeriodLabel, signalRowToMarker as rowToMarker, validateSignalRows, type SignalRow } from "./lib/signals";
+import { signalIntervals, SIGNAL_TYPES, SIGNAL_INTERVALS as INTERVALS, SIGNAL_INTERVAL_LABEL as INTERVAL_LABEL, signalAge, signalPeriodLabel, signalRowToMarker as rowToMarker, validateSignalRows, type SignalRow } from "./lib/signals";
 import { useSignalClock } from "./useSignalClock";
 import { getSignalDetectionConfig } from "./lib/signalConfig";
 import { useSignalConfigurations } from "./useSignalDetection";
@@ -46,7 +46,9 @@ export default function SignalPage({ onOpenSymbol, theme, view, onViewChange, in
   const [verifySymbols, setVerifySymbols] = useState<string[] | null>(null);
   const [symbolDialogOpen, setSymbolDialogOpen] = useState(false);
   const [verifySymbol, setVerifySymbol] = useState<string | null>(null);
-  const [verifyInterval, setVerifyInterval] = useState<VerifyInterval>("1h");
+  const [preferredInterval, setVerifyInterval] = useState<VerifyInterval>("1h");
+  const periods = signalIntervals(activeType);
+  const verifyInterval = periods.includes(preferredInterval) ? preferredInterval : periods[0];
   const [verifyRows, setVerifyRows] = useState<SignalRow[] | null>(null);
   const [verifyLoading, setVerifyLoading] = useState(false);
   const [verifyError, setVerifyError] = useState<string | null>(null);
@@ -164,7 +166,7 @@ export default function SignalPage({ onOpenSymbol, theme, view, onViewChange, in
                 )}
               </div>
               <div className="signal-verify-intervals" role="group" aria-label="验证时间周期">
-                {INTERVALS.map((candidate) => (
+                {periods.map((candidate) => (
                   <button type="button" key={candidate} className={verifyInterval === candidate ? "active" : ""} aria-pressed={verifyInterval === candidate} onClick={() => pickVerifyInterval(candidate)} title={INTERVAL_LABEL[candidate]}>{candidate === "1d" ? "1D" : candidate}</button>
                 ))}
               </div>

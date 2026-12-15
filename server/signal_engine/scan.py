@@ -3,14 +3,14 @@
 import logging
 import time
 
-from signal_engine.constants import ACTIVE_SIGNAL_TYPES, EMA_CROSS_TYPE, TRIGGER_INTERVALS
+from signal_engine.constants import ACTIVE_SIGNAL_TYPES, EMA_CROSS_TYPE, RULE_INTERVALS
 
 logger = logging.getLogger(__name__)
 
 
 def run_pattern_scan(signal_type=EMA_CROSS_TYPE):
     from redis.exceptions import RedisError
-    from signal_engine import ema, monitor_targets, patterns
+    from signal_engine import monitor_targets, patterns
 
     try:
         scope = monitor_targets.read_selection(signal_type)
@@ -21,7 +21,7 @@ def run_pattern_scan(signal_type=EMA_CROSS_TYPE):
     now_ms = int(time.time() * 1000)
     live_since, symbol_starts = patterns.monitored_symbols(_eligible_symbols(scope), now_ms, signal_type=signal_type)
     counts = {interval: patterns.scan_interval(interval, live_since=live_since, now_ms=now_ms, symbol_starts=symbol_starts, signal_type=signal_type)
-              for interval in ema.INTERVALS}
+              for interval in RULE_INTERVALS[signal_type]}
     logger.info("形态扫描完成 symbols=%s new_signals=%s", len(symbol_starts), counts)
 
 
@@ -39,6 +39,7 @@ class LiveScanner:
 
     def __init__(self, signal_type=EMA_CROSS_TYPE):
         self.signal_type = signal_type
+        self.intervals = RULE_INTERVALS[signal_type]
         self.ready = {}
         self.failures = {}
         self.delayed = {}
@@ -80,7 +81,7 @@ class LiveScanner:
             self.next_check = self.last_check + max(1, settings.SIGNAL_RECONCILE_SECONDS)
         if not check:
             return
-        for interval in TRIGGER_INTERVALS:
+        for interval in self.intervals:
             for symbol in patterns.pending_series(interval, self.live_since, check, now_ms, signal_type=self.signal_type):
                 self.ready.setdefault((symbol, interval), None)
 
@@ -117,7 +118,7 @@ class LiveScanner:
                 self.ready.setdefault(key, None)
                 del self.delayed[key]
         for key in hints:
-            if key == live_queue.SCOPE_CHANGED:
+            if key == live_queue.SCOPE_CHANGED or key[1] not in self.intervals:
                 continue
             self.delayed.pop(key, None)
             self.ready.setdefault(key, None)
@@ -131,7 +132,7 @@ class LiveScanner:
         for key in batch:
             del self.ready[key]
             symbol, interval = key
-            if symbol not in allowed or symbol not in self.starts or interval not in TRIGGER_INTERVALS:
+            if symbol not in allowed or symbol not in self.starts or interval not in self.intervals:
                 self.failures.pop(key, None)
                 continue
             retry_at, attempts = self.failures.get(key, (0, 0))

@@ -168,7 +168,7 @@ struct URLSessionAPIClient: APIClient, APIReadContextInvalidating {
     let errorReporter: (any APIErrorReporting)?
     let notificationCenter: NotificationCenter
     let readRecovery: APIReadRecovery?
-    var refreshAccessToken: (() async throws -> String)? = nil
+    var refreshAccessToken: ((String?) async throws -> String)? = nil
 
     init(
         baseURL: URL,
@@ -207,14 +207,26 @@ struct URLSessionAPIClient: APIClient, APIReadContextInvalidating {
             }
 
             request.diagnostics?.mark("request_adapted")
-            var (data, response) = try await performDataRequest(for: urlRequest, context: readContext, delegate: metricsDelegate)
-            if (response as? HTTPURLResponse)?.statusCode == 401,
-               !["/api/auth/login", "/api/auth/register", "/api/auth/refresh", "/api/auth/logout"].contains(request.path), let refreshAccessToken {
+            let allowsRenewal = !["/api/auth/login", "/api/auth/register", "/api/auth/refresh", "/api/auth/logout"]
+                .contains(request.path)
+            let preflight = allowsRenewal && [.get, .head].contains(request.method)
+                && (urlRequest.bearerToken.map { AccessTokenExpiry.needsRefresh($0) } ?? false)
+            func renew(_ token: String?, using refresh: (String?) async throws -> String) async throws -> String {
                 try await requireCurrentReadContext(readContext)
                 request.diagnostics?.mark("auth_refresh_started")
-                let token = try await refreshAccessToken()
+                let next = try await refresh(token)
                 try await requireCurrentReadContext(readContext)
                 request.diagnostics?.mark("auth_refresh_finished")
+                return next
+            }
+            if preflight, let refreshAccessToken {
+                let token = try await renew(urlRequest.bearerToken, using: refreshAccessToken)
+                urlRequest.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            }
+            var (data, response) = try await performDataRequest(for: urlRequest, context: readContext, delegate: metricsDelegate)
+            if (response as? HTTPURLResponse)?.statusCode == 401,
+               allowsRenewal, !preflight, let refreshAccessToken {
+                let token = try await renew(urlRequest.bearerToken, using: refreshAccessToken)
                 urlRequest.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
                 (data, response) = try await performDataRequest(for: urlRequest, context: readContext, delegate: metricsDelegate)
             }

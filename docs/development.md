@@ -2,6 +2,22 @@
 
 > 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
 
+## 日线双触（2026-12-15）
+
+使用隔离 SQLite、内存缓存、临时 Redis 与交易所替身。独立信号模式 `signal_engine` 共 156 项，154 项通过，2 项依赖 MySQL 的检查跳过。共享模式 `web mobile.test_signal_notifications market_stream.test_collection market_stream.test_fast_path users mobile.tests api_bindings` 共 182 项通过。两种模式迁移检查均无变更。测试覆盖同根双触、影线边界、方向、未收盘过滤、游标恢复、日线归档、监控分组和通知去重。
+
+Web 执行 `npm test`、`npm run build` 与 `node tests/staticAssets.test.mjs`。Chrome 运行 `tests/overview.browser.cjs`，使用模拟账户和行情在浅色主题验证做多，在深色主题验证做空。覆盖三角叠放、悬浮卡片、显隐、列表、单币验证和非日线不显示，未提交真实交易或测试通知。
+
+只读提取 8.216.45.0（东京服务器）保存的 BTCUSDT、ETHUSDT 已收盘日 K 各 730 根。Web 与 Python 分别重放，BTCUSDT 9 多 1 空、ETHUSDT 4 多 3 空，共 17 条。触发时间、方向逐条一致。
+
+## iOS 续期与网络恢复（2026-12-15）
+
+关闭 dotenv 和外部网络，使用 SQLite 测试数据库、内存缓存和交易所替身。开启 Secure Cookie 后运行 `manage.py test web users mobile.tests api_bindings market_stream.test_fast_path.BrowserWebSocketAuthTests --noinput`，143 项通过。关闭 Secure Cookie 后单独复测 `web.test_sessions`，10 项通过。覆盖 iOS 登录、注册、连续轮换和退出，Web 会话带 iOS 请求头、鸿蒙和原有单账号迁移。核对访问凭证签发与到期相差 7,200 秒或 900 秒，续期凭证仍为 14 天。用签发的令牌调用 `/api/auth/me` 与原生 WebSocket 鉴权函数，核对身份和到期时间。`makemigrations --check --dry-run` 未发现模型漂移。
+
+模拟器使用受控网络路径、URLProtocol 和本机 WebSocket 对端。`NetworkRecoveryTests` 与 `HTTPNetworkRecoveryTests` 共 25 项通过，覆盖临期判断、握手前续期、并发读取共用一次轮换、首次超时后重试、第二次失败后停止、切换账号和交易写入隔离。图表测试另用受控快照模拟断网和慢握手。
+
+首轮无签名的模拟器测试在 Keychain 读写时报 `-34018`。改用项目规定的临时签名后，iPhone 17 模拟器（iOS 27.2）的 `TradeToolTests` 全量 540 项通过，含 Keychain 读写。通用 iOS Release 无签名构建通过，产物的 `API_BASE_URL` 为 `https://ba.wow211.com/integrated/`。本地验证不覆盖 TestFlight 和实机网络。真机验收时应在后台停留至访问凭证过期，回到前台并切换蜂窝与 Wi-Fi，检查延迟、K 线和实时订阅恢复。测试不提交真实订单或资金操作。
+
 ## 紫色三角的三线排列（2026-12-15）
 
 在 `frontend/trade-web` 运行 `npm test`、`npm run build` 和 `node tests/staticAssets.test.mjs`。用 `tests/overview.browser.cjs` 在 Chrome 深浅主题检查触线规则说明、紫色三角悬浮卡片及同根蓝色三角的独立展示。单元测试覆盖多空镜像、EMA55 与任一端重合、三线未按顺序排列、动量条件不符及重复标记。

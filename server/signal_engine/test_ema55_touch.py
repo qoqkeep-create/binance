@@ -120,7 +120,7 @@ class BothRulesTests(TestCase):
         worker = LiveRuleGroup()
         with patch("signal_engine.scan.time.time", return_value=self.now / 1000):
             self.assertTrue(worker.step())
-            self.assertEqual(set(PatternScanState.objects.values_list("signal_type", flat=True)), set(ACTIVE_SIGNAL_TYPES))
+            self.assertEqual(set(PatternScanState.objects.values_list("signal_type", flat=True)), {EMA_CROSS_TYPE, EMA55_TOUCH_TYPE})
             self.assertEqual(list(PatternSignal.objects.values_list("signal_type", flat=True)), [EMA55_TOUCH_TYPE] * 2)
             stamp = self.rows[206].open_time
             updated = {"symbol": "BTCUSDT", "interval": "15m", "openTime": stamp}

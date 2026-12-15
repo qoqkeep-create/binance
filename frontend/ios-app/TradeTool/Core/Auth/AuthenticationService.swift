@@ -61,12 +61,12 @@ struct APIAuthenticationService: AuthenticationService {
             body: RegisterRequestBody(account: account, password: password)))
     }
 
-    static func renew(userID: String, using client: any APIClient) async throws -> AuthSession {
+    static func renew(userID: String, using client: any APIClient, timeout: TimeInterval = 10) async throws -> AuthSession {
         guard Int64(userID).map({ $0 > 0 && String($0) == userID }) == true else { throw APIError.invalidResponse }
         // The backend checks the signed owner before migrating an old single-account cookie.
         let result: AuthSession = try await client.send(.json(
             path: "/api/web/auth/\(userID)/refresh", method: .post,
-            body: ["migrate": true], showsErrorToast: false, timeoutInterval: 10))
+            body: ["migrate": true], showsErrorToast: false, timeoutInterval: timeout))
         guard result.user.id == userID, !result.accessToken.isEmpty else { throw APIError.invalidResponse }
         return result
     }

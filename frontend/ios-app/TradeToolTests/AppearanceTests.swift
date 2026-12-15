@@ -686,6 +686,41 @@ final class NetworkRecoveryTests: XCTestCase {
     }
   }
 
+  func testExpiredCredentialBlocksHandshakeUntilRenewed() async throws {
+    let listening = expectation(description: "Isolated peer listening")
+    let peer = try LatencySocketPeer(ready: listening, pings: [])
+    peer.start()
+    defer { peer.stop() }
+    await fulfillment(of: [listening], timeout: 3)
+    let paths = ForegroundPaths()
+    let session = URLSession(configuration: .ephemeral)
+    defer { session.invalidateAndCancel() }
+    let client = RealtimeClient(baseURL: URL(string: "http://127.0.0.1:\(try XCTUnwrap(peer.port))")!,
+      session: session, networkPaths: { paths.makeStream() }, tokenProvider: { "a.eyJleHAiOjF9.c" })
+    defer { client.disconnect() }
+    let renewing = expectation(description: "Preflight started")
+    let connected = expectation(description: "New token accepted")
+    let observation = client.$state.filter { $0 == .connected }.sink { _ in connected.fulfill() }
+    defer { observation.cancel() }
+    var pending: CheckedContinuation<String, Error>?
+    client.refreshAccessToken = { old in
+      XCTAssertEqual(old, "a.eyJleHAiOjF9.c")
+      return try await withCheckedThrowingContinuation {
+        pending = $0
+        renewing.fulfill()
+      }
+    }
+    client.reconnect(refreshReads: true)
+    client.connect()
+    await fulfillment(of: [renewing], timeout: 2)
+    XCTAssertEqual(client.connectionMessage, "正在续期")
+    XCTAssertEqual(peer.connectionCount, 0)
+    pending?.resume(returning: "renewed")
+    await fulfillment(of: [connected], timeout: 3)
+    XCTAssertNil(client.connectionMessage)
+    XCTAssertEqual(peer.connectionCount, 1)
+  }
+
   func testForegroundReplacesStaleOfflinePathWithCurrentSnapshot() async throws {
     let listening = expectation(description: "Foreground snapshot peer listening")
     let peer = try LatencySocketPeer(ready: listening, pings: [])
@@ -939,6 +974,12 @@ final class NetworkRecoveryTests: XCTestCase {
     let client = RealtimeClient(baseURL: URL(string: "http://127.0.0.1:\(try XCTUnwrap(peer.port))")!,
       session: session, networkPaths: { paths.makeStream() }, tokenProvider: { "isolated-retry-test" })
     defer { client.disconnect() }
+    let restored = expectation(description: "Chart can reload without waiting for ready")
+    let restoration = client.networkRestored.sink {
+      XCTAssertNotEqual(client.state, .connected)
+      restored.fulfill()
+    }
+    defer { restoration.cancel() }
     let initial = expectation(description: "Initial retry socket ready")
     let disconnected = expectation(description: "Transport ended")
     let recovered = expectation(description: "Recovered immediately")
@@ -962,9 +1003,11 @@ final class NetworkRecoveryTests: XCTestCase {
     await fulfillment(of: [disconnected], timeout: 2)
     paths.send(false, "test-offline")
     try await Task.sleep(for: .milliseconds(1_500))
+    XCTAssertEqual(client.connectionMessage, "网络不可用")
     XCTAssertEqual(peer.connectionCount, 1, "Offline time must not consume retry attempts or open more sockets")
     paths.send(true, "test-wifi")
-    await fulfillment(of: [recovered], timeout: 0.75)
+    await fulfillment(of: [restored, recovered], timeout: 0.75, enforceOrder: true)
+    XCTAssertNil(client.connectionMessage)
     XCTAssertEqual(peer.connectionCount, 2)
   }
 
@@ -989,7 +1032,7 @@ final class NetworkRecoveryTests: XCTestCase {
     let observer = events.addObserver(forName: .apiSessionUnauthorized, object: nil, queue: .main) { _ in unauthorized.fulfill() }
     defer { events.removeObserver(observer) }
     var refresh: CheckedContinuation<String, Error>?
-    client.refreshAccessToken = {
+    client.refreshAccessToken = { _ in
       refreshStarted.fulfill()
       return try await withCheckedThrowingContinuation { refresh = $0 }
     }
@@ -1146,11 +1189,15 @@ private final class RecoveryHTTPProtocol: URLProtocol {
     state.lock.lock(); defer { state.lock.unlock() }
     return (stopped ? state.stopped : state.requests).filter { $0.url?.path == path }.count
   }
-  static func finishPending(_ path: String, status: Int = 200) {
+  static func requests(_ path: String) -> [URLRequest] {
+    state.lock.lock(); defer { state.lock.unlock() }
+    return state.requests.filter { $0.url?.path == path }
+  }
+  static func finishPending(_ path: String, status: Int = 200, error: URLError.Code? = nil) {
     state.lock.lock()
     let pending = state.pending.values.filter { $0.request.url?.path == path }
     state.lock.unlock()
-    for request in pending { request.reply(status: status) }
+    for request in pending { request.reply(status: status, error: error) }
   }
   override class func canInit(with request: URLRequest) -> Bool { request.url?.host == "network-recovery.invalid" }
   override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -1169,14 +1216,21 @@ private final class RecoveryHTTPProtocol: URLProtocol {
       Self.state.stopped.append(request)
     }
   }
-  private func reply(status: Int = 200) {
+  private func reply(status: Int = 200, error: URLError.Code? = nil) {
     Self.state.lock.lock()
     let active = Self.state.pending.removeValue(forKey: ObjectIdentifier(self)) != nil
     Self.state.lock.unlock()
     guard active, let url = request.url else { return }
+    if let error {
+      client?.urlProtocol(self, didFailWithError: URLError(error))
+      return
+    }
     client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: status,
       httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!, cacheStoragePolicy: .notAllowed)
-    client?.urlProtocol(self, didLoad: Data("{\"ok\":true}".utf8))
+    let body = url.path.hasSuffix("/refresh")
+      ? #"{"code":200,"data":{"accessToken":"rotated","user":{"id":"1","email":"a@example.invalid","displayName":"A"}}}"#
+      : #"{"ok":true}"#
+    client?.urlProtocol(self, didLoad: Data(body.utf8))
     client?.urlProtocolDidFinishLoading(self)
   }
 }
@@ -1213,6 +1267,111 @@ final class HTTPNetworkRecoveryTests: XCTestCase {
   private func path(_ events: NotificationCenter, available: Bool, initial: Bool = false) {
     events.post(name: .apiNetworkPathChanged, object: nil,
       userInfo: ["available": available, "initial": initial])
+  }
+
+  private final class SessionStore: AuthSessionStoring {
+    private let lock = NSLock()
+    private var session: AuthSession?
+    func load() -> AuthSession? { lock.withLock { session } }
+    func save(_ session: AuthSession) { lock.withLock { self.session = session } }
+    func delete() { lock.withLock { session = nil } }
+    func activate(_ id: String = "1") {
+      save(AuthSession(accessToken: id == "1" ? "a.eyJleHAiOjF9.c" : "other-account",
+        user: AuthUser(id: id, email: "a@example.invalid", displayName: "A", canViewReferenceNotifications: false)))
+    }
+  }
+
+  private let renewal = "/api/web/auth/1/refresh"
+
+  func testExpiryHintUnderstandsSkewAndLeavesOpaqueCredentialsAlone() {
+    let now = Date(timeIntervalSince1970: 1000)
+    for seconds in [999, 1060, 1061, 8200] {
+      let payload = Data("{\"exp\":\(seconds)}".utf8).base64EncodedString().replacingOccurrences(of: "=", with: "")
+      XCTAssertEqual(AccessTokenExpiry.needsRefresh("h.\(payload).s", now: now), seconds <= 1060)
+    }
+    for token in ["", "opaque", "a.b.c", "a.e30.c", "a.!!!.c"] {
+      XCTAssertFalse(AccessTokenExpiry.needsRefresh(token, now: now))
+    }
+  }
+
+  func testExpiredReadsAndSocketShareOneRotationWithOneFreshRetry() async throws {
+    let (account, session, events) = makeAPI(parked: .max)
+    defer { session.invalidateAndCancel() }
+    let store = SessionStore()
+    store.activate()
+    let old = try XCTUnwrap(store.load()?.accessToken)
+    let refresher = MobileSessionRefresher(accountClient: account, store: store)
+    var api = URLSessionAPIClient(baseURL: account.baseURL, session: session,
+      interceptors: [BearerTokenInterceptor { store.load()?.accessToken }, HTTPStatusInterceptor()],
+      notificationCenter: events, readRecovery: APIReadRecovery(notificationCenter: events))
+    api.refreshAccessToken = { try await refresher.refresh(replacing: $0) }
+    let done = expectation(description: "Both reads finish")
+    done.expectedFulfillmentCount = 2
+    let reads = ["/klines", "/ticker"].map { start(api, path: $0, completed: done) }
+    let socket = Task { try await refresher.refresh(replacing: old) }
+    await waitForRead(renewal)
+    XCTAssertEqual(RecoveryHTTPProtocol.count("/klines"), 0)
+    RecoveryHTTPProtocol.finishPending(renewal, error: .timedOut)
+    await waitForRead(renewal, count: 2)
+    XCTAssertEqual(RecoveryHTTPProtocol.requests(renewal).map(\.timeoutInterval), [5, 8])
+    XCTAssertEqual(RecoveryHTTPProtocol.count("/ticker"), 0)
+    RecoveryHTTPProtocol.finishPending(renewal)
+    let fresh = try await socket.value
+    XCTAssertEqual(fresh, "rotated")
+    for path in ["/klines", "/ticker"] {
+      await waitForRead(path)
+      XCTAssertEqual(RecoveryHTTPProtocol.requests(path).first?.bearerToken, fresh)
+      RecoveryHTTPProtocol.finishPending(path)
+    }
+    await fulfillment(of: [done], timeout: 2)
+    for read in reads { _ = try await read.value.get() }
+    let late = try await refresher.refresh(replacing: old)
+    XCTAssertEqual(late, fresh)
+    XCTAssertEqual(RecoveryHTTPProtocol.count(renewal), 2)
+  }
+
+  func testRenewalStopsAfterSecondTimeoutOrFirstRejection() async throws {
+    for rejected in [true, false] {
+      let (account, session, _) = makeAPI(parked: .max)
+      defer { session.invalidateAndCancel() }
+      let store = SessionStore()
+      store.activate()
+      let original = try XCTUnwrap(store.load())
+      let refresher = MobileSessionRefresher(accountClient: account, store: store)
+      let task = Task { try await refresher.refresh(replacing: original.accessToken) }
+      await waitForRead(renewal)
+      if rejected {
+        RecoveryHTTPProtocol.finishPending(renewal, status: 401)
+      } else {
+        RecoveryHTTPProtocol.finishPending(renewal, error: .networkConnectionLost)
+        await waitForRead(renewal, count: 2)
+        RecoveryHTTPProtocol.finishPending(renewal, error: .timedOut)
+      }
+      do { _ = try await task.value; XCTFail("Expected renewal failure") }
+      catch APIError.unauthorized { XCTAssertTrue(rejected) }
+      catch APIError.timeout { XCTAssertFalse(rejected) }
+      XCTAssertEqual(store.load(), original)
+      XCTAssertEqual(RecoveryHTTPProtocol.count(renewal), rejected ? 1 : 2)
+    }
+  }
+
+  func testSwitchDuringRefreshDiscardsStaleResponseAndStopsRetries() async throws {
+    for error in [URLError.Code.timedOut, nil] {
+      let (account, session, _) = makeAPI(parked: .max)
+      defer { session.invalidateAndCancel() }
+      let store = SessionStore()
+      store.activate()
+      let old = try XCTUnwrap(store.load()?.accessToken)
+      let refresher = MobileSessionRefresher(accountClient: account, store: store)
+      let task = Task { try await refresher.refresh(replacing: old) }
+      await waitForRead(renewal)
+      store.activate("2")
+      RecoveryHTTPProtocol.finishPending(renewal, error: error)
+      do { _ = try await task.value; XCTFail("Old account must be cancelled") }
+      catch is CancellationError {}
+      XCTAssertEqual(store.load()?.accessToken, "other-account")
+      XCTAssertEqual(RecoveryHTTPProtocol.count(renewal), 1)
+    }
   }
 
   func testRestoredPathReplacesHungReadBeforeItsThirtySecondTimeout() async throws {
@@ -1392,7 +1551,7 @@ final class HTTPNetworkRecoveryTests: XCTestCase {
     defer { session.invalidateAndCancel() }
     let refreshStarted = expectation(description: "Old read token refresh started")
     var refresh: CheckedContinuation<String, Error>?
-    api.refreshAccessToken = {
+    api.refreshAccessToken = { _ in
       refreshStarted.fulfill()
       return try await withCheckedThrowingContinuation { refresh = $0 }
     }

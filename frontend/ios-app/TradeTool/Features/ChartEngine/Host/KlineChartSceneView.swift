@@ -511,7 +511,7 @@ struct KlineChartSceneView: View {
         }
       }
       .overlay(alignment: .top) {
-        if isPresented, let recoveryMessage {
+        if isPresented || recoveryFailure == nil, let recoveryMessage {
           HStack(spacing: 10) {
             Text(recoveryMessage)
               .font(.system(size: 12))

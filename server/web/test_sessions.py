@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 from django.conf import settings
 from rest_framework.test import APITestCase
 from rest_framework_simplejwt.exceptions import TokenError
@@ -31,6 +33,54 @@ class WebSessionTests(APITestCase):
         self.assertEqual(str(AccessToken(data["accessToken"])["user_id"]), str(user.pk))
         self.assertNotIn("refresh", str(data).lower())
         self.assertIn("no-store", response["Cache-Control"])
+
+    def assert_lifetime(self, response, seconds):
+        from market_stream.websocket import authenticate
+
+        self.assertEqual(response.status_code, 200)
+        raw = response.data["data"]["accessToken"]
+        access = AccessToken(raw)
+        self.assertEqual(access["exp"] - access["iat"], seconds)
+        bearer = f"Bearer {raw}"
+        owner = response.data["data"]["user"]["id"]
+        self.assertEqual(self.client.get("/api/auth/me", HTTP_AUTHORIZATION=bearer).data["data"]["id"], owner)
+        with patch("market_stream.websocket.close_old_connections"):
+            self.assertEqual(authenticate({b"authorization": bearer.encode()}), (owner, access["exp"]))
+        cookie, = response.cookies.values()
+        refresh = RefreshToken(cookie.value)
+        self.assertEqual(refresh["exp"] - refresh["iat"], 14 * 86400)
+
+    def test_ios_login_and_rotations_have_two_hour_access_only(self):
+        self.client.credentials(HTTP_X_PLATFORM="ios")
+        login = self.login(self.a)
+        self.assert_lifetime(login, 7200)
+        original, = login.cookies.values()
+        self.assert_lifetime(self.post("refresh", self.a), 7200)
+        with self.assertRaises(TokenError):
+            RefreshToken(original.value)
+        self.assert_lifetime(self.post("refresh", self.a), 7200)
+        self.client.credentials()
+        self.assert_lifetime(self.post("refresh", self.a), 900)
+
+    def test_ios_registration_and_revocation(self):
+        self.client.credentials(HTTP_X_PLATFORM="ios")
+        SystemSetting.set_open_registration(True)
+        registered = self.client.post("/api/web/auth/register", {
+            "account": "ios@example.invalid", "password": "fixture-only-strong-134",
+            "confirm_password": "fixture-only-strong-134", "agreed": True,
+        }, format="json")
+        self.assert_lifetime(registered, 7200)
+        user = User.objects.get(email="ios@example.invalid")
+        self.assert_lifetime(self.post("refresh", user), 7200)
+        self.assertEqual(self.post("logout", user).status_code, 200)
+        self.assertEqual(self.post("refresh", user).status_code, 401)
+
+    def test_web_and_harmony_keep_default_lifetime(self):
+        self.assert_lifetime(self.login(self.a), 900)
+        self.client.credentials(HTTP_X_PLATFORM="ios")
+        self.assert_lifetime(self.post("refresh", self.a), 900)
+        self.client.credentials(HTTP_X_PLATFORM="harmony")
+        self.assert_lifetime(self.login(self.a, "/api/auth/login"), 900)
 
     def test_two_sessions_rotate_and_logout_independently(self):
         first = self.login(self.a)

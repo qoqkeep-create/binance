@@ -31,6 +31,7 @@ import { fetchSignalWindow, signalCandleIndex, signalCandleTime, signalFocusRang
 import PriceZoneLayer from "./PriceZoneLayer";
 import StochOverview from "./StochOverview";
 import SignalTooltip from "./SignalTooltip";
+import { DAILY_TOUCH_TYPE } from "./lib/signals";
 import { ChartSignalLegend, type MainChartSignalControls } from "./ChartSignals";
 import IndicatorSettingsPanel from "./IndicatorSettingsPanel";
 import { PaneInfoPopover, type InfoPaneKey } from "./IndicatorInfoPopover";
@@ -193,7 +194,8 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   const layers = signalControls?.layers;
   const collect = signalControls?.collect;
   const alignedMarkers = useMemo(() => markers
-    .filter((marker) => Number.isFinite(marker.time) && Number.isFinite(marker.price))
+    .filter((marker) => (marker.details?.signalType !== DAILY_TOUCH_TYPE || selectedInterval === "1d")
+      && Number.isFinite(marker.time) && Number.isFinite(marker.price))
     .map((marker) => ({
       ...marker,
       time: signalCandleTime(marker.time, intervalSeconds[selectedInterval]),
@@ -1067,16 +1069,19 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     stLineRef.current = chart.addCustomSeries(stLineView.view, { priceLineVisible: false, lastValueVisible: false, ...NO_CROSSHAIR_MARKER, priceFormat: MAIN_PRICE_FORMAT, autoscaleInfoProvider: () => visiblePriceScale(stLineView.visiblePriceRange()) }, 0);
     const signalView = createSignalMarkerView({ visibleRange: liveRange, onHover: setSignalHover });
     signalViewRef.current = signalView;
-    // Reserve extra pixels only while a short marker is on screen. The library already reserves its scale margin.
+    // Fit stacked triangles at both extremes, accounting for the chart's existing margins.
     let studyBottom = 0;
     const signalScale: AutoscaleInfoProvider = () => {
       const range = signalView.visiblePriceRange();
       const info = visiblePriceScale(range);
-      if (!info || !range?.above || !studyBottom) return info;
+      if (!info || !range) return info;
       const height = chart.panes()[0].getHeight();
-      const top = chart.priceScale("right", 0).options().scaleMargins.top * height;
-      const extra = Math.max(0, studyBottom + range.above + 5 - top);
-      return { ...info, margins: { above: Math.min(height * .25, extra), below: 0 } };
+      const { top, bottom } = chart.priceScale("right", 0).options().scaleMargins;
+      const extra = (extent: number, margin: number) => Math.min(height * .25, Math.max(0, extent + 5 - margin * height));
+      return { ...info, margins: {
+        above: range.above ? extra(studyBottom + range.above, top) : 0,
+        below: range.below ? extra(range.below, bottom) : 0,
+      } };
     };
     signalSeriesRef.current = chart.addCustomSeries(signalView.view, { priceLineVisible: false, lastValueVisible: false, ...NO_CROSSHAIR_MARKER, priceFormat: MAIN_PRICE_FORMAT, autoscaleInfoProvider: signalScale, visible: markersRef.current.length > 0 }, 0);
     // Pane separator drags do not resize the chart container. Keep every main
@@ -1691,7 +1696,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
                 <strong>{symbol.replace(/USDT$/, "")}<span>/USDT</span></strong>
                 {symbolQuote}
               </div>
-              {signalControls && <ChartSignalLegend {...signalControls} />}
+              {signalControls && <ChartSignalLegend {...signalControls} interval={selectedInterval} />}
               {signalControls && chartRef.current && candleRef.current && user && <PriceZoneLayer
                 key={user.id} owner={user.id} symbol={symbol} interval={selectedInterval} theme={theme}
                 chart={chartRef.current} series={candleRef.current} history={status === "ready" ? signalControls.history : undefined}

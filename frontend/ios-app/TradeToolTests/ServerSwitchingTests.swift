@@ -1693,6 +1693,30 @@ final class MarketFastPathTests: XCTestCase {
         await deadline.fireAll()
     }
 
+    func testRestoredNetworkReloadsOfflineChartBeforeSocketReady() async throws {
+        let api = GatedChartHistoryAPI()
+        let client = RealtimeClient(baseURL: URL(string: "http://127.0.0.1")!, tokenProvider: { nil })
+        let market = MarketSnapshot(symbol: "BTCUSDT", quoteAsset: "USDT", price: 100,
+            changePercent24h: 0, updatedAt: .now)
+        let model = MarketChartViewModel(market: market, apiClient: api, realtimeClient: client)
+        model.start()
+        defer { model.stop() }
+        try await waitForReads(1, api)
+        await api.finishRead(1, error: APIError.networkUnavailable)
+        try await waitUntil { model.recoveryState.failureMessage != nil }
+        client.networkRestored.send()
+        try await waitForReads(2, api)
+        XCTAssertEqual(model.recoveryState, .restoring)
+        await model.receive(ready())
+        await api.openGate()
+        try await waitUntil { model.chartDataFrame != nil }
+        let reads = await api.reads
+        XCTAssertEqual(reads, 2, "Ready must reuse the in-flight recovery read")
+        model.chartFirstFramePresented(epoch: try XCTUnwrap(model.chartDataFrame?.epoch),
+            at: ProcessInfo.processInfo.systemUptime)
+        XCTAssertEqual(model.recoveryState, .idle)
+    }
+
     func testFirstReadyAfterAnInitialTimeoutStartsANewRecovery() async throws {
         let deadline = GatedChartRecoveryWait()
         let api = GatedChartHistoryAPI()

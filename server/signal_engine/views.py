@@ -14,7 +14,7 @@ from django.views.decorators.http import require_GET
 
 from market_stream.core import MAX_EXCLUDED_SYMBOLS, is_market_symbol
 from signal_engine import ema
-from signal_engine.constants import ACTIVE_SIGNAL_TYPES, NOTIFICATION_WINDOW_MS, TRIGGER_INTERVALS
+from signal_engine.constants import ACTIVE_SIGNAL_TYPES, NOTIFICATION_WINDOW_MS, RULE_INTERVALS, RULES_BY_INTERVAL, TRIGGER_INTERVALS
 
 SIGNAL_INTERVAL_ERROR = "周期参数不正确，可选：" + "/".join(TRIGGER_INTERVALS)
 
@@ -46,11 +46,13 @@ def signal_list(request):
     kind = request.GET.get("signal_type", "")
     if kind and kind not in ACTIVE_SIGNAL_TYPES:
         return _json_fail("信号类型不正确")
+    if kind and interval not in RULE_INTERVALS[kind]:
+        return _json_fail("日线双触仅支持 1d")
     scope = "all" if settings.SIGNAL_MONITOR_SOURCE_URL or settings.MARKET_PROVIDER == "bitget" else ema.load_config()["scope"]
     items = []
     if settings.SIGNAL_MODULE_ONLY:
         from signal_engine.patterns import recent_records
-        for signal_type in (kind,) if kind else ACTIVE_SIGNAL_TYPES:
+        for signal_type in (kind,) if kind else RULES_BY_INTERVAL[interval]:
             items.extend(recent_records(interval, scope, include_history=request.GET.get("include_history") == "1",
                                         signal_type=signal_type))
         items.sort(key=lambda item: -item["trigger_time"])
@@ -63,7 +65,7 @@ def signal_notification_candidates(request):
 
     now = int(time.time() * 1000)
     items = [
-        row for kind in ACTIVE_SIGNAL_TYPES for interval in TRIGGER_INTERVALS
+        row for kind, periods in RULE_INTERVALS.items() for interval in periods
         for row in recent_records(interval, now_ms=now, window_ms=NOTIFICATION_WINDOW_MS, signal_type=kind)
     ]
     response = _json_ok({"items": items})
@@ -83,6 +85,8 @@ def signal_history(request):
     kind = request.GET.get("signal_type", "")
     if kind and kind not in ACTIVE_SIGNAL_TYPES:
         return _json_fail("信号类型不正确")
+    if kind and interval not in RULE_INTERVALS[kind]:
+        return _json_fail("日线双触仅支持 1d")
     from market_stream.service import RETENTION_DAYS
     days = min(ema.HISTORY_DAYS, RETENTION_DAYS[interval])
     items = []

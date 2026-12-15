@@ -38,7 +38,8 @@ export default memo(function SignalTooltip({ hit, symbol, interval }: { hit: Sig
 
   const { time, direction, low, high, open, close, ema21, ema55, ema144, momentum } = hit.details;
   const long = direction === "long";
-  const rule = signalRule(momentum ? EMA55_TOUCH_TYPE : EMA_CROSS_TYPE);
+  const rule = signalRule(hit.details.signalType ?? (momentum ? EMA55_TOUCH_TYPE : EMA_CROSS_TYPE));
+  const cross = rule.id === EMA_CROSS_TYPE;
   const [fast, slow] = pair(ema21, ema144);
   const [from, to] = pair(open, close);
   const [dif, dea] = momentum ? pair(momentum.dif, momentum.dea) : [];
@@ -60,12 +61,12 @@ export default memo(function SignalTooltip({ hit, symbol, interval }: { hit: Sig
       <Condition icon={long ? TrendingUp : TrendingDown} label={`EMA21 ${compare} EMA144`} value={`${fast} ${compare} ${slow}`} />
       {aligned && <Condition icon={long ? TrendingUp : TrendingDown} label={long ? "多头排列" : "空头排列"}
         value={`EMA21 ${compare} EMA55 ${compare} EMA144`} />}
-      {!momentum && <Condition icon={CandlestickChart} label={long ? "阳线实体" : "阴线实体"} value={`${from} → ${to}`} />}
+      {cross && <Condition icon={CandlestickChart} label={long ? "阳线实体" : "阴线实体"} value={`${from} → ${to}`} />}
       {lines.map(([period, price]) => {
         if (price < low || price > high) return null;
         const contact = price > Math.max(open, close) ? "上影线触及" : price < Math.min(open, close) ? "下影线触及" : "实体触及";
-        const verb = momentum ? contact : long ? "上穿" : "下穿";
-        return <Condition key={period} icon={momentum ? CandlestickChart : long ? MoveUp : MoveDown}
+        const verb = !cross ? contact : long ? "上穿" : "下穿";
+        return <Condition key={period} icon={!cross ? CandlestickChart : long ? MoveUp : MoveDown}
           label={`${verb} EMA${period}`} value={values.format(price)} />;
       })}
       {momentum && <>

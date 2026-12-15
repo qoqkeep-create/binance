@@ -11,7 +11,7 @@ import unicodedata
 
 from rest_framework import serializers
 from market_stream.core import MAX_EXCLUDED_SYMBOLS, is_market_symbol
-from signal_engine.constants import ACTIVE_SIGNAL_TYPES, EMA_CROSS_TYPE, FIRST_TOUCH_TYPE, REVERSAL_TYPE, SIGNAL_INTERVALS as _SIGNAL_INTERVALS
+from signal_engine.constants import ACTIVE_SIGNAL_TYPES, EMA_CROSS_TYPE, FIRST_TOUCH_TYPE, REVERSAL_TYPE, RULE_INTERVALS, SIGNAL_INTERVALS as _SIGNAL_INTERVALS
 
 
 class SettingsValidationError(serializers.ValidationError):
@@ -249,7 +249,7 @@ def _validate_signal_configs(value: object, *, allowed_custom_groups: set[str] |
                 raise SettingsValidationError("信号目标币种范围无效或超出数量上限。")
             checked["targetGroups"] = list(dict.fromkeys(target_groups))
         if signal_type in ACTIVE_SIGNAL_TYPES:
-            checked["intervals"] = list(_SIGNAL_INTERVALS)
+            checked["intervals"] = list(RULE_INTERVALS[signal_type])
         result[signal_type] = checked
     return result
 

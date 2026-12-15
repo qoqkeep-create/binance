@@ -11,7 +11,8 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
-from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
+from rest_framework_simplejwt.utils import datetime_from_epoch
 
 from common.response import fail, ok
 from mobile.auth import MobileLoginView, MobileRegisterView, user_payload
@@ -28,6 +29,12 @@ def _cookie(owner):
     }
 
 
+def _ios_access(raw):
+    access = AccessToken(raw)
+    access.set_exp(from_time=datetime_from_epoch(access["iat"]), lifetime=settings.IOS_ACCESS_TOKEN_LIFETIME)
+    return str(access)
+
+
 class _ScopedLogin:
     authentication_classes = ()
     parser_classes = (JSONParser,)
@@ -39,7 +46,16 @@ class _ScopedLogin:
         if response.data.get("code") == 200:
             owner = response.data["data"]["user"]["id"]
             cookie = response.cookies.pop(settings.AUTH_REFRESH_COOKIE_NAME)
-            _set_refresh_cookie(response, cookie.value, **_cookie(owner))
+            raw = cookie.value
+            if request.headers.get("X-Platform") == "ios":
+                # Bind the lifetime policy at password login. A header on a
+                # later refresh must not upgrade a web or unmarked cookie.
+                refresh = RefreshToken(raw)
+                refresh["session_client"] = "ios"
+                raw = str(refresh)
+                data = response.data["data"]
+                data["accessToken"] = _ios_access(data["accessToken"])
+            _set_refresh_cookie(response, raw, **_cookie(owner))
         return response
 
 
@@ -94,6 +110,8 @@ class WebRefreshView(_WebSessionView):
             # A different tab may have rotated it already. Do not clear its cookie.
             return expired
         data = serializer.validated_data
+        if token.get("session_client") == "ios" and request.headers.get("X-Platform") == "ios":
+            data["access"] = _ios_access(data["access"])
         response = ok(data={"accessToken": data["access"], "user": user_payload(user)})
         if migrate:
             _clear_refresh_cookie(response)

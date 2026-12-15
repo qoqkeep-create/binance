@@ -40,6 +40,8 @@ export const MULTIFRAME_TYPE = "st-15m-3m-reversal";
 export const EMA55_TOUCH_TYPE = "ema55-stoch-macd";
 export const EMA55_TOUCH_VERSION = "2";
 export const EMA55_COLOR = "#A855F7";
+export const DAILY_TOUCH_TYPE = "ema-daily-dual-touch";
+export const DAILY_TOUCH_COLOR = "#E47B19";
 export const SIGNAL_TYPES = [
   {
     id: EMA_CROSS_TYPE, name: EMA_CROSS_NAME, version: EMA_CROSS_VERSION, color: "#385BC6",
@@ -55,6 +57,13 @@ export const SIGNAL_TYPES = [
     short: "EMA21 < EMA144 或 EMA21 < EMA55 < EMA144（空头排列）。StochRSI %K > 80，MACD 水下金叉（DEA < DIF < 0）。",
     note: "MACD 交叉可以发生在更早的 K 线上，触线时仍满足条件即可。每根 K 线只标一次。参数为 StochRSI (14, 14, 3, 3) 和 MACD (12, 26, 9)。",
   },
+  {
+    id: DAILY_TOUCH_TYPE, name: "日线双触", version: "1", color: DAILY_TOUCH_COLOR,
+    trigger: "仅看已收盘的日 K。同一根 K 线须同时触及 EMA55 和 EMA144，影线刚好碰到也算。",
+    long: "EMA21 > EMA144。",
+    short: "EMA21 < EMA144。",
+    note: "不限制阴阳和触线顺序。两条均线只碰到一条，或 EMA21 等于 EMA144 时不触发。",
+  },
 ].map(rule => ({
   ...rule,
   description: `${rule.trigger}做多要求 ${rule.long}做空要求 ${rule.short}${rule.note}`,
@@ -67,6 +76,11 @@ export function crossDirection(open: number, close: number, fast: number, mid: n
   if (fast > slow && open < Math.min(mid, slow) && close > Math.max(mid, slow)) return "long";
   if (fast < slow && open > Math.max(mid, slow) && close < Math.min(mid, slow)) return "short";
   return null;
+}
+
+export function dailyTouchDirection(interval: string, low: number, high: number, fast: number, mid: number, slow: number) {
+  if (interval !== "1d" || !(low <= mid && mid <= high && low <= slow && slow <= high)) return null;
+  return fast < slow ? "short" : fast > slow ? "long" : null;
 }
 
 export function touchLevel(low: number, high: number, mid: number, slow: number) {
@@ -87,6 +101,8 @@ export function touchDirection(fast: number, slow: number, k: number, dif: numbe
 }
 
 export const SIGNAL_INTERVALS = ["15m", "1h", "4h", "1d"] as const;
+export const signalIntervals = (kind: string): readonly (typeof SIGNAL_INTERVALS)[number][] =>
+  kind === DAILY_TOUCH_TYPE ? ["1d"] : SIGNAL_INTERVALS;
 const intervalMs: Record<string, number> = { "15m": 900_000, "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000 };
 export const SIGNAL_INTERVAL_LABEL: Record<string, string> = { "3m": "3 分钟", "5m": "5 分钟", "15m": "15 分钟", "1h": "1 小时", "4h": "4 小时", "1d": "1 日" };
 // 信号列表保留窗口：与后端一致，条目自触发起保留 3 天。
@@ -127,6 +143,12 @@ function validateRow(value: unknown, interval: string): SignalRow {
     level: row.level, price: row.price, trigger_time: row.trigger_time, score: row.score, rule_version: signalRule(row.signal_type).version,
     trigger_open_time: stamp, ohlc: { open: ohlc.open, high: ohlc.high, low: ohlc.low, close: ohlc.close },
     ema21, ema55, ema144, parameters: { emaFast: 21, emaMid: 55, emaSlow: 144 } };
+  if (row.signal_type === DAILY_TOUCH_TYPE) {
+    if (row.level !== 144 || dailyTouchDirection(interval, ohlc.low, ohlc.high, ema21, ema55, ema144) !== row.direction) {
+      throw invalidResponse();
+    }
+    return result;
+  }
   if (row.signal_type === EMA55_TOUCH_TYPE) {
     const { stoch_k, previous_dif, previous_dea, macd_dif, macd_dea } = row;
     const level = touchLevel(ohlc.low, ohlc.high, ema55, ema144);
@@ -161,7 +183,8 @@ export function readNotificationSignal(value: unknown): SignalRow | undefined {
 
 export function candleSignalMarker(details: SignalDetails): SignalMarker {
   const { time, high, low, direction } = details;
-  const style = details.momentum ? { color: EMA55_COLOR } : {};
+  const style = details.signalType === DAILY_TOUCH_TYPE ? { color: DAILY_TOUCH_COLOR }
+    : details.momentum ? { color: EMA55_COLOR } : {};
   return direction === "short"
     ? { ...style, time, price: high, position: "above-candle", shape: "triangle-down", details }
     : { ...style, time, price: low, position: "below-candle", shape: "triangle-up", details };
@@ -174,9 +197,9 @@ export function signalRowToMarker(row: SignalRow): SignalMarker {
     ? { k: stoch_k, dif: macd_dif, dea: macd_dea } : undefined;
   if (trigger_open_time !== undefined && ohlc && finiteNumber(ema21) && finiteNumber(ema55) && finiteNumber(ema144)
       && (!touch || momentum)) {
-    return candleSignalMarker({ time: trigger_open_time / 1000, direction: row.direction, ...ohlc, ema21, ema55, ema144, momentum });
+    return candleSignalMarker({ signalType: row.signal_type, time: trigger_open_time / 1000, direction: row.direction, ...ohlc, ema21, ema55, ema144, momentum });
   }
-  const style = touch ? { color: EMA55_COLOR } : {};
+  const style = row.signal_type === DAILY_TOUCH_TYPE ? { color: DAILY_TOUCH_COLOR } : touch ? { color: EMA55_COLOR } : {};
   return { ...style, time: Math.floor(row.trigger_time / 1000), price: row.price };
 }
 

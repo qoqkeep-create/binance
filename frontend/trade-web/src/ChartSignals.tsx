@@ -3,7 +3,7 @@ import { CircleCheck, CircleMinus, Eye, EyeOff, Info, Plus, Triangle, X } from "
 import { getKlines, type Candle } from "./lib/binance";
 import { intervalSeconds, type ChartInterval } from "./lib/analysisIndicators";
 import { detectChartSignals, initialSignalLayers, signalCandleKey, visibleChartSignals, type SignalDisplay, type SignalLayers } from "./lib/chartSignals";
-import { SIGNAL_TYPES, signalRowToMarker, signalsWithinRetentionWindow, type SignalRow } from "./lib/signals";
+import { DAILY_TOUCH_TYPE, SIGNAL_TYPES, signalRowToMarker, signalsWithinRetentionWindow, type SignalRow } from "./lib/signals";
 
 export interface ChartSignalControls {
   layers: SignalLayers;
@@ -44,8 +44,8 @@ export function SignalLayerNotice({ added }: { added: boolean }) {
   </div>;
 }
 
-export function ChartSignalLegend({ layers, onChange, onShowRule }: MainChartSignalControls) {
-  const attached = SIGNAL_TYPES.filter(({ id }) => layers[id] !== "removed");
+export function ChartSignalLegend({ layers, onChange, onShowRule, interval }: MainChartSignalControls & { interval: ChartInterval }) {
+  const attached = SIGNAL_TYPES.filter(({ id }) => layers[id] !== "removed" && (id !== DAILY_TOUCH_TYPE || interval === "1d"));
   if (!attached.length) return null;
   return <div className="chart-signals" role="group" aria-label="主图信号">
     {attached.map(({ id, color, name }) => {

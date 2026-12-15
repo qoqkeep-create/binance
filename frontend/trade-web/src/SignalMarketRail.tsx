@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Archive, Check, ChevronRight, RefreshCw, Star } from "lucide-react";
-import { fetchRecentSignals, filterRecentSignals, recentOrWatchedSignals, signalAge, signalsWithinRetentionWindow, signalIdentity, signalPeriodLabel, SIGNAL_INTERVALS, SIGNAL_INTERVAL_LABEL, SIGNAL_TYPES, type SignalRow } from "./lib/signals";
+import { DAILY_TOUCH_TYPE, fetchRecentSignals, filterRecentSignals, recentOrWatchedSignals, signalAge, signalsWithinRetentionWindow, signalIdentity, signalPeriodLabel, SIGNAL_INTERVALS, SIGNAL_INTERVAL_LABEL, SIGNAL_TYPES, type SignalRow } from "./lib/signals";
 import { SignalChartToggle, SignalLayerButton, type ChartSignalControls } from "./ChartSignals";
 import { mergeSignalRows, signalCandleKey } from "./lib/chartSignals";
 import SignalNotificationButtons, { type SignalNotificationActions } from "./SignalNotificationButtons";
@@ -34,7 +34,9 @@ export default function SignalMarketRail({ notificationActions, active, selected
 }) {
   const [type, setType] = useState(WATCH_TYPE);
   const [starsOnly, setStarsOnly] = useState(false);
-  const [interval, setInterval] = useState("all");
+  const [preferredInterval, setInterval] = useState("all");
+  const interval = type === DAILY_TOUCH_TYPE ? "1d" : preferredInterval;
+  const periods = type === DAILY_TOUCH_TYPE ? ["1d"] : ["all", ...LIST_INTERVALS];
   const [items, setItems] = useState<SignalRow[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -150,8 +152,8 @@ export default function SignalMarketRail({ notificationActions, active, selected
         </div>
       ))}
     </div>
-    <div className="signal-market-periods" role="group" aria-label="信号周期" style={{ gridTemplateColumns: `repeat(${LIST_INTERVALS.length + 1}, 1fr)` }}>
-      {["all", ...LIST_INTERVALS].map((candidate) => <button type="button" key={candidate} className={interval === candidate ? "active" : ""} aria-pressed={interval === candidate} onClick={() => setInterval(candidate)} title={candidate === "3m" || candidate === "5m" ? SIGNAL_INTERVAL_LABEL[candidate] + " · 来自已查看的主图" : SIGNAL_INTERVAL_LABEL[candidate]}>{candidate === "all" ? "全部" : candidate === "1d" ? "1D" : candidate}</button>)}
+    <div className="signal-market-periods" role="group" aria-label="信号周期" style={{ gridTemplateColumns: `repeat(${periods.length}, 1fr)` }}>
+      {periods.map((candidate) => <button type="button" key={candidate} className={interval === candidate ? "active" : ""} aria-pressed={interval === candidate} onClick={() => setInterval(candidate)} title={candidate === "3m" || candidate === "5m" ? SIGNAL_INTERVAL_LABEL[candidate] + " · 来自已查看的主图" : SIGNAL_INTERVAL_LABEL[candidate]}>{candidate === "all" ? "全部" : candidate === "1d" ? "1D" : candidate}</button>)}
     </div>
     {isWatchMode && <div className="signal-market-list-label">
       <span>近 3 天 · 最新在前</span>

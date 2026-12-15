@@ -7,6 +7,7 @@ import type { Candle } from "./binance";
 
 /** Keep the original signal snapshot even when a preview remaps the marker to another timeframe. */
 export interface SignalDetails {
+  signalType?: string;
   time: number;
   direction: "short" | "long";
   open: number;
@@ -121,16 +122,17 @@ export function createSignalMarkerView(config: SignalMarkerViewConfig) {
   const visiblePriceRange = () => {
     let min = Infinity;
     let max = -Infinity;
-    let above = 0;
+    let above = 0, below = 0;
     for (const marker of markers) {
       const bar = visibleBar(marker.time);
       if (!bar) continue;
       const price = markerPrice(marker, bar);
       if (marker.position === "above-candle") above = Math.max(above, 6 + marker.offset + TRIANGLE_HEIGHT);
+      if (marker.position === "below-candle") below = Math.max(below, 6 + marker.offset + TRIANGLE_HEIGHT);
       min = Math.min(min, price);
       max = Math.max(max, price);
     }
-    return Number.isFinite(min) && Number.isFinite(max) ? { min, max, above } : null;
+    return Number.isFinite(min) && Number.isFinite(max) ? { min, max, above, below } : null;
   };
   const renderer: ICustomSeriesPaneRenderer = {
     draw(target, priceConverter) {

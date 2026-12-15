@@ -424,6 +424,8 @@ final class RealtimeClient: ObservableObject {
     @Published private(set) var state: RealtimeConnectionState = .disconnected
     @Published private(set) var latency: RealtimeLatency = .unavailable
     @Published private(set) var isTestingLatency = false
+    @Published private(set) var connectionMessage: String?
+    let networkRestored = PassthroughSubject<Void, Never>()
     private var latencyTracker = RealtimeLatencyTracker()
     private var monitorsLatency = false
     #if DEBUG
@@ -437,7 +439,8 @@ final class RealtimeClient: ObservableObject {
 
     private let baseURL: URL
     private let session: URLSession
-    var refreshAccessToken: (() async throws -> String)?
+    var refreshAccessToken: ((String?) async throws -> String)?
+    private var refreshTask: Task<Void, Never>?
     private let tokenProvider: () -> String?
     private let notificationCenter: NotificationCenter
     private let networkPaths: @Sendable () -> AsyncStream<RealtimeNetworkPath>
@@ -478,6 +481,7 @@ final class RealtimeClient: ObservableObject {
     }
 
     deinit {
+        refreshTask?.cancel()
         pathTask?.cancel()
         connectionWatchdog?.cancel()
         receiveTask?.cancel()
@@ -613,6 +617,7 @@ final class RealtimeClient: ObservableObject {
 
     private func handleNetworkPathChange(available: Bool, signature: String) {
         guard shouldStayConnected, pathSignature != signature else { return }
+        let wasOffline = !networkAvailable
         let hadPath = !pathSignature.isEmpty
         pathSignature = signature
         networkAvailable = available
@@ -631,6 +636,7 @@ final class RealtimeClient: ObservableObject {
         if hadPath {
             reconnectAttempt = 0
             reconnect()
+            if wasOffline { networkRestored.send() }
         } else {
             openConnectionIfNeeded()
         }
@@ -723,15 +729,55 @@ final class RealtimeClient: ObservableObject {
 
     private func openConnectionIfNeeded() {
         // Re-entering the screen must preserve an existing connection and its heartbeat.
-        guard socketTask == nil else { return }
+        guard socketTask == nil, refreshTask == nil else { return }
         guard shouldStayConnected, networkAvailable,
               let token = tokenProvider(),
-              !token.isEmpty,
-              let websocketURL = websocketURL else {
+              !token.isEmpty else {
             state = .disconnected
             return
         }
+        if AccessTokenExpiry.needsRefresh(token), refreshAccessToken != nil {
+            renewForConnection(replacing: token)
+        } else {
+            openSocket(token: token)
+        }
+    }
 
+    private func renewForConnection(replacing token: String?, afterRejection: Bool = false) {
+        guard let refreshAccessToken else { expireSession(); return }
+        let generation = connectionGeneration
+        connectionMessage = "正在续期"
+        state = .connecting
+        refreshTask = Task { [weak self] in
+            do {
+                let fresh = try await refreshAccessToken(token)
+                guard !Task.isCancelled, let self, self.connectionGeneration == generation,
+                      self.shouldStayConnected, self.networkAvailable else { return }
+                self.refreshTask = nil
+                if afterRejection {
+                    self.state = .disconnected
+                    self.scheduleReconnect()
+                } else {
+                    self.openSocket(token: fresh)
+                }
+            } catch {
+                guard !Task.isCancelled, let self, self.connectionGeneration == generation,
+                      self.shouldStayConnected else { return }
+                self.refreshTask = nil
+                if case APIError.unauthorized = error {
+                    self.expireSession()
+                } else {
+                    self.state = .disconnected
+                    self.resetLatency()
+                    self.scheduleReconnect()
+                }
+            }
+        }
+    }
+
+    private func openSocket(token: String) {
+        guard let websocketURL else { state = .disconnected; return }
+        connectionMessage = reconnectAttempt > 0 ? "正在重连" : "正在连接"
         var request = URLRequest(url: websocketURL)
         request.timeoutInterval = 15
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -824,6 +870,7 @@ final class RealtimeClient: ObservableObject {
 
         switch serverMessage.type {
         case "ready":
+            connectionMessage = nil
             state = .connected
             guard socketTask === task else { return }
             reconnectAttempt = 0
@@ -1053,20 +1100,7 @@ final class RealtimeClient: ObservableObject {
         resetLatency()
 
         if closeCode.rawValue == 4_401 {
-            let generation = connectionGeneration
-            Task { [weak self] in
-                guard let self, self.shouldStayConnected, self.connectionGeneration == generation else { return }
-                do {
-                    guard let refreshAccessToken else { self.expireSession(); return }
-                    _ = try await refreshAccessToken()
-                    guard self.shouldStayConnected, self.connectionGeneration == generation else { return }
-                    self.scheduleReconnect()
-                } catch {
-                    guard self.shouldStayConnected, self.connectionGeneration == generation else { return }
-                    if case APIError.unauthorized = error { self.expireSession() }
-                    else { self.scheduleReconnect() }
-                }
-            }
+            renewForConnection(replacing: task.originalRequest?.bearerToken, afterRejection: true)
             return
         }
 
@@ -1082,6 +1116,7 @@ final class RealtimeClient: ObservableObject {
             return
         }
 
+        connectionMessage = "正在重连"
         reconnectAttempt += 1
         let exponent = min(reconnectAttempt - 1, 5)
         let baseDelay = min(pow(2.0, Double(exponent)), 30)
@@ -1103,6 +1138,9 @@ final class RealtimeClient: ObservableObject {
         reason: String
     ) {
         connectionGeneration = UUID()
+        refreshTask?.cancel()
+        refreshTask = nil
+        connectionMessage = shouldStayConnected ? (networkAvailable ? "正在重连" : "网络不可用") : nil
         subscriptionSendTask?.cancel()
         subscriptionSendTask = nil
         receiveTask?.cancel()
