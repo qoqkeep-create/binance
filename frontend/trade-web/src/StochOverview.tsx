@@ -53,7 +53,10 @@ function OverviewReadings({ settings, interval, dailyBars }: OverviewProps) {
       <span data-tone={loading ? "flat" : summary.direction}>{loading ? "正在同步…" : summary.label}</span>
     </div>
     <div className="overview-readings" style={{ gridTemplateColumns: `var(--label-width) repeat(${readings.length}, minmax(0, 1fr))` }}>
-      {current >= 0 && <div aria-hidden="true" className="overview-current" style={{ gridColumn: current + 2 }} />}
+      {current >= 0 && <>
+        <div aria-hidden="true" className="overview-current" style={{ gridColumn: current + 2, gridRow: 1 }} />
+        <div aria-hidden="true" className="overview-current" style={{ gridColumn: current + 2, gridRow: 3 }} />
+      </>}
       <table aria-label="多周期 StochRSI 和 MACD">
         <thead><tr>
           <th scope="col">周期</th>

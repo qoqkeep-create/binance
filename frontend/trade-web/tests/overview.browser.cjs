@@ -170,22 +170,29 @@ async function checkCurrentColumn(panel, interval) {
   const active = table.locator("th[aria-current=true]");
   assert.equal(await active.innerText(), interval);
   assert.equal(await table.locator("thead th").count(), interval === "1d" ? 7 : 6);
-  const fill = panel.locator(".overview-current");
-  const style = await fill.evaluate(el => {
-    const css = getComputedStyle(el);
-    return [css.borderWidth, css.boxShadow, css.pointerEvents, parseFloat(css.borderRadius), css.backgroundColor];
-  });
-  assert.deepEqual(style.slice(0, 3), ["0px", "none", "none"]);
-  assert(style[3] > 0 && style[4] !== "rgba(0, 0, 0, 0)");
-  const box = await fill.boundingBox();
+  const fills = panel.locator(".overview-current");
+  assert.equal(await fills.count(), 2);
   const cells = await active.evaluate(th => [...th.closest("table").rows]
     .map(row => row.cells[th.cellIndex]).filter(Boolean).map(cell => cell.getBoundingClientRect()));
   assert.equal(cells.length, 6);
   const inset = await panel.evaluate(el => el.closest(".kline-studies").clientWidth <= 530 ? 2 : 4);
-  assert(cells.every(cell => Math.abs(cell.x + cell.width / 2 - box.x - box.width / 2) <= 1 &&
-    Math.abs(cell.width - box.width - 2 * inset) < 1 && box.y <= cell.y &&
-    box.y + box.height >= cell.bottom), "one rounded fill covers both indicators on " + interval);
-  assert.equal(box.height, cells.at(-1).bottom - cells[0].top, "fill ends at the first and last rows");
+  const heading = await panel.locator(".macd-heading").boundingBox();
+  for (const [index, group] of [cells.slice(0, 3), cells.slice(3)].entries()) {
+    const fill = fills.nth(index);
+    const style = await fill.evaluate(el => {
+      const css = getComputedStyle(el);
+      return [css.borderWidth, css.boxShadow, css.pointerEvents, parseFloat(css.borderRadius), css.backgroundColor];
+    });
+    assert.deepEqual(style.slice(0, 3), ["0px", "none", "none"]);
+    assert(style[3] === 6 && style[4] !== "rgba(0, 0, 0, 0)");
+    const box = await fill.boundingBox();
+    assert(group.every(cell => Math.abs(cell.x + cell.width / 2 - box.x - box.width / 2) <= 1 &&
+      Math.abs(cell.width - box.width - 2 * inset) < 1), "current period centered on " + interval);
+    assert.equal(box.y, group[0].top);
+    assert.equal(box.y + box.height, group.at(-1).bottom);
+    assert(index === 0 ? box.y + box.height < heading.y : box.y > heading.y + heading.height,
+      "MACD heading, info icon and parameters stay clear of the highlight");
+  }
 }
 
 async function checkManualProfit(page, commands, theme) {

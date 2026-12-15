@@ -1,5 +1,8 @@
 .stoch-overview {
   --label-width: 34px;
+  --reading-height: 18px;
+  --reading-gap: 3px;
+  --macd-heading-height: 29px;
   position: relative;
   flex: none;
   width: var(--chart-card-width);
@@ -33,26 +36,29 @@
 .stoch-overview [data-tone="bull"], .stoch-overview td[data-zone="high"] { color: var(--action-bg); }
 .stoch-overview [data-tone="bear"], .stoch-overview td[data-zone="low"] { color: var(--red); }
 .stoch-overview[data-period="1d"][data-collapsed="false"] { width: clamp(226px, 100% - 192px, 340px); }
-.overview-readings { display: grid; }
+.overview-readings {
+  display: grid;
+  /* Period, %K and %D above the heading. MACD rows can wrap on narrow charts. */
+  grid-template-rows: calc(3 * var(--reading-height) + 4 * var(--reading-gap)) var(--macd-heading-height) auto;
+}
 .overview-current {
-  grid-row: 1;
-  margin: 3px 4px;
+  margin: var(--reading-gap) 4px;
   border-radius: 6px;
   background: rgb(133 179 255 / 16%);
   pointer-events: none;
 }
 [data-chart-theme="light"] .overview-current { background: rgb(65 127 234 / 12%); }
-.overview-readings > table { grid-area: 1 / 1 / 2 / -1; min-width: 0; }
+.overview-readings > table { grid-area: 1 / 1 / -1 / -1; min-width: 0; }
 .overview-readings th[aria-current] { color: var(--text); font-weight: 700; }
 .stoch-overview table {
   width: 100%;
   table-layout: fixed;
-  border-spacing: 0 3px;
+  border-spacing: 0 var(--reading-gap);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
-.stoch-overview th, .stoch-overview td { padding: 0; height: 18px; }
+.stoch-overview th, .stoch-overview td { padding: 0; height: var(--reading-height); }
 .stoch-overview th { font-weight: 500; color: var(--muted); }
 .stoch-overview th:first-child { width: var(--label-width); }
 .stoch-overview td { font-weight: 600; }
@@ -102,7 +108,7 @@
 }
 .kline-stage.is-drawing :is(.stoch-heading, .macd-heading) > button { pointer-events: none; }
 
-.macd-heading { min-height: 29px; border-top: 1px solid var(--line); color: var(--text); }
+.macd-heading { min-height: var(--macd-heading-height); border-top: 1px solid var(--line); color: var(--text); }
 .macd-overview td { font-size: 11px; white-space: nowrap; }
 .macd-overview [data-tone="flat"] { color: var(--muted); }
 .macd-overview [data-tone="secondary"] { color: var(--action-bg); font-weight: 400; }

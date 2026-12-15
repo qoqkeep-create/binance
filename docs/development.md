@@ -6,7 +6,7 @@
 
 后端使用隔离 SQLite、内存缓存、交易所替身和禁止外部网络的测试进程。共享模式运行 `manage.py test positions trading mobile web common --noinput`，1,069 项通过。随后补充持久化回滚和锁内复查用例，按 `take_profit`、`position_list`、`break_even`、`protection`、`strategy` 和 `reconcile_open_orders` 筛选重跑 `positions trading`，106 项通过。覆盖多空、剩余仓位、价格校验、确认超时、撤销部分失败、保留止损、旧数据中重复编号和持仓状态并发变化。系统检查与迁移检查通过，未修改模型。
 
-在 `frontend/trade-web` 执行 `npm test`、`npm run build` 与 `node tests/staticAssets.test.mjs`。用 Chrome 深浅主题分别运行 `tests/overview.browser.cjs` 和 `MANUAL_TP=1` 模式。检查六个周期的高亮范围、圆角和无描边、日线数值、收起展开及切币，分别核对常规和窄窗口的高亮左右留白以及首末行对齐，验证确认前无提交、拒单可重试、成功后止损不变、策略已停及撤单待核对提示。浏览器脚本拦截业务接口和行情，不使用真实账户、委托或资金。
+在 `frontend/trade-web` 执行 `npm test`、`npm run build` 与 `node tests/staticAssets.test.mjs`。用 Chrome 深浅主题分别运行 `tests/overview.browser.cjs` 和 `MANUAL_TP=1` 模式。检查六个周期的高亮范围、圆角和无描边、日线数值、收起展开及切币，在常规和窄窗口核对两段高亮的左右留白与各组首末行对齐，确认 MACD 标题、说明图标和参数整行无底色，验证确认前无提交、拒单可重试、成功后止损不变、策略已停及撤单待核对提示。浏览器脚本拦截业务接口和行情，不使用真实账户、委托或资金。
 
 ## 日线双触（2026-12-15）
 
