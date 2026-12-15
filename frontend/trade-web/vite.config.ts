@@ -1,8 +1,28 @@
+import { gzipSync } from 'node:zlib';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      name: 'gzip-static-assets',
+      apply: 'build',
+      enforce: 'post',
+      generateBundle(_, bundle) {
+        // Keep the original files for clients that don't accept gzip.
+        for (const file of Object.values(bundle)) {
+          if (!/\.(js|css)$/.test(file.fileName)) continue;
+          const source = file.type === 'chunk' ? file.code : file.source;
+          this.emitFile({
+            type: 'asset',
+            fileName: file.fileName + '.gz',
+            source: gzipSync(source, { level: 9 }),
+          });
+        }
+      },
+    },
+  ],
   server: {
     port: 5173,
     host: '0.0.0.0',
