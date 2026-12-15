@@ -3818,6 +3818,34 @@ class TradingApiTests(APITestCase):
         self.assertEqual(delete_resp.status_code, status.HTTP_200_OK)
         self.assertFalse(Strategy.objects.filter(id=strategy_id).exists())
 
+    @patch("trading.services._reconcile_single_order_protection", return_value=0)
+    @patch("trading.services._load_protection_account_snapshot")
+    @patch("trading.services.user_trading_activity_lock")
+    def test_protection_rechecks_manual_take_profit_after_acquiring_lock(self, lock, load_snapshot, reconcile):
+        order = Order.objects.create(
+            user=self.user, binance_order_id="manual-switch", symbol="BTCUSDT", side=0,
+            open_price=Decimal("100"), stop_loss_price=Decimal("90"), stop_loss_amount=Decimal("30"),
+            size=Decimal("1"), leverage=10, status=0, strategy_status=Order.STRATEGY_STATUS_RUNNING,
+            strategy_tp_algo_ids=["tp-old"], binance_stop_market_order_id="sl-live",
+        )
+
+        def finish_switch():
+            Order.objects.filter(pk=order.id).update(
+                strategy_status=Order.STRATEGY_STATUS_CANCELLED, strategy_tp_algo_ids=[],
+                manual_take_profit_algo_id="mtp-new", manual_take_profit_price=Decimal("125"),
+            )
+            return True
+
+        lock.return_value.__enter__.side_effect = finish_switch
+        reconcile_open_orders_protection()
+        load_snapshot.assert_called_once()
+        reconcile.assert_called_once()
+        current = reconcile.call_args.args[0]
+        self.assertEqual(current.strategy_status, Order.STRATEGY_STATUS_CANCELLED)
+        self.assertEqual(current.strategy_tp_algo_ids, [])
+        self.assertEqual(current.manual_take_profit_algo_id, "mtp-new")
+        self.assertEqual(current.binance_stop_market_order_id, "sl-live")
+
     @patch("trading.services._reconcile_single_order_protection", return_value=1)
     @patch("trading.services._load_protection_account_snapshot")
     def test_reconcile_open_orders_continues_after_one_account_snapshot_fails(

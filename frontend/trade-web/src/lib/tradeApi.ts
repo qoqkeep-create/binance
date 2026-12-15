@@ -50,7 +50,7 @@ export interface PositionRow {
   estimated_total_fee: number | string; entry_realized_fee?: number | string | null;
   entry_fee_status?: string; entry_fee_asset?: string;
   position_origin: string; opened_at: string | number | null; created_at?: string | number | null; strategy_status?: number;
-  strategy_name?: string; strategy_config?: PositionStrategyLevel[] | null;
+  strategy_cleanup_pending?: boolean; strategy_name?: string; strategy_config?: PositionStrategyLevel[] | null;
 }
 export interface MarginInfo {
   margin_ratio_percent: number | string; liquidation_reached: boolean;

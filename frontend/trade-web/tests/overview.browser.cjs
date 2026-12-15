@@ -165,6 +165,66 @@ async function checkOptionalPlan(page, commands, theme) {
   console.log("Empty plan market and limit entries, saved plan entry, checklist and final confirmation passed with simulated commands");
 }
 
+async function checkCurrentColumn(panel, interval) {
+  const table = panel.getByRole("table", { name: "多周期 StochRSI 和 MACD" });
+  const active = table.locator("th[aria-current=true]");
+  assert.equal(await active.innerText(), interval);
+  assert.equal(await table.locator("thead th").count(), interval === "1d" ? 7 : 6);
+  const fill = panel.locator(".overview-current");
+  const style = await fill.evaluate(el => {
+    const css = getComputedStyle(el);
+    return [css.borderWidth, css.boxShadow, css.pointerEvents, parseFloat(css.borderRadius), css.backgroundColor];
+  });
+  assert.deepEqual(style.slice(0, 3), ["0px", "none", "none"]);
+  assert(style[3] > 0 && style[4] !== "rgba(0, 0, 0, 0)");
+  const box = await fill.boundingBox();
+  const cells = await active.evaluate(th => [...th.closest("table").rows]
+    .map(row => row.cells[th.cellIndex]).filter(Boolean).map(cell => cell.getBoundingClientRect()));
+  assert.equal(cells.length, 6);
+  assert(cells.every(cell => Math.abs(cell.x + cell.width / 2 - box.x - box.width / 2) <= 1 &&
+    box.width <= cell.width && box.width >= cell.width - 6 && box.y <= cell.y &&
+    box.y + box.height >= cell.bottom), "one rounded fill covers both indicators on " + interval);
+}
+
+async function checkManualProfit(page, commands, theme) {
+  const open = page.getByRole("button", { name: "打开交易抽屉" });
+  if (await open.count()) await open.click();
+  const row = page.locator(".positions-dock-row").first();
+  const set = row.locator(".pd-tp-set");
+  await row.getByText("自动止盈中").waitFor({ timeout: 4000 });
+  assert.equal(await set.innerText(), "手动止盈");
+  await set.click();
+  const dialog = page.getByRole("dialog", { name: "设置止盈" });
+  const submit = dialog.getByRole("button", { name: "确认切换" });
+  assert.match(await dialog.innerText(), /原止损保持不变/);
+  assert(await submit.isDisabled());
+  await dialog.locator("input").fill("210");
+  await dialog.getByRole("button", { name: "只做 Maker" }).click();
+  if (process.env.SHOTS) await dialog.screenshot({ path: process.env.SHOTS + "/manual-tp.png" });
+  assert.deepEqual(commands, []);
+  await submit.click();
+  await dialog.getByText("模拟拒单").waitFor({ timeout: 3000 });
+  assert.equal(await row.getByText("自动止盈中").count(), 1);
+  await submit.click();
+  await dialog.waitFor({ state: "detached", timeout: 3000 });
+  await row.getByText(/210\.0000/).waitFor({timeout: 4000});
+  assert.match(await row.innerText(), /90\.0000/);
+  assert.equal(await row.getByText("自动止盈中").count(), 0);
+  if (theme === "light") {
+    await row.getByText("撤单待核对").click();
+    await page.getByText(/部分原策略止盈单尚未确认撤销/).waitFor();
+    await page.locator(".pg-confirm footer").getByText("关闭").click();
+  } else {
+    assert.equal(await row.getByText("策略已停").count(), 1);
+  }
+  assert.deepEqual(commands, Array(2).fill({ action: "take-profit",
+    payload: { position_id: 1, take_profit_price: "210", order_type: "limit" } }));
+  await set.click();
+  assert.equal(await dialog.getByText("确认切换").count(), 0);
+  assert.equal(await dialog.getByText("取消止盈").count(), 1);
+  console.log(theme, "manual take profit confirms strategy replacement, preserves stop and handles failures");
+}
+
 async function checkPositionEntries(page, positions, theme) {
   const check = async (period) => {
     const nodes = page.locator(".chart-trade-layer [data-position-entry]");
@@ -225,6 +285,11 @@ async function run(browser) {
     open_price: side ? 184 : 190, position_amount: 380, leverage: 5, margin: 76, pnl: 0, pnl_ratio: 0,
     opened_at: new Date(markerTime - bars * 900000 + 419000).toISOString(),
   })) : [];
+  if (process.env.MANUAL_TP) positions.push({
+    id: 1, symbol: "BTCUSDT", side: 0, size: "1", exchange_size: "1", current_price: 190,
+    open_price: 190, position_amount: 190, margin: 38, pnl: 0, pnl_ratio: 0, leverage: 5,
+    strategy_status: 1, strategy_name: "模拟策略", market_stop_price: "90",
+  });
   let manyZones = false;
   let version = 1, settings = { selectedSymbol: symbols[0], theme: process.env.THEME || "dark" };
   page.on("pageerror", error => errors.push(error.message));
@@ -287,6 +352,11 @@ async function run(browser) {
       return reply({ id: "mock-" + commands.length });
     }
     if (path.startsWith("/api/commands/mock-")) {
+      if (process.env.MANUAL_TP && commands.at(-1).action === "take-profit") {
+        if (commands.length === 1) return reply({ status: "FAILED", result: { message: "模拟拒单" } });
+        Object.assign(positions[0], { strategy_status: 2, strategy_cleanup_pending: settings.theme === "light", manual_take_profit_price: "210", manual_take_profit_order_type: "limit" });
+        return reply({ status: "SUCCEEDED", result: { message: "止盈已设置，自动止盈策略已取消，原止损保持不变" } });
+      }
       const data = commands.at(-1).action === "open" ? { position_id: 1 } : {};
       return reply({ status: "SUCCEEDED", result: { data } });
     }
@@ -335,6 +405,11 @@ async function run(browser) {
   const toggle = panel.locator(".overview-toggle");
   await panel.locator(".macd-overview").waitFor();
   await page.locator(".market-row.selected").filter({ hasText: "BTC" }).waitFor();
+  if (process.env.MANUAL_TP) {
+    await checkManualProfit(page, commands, settings.theme);
+    assert.deepEqual(errors, []);
+    return;
+  }
   if (process.env.ENTRY_MARKERS) {
     await checkPositionEntries(page, positions, settings.theme);
     assert.deepEqual(errors, []);
@@ -368,6 +443,7 @@ async function run(browser) {
         parseFloat(style.fontSize) < 12 && row.scrollWidth <= row.clientWidth &&
         icon.offsetWidth === icon.offsetHeight && parseFloat(getComputedStyle(icon).borderRadius) > 0;
     })), "compact frameless titles with square badges at " + width);
+    await checkCurrentColumn(panel, (await page.locator(".timeframe.active").innerText()).toLowerCase());
     const table = await panel.boundingBox();
     const alignedRight = box => Math.abs(pane.x + pane.width - box.x - box.width - 10) < 3;
     assert(alignedRight(table) && Math.abs(table.y - pane.y - 8) < 2 &&
@@ -593,6 +669,7 @@ async function run(browser) {
   assert.equal(await panel.innerText(), "Stochrsi & MACD");
   assert.ok((await panel.boundingBox()).height < 37);
   assert.equal(await panel.locator("table").count(), 0);
+  assert.equal(await panel.locator(".overview-current").count(), 0);
   const switchTo = async (interval) => {
     const received = page.waitForResponse(r => {
       const url = new URL(r.url());
@@ -728,6 +805,10 @@ async function run(browser) {
   for (const [tf, upper] of [["3m","5m"], ["5m","15m"], ["15m","1h"], ["1h","4h"], ["4h","1d"], ["1d","1w"]]) {
     await page.evaluate(() => { window.bands = []; window.zoneTags = []; });
     await switchTo(tf);
+    await checkCurrentColumn(panel, tf);
+    if (tf === "1d") await page.waitForFunction(() => /[0-9]/.test(
+      document.querySelector(".macd-overview td:last-child").textContent), null, { timeout: 3000 });
+    if (process.env.SHOTS) await panel.screenshot({ path: process.env.SHOTS + "/column-" + tf + ".png" });
     await page.waitForFunction(() => document.querySelectorAll(".zone-row small").length === 4, undefined, { timeout: 5000 });
     assert.deepEqual(await zones.locator(".zone-row b").allTextContents(), [tf, upper]);
     assert.deepEqual(await zones.locator(".zone-row small").allTextContents(), ["+2", "+2", "+2", "+2"]);
@@ -777,6 +858,14 @@ async function run(browser) {
       await page.waitForFunction(() => document.querySelectorAll(".zone-row small").length === 4);
     }
   }
+  await page.setViewportSize({ width: 930, height: 850 });
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await checkCurrentColumn(panel, "1d");
+  assert(await panel.evaluate(el => el.scrollWidth <= el.clientWidth), "daily indicators fit a narrow chart");
+  assert(await panel.locator(".macd-values td").evaluateAll(cells => cells.every(cell =>
+    cell.offsetHeight === 18 && cell.scrollWidth <= cell.clientWidth)), "histograms stay on one line");
+  if (process.env.SHOTS) await panel.screenshot({ path: process.env.SHOTS + "/column-narrow.png" });
+  await page.setViewportSize({ width: 1920, height: 850 });
   console.log("All six chart intervals and their next higher periods show three zones per side with separate opacity and counts");
   console.log("Support and resistance bands, viewport history, visibility, details and interval isolation passed");
   await checkSignalConfiguration(page, settings.theme);

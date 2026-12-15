@@ -1,4 +1,5 @@
 .stoch-overview {
+  --label-width: 34px;
   position: relative;
   flex: none;
   width: var(--chart-card-width);
@@ -31,6 +32,18 @@
 :is(.stoch-heading, .macd-heading) > span { margin-left: auto; color: var(--muted); font-weight: 600; }
 .stoch-overview [data-tone="bull"], .stoch-overview td[data-zone="high"] { color: var(--action-bg); }
 .stoch-overview [data-tone="bear"], .stoch-overview td[data-zone="low"] { color: var(--red); }
+.stoch-overview[data-period="1d"][data-collapsed="false"] { width: clamp(226px, 100% - 192px, 340px); }
+.overview-readings { display: grid; }
+.overview-current {
+  grid-row: 1;
+  margin: 2px;
+  border-radius: 9px;
+  background: rgb(133 179 255 / 16%);
+  pointer-events: none;
+}
+[data-chart-theme="light"] .overview-current { background: rgb(65 127 234 / 12%); }
+.overview-readings > table { grid-area: 1 / 1 / 2 / -1; min-width: 0; }
+.overview-readings th[aria-current] { color: var(--text); font-weight: 700; }
 .stoch-overview table {
   width: 100%;
   table-layout: fixed;
@@ -41,7 +54,7 @@
 }
 .stoch-overview th, .stoch-overview td { padding: 0; height: 18px; }
 .stoch-overview th { font-weight: 500; color: var(--muted); }
-.stoch-overview th:first-child { width: 34px; }
+.stoch-overview th:first-child { width: var(--label-width); }
 .stoch-overview td { font-weight: 600; }
 .stoch-overview [role="tooltip"] {
   display: none;
@@ -101,6 +114,17 @@
 @container market-chart (max-width: 480px) {
   .stoch-overview, .stoch-overview table { font-size: 11px; }
   .stoch-overview .macd-overview td { font-size: 10px; }
-  .stoch-overview th:first-child { width: 26px; }
+  .stoch-overview { --label-width: 26px; }
   .stoch-heading > span { white-space: normal; text-align: right; }
+}
+
+@container market-chart (max-width: 530px) {
+  .stoch-overview[data-period="1d"] .macd-overview td { font-size: 10px; }
+}
+@container market-chart (max-width: 468px) {
+  .stoch-overview[data-period="1d"] .macd-overview tr:not(.macd-values) td {
+    text-wrap: balance;
+    white-space: normal;
+  }
+  .stoch-overview[data-period="1d"] .macd-values td { font-size: 9px; letter-spacing: -0.5px; }
 }

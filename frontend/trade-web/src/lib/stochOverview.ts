@@ -4,7 +4,7 @@ import { macd, stochRsi, type MacdPoint, type StochPoint } from "./chartIndicato
 import type { IndicatorSettings } from "./indicatorSettings.js";
 
 export const STOCH_PERIODS = ["3m", "5m", "15m", "1h", "4h"] as const;
-export type StochPeriod = typeof STOCH_PERIODS[number];
+export type StochPeriod = typeof STOCH_PERIODS[number] | "1d";
 export interface StochReading extends StochPoint {
   period: StochPeriod;
   previous?: StochPoint;

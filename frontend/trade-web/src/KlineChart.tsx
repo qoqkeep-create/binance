@@ -1702,7 +1702,9 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
                 chart={chartRef.current} series={candleRef.current} history={status === "ready" ? signalControls.history : undefined}
               />}
             </div>
-            {showStochOverview && <StochOverview ref={overviewRef} settings={settings} />}
+            {showStochOverview && <StochOverview ref={overviewRef} settings={settings} interval={selectedInterval}
+              dailyBars={selectedInterval === "1d" && intervalRef.current === "1d" && candlesSymbolRef.current === symbol
+                && !historicalWindowRef.current ? candlesRef.current : undefined} />}
           </div>
           {chartOverlay}
         </div>

@@ -15,6 +15,7 @@ from api_bindings.context import build_trading_account_identity
 from api_bindings.models import ApiBinding
 from trading.account_cache import position_cache_key
 from trading.locks import user_trading_activity_lock
+from trading.services import cancel_disabled_strategy_take_profit
 from positions.projection import project_position_financials, project_trigger_pnl
 from positions.views import (
     _auto_close_missing_exchange_order,
@@ -1899,15 +1900,158 @@ class PositionApiTests(APITestCase):
         self.assertEqual(self.order.strategy_status, Order.STRATEGY_STATUS_RUNNING)
         self.assertTrue(self.order.strategy_snapshot_id)
 
-    def test_manual_take_profit_rejected_while_strategy_running(self):
-        resp = self.client.post(
+    def _strategy_take_profit_client(self, client, ids=("tp-1", "tp-2")):
+        self.order.binance_stop_order_id = "sl-limit"
+        self.order.binance_stop_market_order_id = "sl-market"
+        self.order.current_stop_price = Decimal("96")
+        self.order.strategy_tp_algo_ids = list(ids)
+        self.order.save()
+        side = "short" if self.order.side else "long"
+        client.get_account_config.return_value = {"data": [{"posMode": "long_short_mode"}]}
+        client.get_positions.return_value = {"data": [{
+            "instId": "BTC-USDT-SWAP", "posSide": side, "pos": "0.6", "markPx": "110",
+            "avgPx": "100", "ctVal": "1", "lever": "10",
+        }]}
+        client.place_take_profit_order.return_value = {"code": "0", "data": [{"algoId": "mtp-new", "sCode": "0"}]}
+        client.get_pending_algo_orders.return_value = {
+            "code": "0", "data": [{"algoId": "mtp-new", "sz": "0.6", "state": "live"}],
+        }
+        client.cancel_algos.side_effect = lambda **kw: {"code": "0", "data": [{"algoId": kw["algo_id"]}]}
+
+    def _post_manual_profit(self, price="120", kind="limit"):
+        return self.client.post(
             "/v1/position/take-profit",
-            {"position_id": self.order.id, "take_profit_price": "120", "order_type": "limit"},
+            {"position_id": self.order.id, "take_profit_price": price, "order_type": kind},
             format="json",
         )
-        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("止盈策略", resp.data["message"])
+
+    def _check_stops(self):
         self.order.refresh_from_db()
+        self.assertEqual(self.order.binance_stop_order_id, "sl-limit")
+        self.assertEqual(self.order.binance_stop_market_order_id, "sl-market")
+        self.assertEqual(self.order.current_stop_price, Decimal("96"))
+        self.assertEqual(self.order.stop_loss_price, Decimal("90"))
+
+    @patch("positions.views.get_user_binance_credentials", return_value=object())
+    @patch("positions.views.BinanceFuturesClient")
+    def test_manual_take_profit_replaces_strategy_after_visibility_and_keeps_stops(self, client_cls, _creds):
+        client = client_cls.return_value
+        # A legacy full-size strategy order may also have been projected as manual.
+        self.order.manual_take_profit_algo_id = "tp-2"
+        self._strategy_take_profit_client(client, ("tp-1", "tp-2", "tp-2", "sl-market", "sl-limit"))
+        resp = self._post_manual_profit()
+        self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.data)
+        self.assertTrue(resp.data["data"]["strategy_cancelled"])
+        self.assertEqual(client.place_take_profit_order.call_args.kwargs["size"], "0.6")
+        self.assertEqual(client.place_take_profit_order.call_args.kwargs["order_type"], "limit")
+        methods = [c[0] for c in client.mock_calls]
+        self.assertLess(methods.index("get_pending_algo_orders"), methods.index("cancel_algos"))
+        self.assertEqual([c.kwargs["algo_id"] for c in client.cancel_algos.call_args_list], ["tp-1", "tp-2"])
+        self._check_stops()
+        self.assertEqual(self.order.strategy_status, Order.STRATEGY_STATUS_CANCELLED)
+        self.assertEqual(self.order.strategy_tp_algo_ids, [])
+        self.assertEqual(self.order.manual_take_profit_algo_id, "mtp-new")
+        self.assertEqual(self.order.manual_take_profit_price, Decimal("120"))
+        self.assertTrue(OrderStrategyLog.objects.filter(
+            order=self.order, snapshot=self.snapshot, behavior_desc__contains="手动设置止盈",
+        ).exists())
+        resp = self.client.delete("/v1/position/take-profit", {"position_id": self.order.id}, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self._check_stops()
+        self.assertEqual(self.order.strategy_status, Order.STRATEGY_STATUS_CANCELLED)
+        self.assertEqual(client.cancel_algos.call_args.kwargs["algo_id"], "mtp-new")
+
+    @patch("common.binance.time.sleep")
+    @patch("positions.views.get_user_binance_credentials", return_value=object())
+    @patch("positions.views.BinanceFuturesClient")
+    def test_manual_take_profit_keeps_strategy_on_rejection_or_visibility_timeout(self, client_cls, _creds, _sleep):
+        client = client_cls.return_value
+        self._strategy_take_profit_client(client)
+        self.assertEqual(self._post_manual_profit("100").status_code, status.HTTP_400_BAD_REQUEST)
+        client.place_take_profit_order.assert_not_called()
+        client.place_take_profit_order.side_effect = BinanceApiError("模拟拒单")
+        self.assertEqual(self._post_manual_profit().status_code, status.HTTP_400_BAD_REQUEST)
+        client.cancel_algos.assert_not_called()
+        client.place_take_profit_order.side_effect = None
+        client.get_pending_algo_orders.return_value = {"code": "0", "data": []}
+        resp = self._post_manual_profit()
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("已保留", resp.data["message"])
+        client.cancel_algos.assert_called_once_with(algo_id="mtp-new", inst_id="BTC-USDT-SWAP")
+        self._check_stops()
+        self.assertEqual(self.order.strategy_status, Order.STRATEGY_STATUS_RUNNING)
+        self.assertEqual(self.order.strategy_tp_algo_ids, ["tp-1", "tp-2"])
+        self.assertFalse(self.order.manual_take_profit_algo_id)
+
+    @patch("positions.views.get_user_binance_credentials", return_value=object())
+    @patch("positions.views.BinanceFuturesClient")
+    def test_manual_take_profit_persistence_failure_rolls_back_only_new_order(self, client_cls, _creds):
+        client = client_cls.return_value
+        self._strategy_take_profit_client(client)
+        with patch.object(Order, "save", side_effect=RuntimeError("simulated write failure")):
+            resp = self._post_manual_profit()
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        client.cancel_algos.assert_called_once_with(algo_id="mtp-new", inst_id="BTC-USDT-SWAP")
+        self._check_stops()
+        self.assertEqual(self.order.strategy_status, Order.STRATEGY_STATUS_RUNNING)
+        self.assertEqual(self.order.strategy_tp_algo_ids, ["tp-1", "tp-2"])
+        self.assertFalse(self.order.manual_take_profit_algo_id)
+        self.assertFalse(OrderStrategyLog.objects.filter(order=self.order).exists())
+
+    @patch("positions.views.get_user_binance_credentials", return_value=object())
+    @patch("positions.views.BinanceFuturesClient")
+    def test_short_manual_take_profit_requires_visibility_even_without_strategy_orders(self, client_cls, _creds):
+        client = client_cls.return_value
+        self.order.side = 1
+        self._strategy_take_profit_client(client, ())
+        resp = self._post_manual_profit("95", "market")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.data)
+        self.assertEqual(client.place_take_profit_order.call_args.kwargs["side"], "buy")
+        self.assertTrue(client.get_pending_algo_orders.called)
+        client.cancel_algos.assert_not_called()
+        self._check_stops()
+        self.assertEqual(self.order.strategy_status, Order.STRATEGY_STATUS_CANCELLED)
+        self.assertEqual(self.order.manual_take_profit_order_type, "market")
+
+    @patch("positions.views.get_user_binance_credentials", return_value=object())
+    @patch("positions.views.BinanceFuturesClient")
+    def test_unconfirmed_strategy_cleanup_tracks_only_residual_and_keeps_new_take_profit(self, client_cls, _creds):
+        client = client_cls.return_value
+        self._strategy_take_profit_client(client)
+        with patch("common.binance.BinanceAlgoClient.cancel_algo_confirmed",
+                   side_effect=["tp-1", BinanceApiError("模拟撤单结果未知")]):
+            resp = self._post_manual_profit()
+        self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.data)
+        self.assertIn("待核对", resp.data["message"])
+        self._check_stops()
+        self.assertEqual(self.order.strategy_status, Order.STRATEGY_STATUS_CANCELLED)
+        self.assertEqual(self.order.strategy_tp_algo_ids, ["tp-2"])
+        self.assertEqual(self.order.manual_take_profit_algo_id, "mtp-new")
+        row = self.client.get("/v1/position/list").data["data"][0]
+        self.assertTrue(row["strategy_cleanup_pending"])
+        cancel_disabled_strategy_take_profit(self.order, client)
+        self._check_stops()
+        client.cancel_algos.assert_called_once_with(algo_id="tp-2", inst_id="BTC-USDT-SWAP")
+        self.assertEqual(self.order.strategy_tp_algo_ids, [])
+        self.assertEqual(self.order.manual_take_profit_algo_id, "mtp-new")
+
+    @patch("positions.views.get_user_binance_credentials", return_value=object())
+    @patch("positions.views.BinanceFuturesClient")
+    def test_full_size_strategy_take_profit_is_not_a_manual_order(self, client_cls, _creds):
+        client = client_cls.return_value
+        self.order.manual_take_profit_algo_id = "tp-2"
+        self.order.manual_take_profit_price = Decimal("125")
+        self._strategy_take_profit_client(client)
+        client.get_pending_algo_orders.return_value = {"code": "0", "data": [{
+            "algoId": "tp-2", "instId": "BTC-USDT-SWAP", "sz": "0.6", "tpTriggerPx": "125",
+            "side": "sell", "posSide": "long", "state": "live", "algoType": "TAKE_PROFIT",
+        }]}
+        row = self.client.get("/v1/position/list").data["data"][0]
+        self.assertFalse(row["manual_take_profit_set"])
+        self.assertFalse(row["manual_take_profit_price"])
+        self.client.delete("/v1/position/take-profit", {"position_id": self.order.id}, format="json")
+        client.cancel_algos.assert_not_called()
+        self._check_stops()
         self.assertEqual(self.order.strategy_status, Order.STRATEGY_STATUS_RUNNING)
 
     @patch("positions.views._move_stop_loss", return_value=True)
@@ -1931,12 +2075,11 @@ class PositionApiTests(APITestCase):
         self.order.refresh_from_db()
         self.assertEqual(self.order.strategy_status, Order.STRATEGY_STATUS_RUNNING)
 
-    @patch("positions.views._cancel_running_strategy_on_manual_take_profit", return_value=True)
     @patch("positions.views.BinanceAlgoClient.create_take_profit", return_value="bet-001")
     @patch("positions.views.get_user_binance_credentials")
     @patch("positions.views.BinanceFuturesClient")
     def test_break_even_loss_cancels_running_strategy_and_places_tp(
-        self, mock_client_cls, mock_creds, mock_create_tp, mock_cancel_strategy
+        self, mock_client_cls, mock_creds, mock_create_tp
     ):
         mock_creds.return_value = {"api_key": "k", "secret_key": "s", "passphrase": ""}
         client = mock_client_cls.return_value
@@ -1954,7 +2097,9 @@ class PositionApiTests(APITestCase):
         self.assertTrue(resp.data["data"]["strategy_cancelled"])
         self.assertIn("自动止盈策略已取消", resp.data["message"])
         mock_create_tp.assert_called_once()
-        mock_cancel_strategy.assert_called_once()
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.strategy_status, Order.STRATEGY_STATUS_CANCELLED)
+        self.assertEqual(self.order.manual_take_profit_algo_id, "bet-001")
 
     @patch("positions.views.get_user_binance_credentials")
     @patch("positions.views.BinanceFuturesClient")

@@ -46,6 +46,7 @@ from common.response import fail, ok
 from common.request import request_data_mapping
 from positions.cleanup import (
     best_effort_cleanup_closed_order_exchange_artifacts,
+    build_managed_algo_client_id,
     cleanup_closed_order_exchange_artifacts,
     persist_closed_order_cleanup_result,
 )
@@ -70,6 +71,7 @@ from positions.projection import project_position_financials, project_trigger_pn
 from trading.models import Strategy
 from trading.account_cache import invalidate_position_caches, position_cache_key
 from trading.services import (
+    cancel_disabled_strategy_take_profit,
     setup_strategy_take_profit_orders,
     _find_position_row,
     _load_pos_mode,
@@ -423,15 +425,28 @@ def _validate_take_profit_price(order: Order, target_price: Decimal, reference_p
         raise BinanceApiError("空单止盈价必须低于参考价")
 
 
+def _strategy_cleanup_pending(order: Order) -> bool:
+    return order.strategy_status == Order.STRATEGY_STATUS_CANCELLED and bool(order.strategy_tp_algo_ids)
+
+
+def _manual_take_profit_id(order: Order) -> str:
+    # A full-size strategy level used to be projected as manual on position reads.
+    algo_id = str(order.manual_take_profit_algo_id or "").strip()
+    if algo_id in {order.binance_stop_order_id, order.binance_stop_market_order_id}:
+        return ""
+    if any(algo_id == str(item).strip() for item in order.strategy_tp_algo_ids or []):
+        return ""
+    return algo_id
+
+
 def _matching_take_profit_algo(order: Order, rows: list[dict[str, Any]], pos_mode: str) -> Optional[dict[str, Any]]:
     inst_id = to_inst_id(order.symbol)
     close_side = "sell" if order.side == 0 else "buy"
     expected_pos_side = "long" if order.side == 0 else "short"
     current_size = abs(order.exchange_size or order.size or Decimal("0"))
-    stored_ids = {str(item) for item in (order.strategy_tp_algo_ids or []) if item}
-    manual_algo_id = str(order.manual_take_profit_algo_id or "").strip()
-    if manual_algo_id:
-        stored_ids.add(manual_algo_id)
+    strategy_ids = {str(item).strip() for item in (order.strategy_tp_algo_ids or []) if item}
+    strategy_prefix = build_managed_algo_client_id(order, "tp")
+    manual_algo_id = _manual_take_profit_id(order)
 
     candidates: list[dict[str, Any]] = []
     for row in rows:
@@ -451,7 +466,10 @@ def _matching_take_profit_algo(order: Order, rows: list[dict[str, Any]], pos_mod
             algo_size = abs(_to_decimal((row or {}).get("sz") or "0"))
             if algo_size > 0 and abs(algo_size - current_size) > POSITION_SIZE_TOLERANCE:
                 continue
-        if algo_id and algo_id in stored_ids:
+        client_id = str(row.get("clientAlgoId") or row.get("algoClientOrderId") or "")
+        if algo_id in strategy_ids or client_id.startswith(strategy_prefix):
+            continue
+        if algo_id and algo_id == manual_algo_id:
             return row
         candidates.append(row)
 
@@ -2491,9 +2509,9 @@ def _serialize_open_position(
         trigger_price=stop_price,
         position_scale=position_scale_for_stop,
     )
-    manual_tp_price = order.manual_take_profit_price
-    manual_tp_order_type = order.manual_take_profit_order_type or ""
-    manual_tp_algo_id = str(order.manual_take_profit_algo_id or "").strip()
+    manual_tp_algo_id = _manual_take_profit_id(order)
+    manual_tp_price = order.manual_take_profit_price if manual_tp_algo_id else None
+    manual_tp_order_type = order.manual_take_profit_order_type if manual_tp_algo_id else ""
     matched_tp = _matching_take_profit_algo(order, open_algo_rows, pos_mode)
     if matched_tp:
         next_algo_id = str(matched_tp.get("algoId") or "").strip()
@@ -2605,6 +2623,7 @@ def _serialize_open_position(
         "entry_fee_error": order.entry_fee_error,
         "leverage": str(financials.leverage),
         "strategy_status": order.strategy_status,
+        "strategy_cleanup_pending": _strategy_cleanup_pending(order),
         "can_bind_strategy": _can_bind_strategy(order, pos),
         "strategy_snapshot_id": order.strategy_snapshot_id,
         "strategy_name": snapshot.strategy_name if snapshot else "",
@@ -3122,43 +3141,69 @@ class PositionMakerCloseView(PositionCloseView):
     maker_only = True
 
 
-def _cancel_running_strategy_on_manual_take_profit(order: Order, client, user) -> bool:
-    """手动止盈覆盖自动止盈：撤销运行中策略的止盈挂单并冻结策略，已设止损保持不动。
-
-    返回是否实际取消了运行中的策略。
-    """
-    if order.strategy_status != Order.STRATEGY_STATUS_RUNNING:
-        return False
+def _set_manual_take_profit(
+    order: Order, client: BinanceFuturesClient, *, pos_side: Optional[str], size: Decimal,
+    price: Decimal, order_type: str, break_even: bool = False,
+) -> tuple[str, bool]:
+    """Confirm the replacement before retiring the previous take-profit owner."""
     inst_id = to_inst_id(order.symbol)
     algo_client = BinanceAlgoClient(client, log=logger)
-    tp_algo_ids = order.strategy_tp_algo_ids or []
-    if isinstance(tp_algo_ids, list):
-        for algo_id in tp_algo_ids:
-            if not algo_id:
-                continue
-            algo_client.cancel_algo_confirmed(
-                str(algo_id),
-                inst_id,
-                action="cancel_strategy_take_profit_by_manual_tp",
-            )
-    order.strategy_status = Order.STRATEGY_STATUS_CANCELLED
-    order.strategy_tp_algo_ids = []
-    order.save(update_fields=["strategy_status", "strategy_tp_algo_ids"])
-    snapshot = None
-    if order.strategy_snapshot_id:
-        snapshot = OrderStrategySnapshot.objects.filter(
-            id=order.strategy_snapshot_id,
-            order_id=order.id,
-            user=user,
-        ).first()
-    if snapshot:
-        OrderStrategyLog.objects.create(
-            order=order,
-            snapshot=snapshot,
-            behavior_desc="用户手动设置止盈，自动止盈策略已取消，止损保持当前设置",
-            result=OrderStrategyLog.RESULT_SUCCESS,
-        )
-    return True
+    existing_id = _manual_take_profit_id(order)
+    running = order.strategy_status == Order.STRATEGY_STATUS_RUNNING
+    require_visible = running or bool(existing_id or order.strategy_tp_algo_ids)
+    action = "break_even_take_profit" if break_even else "manual_take_profit"
+    algo_id = algo_client.create_take_profit(
+        inst_id=inst_id,
+        side="sell" if order.side == 0 else "buy",
+        size=format(size, "f"),
+        trigger_price=format(price, "f"),
+        pos_side=pos_side,
+        order_type=order_type,
+        client_algo_id=_take_profit_client_id(order, "bet" if break_even else "mtp", order_type, price, size),
+        visibility_mode=ALGO_VISIBILITY_REQUIRE_VISIBLE if require_visible else ALGO_VISIBILITY_ALLOW_DELAYED,
+        action=action,
+    )
+    try:
+        if existing_id and existing_id != algo_id:
+            algo_client.cancel_algo_confirmed(existing_id, inst_id, action=f"replace_{action}")
+        # Commit both changes together. Keep the old IDs until cancellation is
+        # confirmed, so reconciliation can finish even after a process restart.
+        with transaction.atomic():
+            order.manual_take_profit_algo_id = algo_id
+            order.manual_take_profit_price = price
+            order.manual_take_profit_order_type = order_type
+            fields = ["manual_take_profit_algo_id", "manual_take_profit_price", "manual_take_profit_order_type"]
+            if running:
+                order.strategy_status = Order.STRATEGY_STATUS_CANCELLED
+                fields.append("strategy_status")
+                snapshot = OrderStrategySnapshot.objects.filter(
+                    id=order.strategy_snapshot_id, order=order, user_id=order.user_id,
+                ).first()
+                if snapshot:
+                    OrderStrategyLog.objects.create(
+                        order=order, snapshot=snapshot, result=OrderStrategyLog.RESULT_SUCCESS,
+                        behavior_desc="用户手动设置止盈，自动止盈策略已取消，止损保持当前设置",
+                    )
+            order.save(update_fields=fields)
+    except Exception:
+        if algo_id != existing_id:
+            try:
+                algo_client.cancel_algo_confirmed(algo_id, inst_id, action=f"rollback_{action}")
+            except Exception as rollback_exc:  # noqa: BLE001
+                logger.error("take profit rollback failed order=%s algo=%s err=%s",
+                             order.id, algo_id, safe_error_summary(rollback_exc))
+        raise
+
+    cancel_disabled_strategy_take_profit(order, client)
+    return algo_id, running
+
+
+def _take_profit_message(message: str, order: Order, strategy_cancelled: bool) -> str:
+    if strategy_cancelled:
+        message += "，自动止盈策略已取消，原止损保持不变"
+    if _strategy_cleanup_pending(order):
+        message += "。部分原策略止盈单撤销待核对，仍可能成交"
+    return message
 
 
 class BreakEvenStopView(APIView):
@@ -3227,68 +3272,10 @@ class BreakEvenStopView(APIView):
                 if mode == "with_fee" and total_fee > 0:
                     fee_price_delta = total_fee / position_scale
                     target_tp = avg_price + fee_price_delta if order.side == 0 else avg_price - fee_price_delta
-                algo_client = BinanceAlgoClient(client, log=logger)
-                existing_algo_id = str(order.manual_take_profit_algo_id or "").strip()
-                pos_side = _resolve_pos_side_from_mode(order.side, pos_mode)
-                close_side = "sell" if order.side == 0 else "buy"
-                has_existing_take_profit = bool(existing_algo_id or (order.strategy_tp_algo_ids or []))
-                algo_id = algo_client.create_take_profit(
-                    inst_id=inst_id,
-                    side=close_side,
-                    size=format(pos, "f"),
-                    trigger_price=format(target_tp, "f"),
-                    pos_side=pos_side,
-                    order_type="market",
-                    client_algo_id=_take_profit_client_id(
-                        order,
-                        "bet",
-                        "market",
-                        target_tp,
-                        pos,
-                    ),
-                    visibility_mode=(
-                        ALGO_VISIBILITY_REQUIRE_VISIBLE
-                        if has_existing_take_profit
-                        else ALGO_VISIBILITY_ALLOW_DELAYED
-                    ),
-                    action="break_even_take_profit",
+                _, strategy_cancelled = _set_manual_take_profit(
+                    order, client, pos_side=_resolve_pos_side_from_mode(order.side, pos_mode),
+                    size=pos, price=target_tp, order_type="market", break_even=True,
                 )
-                try:
-                    strategy_cancelled = _cancel_running_strategy_on_manual_take_profit(
-                        order,
-                        client,
-                        request.user,
-                    )
-                    if existing_algo_id and existing_algo_id != algo_id:
-                        algo_client.cancel_algo_confirmed(
-                            existing_algo_id,
-                            inst_id,
-                            action="replace_break_even_take_profit",
-                        )
-                except Exception:
-                    try:
-                        algo_client.cancel_algo_confirmed(
-                            algo_id,
-                            inst_id,
-                            action="rollback_break_even_take_profit",
-                        )
-                    except Exception as rollback_exc:  # noqa: BLE001
-                        logger.error(
-                            "break even take profit rollback failed user=%s order=%s algo=%s err=%s",
-                            getattr(request.user, "id", None),
-                            position_id,
-                            algo_id,
-                            safe_error_summary(rollback_exc),
-                        )
-                    raise
-                order.manual_take_profit_algo_id = algo_id
-                order.manual_take_profit_price = target_tp
-                order.manual_take_profit_order_type = "market"
-                order.save(update_fields=[
-                    "manual_take_profit_algo_id",
-                    "manual_take_profit_price",
-                    "manual_take_profit_order_type",
-                ])
                 record_operation(
                     order, action="break_even", actor="user", status="success",
                     message=f"保本止盈挂单已受理：触发价 {target_tp:f}",
@@ -3296,7 +3283,7 @@ class BreakEvenStopView(APIView):
                 # 手动保本止盈同样覆盖自动止盈策略，止损保持不动
                 _invalidate_position_list_cache(request.user, order.api_key_fingerprint or "", trading_mode=order.trading_mode)
                 return ok(
-                    message="保本止盈已挂单" + ("，自动止盈策略已取消" if strategy_cancelled else ""),
+                    message=_take_profit_message("保本止盈已挂单", order, strategy_cancelled),
                     data={
                         "type": "take_profit",
                         "take_profit_price": format(target_tp, "f"),
@@ -3394,8 +3381,6 @@ class ManualTakeProfitView(APIView):
         order = _scoped_order_queryset(request.user, trading_mode=request_trading_mode(request), status=0).filter(id=position_id).first()
         if not order:
             return fail("订单不存在或已平仓")
-        if order.strategy_status == Order.STRATEGY_STATUS_RUNNING and order.strategy_snapshot_id:
-            return fail("已绑定止盈策略，不可切换手动止盈；止盈策略不可手动取消")
 
         credentials = get_user_binance_credentials(request.user, trading_mode=request_trading_mode(request))
         if not credentials:
@@ -3403,7 +3388,6 @@ class ManualTakeProfitView(APIView):
 
         try:
             client = BinanceFuturesClient(credentials)
-            inst_id = to_inst_id(order.symbol)
             positions = _load_positions_with_retry(client)
             pos_mode = _load_pos_mode(client)
             pos_side = _resolve_pos_side_from_mode(order.side, pos_mode)
@@ -3416,68 +3400,22 @@ class ManualTakeProfitView(APIView):
             reference_price = _to_decimal(pos_row.get("markPx") or pos_row.get("last") or order.open_price)
             _validate_take_profit_price(order, target_price, reference_price)
 
-            algo_client = BinanceAlgoClient(client, log=logger)
-            existing_algo_id = str(order.manual_take_profit_algo_id or "").strip()
-            has_existing_take_profit = bool(existing_algo_id or (order.strategy_tp_algo_ids or []))
-            close_side = "sell" if order.side == 0 else "buy"
-            algo_id = algo_client.create_take_profit(
-                inst_id=inst_id,
-                side=close_side,
-                size=format(current_size, "f"),
-                trigger_price=format(target_price, "f"),
-                pos_side=pos_side,
-                order_type=order_type,
-                client_algo_id=_take_profit_client_id(
-                    order,
-                    "mtp",
-                    order_type,
-                    target_price,
-                    current_size,
-                ),
-                visibility_mode=(
-                    ALGO_VISIBILITY_REQUIRE_VISIBLE
-                    if has_existing_take_profit
-                    else ALGO_VISIBILITY_ALLOW_DELAYED
-                ),
-                action="manual_take_profit",
+            algo_id, strategy_cancelled = _set_manual_take_profit(
+                order, client, pos_side=pos_side, size=current_size, price=target_price, order_type=order_type,
             )
-            try:
-                strategy_cancelled = _cancel_running_strategy_on_manual_take_profit(
-                    order,
-                    client,
-                    request.user,
-                )
-                if existing_algo_id and existing_algo_id != algo_id:
-                    algo_client.cancel_algo_confirmed(
-                        existing_algo_id,
-                        inst_id,
-                        action="replace_manual_take_profit",
-                    )
-            except Exception:
-                try:
-                    algo_client.cancel_algo_confirmed(
-                        algo_id,
-                        inst_id,
-                        action="rollback_manual_take_profit",
-                    )
-                except Exception as rollback_exc:  # noqa: BLE001
-                    logger.error(
-                        "manual take profit rollback failed user=%s order=%s algo=%s err=%s",
-                        getattr(request.user, "id", None),
-                        position_id,
-                        algo_id,
-                        safe_error_summary(rollback_exc),
-                    )
-                raise
         except BinanceApiError as exc:
             if exc.code == "ALGO_VISIBILITY_TIMEOUT" and (
-                order.manual_take_profit_algo_id or order.strategy_tp_algo_ids
+                order.strategy_status == Order.STRATEGY_STATUS_RUNNING
+                or order.manual_take_profit_algo_id or order.strategy_tp_algo_ids
             ):
                 record_operation(
                     order, action="manual_take_profit", actor="user", status="pending",
                     message="新止盈单状态待核对，原有止盈保护已保留",
                 )
-                previous_price = format(order.manual_take_profit_price, "f") if order.manual_take_profit_price else ""
+                previous_price = (
+                    format(order.manual_take_profit_price, "f")
+                    if _manual_take_profit_id(order) and order.manual_take_profit_price else ""
+                )
                 return fail(
                     f"新止盈单确认超时，原止盈价 {previous_price} 已保留，请稍后重试"
                     if previous_price
@@ -3504,22 +3442,17 @@ class ManualTakeProfitView(APIView):
             )
             return fail("设置止盈失败，请稍后重试")
 
-        order.manual_take_profit_algo_id = algo_id
-        order.manual_take_profit_price = target_price
-        order.manual_take_profit_order_type = order_type
-        order.save(update_fields=[
-            "manual_take_profit_algo_id",
-            "manual_take_profit_price",
-            "manual_take_profit_order_type",
-        ])
         record_operation(
-            order, action="manual_take_profit", actor="user", status="success",
-            message=f"手动{'市价' if order_type == 'market' else '限价'}止盈挂单已受理：触发价 {target_price:f}",
+            order, action="manual_take_profit", actor="user",
+            status="pending" if _strategy_cleanup_pending(order) else "success",
+            message=_take_profit_message(
+                f"手动{'市价' if order_type == 'market' else '限价'}止盈挂单已受理，触发价 {target_price:f}",
+                order, strategy_cancelled,
+            ),
         )
-        # 手动止盈覆盖自动止盈策略：撤销策略挂单并冻结策略，已设止损不动
         _invalidate_position_list_cache(request.user, order.api_key_fingerprint or "", trading_mode=order.trading_mode)
         return ok(
-            message="止盈已设置" + ("，自动止盈策略已取消" if strategy_cancelled else ""),
+            message=_take_profit_message("止盈已设置", order, strategy_cancelled),
             data={
                 "algo_id": algo_id,
                 "take_profit_price": format(target_price, "f"),
@@ -3540,7 +3473,7 @@ class ManualTakeProfitView(APIView):
         if not order:
             return fail("订单不存在或已平仓")
 
-        algo_id = str(order.manual_take_profit_algo_id or "").strip()
+        algo_id = _manual_take_profit_id(order)
         if algo_id:
             credentials = get_user_binance_credentials(request.user, trading_mode=request_trading_mode(request))
             if not credentials:

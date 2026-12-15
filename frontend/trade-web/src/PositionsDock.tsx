@@ -33,7 +33,7 @@ const takeProfitPnl = (row: PositionRow, price: number) => {
 };
 const takeProfitCellText = (row: PositionRow) => {
   const price = nullableNumber(row.manual_take_profit_price);
-  if (price === null || price <= 0) return "未设置";
+  if (price === null || price <= 0) return row.strategy_status === 1 ? "手动止盈" : "未设置";
   const pnl = takeProfitPnl(row, price);
   return pnl === null ? fmt(price, 4) : `${fmt(price, 4)}（${signedPnl(pnl)} U）`;
 };
@@ -447,9 +447,10 @@ export function PositionsDock({ active, tradeRevision, rows, prices, open, onTog
     setTpInitialPrice(null);
     onManualTpEditClose?.();
   };
-  if (!rendered) {
-    return tpPriceRow ? <TpPriceDialog row={tpPriceRow} initialPrice={tpInitialPrice} markPrice={prices[tpPriceRow.symbol] ?? num(tpPriceRow.current_price)} onClose={closeTpPrice} onDone={() => { closeTpPrice(); onChanged(); }} /> : null;
-  }
+  const tpDialog = tpPriceRow && <TpPriceDialog row={tpPriceRow} initialPrice={tpInitialPrice}
+    markPrice={prices[tpPriceRow.symbol] ?? num(tpPriceRow.current_price)} onClose={closeTpPrice}
+    onDone={(message) => { closeTpPrice(); onChanged(); setNotice(message); }} />;
+  if (!rendered) return tpDialog;
   const dockCollapsed = !open || !expanded;
   const profitRows = rows.filter((row) => positionPnl(row, prices) > 0);
   const lossRows = rows.filter((row) => positionPnl(row, prices) < 0);
@@ -509,7 +510,11 @@ export function PositionsDock({ active, tradeRevision, rows, prices, open, onTog
             <span>{row.market_stop_price ? fmt(row.market_stop_price, 4) : "未设置"}</span><span><button type="button" className={`pd-tp-set${row.manual_take_profit_price ? " is-set" : ""}`} onClick={(event) => { event.stopPropagation(); setTpInitialPrice(null); setTpPriceRow(row); }}>{takeProfitCellText(row)}</button></span>
             <span><button type="button" className={`pd-be-set${isBreakEvenSet(row) ? " is-set" : ""}`} disabled={closing} onClick={(event) => { event.stopPropagation(); setBeRow(row); }}>{isBreakEvenSet(row) ? "已设置保本" : "一键保本"}</button></span>
             <span className="pd-actions">
-              <button type="button" className={`pg-tp-btn ${row.strategy_status === 1 ? "is-running" : ""}`} onClick={(event) => { event.stopPropagation(); setTpRow(row); }}>{row.strategy_status === 1 ? "自动止盈中" : "自动止盈"}</button>
+              <button type="button" className={`pg-tp-btn ${row.strategy_status === 1 ? "is-running" : ""}`}
+                onClick={(event) => { event.stopPropagation(); setTpRow(row); }}>
+                {row.strategy_cleanup_pending ? "撤单待核对" : row.strategy_status === 1 ? "自动止盈中"
+                  : row.strategy_status === 2 ? "策略已停" : "自动止盈"}
+              </button>
               <button type="button" className="pg-close-btn" disabled={closing} onClick={(event) => { event.stopPropagation(); skipCloseConfirmation ? void closePosition(row) : setConfirmRow(row); }}>立即平仓</button>
               <button type="button" className="pg-close-btn pd-maker-close" data-active={!!row.maker_close_price}
                 disabled={closing || makerSubmitting !== null || !!row.maker_close_price}
@@ -578,13 +583,21 @@ export function PositionsDock({ active, tradeRevision, rows, prices, open, onTog
     </div></div>}
     {confirmRow && <div className="pg-confirm-backdrop"><div className="pg-confirm" role="dialog" aria-modal="true"><header><strong>确认平仓</strong><button type="button" aria-label="关闭" onClick={() => setConfirmRow(null)}><X size={15} /></button></header><p>{confirmRow.maker_close_price || makerSubmitting === confirmRow.id ? "将先撤销该仓位的 Maker 平仓挂单，再" : "将"}以市价平掉 {confirmRow.symbol.replace(/USDT$/, "")}/USDT 剩余持仓，实际成交以交易所为准。确认继续？</p><footer><button type="button" onClick={() => setConfirmRow(null)}>取消</button><button type="button" className="is-danger" disabled={closing} onClick={() => void closePosition(confirmRow)}>{closing ? "平仓中…" : "确认平仓"}</button></footer></div></div>}
     {batchConfirm && <div className="pg-confirm-backdrop"><div className="pg-confirm" role="dialog" aria-modal="true"><header><strong>确认批量平仓</strong><button type="button" aria-label="关闭" onClick={() => setBatchConfirm(null)}><X size={15} /></button></header><p>将以市价平掉 {batchConfirm.rows.length} 个{batchConfirm.label}，实际成交以交易所为准。确认继续？</p><footer><button type="button" onClick={() => setBatchConfirm(null)}>取消</button><button type="button" className="is-danger" disabled={closing} onClick={() => void closePositions(batchConfirm.rows)}>确认平仓</button></footer></div></div>}
-    {tpRow && <div className="pg-confirm-backdrop"><div className="pg-confirm" role="dialog" aria-modal="true"><header><strong>自动止盈策略</strong><button type="button" aria-label="关闭" onClick={() => setTpRow(null)}><X size={15} /></button></header>{tpRow.strategy_config?.length ? <><p className="pg-tp-name">{tpRow.strategy_name || "自动止盈"}{tpRow.strategy_status === 1 ? "（运行中）" : tpRow.strategy_status === 2 ? "（已取消）" : ""}</p><TpLevels levels={tpRow.strategy_config} /></> : <p>该持仓未绑定自动止盈策略。</p>}<footer><button type="button" onClick={() => setTpRow(null)}>关闭</button></footer></div></div>}
-    {tpPriceRow && <TpPriceDialog row={tpPriceRow} initialPrice={tpInitialPrice} markPrice={prices[tpPriceRow.symbol] ?? num(tpPriceRow.current_price)} onClose={closeTpPrice} onDone={() => { closeTpPrice(); onChanged(); }} />}
+    {tpRow && <div className="pg-confirm-backdrop"><div className="pg-confirm" role="dialog" aria-modal="true">
+      <header><strong>自动止盈策略</strong><button type="button" aria-label="关闭" onClick={() => setTpRow(null)}><X size={15} /></button></header>
+      {tpRow.strategy_cleanup_pending && <p className="tp-error" role="alert">部分原策略止盈单尚未确认撤销，仍可能成交。系统会继续核对。</p>}
+      {tpRow.strategy_config?.length ? <>
+        <p className="pg-tp-name">{tpRow.strategy_name || "自动止盈"}{tpRow.strategy_status === 1 ? "（运行中）" : tpRow.strategy_status === 2 ? "（已取消）" : ""}</p>
+        <TpLevels levels={tpRow.strategy_config} />
+      </> : <p>该持仓未绑定自动止盈策略。</p>}
+      <footer><button type="button" onClick={() => setTpRow(null)}>关闭</button></footer>
+    </div></div>}
+    {tpDialog}
     {beRow && <BreakEvenDialog row={beRow} markPrice={prices[beRow.symbol] ?? num(beRow.current_price)} onClose={() => setBeRow(null)} onDone={(message) => { setBeRow(null); onChanged(); setNotice(message); }} />}
   </div>;
 }
 
-function TpPriceDialog({ row, initialPrice = null, markPrice, onClose, onDone }: { row: PositionRow; initialPrice?: number | null; markPrice: number; onClose: () => void; onDone: () => void }) {
+function TpPriceDialog({ row, initialPrice = null, markPrice, onClose, onDone }: { row: PositionRow; initialPrice?: number | null; markPrice: number; onClose: () => void; onDone: (message: string) => void }) {
   const long = isLongSide(row.side);
   const [orderType, setOrderType] = useState<"market" | "limit">(row.manual_take_profit_order_type === "limit" ? "limit" : "market");
   const [priceText, setPriceText] = useState(() => {
@@ -603,7 +616,7 @@ function TpPriceDialog({ row, initialPrice = null, markPrice, onClose, onDone }:
     try {
       const commandId = await tradeApi.submitCommand("take-profit", { position_id: row.id, take_profit_price: priceText.trim(), order_type: orderType });
       const result = await tradeApi.pollCommand(commandId);
-      if (result.status === "SUCCEEDED") onDone();
+      if (result.status === "SUCCEEDED") onDone(result.result?.message ?? "止盈已设置");
       else if (result.status === "FAILED") setError(result.result?.message ?? "止盈设置失败，请重试");
       else setError("止盈设置结果待确认，请稍后在持仓中核对");
     } catch (err) {
@@ -619,7 +632,7 @@ function TpPriceDialog({ row, initialPrice = null, markPrice, onClose, onDone }:
     setError("");
     try {
       await tradeApi.cancelTakeProfit(row.id);
-      onDone();
+      onDone("手动止盈已取消");
     } catch (err) {
       setError(err instanceof Error ? err.message : "取消止盈失败，请重试");
       setBusy(null);
@@ -633,6 +646,10 @@ function TpPriceDialog({ row, initialPrice = null, markPrice, onClose, onDone }:
   return <div className="pg-confirm-backdrop"><div className="pg-confirm" role="dialog" aria-modal="true" aria-label="设置止盈">
     <header><strong>设置止盈</strong><button type="button" aria-label="关闭" onClick={onClose}><X size={15} /></button></header>
     <p>{row.symbol.replace(/USDT$/, "")}/USDT {long ? "多单" : "空单"} · 现价 {fmt(markPrice, 4)}</p>
+    {row.strategy_status === 1 && <div className="tp-be-warning" role="status">
+      <strong>将切换为手动止盈</strong>
+      <p>挂单成功后，停用当前策略并撤销其止盈单。原止损保持不变。</p>
+    </div>}
     {showBeOverrideNotice && <div className="tp-be-warning" role="status">
       <strong>当前由一键保本设置了止盈单：</strong>
       <span>{fmt(beTpPrice, 4)}（{beTpPnl === null ? "—" : `${signedPnl(beTpPnl)} U`}）</span>
@@ -647,7 +664,7 @@ function TpPriceDialog({ row, initialPrice = null, markPrice, onClose, onDone }:
     {error && <p className="tp-error">{error}</p>}
     <footer>
       {row.manual_take_profit_price && <button type="button" disabled={busy !== null} onClick={() => void cancel()}>{busy === "cancel" ? "处理中…" : "取消止盈"}</button>}
-      <button type="button" className="is-long" disabled={busy !== null || !priceValid} onClick={() => void submit()}>{busy === "set" ? "提交中…" : "确定"}</button>
+      <button type="button" className="is-long" disabled={busy !== null || !priceValid} onClick={() => void submit()}>{busy === "set" ? "提交中…" : row.strategy_status === 1 ? "确认切换" : "确定"}</button>
     </footer>
   </div></div>;
 }

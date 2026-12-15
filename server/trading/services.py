@@ -2669,16 +2669,19 @@ def _load_protection_account_snapshot(
     )
 
 
-def _cancel_disabled_strategy_take_profit(
+def cancel_disabled_strategy_take_profit(
     order: Order,
-    snapshot: ProtectionAccountSnapshot,
+    client: BinanceFuturesClient,
 ) -> int:
     if order.strategy_status != Order.STRATEGY_STATUS_CANCELLED or not order.strategy_tp_algo_ids:
         return 0
+    # Historical strategy orders may be duplicated or alias a current protection.
+    protected = {order.binance_stop_order_id, order.binance_stop_market_order_id, order.manual_take_profit_algo_id}
+    ids = dict.fromkeys(str(item).strip() for item in order.strategy_tp_algo_ids if item)
     residual_ids = _cancel_algo_ids_once(
-        snapshot.client,
+        client,
         inst_id=to_inst_id(order.symbol),
-        algo_ids=[str(item) for item in order.strategy_tp_algo_ids if item],
+        algo_ids=[item for item in ids if item and item not in protected],
         action="reconcile_cancelled_strategy_take_profit",
     )
     if residual_ids == list(order.strategy_tp_algo_ids or []):
@@ -2914,7 +2917,7 @@ def _reconcile_single_order_protection(
 ) -> int:
     if _uses_manual_protection_management(order):
         return _reconcile_legacy_manual_protection(order, snapshot)
-    repaired = _cancel_disabled_strategy_take_profit(order, snapshot)
+    repaired = cancel_disabled_strategy_take_profit(order, snapshot.client)
     pos_row = _find_position_row(order, snapshot.positions, snapshot.pos_mode)
     exchange_size = _find_position_size(order, snapshot.positions, snapshot.pos_mode)
     if _close_fully_offset_order(
@@ -3178,6 +3181,21 @@ def reconcile_open_orders_protection(*, trading_mode=TradingMode.ORDINARY, user_
                             "protection account reconcile skipped because mutation lock is busy user=%s",
                             user_id,
                         )
+                        continue
+                    # A manual take-profit may have replaced the strategy after
+                    # grouping. Re-read under the mutation lock before any repair.
+                    current_orders = (
+                        Order.objects.select_related("user")
+                        .filter(status=0, user_id=user_id, trading_mode=trading_mode)
+                        .exclude(position_origin=Order.ORIGIN_EXTERNAL)
+                        .in_bulk([order.pk for order in account_orders])
+                    )
+                    account_orders = [
+                        current_orders[order.pk] for order in account_orders
+                        if order.pk in current_orders
+                        and current_orders[order.pk].api_key_fingerprint == order.api_key_fingerprint
+                    ]
+                    if not account_orders:
                         continue
                     try:
                         snapshot = _load_protection_account_snapshot(

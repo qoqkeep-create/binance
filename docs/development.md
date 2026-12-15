@@ -2,6 +2,12 @@
 
 > 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
 
+## 持仓手动止盈与主图周期高亮（2026-12-15）
+
+后端使用隔离 SQLite、内存缓存、交易所替身和禁止外部网络的测试进程。共享模式运行 `manage.py test positions trading mobile web common --noinput`，1,069 项通过。随后补充持久化回滚和锁内复查用例，按 `take_profit`、`position_list`、`break_even`、`protection`、`strategy` 和 `reconcile_open_orders` 筛选重跑 `positions trading`，106 项通过。覆盖多空、剩余仓位、价格校验、确认超时、撤销部分失败、保留止损、旧数据中重复编号和持仓状态并发变化。系统检查与迁移检查通过，未修改模型。
+
+在 `frontend/trade-web` 执行 `npm test`、`npm run build` 与 `node tests/staticAssets.test.mjs`。用 Chrome 深浅主题分别运行 `tests/overview.browser.cjs` 和 `MANUAL_TP=1` 模式。检查六个周期的高亮范围、圆角和无描边、日线数值、窄窗口、收起展开及切币，验证确认前无提交、拒单可重试、成功后止损不变、策略已停及撤单待核对提示。浏览器脚本拦截业务接口和行情，不使用真实账户、委托或资金。
+
 ## 日线双触（2026-12-15）
 
 使用隔离 SQLite、内存缓存、临时 Redis 与交易所替身。独立信号模式 `signal_engine` 共 156 项，154 项通过，2 项依赖 MySQL 的检查跳过。共享模式 `web mobile.test_signal_notifications market_stream.test_collection market_stream.test_fast_path users mobile.tests api_bindings` 共 182 项通过。两种模式迁移检查均无变更。测试覆盖同根双触、影线边界、方向、未收盘过滤、游标恢复、日线归档、监控分组和通知去重。
