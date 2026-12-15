@@ -1,6 +1,6 @@
 import { memo, useLayoutEffect, useRef } from "react";
 import { Activity, ArrowDownRight, ArrowUpRight, CandlestickChart, Gauge, MoveDown, MoveUp, TrendingDown, TrendingUp, type LucideIcon } from "lucide-react";
-import { EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, signalRule } from "./lib/signals";
+import { EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, signalRule, touchAlignment } from "./lib/signals";
 import type { SignalHover } from "./lib/signalMarkerView";
 import "./signal-tooltip.css";
 
@@ -43,6 +43,7 @@ export default memo(function SignalTooltip({ hit, symbol, interval }: { hit: Sig
   const [from, to] = pair(open, close);
   const [dif, dea] = momentum ? pair(momentum.dif, momentum.dea) : [];
   const compare = long ? ">" : "<";
+  const aligned = momentum && touchAlignment(ema21, ema55, ema144) === direction;
   const date = new Date(time * 1000);
   const two = (v: number) => String(v).padStart(2, "0");
   const stamp = `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())} ${two(date.getHours())}:${two(date.getMinutes())}`;
@@ -57,6 +58,8 @@ export default memo(function SignalTooltip({ hit, symbol, interval }: { hit: Sig
     <div className="signal-tooltip-meta"><span>{symbol.replace(/USDT$/, "")}/USDT · {interval}</span><time>{stamp}</time></div>
     <dl>
       <Condition icon={long ? TrendingUp : TrendingDown} label={`EMA21 ${compare} EMA144`} value={`${fast} ${compare} ${slow}`} />
+      {aligned && <Condition icon={long ? TrendingUp : TrendingDown} label={long ? "多头排列" : "空头排列"}
+        value={`EMA21 ${compare} EMA55 ${compare} EMA144`} />}
       {!momentum && <Condition icon={CandlestickChart} label={long ? "阳线实体" : "阴线实体"} value={`${from} → ${to}`} />}
       {lines.map(([period, price]) => {
         if (price < low || price > high) return null;

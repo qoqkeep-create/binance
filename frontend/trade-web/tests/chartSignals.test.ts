@@ -1,8 +1,20 @@
 import { detectChartSignals, initialSignalLayers, visibleChartSignals, mergeSignalRows, signalCandleKey } from "../src/lib/chartSignals.js";
-import { EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, EMA55_COLOR, signalRowToMarker, signalIdentity } from "../src/lib/signals.js";
+import { EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, EMA55_COLOR, signalRowToMarker, signalIdentity, touchAlignment, touchDirection } from "../src/lib/signals.js";
 
 function check(value: unknown, message: string): asserts value {
   if (!value) throw new Error(message);
+}
+
+for (const sign of [1, -1]) {
+  const fast = 100 + 2 * sign, slow = 100 - 2 * sign;
+  const direction = sign === 1 ? "long" : "short";
+  check(touchAlignment(fast, 100, slow) === direction, "EMA55 strictly between EMA21 and EMA144");
+  for (const mid of [fast, slow, fast + sign, slow - sign]) {
+    check(touchAlignment(fast, mid, slow) === null, "ties and unordered EMAs have no three-line label");
+  }
+  check(touchDirection(fast, slow, 50 - sign * 40, sign, 2 * sign) === direction, "the original EMA21/144 condition remains sufficient");
+  check(!touchDirection(fast, slow, 50, sign, 2 * sign), "alignment cannot bypass StochRSI");
+  check(!touchDirection(fast, slow, 50 - sign * 40, 2 * sign, sign), "alignment cannot bypass MACD");
 }
 
 // Same continuation fixture as the Python detector, reflected for long entries.
@@ -22,6 +34,8 @@ for (const [interval, width] of [["3m", 180], ["5m", 300], ["15m", 900], ["1h", 
     check(visible.length === 2 && visible.every(m => m.time === time), "only the closed shared candle is marked");
     check(visible.every(m => m.shape === (sign > 0 ? "triangle-down" : "triangle-up")), "correct direction");
     const selected = rows.find(row => row.signal_type === EMA55_TOUCH_TYPE)!;
+    check(touchAlignment(selected.ema21!, selected.ema55!, selected.ema144!) === selected.direction, "aligned candle uses the same purple marker");
+    check(rows.filter(row => row.signal_type === EMA55_TOUCH_TYPE).length === 1, "overlapping EMA conditions count once");
     const key = signalCandleKey(selected);
     check(selected.trigger_time === (time + width) * 1000 - 1 && selected.trigger_open_time === time * 1000, "list uses source candle timestamps");
     check(signalRowToMarker(selected).color === EMA55_COLOR && rows.some(r => r.signal_type === EMA_CROSS_TYPE), "independent markers");

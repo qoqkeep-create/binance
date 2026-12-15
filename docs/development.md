@@ -2,6 +2,12 @@
 
 > 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
 
+## 紫色三角的三线排列（2026-12-15）
+
+在 `frontend/trade-web` 运行 `npm test`、`npm run build` 和 `node tests/staticAssets.test.mjs`。用 `tests/overview.browser.cjs` 在 Chrome 深浅主题检查触线规则说明、紫色三角悬浮卡片及同根蓝色三角的独立展示。单元测试覆盖多空镜像、EMA55 与任一端重合、三线未按顺序排列、动量条件不符及重复标记。
+
+对仓库 `server/signal_engine/fixtures/japan-btcusdt-1h-20261019.json.gz` 的 2,026 根 K 线分别运行 Web 的 `detectChartSignals` 和 Python 的 `Ema55TouchDetector`。66 条触线记录的时间、方向和排列判断逐项一致。其中 28 条多头排列、16 条空头排列，其余 22 条保持原有信号。
+
 ## Web 静态资源压缩（2026-12-15）
 
 在 `frontend/trade-web` 运行 `npm test`、`npm run build` 和 `node tests/staticAssets.test.mjs`。Vite 为带内容哈希的 JS 和 CSS 同时生成原件和 `.gz`，发布时保留完整 `dist/`。测试逐个解压比对，检查 Web 共用的 180 × 180 PNG。更换图标时用原始设计稿导出小图，避免重复缩放已压缩的小图。深浅主题按下文主图回归方法验证。

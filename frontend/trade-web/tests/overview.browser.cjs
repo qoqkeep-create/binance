@@ -397,6 +397,8 @@ async function run(browser) {
     const heading = isBlue ? "EMA 双线穿越" : "EMA55/144 触线";
     await tooltip.getByText(heading, { exact: true }).waitFor({ timeout: 4000 });
     const text = await tooltip.innerText();
+    assert.equal(text.includes("空头排列"), !isBlue);
+    assert.equal(text.includes("EMA21 < EMA55 < EMA144"), !isBlue);
     for (const label of ["做空", "EMA21 < EMA144", ...(isBlue
       ? ["阴线实体", "204 → 184.5", "下穿 EMA55", "下穿 EMA144"]
       : ["实体触及 EMA55", "实体触及 EMA144", "StochRSI %K", "> 80", "MACD 水下金叉", "DIF", "> DEA"])]) {
@@ -475,7 +477,8 @@ async function run(browser) {
   };
   assert.deepEqual(await redraw(), ["#385bc6"]);
   await hoverRule("EMA55/144");
-  await inspectRule("EMA55/144 触线", ["影线刚好碰线也算", "%K < 20", "%K > 80", "0 < DIF < DEA", "DEA < DIF < 0", "更早的 K 线"], "touch");
+  await inspectRule("EMA55/144 触线", ["EMA21 > EMA144 或 EMA21 > EMA55 > EMA144", "EMA21 < EMA144 或 EMA21 < EMA55 < EMA144",
+    "影线刚好碰线也算", "%K < 20", "%K > 80", "0 < DIF < DEA", "DEA < DIF < 0", "更早的 K 线"], "touch");
   await hoverRule("EMA55/144");
   await control("显示EMA55/144 触线").click();
   await hoverRule("EMA 双线穿越");

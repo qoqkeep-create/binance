@@ -51,8 +51,8 @@ export const SIGNAL_TYPES = [
   {
     id: EMA55_TOUCH_TYPE, name: "EMA55/144 触线", version: EMA55_TOUCH_VERSION, color: EMA55_COLOR,
     trigger: "K 线触及 EMA55 或 EMA144 任一条即可，影线刚好碰线也算。收盘时确认以下条件。",
-    long: "EMA21 > EMA144，StochRSI %K < 20，MACD 水上死叉（0 < DIF < DEA）。",
-    short: "EMA21 < EMA144，StochRSI %K > 80，MACD 水下金叉（DEA < DIF < 0）。",
+    long: "EMA21 > EMA144 或 EMA21 > EMA55 > EMA144（多头排列）。StochRSI %K < 20，MACD 水上死叉（0 < DIF < DEA）。",
+    short: "EMA21 < EMA144 或 EMA21 < EMA55 < EMA144（空头排列）。StochRSI %K > 80，MACD 水下金叉（DEA < DIF < 0）。",
     note: "MACD 交叉可以发生在更早的 K 线上，触线时仍满足条件即可。每根 K 线只标一次。参数为 StochRSI (14, 14, 3, 3) 和 MACD (12, 26, 9)。",
   },
 ].map(rule => ({
@@ -71,6 +71,13 @@ export function crossDirection(open: number, close: number, fast: number, mid: n
 
 export function touchLevel(low: number, high: number, mid: number, slow: number) {
   return low <= mid && mid <= high ? 55 : low <= slow && slow <= high ? 144 : null;
+}
+
+// Strict three-line alignment is a subset of the 21/144 condition, not a second hit.
+export function touchAlignment(fast: number, mid: number, slow: number) {
+  if (fast > mid && mid > slow) return "long";
+  if (fast < mid && mid < slow) return "short";
+  return null;
 }
 
 export function touchDirection(fast: number, slow: number, k: number, dif: number, dea: number) {
