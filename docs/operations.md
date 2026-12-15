@@ -1,3 +1,7 @@
+## Web 当前周期底色微调（2026-12-15）
+
+北京时间 22:24，8.216.45.0（东京服务器）将 Web 从 `trade-web-20261215-manual-tp-00cbbd0` 切换到 `trade-web-20261215-compact-column-dc15922`，后端保持 `integrated-quick-00cbbd0`。域名与 IP 的八份静态资源摘要、gzip 和健康检查均通过。Chrome 使用模拟行情在深浅主题复测六个周期的底色尺寸、对齐及窄窗口显示。
+
 ## 持仓手动止盈与指标列高亮（2026-12-15）
 
 北京时间 22:18 至 22:19，8.216.45.0（东京服务器）将后端从 `integrated-quick-a62387e` 切换到 `integrated-quick-00cbbd0`，Web 从 `trade-web-20261215-daily-touch-a62387e` 切换到 `trade-web-20261215-manual-tp-00cbbd0`。前后端同源提交 `00cbbd0`。切换前无等待、运行中或结果未知的交易命令。八个容器健康，数据库、迁移和调度检查通过，未替换 MySQL 或 Redis。Nginx 检查和重载通过，保留既有 HTTP/2 指令弃用提示。
