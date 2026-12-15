@@ -15,6 +15,13 @@ assert.equal(icon.readUInt32BE(16), 180);
 assert.equal(icon.readUInt32BE(20), 180);
 assert.match(read("index.html").toString(), /rel="apple-touch-icon" sizes="180x180" href="\.\/favicon.png"/);
 
+if (base) {
+  const response = await fetch(new URL("favicon.png", base), { signal: AbortSignal.timeout(20000) });
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("cache-control") ?? "", /\bmax-age=86400\b/);
+  assert(Buffer.from(await response.arrayBuffer()).equals(icon));
+}
+
 for (const file of assets) {
   const path = "assets/" + file;
   const original = read(path);

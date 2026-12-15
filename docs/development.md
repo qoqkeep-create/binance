@@ -6,7 +6,7 @@
 
 在 `frontend/trade-web` 运行 `npm test`、`npm run build` 和 `node tests/staticAssets.test.mjs`。Vite 为带内容哈希的 JS 和 CSS 同时生成原件和 `.gz`，发布时保留完整 `dist/`。测试逐个解压比对，检查 Web 共用的 180 × 180 PNG。更换图标时用原始设计稿导出小图，避免重复缩放已压缩的小图。深浅主题按下文主图回归方法验证。
 
-8.216.45.0（东京服务器）的 Nginx 需要 `http_gzip_static_module`。发布后运行 `node tests/staticAssets.test.mjs https://ba.wow211.com/integrated/market/`，再以 `https://8.216.45.0/integrated/market/` 复测。分别请求 gzip 和 identity，检查编码、传输大小、内容一致性、`Vary` 和长缓存。入口 HTML、固定文件名的通知脚本及图标仍需重新验证缓存。交易计划页使用动态 gzip，接口与 WebSocket 不在静态资源规则内。
+8.216.45.0（东京服务器）的 Nginx 需要 `http_gzip_static_module`。发布后运行 `node tests/staticAssets.test.mjs https://ba.wow211.com/integrated/market/`，再以 `https://8.216.45.0/integrated/market/` 复测。分别请求 gzip 和 identity，检查编码、传输大小、内容一致性、`Vary` 和长缓存。共用图标缓存一天，入口 HTML 和固定文件名的通知脚本仍需重新验证缓存。交易计划页使用动态 gzip，接口与 WebSocket 不在静态资源规则内。
 
 ## Web 当前持仓入场标记（2026-12-15）
 
