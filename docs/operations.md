@@ -1,3 +1,9 @@
+## 紫色三角三线排列验收（2026-12-15）
+
+北京时间 18:37，8.216.45.0（东京服务器）将 Web 从 `trade-web-20261215-static-gzip-0823a71` 切换为 `trade-web-20261215-purple-ema-17064c0`。后端保留 `integrated-quick-0be948b`，Nginx 配置和信号版本均未变更。八个容器健康，域名与 IP 两个入口的健康检查和八份静态文件的 SHA-256 校验通过。
+
+8.216.45.0（东京服务器）的页面通过 Chrome 深浅主题回归。使用模拟行情验证多头排列与空头排列提示，蓝色三角仍独立显示，未触发真实交易或通知。另见[历史数据比对](development.md#紫色三角的三线排列2026-12-15)。
+
 ## Web 静态资源压缩验收（2026-12-15）
 
 北京时间 08:43，8.216.45.0（东京服务器）从 `trade-web-20261215-entry-markers-b7c9f7b` 切换到 `trade-web-20261215-static-gzip-0823a71`。08:44 应用 `ad1df6f` 的图标缓存配置。Nginx 配置检查和重载通过，保留原有 HTTP/2 指令弃用提示。后端仍为 `integrated-quick-0be948b`，八个容器健康，未修改 5 Mbps 带宽套餐。回退时一并恢复上一版 Web 软链接及 `0823a71` 上一提交的 `deploy/integrated/nginx-location.conf`，检查后重载 Nginx。
