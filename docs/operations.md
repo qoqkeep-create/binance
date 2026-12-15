@@ -1,3 +1,7 @@
+## Web 指标分段高亮（2026-12-15）
+
+北京时间 22:27，8.216.45.0（东京服务器）将 Web 从 `trade-web-20261215-compact-column-dc15922` 切换至 `trade-web-20261215-split-column-f423407`。后端保持 `integrated-quick-00cbbd0`。域名与 IP 入口的静态资源摘要、gzip 和健康检查通过。已发布页面使用 Chrome 和模拟行情复测六个周期，深浅主题下的上下两段均对齐当前列，MACD 标题和参数整行留空。
+
 ## Web 当前周期底色微调（2026-12-15）
 
 北京时间 22:24，8.216.45.0（东京服务器）将 Web 从 `trade-web-20261215-manual-tp-00cbbd0` 切换到 `trade-web-20261215-compact-column-dc15922`，后端保持 `integrated-quick-00cbbd0`。域名与 IP 的八份静态资源摘要、gzip 和健康检查均通过。Chrome 使用模拟行情在深浅主题复测六个周期的底色尺寸、对齐及窄窗口显示。
