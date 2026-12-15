@@ -16,7 +16,8 @@ export interface SignalDetails {
   high: number;
   ema21: number;
   ema55: number;
-  ema144: number;
+  ema144?: number;
+  flipBars?: number;
   momentum?: { k: number; dif: number; dea: number };
 }
 

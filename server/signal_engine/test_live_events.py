@@ -51,7 +51,7 @@ class LiveCloseTests(TestCase):
     def observe(self, when):
         return patterns.advance_symbol(*self.key, live_since=0, observing_since=0, now_ms=when)
 
-    def test_5m_close_does_not_wake_scanner(self):
+    def test_5m_close_does_not_wake_ema_cross_scanner(self):
         self.key = (self.key[0], "5m")
         width = ema.INTERVAL_MS["5m"]
         self.rows = [replace(row, open_time=i * width, close_time=(i + 1) * width - 1)
@@ -264,7 +264,7 @@ class SignalJobSchedulingTests(TransactionTestCase):
             jobs.step()
             jobs.step()
             self.assertEqual([call.kwargs["signal_type"] for call in history.call_args_list],
-                             ["ema-dual-cross", "ema55-stoch-macd", "ema-daily-dual-touch"])
+                             ["ema-dual-cross", "ema55-stoch-macd", "ema-daily-dual-touch", "st-flip-ema55"])
 
 
 @skipUnless(os.environ.get("MARKET_TEST_REDIS_BINARY"), "requires an isolated Redis")

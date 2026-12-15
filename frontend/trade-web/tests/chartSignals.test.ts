@@ -1,5 +1,5 @@
 import { detectChartSignals, initialSignalLayers, visibleChartSignals, mergeSignalRows, signalCandleKey } from "../src/lib/chartSignals.js";
-import { DAILY_TOUCH_TYPE, EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, EMA55_COLOR, signalRowToMarker, signalIdentity, touchAlignment, touchDirection } from "../src/lib/signals.js";
+import { ST_FLIP_TYPE, chartSupportsRule, DAILY_TOUCH_TYPE, EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, EMA55_COLOR, signalRowToMarker, signalIdentity, touchAlignment, touchDirection } from "../src/lib/signals.js";
 
 function check(value: unknown, message: string): asserts value {
   if (!value) throw new Error(message);
@@ -72,4 +72,26 @@ for (const sign of [1, -1]) {
   const hits = detect(last.time);
   check(hits.length === 1 && hits[0].signal_type === DAILY_TOUCH_TYPE &&
     hits[0].direction === (sign > 0 ? "long" : "short"), "doji with both contacts and no momentum confirmation");
+}
+
+for (const [interval, width] of [["3m", 180], ["5m", 300], ["15m", 900], ["1d", 86400]] as const) {
+  const prices = [...Array(160).fill([100, 101, 99, 100]),
+    [100, 101, 69, 70], [70, 71, 69, 70], [70, 100, 69, 70], [70, 100, 69, 70],
+    [70, 131, 69, 130], [130, 131, 90, 130], [130, 131, 90, 130]];
+  const bars = prices.map(([open, high, low, close], i) => ({ time: i * width, open, high, low, close, volume: 1 }));
+  const detect = (first = 0, last = 166, series = bars) =>
+    detectChartSignals(series, "BTCUSDT", interval, first * width, last * width).filter(r => r.signal_type === ST_FLIP_TYPE);
+  const hits = detect();
+  if (interval === "15m" || interval === "1d") {
+    check(!hits.length && !chartSupportsRule(ST_FLIP_TYPE, interval), "ST6 only on 3m and 5m");
+    continue;
+  }
+  check(!chartSupportsRule(ST_FLIP_TYPE, interval, interval === "3m" ? "5m" : "3m"), "never project across short periods");
+  check(hits.length === 2 && hits[0].direction === "short" && hits[1].direction === "long", "one wick per confirmed reversal");
+  check(hits[0].trigger_open_time === 162 * width * 1000 && hits[1].trigger_open_time === 165 * width * 1000, "first touch after each flip");
+  check(signalRowToMarker(hits[0]).details?.flipBars === 2 && signalRowToMarker(hits[1]).details?.flipBars === 1, "tooltip counts bars");
+  check(!detect(0, 161).length && !detect(163, 164).length, "ignore unclosed bars, consumed warmup contacts and flip candles");
+  check(!detect(0, 163, bars.filter((_, i) => i !== 161)).length, "no pending touch survives a gap");
+  check(!detect(0, 166, [...bars.slice(0, 160), ...bars.slice(160).map((bar, i) =>
+    ({ ...bar, open: i ? 91 : 100, close: 91, low: 90, high: 101 }))]).length, "a break of ST3 alone is not a break of ST6");
 }

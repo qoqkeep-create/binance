@@ -23,6 +23,8 @@ export interface SignalRow {
   grade_label?: "良" | "优";
   grade_labels?: Array<"良" | "优">;
   ema155?: number;
+  supertrend_flip_time?: number;
+  supertrend_direction?: "up" | "down";
   stoch_k?: number;
   previous_dif?: number;
   previous_dea?: number;
@@ -42,6 +44,10 @@ export const EMA55_TOUCH_VERSION = "2";
 export const EMA55_COLOR = "#A855F7";
 export const DAILY_TOUCH_TYPE = "ema-daily-dual-touch";
 export const DAILY_TOUCH_COLOR = "#E47B19";
+export const ST_FLIP_TYPE = "st-flip-ema55";
+export const ST_FLIP_COLOR = "#089DB5";
+export const ST_FLIP_INTERVALS = ["3m", "5m"] as const;
+export const ST_FLIP_PARAMS = { supertrendPeriod: 10, supertrendMultiplier: 6 } as const;
 export const SIGNAL_TYPES = [
   {
     id: EMA_CROSS_TYPE, name: EMA_CROSS_NAME, version: EMA_CROSS_VERSION, color: "#385BC6",
@@ -63,6 +69,13 @@ export const SIGNAL_TYPES = [
     long: "EMA21 > EMA144。",
     short: "EMA21 < EMA144。",
     note: "不限制阴阳和触线顺序。两条均线只碰到一条，或 EMA21 等于 EMA144 时不触发。",
+  },
+  {
+    id: ST_FLIP_TYPE, name: "ST6 翻转首触 EMA55", version: "1", color: ST_FLIP_COLOR,
+    trigger: "3m 和 5m 独立检测。超级趋势翻转后，从下一根已收盘 K 线开始，首次触及 EMA55 时提示。",
+    long: "ST6 由空翻多，首次触及 EMA55 时仍为多头。",
+    short: "ST6 由多翻空，首次触及 EMA55 时仍为空头。",
+    note: "实体或影线碰到均可。每次翻转只提示一次，再次翻转就重新计数。固定使用 ST6（ATR 10，倍数 6），不受主图设置影响。",
   },
 ].map(rule => ({
   ...rule,
@@ -100,10 +113,19 @@ export function touchDirection(fast: number, slow: number, k: number, dif: numbe
   return null;
 }
 
-export const SIGNAL_INTERVALS = ["15m", "1h", "4h", "1d"] as const;
+export const EMA_INTERVALS = ["15m", "1h", "4h", "1d"] as const;
+export const SIGNAL_INTERVALS = [...ST_FLIP_INTERVALS, ...EMA_INTERVALS] as const;
 export const signalIntervals = (kind: string): readonly (typeof SIGNAL_INTERVALS)[number][] =>
-  kind === DAILY_TOUCH_TYPE ? ["1d"] : SIGNAL_INTERVALS;
-const intervalMs: Record<string, number> = { "15m": 900_000, "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000 };
+  kind === DAILY_TOUCH_TYPE ? ["1d"] : kind === ST_FLIP_TYPE ? ST_FLIP_INTERVALS : EMA_INTERVALS;
+
+// The first two rules also run locally on short charts. The other rules never project across periods.
+export function chartSupportsRule(kind: string | undefined, interval: string, sourceInterval?: string) {
+  if (kind === DAILY_TOUCH_TYPE) return interval === "1d";
+  if (kind === ST_FLIP_TYPE) return ST_FLIP_INTERVALS.some(period => period === interval)
+    && (sourceInterval === undefined || sourceInterval === interval);
+  return true;
+}
+const intervalMs: Record<string, number> = { "3m": 180_000, "5m": 300_000, "15m": 900_000, "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000 };
 export const SIGNAL_INTERVAL_LABEL: Record<string, string> = { "3m": "3 分钟", "5m": "5 分钟", "15m": "15 分钟", "1h": "1 小时", "4h": "4 小时", "1d": "1 日" };
 // 信号列表保留窗口：与后端一致，条目自触发起保留 3 天。
 export const RECENT_SIGNAL_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
@@ -137,12 +159,25 @@ function validateRow(value: unknown, interval: string): SignalRow {
       || !ohlc || !finiteNumber(ohlc.open) || !finiteNumber(ohlc.high) || !finiteNumber(ohlc.low) || !finiteNumber(ohlc.close)
       || ohlc.low <= 0 || ohlc.low > Math.min(ohlc.open, ohlc.close) || ohlc.high < Math.max(ohlc.open, ohlc.close)
       || row.price !== ohlc.close
-      || !finiteNumber(ema21) || !finiteNumber(ema55) || !finiteNumber(ema144) || Math.min(ema21, ema55, ema144) <= 0
+      || !signalIntervals(row.signal_type).some(period => period === interval)
+      || !finiteNumber(ema21) || !finiteNumber(ema55) || Math.min(ema21, ema55) <= 0
       || params?.emaFast !== 21 || params.emaMid !== 55 || params.emaSlow !== 144) throw invalidResponse();
   const result: SignalRow = { symbol: row.symbol, interval, direction: row.direction, signal_type: row.signal_type, name: row.name,
     level: row.level, price: row.price, trigger_time: row.trigger_time, score: row.score, rule_version: signalRule(row.signal_type).version,
     trigger_open_time: stamp, ohlc: { open: ohlc.open, high: ohlc.high, low: ohlc.low, close: ohlc.close },
-    ema21, ema55, ema144, parameters: { emaFast: 21, emaMid: 55, emaSlow: 144 } };
+    ema21, ema55, parameters: { emaFast: 21, emaMid: 55, emaSlow: 144 } };
+  if (row.signal_type === ST_FLIP_TYPE) {
+    const { supertrend_flip_time: flip, supertrend_direction: trend } = row;
+    if (row.level !== 55 || ohlc.low > ema55 || ohlc.high < ema55
+        || !finiteNumber(flip) || !Number.isSafeInteger(flip) || flip < 0 || flip >= stamp || flip % intervalMs[interval] !== 0
+        || (trend !== "up" && trend !== "down") || (trend === "up") !== (row.direction === "long")
+        || params.supertrendPeriod !== ST_FLIP_PARAMS.supertrendPeriod
+        || params.supertrendMultiplier !== ST_FLIP_PARAMS.supertrendMultiplier) throw invalidResponse();
+    return { ...result, supertrend_flip_time: flip, supertrend_direction: trend,
+      parameters: { ...result.parameters, ...ST_FLIP_PARAMS } };
+  }
+  if (!finiteNumber(ema144) || ema144 <= 0) throw invalidResponse();
+  result.ema144 = ema144;
   if (row.signal_type === DAILY_TOUCH_TYPE) {
     if (row.level !== 144 || dailyTouchDirection(interval, ohlc.low, ohlc.high, ema21, ema55, ema144) !== row.direction) {
       throw invalidResponse();
@@ -183,7 +218,8 @@ export function readNotificationSignal(value: unknown): SignalRow | undefined {
 
 export function candleSignalMarker(details: SignalDetails): SignalMarker {
   const { time, high, low, direction } = details;
-  const style = details.signalType === DAILY_TOUCH_TYPE ? { color: DAILY_TOUCH_COLOR }
+  const style = details.signalType === ST_FLIP_TYPE ? { color: ST_FLIP_COLOR }
+    : details.signalType === DAILY_TOUCH_TYPE ? { color: DAILY_TOUCH_COLOR }
     : details.momentum ? { color: EMA55_COLOR } : {};
   return direction === "short"
     ? { ...style, time, price: high, position: "above-candle", shape: "triangle-down", details }
@@ -193,13 +229,18 @@ export function candleSignalMarker(details: SignalDetails): SignalMarker {
 export function signalRowToMarker(row: SignalRow): SignalMarker {
   const { trigger_open_time, ohlc, ema21, ema55, ema144, stoch_k, macd_dif, macd_dea } = row;
   const touch = row.signal_type === EMA55_TOUCH_TYPE;
+  if (row.signal_type === ST_FLIP_TYPE && trigger_open_time !== undefined && ohlc && finiteNumber(ema21)
+      && finiteNumber(ema55) && finiteNumber(row.supertrend_flip_time)) {
+    return candleSignalMarker({ signalType: ST_FLIP_TYPE, time: trigger_open_time / 1000, direction: row.direction,
+      ...ohlc, ema21, ema55, flipBars: (trigger_open_time - row.supertrend_flip_time) / intervalMs[row.interval] });
+  }
   const momentum = touch && finiteNumber(stoch_k) && finiteNumber(macd_dif) && finiteNumber(macd_dea)
     ? { k: stoch_k, dif: macd_dif, dea: macd_dea } : undefined;
   if (trigger_open_time !== undefined && ohlc && finiteNumber(ema21) && finiteNumber(ema55) && finiteNumber(ema144)
       && (!touch || momentum)) {
     return candleSignalMarker({ signalType: row.signal_type, time: trigger_open_time / 1000, direction: row.direction, ...ohlc, ema21, ema55, ema144, momentum });
   }
-  const style = row.signal_type === DAILY_TOUCH_TYPE ? { color: DAILY_TOUCH_COLOR } : touch ? { color: EMA55_COLOR } : {};
+  const style = row.signal_type === EMA_CROSS_TYPE ? {} : { color: signalRule(row.signal_type).color };
   return { ...style, time: Math.floor(row.trigger_time / 1000), price: row.price };
 }
 

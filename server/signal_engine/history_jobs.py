@@ -8,7 +8,7 @@ from django.db import connections, transaction
 from django.db.models import F
 
 from signal_engine import ema
-from signal_engine.constants import ENTRY_SIGNAL_RETENTION_DAYS, ENTRY_SIGNAL_RETENTION_MS, REVERSAL_INTERVAL, RULE_INTERVALS
+from signal_engine.constants import ENTRY_SIGNAL_RETENTION_DAYS, ENTRY_SIGNAL_RETENTION_MS, REVERSAL_INTERVAL, REVERSAL_TYPE, RULE_INTERVALS
 from signal_engine.models import PatternHistoryRun, PatternHistorySeries, PatternHistorySignal, PatternMonitoringStart
 from signal_engine.patterns import ROW_FIELDS, _closed_candles, _warmup, prepare_detector, rule_for_interval
 
@@ -17,13 +17,13 @@ PAGE_SPACING_MS = 25  # The scheduler also limits each idle burst by elapsed tim
 logger = logging.getLogger(__name__)
 
 
-def _start_run(monitor, interval):
+def _start_run(monitor):
     symbols = sorted(set(ema._scope_symbols("all") or ()))
     if not symbols:
         return False  # The catalog can be cold on startup. Try again when it is available.
-    intervals = (interval,) if interval == REVERSAL_INTERVAL else RULE_INTERVALS[monitor.signal_type]
+    intervals = (REVERSAL_INTERVAL,) if monitor.signal_type == REVERSAL_TYPE else RULE_INTERVALS[monitor.signal_type]
     from market_stream.service import RETENTION_DAYS
-    available_days = RETENTION_DAYS[interval] if interval == REVERSAL_INTERVAL else ema.HISTORY_DAYS
+    available_days = min(ema.HISTORY_DAYS, *(RETENTION_DAYS[period] for period in intervals))
     archive_days = min(available_days, ENTRY_SIGNAL_RETENTION_DAYS)
     with transaction.atomic():
         run, created = PatternHistoryRun.objects.get_or_create(monitor=monitor, defaults={
@@ -49,7 +49,7 @@ def run_history_step(interval=None, *, signal_type=None):
     if run is None:
         monitor = PatternMonitoringStart.objects.only("pk", "started_at_ms", "signal_type").filter(
             signal_type=signal_type, rule_version=version).first()
-        return _start_run(monitor, interval) if monitor else False
+        return _start_run(monitor) if monitor else False
     if run["completed_series"] == run["total_series"]:
         return False
     symbols = ema._scope_symbols("all")
@@ -66,7 +66,7 @@ def run_history_step(interval=None, *, signal_type=None):
             return False
         pending = PatternHistorySeries.objects.filter(
             run=run, symbol__in=symbols,
-            interval__in=((interval,) if interval == REVERSAL_INTERVAL else RULE_INTERVALS[signal_type]),
+            interval__in=((REVERSAL_INTERVAL,) if signal_type == REVERSAL_TYPE else RULE_INTERVALS[signal_type]),
             done=False, retry_after_ms__lte=now_ms,
         )
         if settings.MARKET_PROVIDER == "bitget":

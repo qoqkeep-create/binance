@@ -11,7 +11,7 @@ import unicodedata
 
 from rest_framework import serializers
 from market_stream.core import MAX_EXCLUDED_SYMBOLS, is_market_symbol
-from signal_engine.constants import ACTIVE_SIGNAL_TYPES, EMA_CROSS_TYPE, FIRST_TOUCH_TYPE, REVERSAL_TYPE, RULE_INTERVALS, SIGNAL_INTERVALS as _SIGNAL_INTERVALS
+from signal_engine.constants import ACTIVE_SIGNAL_TYPES, EMA_CROSS_TYPE, FIRST_TOUCH_TYPE, REVERSAL_TYPE, RULE_INTERVALS, SIGNAL_INTERVALS as _SIGNAL_INTERVALS, ST_FLIP_TYPE
 
 
 class SettingsValidationError(serializers.ValidationError):
@@ -217,11 +217,12 @@ def _validate_signal_configs(value: object, *, allowed_custom_groups: set[str] |
             raise SettingsValidationError("信号配置字段不正确。")
         checked = {}
         if "intervals" in config:
+            allowed = RULE_INTERVALS[ST_FLIP_TYPE] if signal_type == ST_FLIP_TYPE else _SIGNAL_INTERVALS
             intervals = config["intervals"]
-            if (not isinstance(intervals, list) or not 1 <= len(intervals) <= len(_SIGNAL_INTERVALS)
-                    or any(not isinstance(interval, str) or interval not in _SIGNAL_INTERVALS for interval in intervals)):
-                raise SettingsValidationError("信号周期须为 15m、1h、4h 或 1d，且至少选择一个。")
-            checked["intervals"] = [interval for interval in _SIGNAL_INTERVALS if interval in intervals]
+            if (not isinstance(intervals, list) or not 1 <= len(intervals) <= len(allowed)
+                    or any(not isinstance(interval, str) or interval not in allowed for interval in intervals)):
+                raise SettingsValidationError("请至少选择一个有效周期（" + "、".join(allowed) + "）。")
+            checked["intervals"] = [interval for interval in allowed if interval in intervals]
         if "targetGroup" in config:
             target_group = config["targetGroup"]
             legacy_valid = isinstance(target_group, str) and target_group in {"watchlist", "top20", "gainers", "losers"}
@@ -263,8 +264,9 @@ def _migrate_stored_signal_configs(value: object) -> dict:
             continue
         item = dict(config)
         if isinstance(item.get("intervals"), list):
-            kept = [interval for interval in _SIGNAL_INTERVALS if interval in item["intervals"]]
-            item["intervals"] = kept or ["15m"]
+            allowed = RULE_INTERVALS.get(signal_type, _SIGNAL_INTERVALS)
+            kept = [interval for interval in allowed if interval in item["intervals"]]
+            item["intervals"] = kept or [allowed[0]]
         cleaned[signal_type] = item
     return cleaned
 

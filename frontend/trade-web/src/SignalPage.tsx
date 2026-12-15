@@ -180,7 +180,7 @@ export default function SignalPage({ onOpenSymbol, theme, view, onViewChange, in
                   <div className="signal-market-list-label"><span>验证结果</span><span>{verifyRows.length} 个信号</span></div>
                   {verifyRows.length > 0 && <p className="signal-verify-count">点击信号定位，切换图表周期查看前后走势。再点「开始验证」可显示全部标记。</p>}
                   <div className="signal-market-list">
-                    {verifyRows.length === 0 && <p className="signal-market-empty">过去一年 {verifySymbol} 无匹配信号</p>}
+                    {verifyRows.length === 0 && <p className="signal-market-empty">{verifySymbol} 在该周期的可用历史中暂无匹配信号</p>}
                     {verifyRows.map((row) => {
                       const marker = rowToMarker(row);
                       const rowKey = `${row.symbol}-${row.interval}-${row.trigger_time}`;

@@ -59,7 +59,7 @@ export function wilderAtr(candles: Candle[], length: number): Array<number | nul
   return result;
 }
 
-function supertrend(candles: Candle[], length = 10, multiplier = 6): SupertrendPoint[] {
+export function supertrend(candles: Candle[], length = 10, multiplier = 6): SupertrendPoint[] {
   const atr = wilderAtr(candles, length);
   const result: SupertrendPoint[] = candles.map(() => ({ value: null, direction: null }));
   let upper: number | null = null;

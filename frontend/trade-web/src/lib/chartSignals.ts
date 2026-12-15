@@ -1,8 +1,8 @@
 import type { Candle } from "./binance.js";
 import { intervalSeconds, type ChartInterval } from "./analysisIndicators.js";
 import { closedCandleRuns } from "./closedCandles.js";
-import { ema, macd, stochRsi } from "./chartIndicators.js";
-import { dailyTouchDirection, DAILY_TOUCH_TYPE, crossDirection, EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, SIGNAL_TYPES, signalRule, touchDirection, touchLevel, type SignalRow } from "./signals.js";
+import { ema, macd, stochRsi, supertrend } from "./chartIndicators.js";
+import { chartSupportsRule, ST_FLIP_TYPE, ST_FLIP_PARAMS, dailyTouchDirection, DAILY_TOUCH_TYPE, crossDirection, EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, SIGNAL_TYPES, signalRule, touchDirection, touchLevel, type SignalRow } from "./signals.js";
 
 export type SignalDisplay = "visible" | "hidden" | "removed";
 export type SignalLayers = Record<string, SignalDisplay>;
@@ -13,14 +13,27 @@ export function detectChartSignals(candles: Candle[], symbol: string, interval: 
   const seconds = intervalSeconds[interval];
   const result: SignalRow[] = [];
   for (const run of closedCandleRuns(candles, seconds, closedThrough)) {
-    if (run.length < 144) continue;
+    const scanFlip = chartSupportsRule(ST_FLIP_TYPE, interval);
+    if (run.length < (scanFlip ? 55 : 144)) continue;
     const closes = run.map(c => c.close);
     const fast = ema(closes, 21), mid = ema(closes, 55), slow = ema(closes, 144);
     const oscillator = stochRsi(closes), convergence = macd(closes);
-    for (let i = 143; i < run.length; i++) {
+    const trend = scanFlip ? supertrend(run, ST_FLIP_PARAMS.supertrendPeriod, ST_FLIP_PARAMS.supertrendMultiplier) : null;
+    let pendingFlip: number | undefined;
+    for (let i = trend ? 1 : 143; i < run.length; i++) {
       const { time, high, low, open, close } = run[i];
-      if (time < first) continue;
-      const a = fast[i]!, b = mid[i]!, c = slow[i]!;
+      const b = mid[i];
+      // Consume a first touch in the warmup prefix, even if it is outside the visible chart.
+      let flip: number | undefined;
+      const direction = trend?.[i].direction;
+      if (trend && direction && trend[i - 1].direction && trend[i - 1].direction !== direction) {
+        pendingFlip = time;
+      } else if (pendingFlip !== undefined && b !== null && low <= b && b <= high) {
+        flip = pendingFlip;
+        pendingFlip = undefined;
+      }
+      if (time < first || b === null) continue;
+      const a = fast[i]!, c = slow[i] ?? undefined;
       const makeRow = (type: string, direction: SignalRow["direction"], level: number): SignalRow => {
         const rule = signalRule(type);
         return {
@@ -29,6 +42,11 @@ export function detectChartSignals(candles: Candle[], symbol: string, interval: 
           ohlc: { open, close, high, low }, ema21: a, ema55: b, ema144: c,
         };
       };
+      if (flip !== undefined) {
+        result.push({ ...makeRow(ST_FLIP_TYPE, direction === 1 ? "long" : "short", 55),
+          supertrend_flip_time: flip * 1000, supertrend_direction: direction === 1 ? "up" : "down" });
+      }
+      if (c === undefined) continue;
       const crossed = crossDirection(open, close, a, b, c);
       if (crossed) result.push(makeRow(EMA_CROSS_TYPE, crossed, 144));
       const level = touchLevel(low, high, b, c);
@@ -63,7 +81,7 @@ export function visibleChartSignals(detected: SignalRow[], symbol: string, inter
   overrides: ReadonlyMap<string, SignalRow | null>) {
   const rows = new Map<string, SignalRow>();
   const matches = (row: SignalRow) => row.symbol === symbol && row.interval === interval
-    && (row.signal_type !== DAILY_TOUCH_TYPE || interval === "1d") && layers[row.signal_type] === "visible";
+    && chartSupportsRule(row.signal_type, interval) && layers[row.signal_type] === "visible";
   for (const [key, row] of overrides) if (row && matches(row)) rows.set(key, row);
   for (const row of detected) {
     const key = signalCandleKey(row);

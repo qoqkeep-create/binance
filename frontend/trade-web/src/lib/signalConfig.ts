@@ -1,6 +1,6 @@
 import type { MarketRow } from "./binance.js";
 import { rankMarketCap } from "./marketGroups.js";
-import { DAILY_TOUCH_TYPE, signalIntervals, EMA55_TOUCH_TYPE, EMA_CROSS_TYPE, MULTIFRAME_TYPE, SIGNAL_INTERVALS, SIGNAL_TYPES } from "./signals.js";
+import { EMA_INTERVALS, ST_FLIP_TYPE, DAILY_TOUCH_TYPE, signalIntervals, EMA55_TOUCH_TYPE, EMA_CROSS_TYPE, MULTIFRAME_TYPE, SIGNAL_INTERVALS, SIGNAL_TYPES } from "./signals.js";
 
 export const DEFAULT_SYMBOL_GROUP_ID = "default" as const;
 export const DEFAULT_SYMBOL_GROUP_NAME = "默认分组";
@@ -36,7 +36,7 @@ const signalTypes = new Set(["ema-pullback", "st-ema-wick-pullback", "st-macd-re
 const builtinTargetGroups = new Set<unknown>(["default", "watchlist", "top20", "gainers", "losers"]);
 const legacyTargetGroups = new Set<unknown>(["watchlist", "top20", "gainers", "losers"]);
 const customGroupIdPattern = /^custom:[A-Za-z0-9_-]{1,36}$/;
-const supportedIntervals = new Set<unknown>(["3m", "5m", ...SIGNAL_INTERVALS]);
+const supportedIntervals = new Set<unknown>(SIGNAL_INTERVALS);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
@@ -146,7 +146,7 @@ function isLegacySignalDetectionConfig(value: unknown): value is LegacySignalDet
 /** Saved configurations may arrive in any interval order; scans use duration order. */
 export function normalizeSignalIntervals(intervals: unknown): string[] {
   const selected = new Set(Array.isArray(intervals) ? intervals : []);
-  const ordered = SIGNAL_INTERVALS.filter((interval) => selected.has(interval));
+  const ordered = EMA_INTERVALS.filter((interval) => selected.has(interval));
   return ordered.length ? ordered : ["15m"];
 }
 
@@ -162,12 +162,12 @@ export function normalizeSignalTargetGroups(value: unknown): SignalTargetGroup[]
 export function isSignalConfigurations(value: unknown): value is SignalConfigurations {
   return isRecord(value) && Object.entries(value).every(([type, config]) => signalTypes.has(type)
     && (isSignalDetectionConfig(config) || isLegacySignalDetectionConfig(config))
-    && (type === MULTIFRAME_TYPE || !config.intervals.includes("3m")));
+    && (type === MULTIFRAME_TYPE || type === ST_FLIP_TYPE || !config.intervals.includes("3m")));
 }
 
 /** Return a fresh value so drafts and account changes cannot mutate saved defaults. */
 export function getSignalDetectionConfig(configs: unknown, type: string): SignalDetectionConfig {
-  if ((type === DAILY_TOUCH_TYPE || type === EMA55_TOUCH_TYPE) && isRecord(configs) && !Object.prototype.hasOwnProperty.call(configs, type)) {
+  if ((type === ST_FLIP_TYPE || type === DAILY_TOUCH_TYPE || type === EMA55_TOUCH_TYPE) && isRecord(configs) && !Object.prototype.hasOwnProperty.call(configs, type)) {
     return { ...getSignalDetectionConfig(configs, EMA_CROSS_TYPE), intervals: [...signalIntervals(type)] };
   }
   const config = signalTypes.has(type) && isRecord(configs) && Object.prototype.hasOwnProperty.call(configs, type) ? configs[type] : undefined;

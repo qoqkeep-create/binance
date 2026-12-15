@@ -126,3 +126,8 @@ equal(getSignalDetectionConfig({ "ema-dual-cross": validConfig }, "ema-daily-dua
   { intervals: ["1d"], targetGroups: ["watchlist"] }, "daily signal inherits groups only");
 equal(getSignalDetectionConfig({ "ema-daily-dual-touch": { intervals: ["15m"], targetGroups: [] } }, "ema-daily-dual-touch"),
   { intervals: ["1d"], targetGroups: [] }, "explicit empty daily scope with fixed daily interval");
+equal(getSignalDetectionConfig({ "ema-dual-cross": validConfig }, "st-flip-ema55"),
+  { intervals: ["3m", "5m"], targetGroups: ["watchlist"] }, "ST6 inherits groups only");
+const flipConfig = { "st-flip-ema55": { intervals: ["3m", "5m"], targetGroups: [] } };
+equal(isSignalConfigurations(flipConfig), true, "ST6 accepts its short periods");
+equal(getSignalDetectionConfig(flipConfig, "st-flip-ema55"), flipConfig["st-flip-ema55"], "ST6 independent opt-out");

@@ -2,6 +2,12 @@
 
 > 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
 
+## ST6 翻转首触 EMA55（2026-12-15）
+
+在隔离 SQLite、独立 Redis 和禁止外连的进程中检查迁移并运行 `signal_engine`。161 项中 159 项通过，2 项需要 MySQL 计数器或行锁支持而跳过。共享模式下运行 `web mobile.test_signal_notifications market_stream.test_collection market_stream.test_fast_path users mobile.tests api_bindings`，183 项通过。覆盖首触去重、翻转当根、反向重置、连续与缺失 K 线、跨页恢复、预热、实时扫描、历史归档、独立监控分组及通知边界。未发送真实测试通知或交易指令。
+
+在 `frontend/trade-web` 运行 `npm test`、`npm run build` 和 `node tests/staticAssets.test.mjs`。Chrome 通过 `tests/overview.browser.cjs` 拦截业务接口和行情流，分别用深浅主题验证 3m、5m 的规则、方向、悬浮卡片、周期筛选、显隐、切周期和 930px 窄窗口。用从 8.216.45.0（东京服务器）只读取得的 BTCUSDT、ETHUSDT 共 14,804 根 3m 和 5m 已收盘 K 线，在本地独立执行 Web 检测与 Python 检测。两端的 100 条记录逐条匹配，包括翻转时间、触发时间、方向和完整精度 EMA55。
+
 ## 持仓手动止盈与主图周期高亮（2026-12-15）
 
 后端使用隔离 SQLite、内存缓存、交易所替身和禁止外部网络的测试进程。共享模式运行 `manage.py test positions trading mobile web common --noinput`，1,069 项通过。随后补充持久化回滚和锁内复查用例，按 `take_profit`、`position_list`、`break_even`、`protection`、`strategy` 和 `reconcile_open_orders` 筛选重跑 `positions trading`，106 项通过。覆盖多空、剩余仓位、价格校验、确认超时、撤销部分失败、保留止损、旧数据中重复编号和持仓状态并发变化。系统检查与迁移检查通过，未修改模型。

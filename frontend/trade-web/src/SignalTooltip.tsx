@@ -36,20 +36,20 @@ export default memo(function SignalTooltip({ hit, symbol, interval }: { hit: Sig
     card.style.top = Math.max(8, Math.min(top, height - h - 8)) + "px";
   }, [hit]);
 
-  const { time, direction, low, high, open, close, ema21, ema55, ema144, momentum } = hit.details;
+  const { time, direction, low, high, open, close, ema21, ema55, ema144, momentum, flipBars } = hit.details;
   const long = direction === "long";
   const rule = signalRule(hit.details.signalType ?? (momentum ? EMA55_TOUCH_TYPE : EMA_CROSS_TYPE));
   const cross = rule.id === EMA_CROSS_TYPE;
-  const [fast, slow] = pair(ema21, ema144);
+  const [fast, slow] = ema144 === undefined ? [] : pair(ema21, ema144);
   const [from, to] = pair(open, close);
   const [dif, dea] = momentum ? pair(momentum.dif, momentum.dea) : [];
   const compare = long ? ">" : "<";
-  const aligned = momentum && touchAlignment(ema21, ema55, ema144) === direction;
+  const aligned = momentum && ema144 !== undefined && touchAlignment(ema21, ema55, ema144) === direction;
   const date = new Date(time * 1000);
   const two = (v: number) => String(v).padStart(2, "0");
   const stamp = `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())} ${two(date.getHours())}:${two(date.getMinutes())}`;
   const Direction = long ? ArrowUpRight : ArrowDownRight;
-  const lines = [[55, ema55], [144, ema144]];
+  const lines = ema144 === undefined ? [[55, ema55]] : [[55, ema55], [144, ema144]];
   return <div className="signal-tooltip" role="tooltip" ref={ref} data-direction={direction}>
     <div className="signal-tooltip-heading">
       <span style={{ color: rule.color }} aria-hidden="true">{long ? "▲" : "▼"}</span>
@@ -58,7 +58,9 @@ export default memo(function SignalTooltip({ hit, symbol, interval }: { hit: Sig
     </div>
     <div className="signal-tooltip-meta"><span>{symbol.replace(/USDT$/, "")}/USDT · {interval}</span><time>{stamp}</time></div>
     <dl>
-      <Condition icon={long ? TrendingUp : TrendingDown} label={`EMA21 ${compare} EMA144`} value={`${fast} ${compare} ${slow}`} />
+      {flipBars !== undefined
+        ? <Condition icon={long ? TrendingUp : TrendingDown} label={long ? "ST6 翻多" : "ST6 翻空"} value={`翻转后第 ${flipBars} 根首触`} />
+        : <Condition icon={long ? TrendingUp : TrendingDown} label={`EMA21 ${compare} EMA144`} value={`${fast} ${compare} ${slow}`} />}
       {aligned && <Condition icon={long ? TrendingUp : TrendingDown} label={long ? "多头排列" : "空头排列"}
         value={`EMA21 ${compare} EMA55 ${compare} EMA144`} />}
       {cross && <Condition icon={CandlestickChart} label={long ? "阳线实体" : "阴线实体"} value={`${from} → ${to}`} />}

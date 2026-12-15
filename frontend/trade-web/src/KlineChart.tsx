@@ -31,7 +31,7 @@ import { fetchSignalWindow, signalCandleIndex, signalCandleTime, signalFocusRang
 import PriceZoneLayer from "./PriceZoneLayer";
 import StochOverview from "./StochOverview";
 import SignalTooltip from "./SignalTooltip";
-import { DAILY_TOUCH_TYPE } from "./lib/signals";
+import { chartSupportsRule } from "./lib/signals";
 import { ChartSignalLegend, type MainChartSignalControls } from "./ChartSignals";
 import IndicatorSettingsPanel from "./IndicatorSettingsPanel";
 import { PaneInfoPopover, type InfoPaneKey } from "./IndicatorInfoPopover";
@@ -194,7 +194,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   const layers = signalControls?.layers;
   const collect = signalControls?.collect;
   const alignedMarkers = useMemo(() => markers
-    .filter((marker) => (marker.details?.signalType !== DAILY_TOUCH_TYPE || selectedInterval === "1d")
+    .filter((marker) => chartSupportsRule(marker.details?.signalType, selectedInterval, signalInterval)
       && Number.isFinite(marker.time) && Number.isFinite(marker.price))
     .map((marker) => ({
       ...marker,

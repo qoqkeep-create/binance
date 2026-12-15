@@ -1,4 +1,4 @@
-import { DAILY_TOUCH_TYPE, DAILY_TOUCH_COLOR, fetchRecentSignals, fetchSignalList, filterRecentSignals, readNotificationSignal, recentOrWatchedSignals, signalAge, signalIdentity, signalPeriodLabel, signalRowToMarker, signalsWithinRetentionWindow, SIGNAL_INTERVALS, SIGNAL_TYPES, ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, EMA_CROSS_TYPE, EMA_CROSS_VERSION, EMA55_TOUCH_TYPE, EMA55_COLOR, type SignalRow } from "../src/lib/signals.js";
+import { ST_FLIP_TYPE, ST_FLIP_COLOR, DAILY_TOUCH_TYPE, DAILY_TOUCH_COLOR, fetchRecentSignals, fetchSignalList, filterRecentSignals, readNotificationSignal, recentOrWatchedSignals, signalAge, signalIdentity, signalPeriodLabel, signalRowToMarker, signalsWithinRetentionWindow, SIGNAL_INTERVALS, SIGNAL_TYPES, ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, EMA_CROSS_TYPE, EMA_CROSS_VERSION, EMA55_TOUCH_TYPE, EMA55_COLOR, type SignalRow } from "../src/lib/signals.js";
 import { allArchiveSignals, archiveSymbol, fetchSignalArchive } from "../src/lib/signalArchive.js";
 
 function assert(condition: unknown, message: string): asserts condition { if (!condition) throw new Error(message); }
@@ -64,7 +64,7 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
   const open = 1_800_000_000_000;
   const current = row("BTCUSDT", "1h", open + 3_600_000 - 1);
   current.trigger_open_time = open;
-  equal(SIGNAL_TYPES.map(({ id }) => id), [EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, DAILY_TOUCH_TYPE], "all active rules are offered");
+  equal(SIGNAL_TYPES.map(({ id }) => id), [EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, DAILY_TOUCH_TYPE, ST_FLIP_TYPE], "all active rules are offered");
   const retired = ["ema-pullback", ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, "st-ema144-touch"]
     .map((type) => ({ ...current, signal_type: type, rule_version: "13" }));
   await withFetch(async () => response("1h", [...retired, current]), async () => {
@@ -159,6 +159,7 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
 {
   const calls: string[] = [];
   const groups: Record<string, SignalRow[]> = {
+    "3m": [], "5m": [],
     "15m": [row("BTCUSDT", "15m", stamp(1)), row("哈基米USDT", "15m", stamp(4))],
     "1h": [row("ETHUSDT", "1h", stamp(3)), row("ETHUSDT", "1h", stamp(3))],
     "4h": [row("BTCUSDT", "4h", stamp(2))],
@@ -333,5 +334,21 @@ for (const direction of ["short", "long"] as const) {
     let rejected = false;
     try { readNotificationSignal({ ...example, ...invalid }); } catch { rejected = true; }
     assert(rejected, "reject invalid daily contact");
+  }
+}
+
+for (const [interval, width] of [["3m", 180_000], ["5m", 300_000]] as const) {
+  const example = { ...row("BTCUSDT", interval, stamp(9), ST_FLIP_TYPE), level: 55, ema144: null,
+    trigger_open_time: stamp(9) + 1 - width, supertrend_flip_time: stamp(9) + 1 - 3 * width, supertrend_direction: "up",
+    parameters: { emaFast: 21, emaMid: 55, emaSlow: 144, supertrendPeriod: 10, supertrendMultiplier: 6 } };
+  const parsed = readNotificationSignal(example);
+  assert(parsed, "short periods accept ST6 hits without requiring EMA144");
+  const marker = signalRowToMarker(parsed);
+  equal([marker.shape, marker.color, marker.details?.flipBars], ["triangle-up", ST_FLIP_COLOR, 2], "fixed ST6 marker");
+  for (const patch of [{ ema55: 103 }, { level: 144 }, { direction: "short" }, { supertrend_flip_time: example.trigger_open_time },
+    { supertrend_flip_time: example.supertrend_flip_time + 1 }, { parameters: { ...example.parameters, supertrendMultiplier: 3 } }]) {
+    let rejected = false;
+    try { readNotificationSignal({ ...example, ...patch }); } catch { rejected = true; }
+    assert(rejected, "invalid flip contact payload");
   }
 }

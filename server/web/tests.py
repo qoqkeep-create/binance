@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from market_stream.models import MarketWatchlist
 from market_stream.test_fixtures import publish_fixture_universe
-from signal_engine.constants import DAILY_TOUCH_TYPE, EMA55_TOUCH_TYPE, EMA_CROSS_TYPE, FIRST_TOUCH_TYPE, SIGNAL_INTERVALS
+from signal_engine.constants import DAILY_TOUCH_TYPE, EMA55_TOUCH_TYPE, EMA_CROSS_TYPE, FIRST_TOUCH_TYPE, SIGNAL_INTERVALS, ST_FLIP_TYPE
 from web.models import WebSettings
 
 
@@ -166,6 +166,15 @@ class WebSettingsTests(TestCase):
         self.assertEqual(response.data["data"]["settings"]["signalConfigs"][DAILY_TOUCH_TYPE],
                          {"intervals": ["1d"], "targetGroups": []})
         self.assertEqual(targets()["daily_symbols"], [])
+        self.assertEqual(targets()["flip_symbols"], ["ETHUSDT"])
+        response = self.client.patch("/api/web/settings", {
+            "patch": {"signalConfigs": {ST_FLIP_TYPE: {"intervals": ["3m", "5m"], "targetGroups": []}}},
+            "baseVersion": 2,
+        }, format="json")
+        self.assertEqual(response.status_code, 200)
+        stored = self.client.get("/api/web/settings").data["data"]["settings"]["signalConfigs"][ST_FLIP_TYPE]
+        self.assertEqual(stored, {"intervals": ["3m", "5m"], "targetGroups": []})
+        self.assertEqual(targets()["flip_symbols"], [])
         self.assertEqual(targets()["symbols"], ["ETHUSDT"])
 
     @override_settings(SIGNAL_MONITOR_KEY="test-monitor-key")
@@ -180,7 +189,7 @@ class WebSettingsTests(TestCase):
         }, format="json")
         self.assertEqual(response.status_code, 200)
         targets = self.client.get("/api/web/signal-monitor/targets", HTTP_X_SIGNAL_MONITOR_KEY="test-monitor-key")
-        self.assertEqual(targets.json()["data"], {"symbols": [], "ema55_symbols": [], "daily_symbols": [], "reversal_symbols": []})
+        self.assertEqual(targets.json()["data"], {"symbols": [], "ema55_symbols": [], "daily_symbols": [], "flip_symbols": [], "reversal_symbols": []})
 
     @override_settings(SIGNAL_MONITOR_KEY="test-monitor-key")
     def test_monitor_feed_uses_only_explicit_active_account_targets(self):

@@ -91,7 +91,7 @@ class ReplayTests(TestCase):
                                     open_price=100, high_price=101, low_price=99, close_price=100,
                                     volume=1, quote_volume=1)
         activated = candle[0]
-        args = dict(now_ms=candle[-1] + 1, live_since=activated, observing_since=activated)
+        args = dict(signal_type=REVERSAL_TYPE, now_ms=candle[-1] + 1, live_since=activated, observing_since=activated)
         count, retry = patterns.advance_symbol(SYMBOL, "3m", **args)
         self.assertEqual(count, 0)
         self.assertGreater(retry, 0)
@@ -139,6 +139,6 @@ class ReplayTests(TestCase):
         self.assertEqual(replayed, baseline)
         for i in range(0, len(rows), 51):
             through = rows[min(i + 50, len(rows) - 1)][-1] + 1
-            patterns.advance_symbol(SYMBOL, "3m", now_ms=through, live_since=start, observing_since=start)
+            patterns.advance_symbol(SYMBOL, "3m", signal_type=REVERSAL_TYPE, now_ms=through, live_since=start, observing_since=start)
         hits = list(PatternSignal.objects.filter(signal_type=REVERSAL_TYPE).order_by("trigger_time").values_list("payload", flat=True))
         self.assertEqual(hits, baseline)

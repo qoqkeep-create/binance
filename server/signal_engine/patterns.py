@@ -15,12 +15,13 @@ from django.db.models import OuterRef, Q, Subquery
 from market_stream.models import MarketCandle, MarketSymbol
 from signal_engine import ema
 from signal_engine.constants import (ACTIVE_SIGNAL_TYPES, DAILY_TOUCH_TYPE, EMA55_TOUCH_TYPE, RULES_BY_INTERVAL, ENTRY_SIGNAL_RETENTION_MS, REVERSAL_BACKGROUND, REVERSAL_INTERVAL,
-                                     REVERSAL_TYPE, TRIGGER_INTERVALS, WARMUP_BARS)
+                                     REVERSAL_TYPE, RULE_INTERVALS, ST_FLIP_INTERVALS, ST_FLIP_TYPE, TRIGGER_INTERVALS, WARMUP_BARS)
 from signal_engine.models import (PatternHistoryRun, PatternHistorySignal,
                                   PatternMonitoringStart, PatternScanState, PatternSignal)
 from signal_engine.ema_cross import EmaCrossDetector, RULE_VERSION, SIGNAL_TYPE
 from signal_engine.daily_touch import DailyTouchDetector
 from signal_engine.ema55_touch import Ema55TouchDetector
+from signal_engine.flip_touch import FlipTouchDetector
 from signal_engine.multiframe_reversal import RULE_VERSION as REVERSAL_VERSION, MultiframeReversalDetector
 
 ROW_FIELDS = ("open_time", "open_price", "high_price", "low_price", "close_price", "close_time")
@@ -36,15 +37,19 @@ def _require_signal_process():
 
 
 def rule_for_interval(interval, signal_type=None):
+    if signal_type is None and interval in ST_FLIP_INTERVALS:
+        signal_type = ST_FLIP_TYPE
+    if interval and signal_type in RULE_INTERVALS and interval not in RULE_INTERVALS[signal_type]:
+        raise ValueError("该信号仅支持 " + "/".join(RULE_INTERVALS[signal_type]))
+    if signal_type == ST_FLIP_TYPE:
+        return ST_FLIP_TYPE, FlipTouchDetector.rule_version, FlipTouchDetector
     if signal_type == DAILY_TOUCH_TYPE:
-        if interval and interval != "1d":
-            raise ValueError("日线双触仅支持 1d")
         return DAILY_TOUCH_TYPE, DailyTouchDetector.rule_version, DailyTouchDetector
     if signal_type == EMA55_TOUCH_TYPE:
         return EMA55_TOUCH_TYPE, Ema55TouchDetector.rule_version, Ema55TouchDetector
     if signal_type not in (None, SIGNAL_TYPE, REVERSAL_TYPE):
         raise ValueError("不支持的信号类型")
-    return ((REVERSAL_TYPE, REVERSAL_VERSION, MultiframeReversalDetector) if interval == REVERSAL_INTERVAL
+    return ((REVERSAL_TYPE, REVERSAL_VERSION, MultiframeReversalDetector) if signal_type == REVERSAL_TYPE
             else (SIGNAL_TYPE, RULE_VERSION, EmaCrossDetector))
 
 
@@ -175,7 +180,7 @@ def advance_symbol(symbol, interval, *, now_ms=None, live_since=None, observing_
             if previous is None and stamp >= first_open:
                 previous = first_open - duration
             fresh = observed is None or stamp > observed
-            background_missing = interval == REVERSAL_INTERVAL and not detector.background_available(row)
+            background_missing = signal_type == REVERSAL_TYPE and not detector.background_available(row)
             if background_missing and fresh and row[-1] >= observing_since:
                 if now_ms < row[-1] + REORDER_GRACE_MS:
                     retry_after = (row[-1] + REORDER_GRACE_MS - now_ms) / 1000
@@ -210,6 +215,10 @@ def advance_symbol(symbol, interval, *, now_ms=None, live_since=None, observing_
             if (hit and hit["trigger_time"] >= max(observing_since, now_ms - ENTRY_SIGNAL_RETENTION_MS)
                     and (fresh or recovering_gap)):
                 if not fresh and PatternSignal.objects.filter(**identity, trigger_open_time=stamp).exists():
+                    continue
+                # A repaired candle can shift the first contact. Keep the original live alert.
+                if signal_type == ST_FLIP_TYPE and PatternSignal.objects.filter(
+                        **identity, flip_open_time=hit["supertrend_flip_time"]).exists():
                     continue
                 _, inserted = PatternSignal.objects.update_or_create(
                     **identity, flip_open_time=hit.get("supertrend_flip_time", hit.get("ema_alignment_time", stamp)),
@@ -257,12 +266,12 @@ def persist_with_wakeups(rows, write):
     with transaction.atomic(savepoint=False):
         # Use the same per-series lock as the scanner before comparing or changing
         # candles. Lock multi-series batches in a stable order across collectors.
-        if REVERSAL_INTERVAL in TRIGGER_INTERVALS and REVERSAL_BACKGROUND in by_interval:
+        if REVERSAL_TYPE in ACTIVE_SIGNAL_TYPES and REVERSAL_BACKGROUND in by_interval:
             scope |= Q(interval=REVERSAL_INTERVAL, symbol__in=by_interval[REVERSAL_BACKGROUND])
         state_filter = Q()
         for kind in ACTIVE_SIGNAL_TYPES:
             state_filter |= Q(signal_type=kind, rule_version=rule_for_interval(None, kind)[1])
-        if REVERSAL_INTERVAL in TRIGGER_INTERVALS:
+        if REVERSAL_TYPE in ACTIVE_SIGNAL_TYPES:
             state_filter |= Q(signal_type=REVERSAL_TYPE, rule_version=REVERSAL_VERSION)
         states_query = PatternScanState.objects.filter(scope, state_filter)
         # A series can have one independent checkpoint per rule. Serialize
@@ -303,7 +312,7 @@ def persist_with_wakeups(rows, write):
                 wake |= bool(corrected) or latest > cursor
             if wake:
                 wakeups.append(key)
-        if REVERSAL_INTERVAL in TRIGGER_INTERVALS:
+        if REVERSAL_TYPE in ACTIVE_SIGNAL_TYPES:
             background_width = ema.INTERVAL_MS[REVERSAL_BACKGROUND]
             trigger_width = ema.INTERVAL_MS[REVERSAL_INTERVAL]
             for (symbol, interval), stamps in groups.items():
@@ -347,7 +356,7 @@ def scan_interval(interval, scope="all", *, live_since=None, now_ms=None, symbol
     _require_signal_process()
     now_ms = int(time.time() * 1000) if now_ms is None else now_ms
     if live_since is None:
-        live_since = start_monitoring(now_ms, signal_type=signal_type)
+        live_since = start_monitoring(now_ms, interval, signal_type=signal_type)
     duration = ema.INTERVAL_MS[interval]
     first_open = live_since // duration * duration
     last_possible = (now_ms // duration - 1) * duration

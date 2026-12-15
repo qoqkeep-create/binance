@@ -22,7 +22,7 @@ async function checkSignalConfiguration(page, theme) {
   const list = page.getByRole("group", { name: "选择信号类型" });
   await list.waitFor();
   const rules = list.getByRole("button");
-  assert.equal(await rules.count(), 3, "one full-width button per rule");
+  assert.equal(await rules.count(), 4, "one full-width button per rule");
   assert.equal(await list.locator(".signal-layer-toggle").count(), 0);
   const next = list.locator('[aria-pressed="false"]').first();
   const box = await next.boundingBox();
@@ -38,10 +38,16 @@ async function checkSignalConfiguration(page, theme) {
   await next.click({ position: { x: 4, y: box.height / 2 } });
   assert.equal(await list.locator('[aria-pressed="true"] strong').innerText(), name);
   assert.equal(await page.locator(".signal-layer-notice").count(), 0);
+  await rules.filter({ hasText: "ST6 翻转首触 EMA55" }).click();
+  assert.deepEqual(await page.locator(".signal-config-period").allTextContents(), ["3 分钟", "5 分钟"]);
   await rules.filter({ hasText: "日线双触" }).click();
   assert.deepEqual(await page.locator(".signal-config-period").allTextContents(), ["1 日"]);
   await page.getByText("单币验证", { exact: true }).click();
   assert.deepEqual(await page.locator(".signal-verify-intervals button").allTextContents(), ["1D"]);
+  await page.getByRole("button", { name: "验证信号", exact: true }).click();
+  await page.getByRole("option", { name: "ST6 翻转首触 EMA55" }).click();
+  assert.deepEqual(await page.locator(".signal-verify-intervals button").allTextContents(), ["3m", "5m"]);
+  assert.equal(await page.locator(".signal-verify-intervals .active").innerText(), "3m");
 }
 
 async function checkDrawingPriority(page) {
@@ -299,7 +305,7 @@ async function run(browser) {
     open_price: 190, position_amount: 190, margin: 38, pnl: 0, pnl_ratio: 0, leverage: 5,
     strategy_status: 1, strategy_name: "模拟策略", market_stop_price: "90",
   });
-  let manyZones = false;
+  let manyZones = false, flipFixture = false;
   let version = 1, settings = { selectedSymbol: symbols[0], theme: process.env.THEME || "dark" };
   page.on("pageerror", error => errors.push(error.message));
   await page.addInitScript(user => {
@@ -332,7 +338,7 @@ async function run(browser) {
     ctx.moveTo = function (x, y) { this.points?.push([x, y]); return moveTo.call(this, x, y); };
     ctx.lineTo = function (x, y) { this.points?.push([x, y]); return lineTo.call(this, x, y); };
     ctx.fill = function (...args) {
-      if (this.points?.length === 3 && ["#a855f7", "#385bc6", "#e47b19"].includes(this.fillStyle)) {
+      if (this.points?.length === 3 && ["#a855f7", "#385bc6", "#e47b19", "#089db5"].includes(this.fillStyle)) {
         const { x, y } = this.canvas.getBoundingClientRect();
         window.triangles.push({ color: this.fillStyle, x: x + this.points[0][0], y: y + (this.points[0][1] + this.points[1][1]) / 2 });
       }
@@ -389,6 +395,12 @@ async function run(browser) {
           return { openTime: (last - (299 - i) * step) * 1000, openPrice: 200, closePrice: 200 + Math.sin(i) * .5,
             lowPrice: 200 - delta, highPrice: 200 + delta, volume: 12 };
         }
+        if (step === 300 && flipFixture) {
+          const close = i < (longDay ? 286 : 293) ? 100 : longDay && i >= 293 ? 130 : 70;
+          const touch = i >= 295;
+          return { openTime: (last - (299 - i) * step) * 1000, openPrice: close, closePrice: close,
+            lowPrice: touch && longDay ? 90 : close - 1, highPrice: touch && !longDay ? 100 : close + 1, volume: 10 };
+        }
         if (step === 300) {
           // Three distinct tests on each side, preceded by a flat history.
           const wave = j => 200 + 6 * Math.sin(Math.max(0, j - 223) * Math.PI / 12);
@@ -439,7 +451,9 @@ async function run(browser) {
     }, undefined, { timeout: 3000 });
     const quote = await page.locator(".kline-symbol").boundingBox();
     const labels = legend.locator(".chart-signal-row");
-    assert.equal(await labels.count(), 2);
+    const interval = (await page.locator(".timeframe.active").innerText()).toLowerCase();
+    assert.equal(await labels.count(), ["3m", "5m", "1d"].includes(interval) ? 3 : 2);
+    assert(await legend.evaluate(el => el.scrollHeight <= el.clientHeight), "all signal controls fit at " + width);
     const a = await labels.first().boundingBox(), b = await labels.last().boundingBox();
     const pane = await page.locator(".kline-container canvas").first().boundingBox();
     assert(a.x === quote.x && Math.abs(a.x - pane.x - 10) < 2 && Math.abs(a.y - quote.y - quote.height - 5) < 2,
@@ -452,7 +466,7 @@ async function run(browser) {
         parseFloat(style.fontSize) < 12 && row.scrollWidth <= row.clientWidth &&
         icon.offsetWidth === icon.offsetHeight && parseFloat(getComputedStyle(icon).borderRadius) > 0;
     })), "compact frameless titles with square badges at " + width);
-    await checkCurrentColumn(panel, (await page.locator(".timeframe.active").innerText()).toLowerCase());
+    await checkCurrentColumn(panel, interval);
     const table = await panel.boundingBox();
     const alignedRight = box => Math.abs(pane.x + pane.width - box.x - box.width - 10) < 3;
     assert(alignedRight(table) && Math.abs(table.y - pane.y - 8) < 2 &&
@@ -590,7 +604,7 @@ async function run(browser) {
   await rail.locator(".signal-market-row").first().waitFor({timeout: 3000});
   await rail.getByRole("button", { name: "信号规则说明" }).click();
   await ruleDialog.waitFor({ timeout: 2500 });
-  assert.equal(await ruleDialog.locator(".signal-rule-summary").count(), 3, "rail still explains all rules");
+  assert.equal(await ruleDialog.locator(".signal-rule-summary").count(), 4, "rail still explains all rules");
   await page.mouse.click(8, 8);
   await ruleDialog.waitFor({ state: "hidden" });
   const selectRule = name => rail.locator(".signal-category > button").filter({ hasText: name }).click();
@@ -601,7 +615,7 @@ async function run(browser) {
   const added = "信号已添加到 K 线", removed = "信号已从 K 线移除";
   assert.equal(await rail.getByText("外部信号").count(), 0);
   assert.equal(await rail.locator(".signal-layer-action, .signal-category .signal-chart-toggle").count(), 0);
-  assert.equal(await ruleSwitches.count(), 3);
+  assert.equal(await ruleSwitches.count(), 4);
   const category = rail.locator(".signal-category").filter({ hasText: "EMA 双线穿越" });
   await checkRowHover(category, category.locator(".signal-market-type-rule"), [firstRule]);
   for (const rule of [firstRule, secondRule]) {
@@ -708,12 +722,39 @@ async function run(browser) {
   await selectRule("日线双触");
   assert.deepEqual(await rail.locator(".signal-market-periods button").allTextContents(), ["1D"]);
   await rail.locator(".signal-market-row").filter({ hasText: "日线双触" }).first().waitFor({timeout: 3000});
+  const flipName = "ST6 翻转首触 EMA55";
+  assert.equal(await legend.getByText(flipName).count(), 0);
+  flipFixture = true;
+  await switchTo("5m");
+  await selectRule("ST6 翻转首触");
+  assert.deepEqual(await rail.locator(".signal-market-periods button").allTextContents(), ["全部", "3m", "5m"]);
+  await rail.locator(".signal-market-row").filter({ hasText: "ST6 首触" }).first().waitFor({ timeout: 3000 });
+  assert.equal(await rail.locator(".signal-market-row").count(), 1, "one touch after the latest flip");
+  assert.ok((await redraw()).includes("#089db5"));
+  const flip = await page.evaluate(() => window.triangles.findLast(t => t.color === "#089db5"));
+  await page.mouse.move(flip.x, flip.y);
+  await tooltip.getByText(flipName, { exact: true }).waitFor({ timeout: 4000 });
+  const flipDetails = await tooltip.innerText();
+  for (const label of [longDay ? "ST6 翻多" : "ST6 翻空", "第 2 根首触", longDay ? "下影线触及 EMA55" : "上影线触及 EMA55"]) assert.ok(flipDetails.includes(label));
+  assert.doesNotMatch(flipDetails, /EMA144|EMA21|MACD|StochRSI/);
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/flip-" + settings.theme + ".png" });
+  await hoverRule(flipName);
+  await inspectRule(flipName, ["3m 和 5m 独立检测", "从下一根", "每次翻转只提示一次", "ATR 10"], "flip");
+  await hoverRule(flipName);
+  await control("隐藏" + flipName).click();
+  assert.ok(!(await redraw()).includes("#089db5"));
+  await control("显示" + flipName).click();
+  flipFixture = false;
   await selectRule("最近/观察列表");
   await switchTo("3m");
+  assert.equal(await legend.getByText(flipName).count(), 1);
   assert.equal(await legend.getByText("日线双触").count(), 0);
   await rail.locator(".signal-market-periods button").filter({ hasText: /^3m$/ }).click();
   await rail.locator(".interval-3m").first().waitFor({timeout: 3000});
-  assert.deepEqual(await redraw(), ["#385bc6", "#a855f7"]);
+  assert.deepEqual(await redraw(), ["#089db5", "#385bc6", "#a855f7"]);
+  const shortHit = rail.locator(".signal-market-row").filter({ hasText: "ST6 首触" });
+  assert.equal(await shortHit.count(), 1);
+  assert.equal(await shortHit.locator(".signal-chart-toggle").getAttribute("aria-pressed"), "true");
   await rail.locator(".signal-market-periods button").filter({ hasText: /^全部$/ }).click();
   const stamps = await rail.locator("time").evaluateAll(list => list.map(item => item.dateTime));
   assert.deepEqual(stamps, [...stamps].sort().reverse());
@@ -724,6 +765,7 @@ async function run(browser) {
   await page.locator(".timeframe.active").filter({hasText: /^15m$/i}).waitFor();
   await page.locator(".kline-loading").waitFor({state:"hidden"});
   assert.deepEqual(await redraw(), ["#385bc6", "#a855f7"]);
+  assert.equal(await legend.getByText(flipName).count(), 0);
   assert.equal(await row.filter({hasText:"3m"}).locator(".signal-chart-toggle").getAttribute("aria-pressed"), "false");
   await mode.filter({ hasText: "行情" }).click();
   console.log("Switching timeframes filters the main chart without losing recent rows");

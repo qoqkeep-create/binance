@@ -136,7 +136,7 @@ class HistoricalReplayTests(TestCase):
         self.assertEqual([h["trigger_open_time"] // DURATION for h in hits], [786, 516, 246])
         self.assertFalse(PatternSignal.objects.exists())
 
-    def test_5m_and_3m_are_rejected_and_15m_excludes_previous_versions(self):
+    def test_cross_rejects_5m_and_3m_and_15m_excludes_previous_versions(self):
         width = ema.INTERVAL_MS["5m"]
         self.boundary = 1_800_000_000_000 + len(self.rows) * width
         self.clock.return_value = self.boundary / 1000 + 1
@@ -153,9 +153,9 @@ class HistoricalReplayTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["data"]["items"], [])
         for retired in ("3m", "5m"):
-            self.assertEqual(self.client.get("/v1/signal/list", {"interval": retired}).status_code, 400)
-            self.assertEqual(self.client.get("/v1/signal/history", {"symbol": "BTCUSDT", "interval": retired}).status_code, 400)
-            self.assertEqual(self.client.get("/v1/signal/archive", {"interval": retired}).status_code, 400)
+            self.assertEqual(self.client.get("/v1/signal/list", {"interval": retired, "signal_type": SIGNAL_TYPE}).status_code, 400)
+            self.assertEqual(self.client.get("/v1/signal/history", {"symbol": "BTCUSDT", "interval": retired, "signal_type": SIGNAL_TYPE}).status_code, 400)
+            self.assertEqual(self.client.get("/v1/signal/archive", {"interval": retired, "signal_type": SIGNAL_TYPE}).status_code, 400)
 
     def test_only_scheduler_starts_fixed_one_time_universe_and_restart_resumes_bounded_pages(self):
         self.store()

@@ -47,7 +47,7 @@ def signal_list(request):
     if kind and kind not in ACTIVE_SIGNAL_TYPES:
         return _json_fail("信号类型不正确")
     if kind and interval not in RULE_INTERVALS[kind]:
-        return _json_fail("日线双触仅支持 1d")
+        return _json_fail("该信号仅支持 " + "/".join(RULE_INTERVALS[kind]))
     scope = "all" if settings.SIGNAL_MONITOR_SOURCE_URL or settings.MARKET_PROVIDER == "bitget" else ema.load_config()["scope"]
     items = []
     if settings.SIGNAL_MODULE_ONLY:
@@ -75,7 +75,7 @@ def signal_notification_candidates(request):
 
 @require_GET
 def signal_history(request):
-    """信号验证：单币种单周期历史溯源，返回过去 1 年全部匹配信号。"""
+    """信号验证：单币种单周期历史溯源，返回所选周期可用历史内的匹配信号。"""
     symbol = _canonical((request.GET.get("symbol") or "").strip().upper())
     interval = request.GET.get("interval", "1h")
     if not _valid_symbol(symbol):
@@ -86,7 +86,7 @@ def signal_history(request):
     if kind and kind not in ACTIVE_SIGNAL_TYPES:
         return _json_fail("信号类型不正确")
     if kind and interval not in RULE_INTERVALS[kind]:
-        return _json_fail("日线双触仅支持 1d")
+        return _json_fail("该信号仅支持 " + "/".join(RULE_INTERVALS[kind]))
     from market_stream.service import RETENTION_DAYS
     days = min(ema.HISTORY_DAYS, RETENTION_DAYS[interval])
     items = []
