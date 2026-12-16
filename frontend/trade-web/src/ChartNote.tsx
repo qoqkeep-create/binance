@@ -23,15 +23,17 @@ function textStyle({ color, weight }: NoteStyle) {
 }
 
 function NoteRotation({ lines, style }: { lines: string[]; style: NoteStyle }) {
-  const [step, setStep] = useState(0);
   const count = lines.length;
+  // Keep the random starting line separate from the number of animated transitions.
+  const [startIndex] = useState(() => Math.floor(Math.random() * count));
+  const [step, setStep] = useState(0);
   useEffect(() => {
     if (count < 2) return;
     const timer = window.setInterval(() => setStep(current => current + 1), rotationSeconds * 1000);
     return () => window.clearInterval(timer);
   }, [count]);
 
-  const index = step % count;
+  const index = (startIndex + step) % count;
   return <>
     <span className="chart-note-text" title={lines[index]} style={textStyle(style)}>
       <span className="chart-note-track" key={step}>

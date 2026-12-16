@@ -6,7 +6,7 @@
 
 隔离 SQLite 和内存缓存下运行 Django `manage.py test web --noinput`，49 项通过。校验旧文字与多条记录往返保存、替换和清空、异常类型、长度、账号隔离与版本冲突。个人设置沿用 JSON 字段，`makemigrations --check --dry-run` 无变化。
 
-在 `frontend/trade-web` 运行 `npm run build`、`npm test` 和 `node tests/staticAssets.test.mjs`。浏览器复用下节模拟环境，运行 `CHART_NOTES=1 node tests/overview.browser.cjs` 检查旧记录、编辑和取消、输入法回车、长度、统一样式、740、900、1860 像素窗口内的弹窗和预览卡宽度、轮播顺序、无额外写入、刷新和清空。设置 `REAL_TIME=1` 按真实时间测一整轮，三条记录在约 20、40、60 秒切换。另用 `SIGNAL_ALERTS=1` 复测数字和美股，确认鼠标及回车切换标的和周期、信号标记、跳转后卡片保留、试听及关闭不跳转。美股浅色场景从自选移除标的后再点击旧提醒。所有账户、行情、交易接口与推送流使用模拟数据。
+在 `frontend/trade-web` 运行 `npm run build`、`npm test` 和 `node tests/staticAssets.test.mjs`。浏览器复用下节模拟环境，运行 `CHART_NOTES=1 node tests/overview.browser.cjs` 检查旧记录、编辑和取消、输入法回车、长度、统一样式、740、900、1860 像素窗口内的弹窗和预览卡宽度、轮播顺序、无额外写入、刷新和清空。测试从实际显示的随机起点检查一整轮顺序及序号，设置 `REAL_TIME=1` 时三条记录在约 20、40、60 秒切换。刷新时指定随机数让第二条首先显示，随后更换随机数、模拟行情变化并切换 K 线周期，检查仍顺序滚到第三条且保存顺序不变。另用 `SIGNAL_ALERTS=1` 复测数字和美股，确认鼠标及回车切换标的和周期、信号标记、跳转后卡片保留、试听及关闭不跳转。美股浅色场景从自选移除标的后再点击旧提醒。所有账户、行情、交易接口与推送流使用模拟数据。
 
 ## Web 主图新信号提醒（2026-12-16）
 

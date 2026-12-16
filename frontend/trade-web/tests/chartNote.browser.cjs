@@ -75,15 +75,43 @@ exports.setup = async function setup(page, settings) {
     assert.deepEqual(patches, [expected]);
     assert.deepEqual(await active.evaluate(readStyle), ["rgb(65, 133, 255)", "600"]);
     if (process.env.SHOTS) await bar.screenshot({ path: process.env.SHOTS + "/bar.png" });
-    for (const [index, text] of [...expected.additional, original.text].entries()) {
-      await active.filter({ hasText: text }).waitFor({ timeout: 23000 });
+    const lines = [expected.text, ...expected.additional];
+    const startIndex = lines.indexOf(await active.innerText());
+    assert(startIndex >= 0);
+    const counter = bar.locator(".chart-note-count");
+    assert.equal(await counter.innerText(), `${startIndex + 1} / 3`);
+    assert.equal(await bar.locator(".chart-note-track [aria-hidden]").count(), 0, "no motion on first display");
+    for (let index = 0; index < lines.length; index++) {
+      const next = (startIndex + index + 1) % lines.length;
+      await active.filter({ hasText: lines[next] }).waitFor({ timeout: 23000 });
+      assert.equal(await counter.innerText(), `${next + 1} / 3`);
       const elapsed = Date.now() - start;
       if (process.env.REAL_TIME) assert(Math.abs(elapsed - (index + 1) * 20000) < 1500);
       console.log("Rotation", index + 1, "after", elapsed, "ms");
     }
     assert.equal(patches.length, 1, "no writes while rotating");
+    // Force a non-first start on reload, then change the random source to catch re-sampling.
+    await page.addInitScript(() => { Math.random = () => 0.5; });
     await page.reload();
     await active.waitFor();
+    assert.equal(await active.innerText(), lines[1]);
+    assert.equal(await counter.innerText(), "2 / 3");
+    await page.waitForFunction(() => window.testSockets.some(s => s.subscription?.channel === "market.ticker.batch"));
+    await page.evaluate(() => {
+      Math.random = () => 0.99;
+      const channel = "market.ticker.batch";
+      const ticker = window.testSockets.find(s => s.subscription?.channel === channel);
+      ticker.onmessage({ data: JSON.stringify({ type: "event", channel, data: {
+        eventTime: Date.now(), items: [{ symbol: "BTCUSDT", lastPrice: 102, priceChangePercent24h: 2 }] } }) });
+    });
+    await page.locator(".kline-price").filter({ hasText: "102" }).waitFor();
+    assert.equal(await active.innerText(), lines[1], "a price update keeps the current line");
+    await page.locator(".timeframe").filter({ hasText: /^5m$/i }).click();
+    await page.locator(".timeframe.active").filter({ hasText: /^5m$/i }).waitFor();
+    assert.equal(await active.innerText(), lines[1], "a period change keeps the current line");
+    await active.filter({ hasText: lines[2] }).waitFor({ timeout: 23000 });
+    assert.equal(await counter.innerText(), "3 / 3");
+    assert.equal(patches.length, 1, "reload and rotation leave the stored order unchanged");
     await open.click();
     assert.deepEqual(await rows.evaluateAll(inputs => inputs.map(input => input.value)), [original.text, ...expected.additional]);
     await dialog.getByText("恢复默认").click();
