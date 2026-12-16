@@ -60,7 +60,7 @@
 .chart-note .chart-note-retry, .chart-note-add-row [role="alert"] { color: var(--red); }
 
 .chart-note-dialog {
-  width: min(520px, calc(100vw - 32px));
+  width: min(760px, calc(100vw - 32px));
   max-height: calc(100dvh - 36px);
   margin: auto;
   padding: 0;

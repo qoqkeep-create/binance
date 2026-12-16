@@ -68,13 +68,17 @@ exports.setup = async function setup(page, settings, equity) {
       await stage.locator(".kline-loading").waitFor({ state: "hidden" });
       const stack = stage.getByRole("region", { name: "新信号提醒" });
       const cards = stack.locator("article");
+      const total = stack.locator(".chart-alert-total");
+      const notificationCount = async () => Number(await total.locator("strong").textContent());
+      const peek = stack.locator(".chart-alert-peek");
+      const clear = stack.getByRole("button", { name: "全部关闭" });
       await page.waitForFunction(channel => window.testSockets.some(s => s.subscription?.channel === channel),
         (equity ? "equity" : "market") + ".kline");
       if (!process.env.NO_GESTURE) await page.locator(".brand-lockup").click();
       await page.waitForTimeout(500);
       assert.equal(await cards.count(), 0, "no alert on startup");
       assert(!equity ? polls > 0 : polls === 0, "market-scoped polling");
-      async function closeBar(end) {
+      async function closeBar(end, forEquity = equity) {
         now = end + 250;
         await page.evaluate(({ end, symbol, channel }) => {
           window.marketNow = end + 250;
@@ -83,10 +87,10 @@ exports.setup = async function setup(page, settings, equity) {
             symbol, interval: "1m", openTime: end - 60000, closed: true, eventTime: end,
             openPrice: 195, closePrice: 210, highPrice: 211, lowPrice: 194, volume: 2,
           } }) });
-        }, { end, symbol, channel: (equity ? "equity" : "market") + ".kline" });
+        }, { end, symbol: forEquity ? "TSLAUSDT" : symbol, channel: (forEquity ? "equity" : "market") + ".kline" });
       }
       async function verify(count, sounds) {
-        await page.waitForFunction(n => document.querySelectorAll(".chart-alert").length === n, count).catch(async cause => {
+        await page.waitForFunction(n => Number(document.querySelector(".chart-alert-total strong")?.textContent) === n, count).catch(async cause => {
           console.log(await cards.allInnerTexts());
           throw cause;
         });
@@ -104,9 +108,12 @@ exports.setup = async function setup(page, settings, equity) {
         assert.equal(peaks.length, sounds, "an active clip cannot be layered or restarted");
         assert(clips.every(clip => clip.duration >= 1.95 && clip.duration <= 2.08));
         console.log(symbol, "cards", count, "clips", sounds, "seconds", clips.at(-1).duration.toFixed(3), "peak", peaks.at(-1).toFixed(3));
-        assert.equal(await cards.count(), count);
+        assert.equal(await notificationCount(), count);
+        assert.equal(await cards.count(), 1, "only the top card is interactive");
+        assert.equal(await peek.count(), Math.min(2, count - 1));
+        assert.equal(await total.isEnabled(), count > 1);
       }
-      const count = equity ? 2 : 3;
+      const count = equity ? 2 : 4;
       for (let round = 0; round < count; round++) {
         const end = boundary + round * width;
         await closeBar(end);
@@ -115,41 +122,74 @@ exports.setup = async function setup(page, settings, equity) {
           await enable.waitFor();
           assert.equal(await page.evaluate(() => window.peaks.length), 0);
           await enable.click();
+          await page.evaluate(() => { navigator.userActivation.hasBeenActive = true; });
         }
         // The second five-minute equity update closes a pending 3m match in the same batch.
         const expected = equity && round === 1 ? 3 : round + 1;
         await verify(expected, round + 1);
-        if (expected === 3 && equity) assert.match(await cards.nth(1).innerText(), /3m/);
         const card = await cards.first().innerText();
         assert(card.includes(symbol) && card.includes(equity ? "5m" : "15m") && card.includes("做多")
           && card.includes("EMA 双线穿越") && card.includes("210.00"));
         if (!equity && round === 0) feed.push(hit(symbol, end), hit("UNWATCHEDUSDT", end));
         await closeBar(end);
         await page.waitForTimeout(420);
-        assert.equal(await cards.count(), expected, "repeated candle or scan");
+        assert.equal(await notificationCount(), expected, "repeated candle or scan");
         assert.equal(await page.evaluate(() => window.peaks.length), round + 1);
       }
       if (!equity) {
-        now = boundary + 3 * width + 250;
+        now = boundary + count * width + 250;
         await page.evaluate(time => { window.marketNow = time; }, now);
-        feed.push({ ...hit("ETHUSDT", boundary + 3 * width), direction: "short", ema21: 199, ema144: 201,
+        feed.push({ ...hit("ETHUSDT", boundary + count * width), direction: "short", ema21: 199, ema144: 201,
           price: 195, ohlc: { open: 210, close: 195, high: 211, low: 194 } });
-        await verify(4, 4);
+        await verify(5, 5);
         assert.match(await cards.first().innerText(), /ETHUSDT[\s\S]*做空[\s\S]*195.00/);
+      }
+      const initial = await notificationCount();
+      assert.equal((await total.innerText()).trim(), initial + " 次通知");
+      const top = await cards.first().boundingBox();
+      for (let i = 0; i < 2; i++) {
+        const edge = await peek.nth(i).boundingBox();
+        assert(Math.abs(edge.y + edge.height - top.y - top.height - (i + 1) * 6) < 1);
+        assert(edge.width < top.width);
+      }
+      if (process.env.SHOTS) await stage.screenshot({ path: process.env.SHOTS + "/collapsed.png" });
+      await total.click();
+      assert.equal(await cards.count(), initial);
+      assert.equal(await peek.count(), 0);
+      if (equity) assert.match(await cards.nth(1).innerText(), /3m/);
+      const directions = await cards.evaluateAll(items => items.map(el => ({
+        label: el.querySelector(".chart-alert-top b").textContent,
+        background: getComputedStyle(el).backgroundColor,
+        badge: getComputedStyle(el.querySelector(".chart-alert-top b")).color,
+      })));
+      for (const { label, background, badge } of directions) {
+        const [red, green] = background.match(/\d+/g).map(Number);
+        assert(label === "做多" ? green > red : red > green, "green for long and red for short");
+        assert.equal(badge, background, "direction label matches the card");
       }
       assert(await stack.evaluate(el => Math.abs(el.getBoundingClientRect().y - el.closest(".kline-stage").getBoundingClientRect().y) < 1));
       if (process.env.SHOTS) await stage.screenshot({ path: process.env.SHOTS + "/signal-alerts.png" });
+      await total.click();
+      assert.equal(await cards.count(), 1);
       const rect = await stack.boundingBox(), overview = await stage.locator(".stoch-overview").boundingBox();
       assert(rect.x + rect.width <= overview.x, "cards leave overview visible at desktop width");
+      let sounds = equity ? count : initial;
       if (!equity) {
         const nav = page.getByRole("navigation", { name: "主导航" });
         await nav.getByRole("button", { name: "美股", exact: true }).click();
         await page.locator(".equity-workspace .kline-stage").waitFor();
         assert.equal(await cards.count(), 0, "digital alerts stay out of equity charts");
+        await stage.locator(".kline-loading").waitFor({ state: "hidden" });
+        await page.waitForFunction(() => window.testSockets.some(s => s.readyState === 1 && s.subscription?.channel === "equity.kline"));
+        await page.waitForTimeout(500);
+        await closeBar(boundary + count * width + 300_000, true);
+        await verify(1, ++sounds);
+        await clear.click();
+        await stack.waitFor({ state: "hidden" });
         await nav.getByRole("button", { name: "数字", exact: true }).click();
         await stack.waitFor();
-        assert.equal(await cards.count(), 4, "pending alerts survive navigation");
-        assert.equal(await page.evaluate(() => window.peaks.length), 4, "restoring the stack is silent");
+        assert.equal(await notificationCount(), initial, "clearing equities preserves digital alerts");
+        assert.equal(await page.evaluate(() => window.peaks.length), sounds, "restoring the stack is silent");
       }
       const current = stage.locator(".kline-symbol");
       const period = page.locator(".timeframe.active");
@@ -165,11 +205,15 @@ exports.setup = async function setup(page, settings, equity) {
       await page.locator(".timeframe").filter({ hasText: /^1h$/i }).click();
       await period.filter({ hasText: /^1h$/i }).waitFor();
       await page.setViewportSize({ width: 1050, height: 660 });
-      if (!equity) assert(await stack.evaluate(el => el.scrollHeight > el.clientHeight));
-      const initial = await cards.count();
-      const withPreview = (equity ? count : initial) + 1;
+      const compact = await stack.boundingBox(), readings = await stage.locator(".stoch-overview").boundingBox();
+      assert(compact.y + compact.height + 12 <= readings.y, "the collapsed stack leaves compact indicator readings visible");
+      if (process.env.SHOTS) await stage.screenshot({ path: process.env.SHOTS + "/compact.png" });
+      await total.click();
+      assert(await stack.locator(".chart-alert-list").evaluate(el => el.scrollHeight > el.clientHeight));
+      const withPreview = sounds + 1;
       await cards.last().getByRole("button", { name: /关闭/ }).click();
       assert.equal(await cards.count(), initial - 1);
+      await total.click();
       await cards.first().getByRole("button", { name: "试听信号提示音" }).click();
       await verify(initial - 1, withPreview);
       assert.match(await current.innerText(), equity ? /NVDA/ : /BTC/, "close and preview preserve the current chart");
@@ -180,17 +224,22 @@ exports.setup = async function setup(page, settings, equity) {
       await period.filter({ hasText: equity ? /^5m$/i : /^15m$/i }).waitFor();
       await page.waitForFunction(() => window.triangles.some(t => t.color === "#385bc6"));
       await stage.locator(".chart-widget-notice").waitFor({ state: "hidden" });
-      assert.equal(await cards.count(), initial - 1, "opening a signal leaves it in the stack");
+      assert.equal(await notificationCount(), initial - 1, "opening a signal leaves it in the stack");
       if (equity && settings.theme === "light") {
         assert.equal(await page.locator(".equity-workspace .market-row").filter({ hasText: "TSLA" }).count(), 0,
           "previewing an old alert does not add its symbol back to favorites");
       }
+      await total.click();
       await cards.nth(1).getByRole("button", { name: /信号 K 线/ }).press("Enter");
       await current.filter({ hasText: equity ? "TSLA" : "BTC" }).waitFor();
       await period.filter({ hasText: equity ? /^3m$/i : /^15m$/i }).waitFor();
       await stage.locator(".chart-widget-notice").waitFor({ state: "hidden" });
       assert.equal(await page.evaluate(() => window.peaks.length), withPreview, "navigation is silent");
-      for (let i = 1; i < initial; i++) await cards.first().getByRole("button", { name: /关闭/ }).click();
+      assert.equal(await cards.count(), 1);
+      await cards.first().getByRole("button", { name: /关闭/ }).click();
+      assert.equal(await notificationCount(), initial - 2);
+      assert.match(await cards.first().innerText(), equity ? /3m/ : /BTCUSDT/);
+      await clear.click();
       await page.waitForTimeout(800);
       assert.equal(await stack.count(), 0, "dismissed alerts stay dismissed");
       assert.equal(await page.evaluate(() => window.peaks.length), withPreview);

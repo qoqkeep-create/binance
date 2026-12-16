@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { useMarketData } from "./MarketData";
-import { BellRing, Volume2, VolumeX, X } from "lucide-react";
+import { BellRing, ChevronDown, Volume2, VolumeX, X } from "lucide-react";
 import { signalCandleKey } from "./lib/chartSignals";
 import { priceScaleFormatter } from "./lib/priceFormat";
 import type { SignalRow } from "./lib/signals";
@@ -38,6 +38,7 @@ export default function ChartSignalAlerts({ source, detected, onOpen, monitored 
   const { chartKey } = useMarketData();
   const [inboxes, setInboxes] = useContext(AlertContext)!;
   const alerts = inboxes[chartKey] ?? EMPTY;
+  const [expanded, setExpanded] = useState(false);
   const stack = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const now = Date.now();
@@ -64,39 +65,65 @@ export default function ChartSignalAlerts({ source, detected, onOpen, monitored 
     void ring();
   }, [source, detected, monitored, excluded, started, ring, chartKey, setInboxes]);
 
+  const visible = alerts.filter(row => !excluded?.includes(row.symbol));
+  const count = visible.length;
+  const showList = expanded && count > 1;
   function dismiss(key: string) {
+    if (count <= 2) setExpanded(false);
     setInboxes(previous => ({ ...previous, [chartKey]: previous[chartKey].filter(item => signalCandleKey(item) !== key) }));
   }
 
-  const visible = alerts.filter(row => !excluded?.includes(row.symbol));
-  if (!visible.length) return null;
-  return <div className="chart-alert-stack" role="region" aria-label="新信号提醒" aria-live="polite" ref={stack}>
-    {visible.map((row, index) => {
-      const key = signalCandleKey(row);
-      const side = row.direction === "long" ? "做多" : "做空";
-      const sound = blocked ? "点击开启并试听提示音" : "试听信号提示音";
-      return <article className="chart-alert" key={key}>
-        <button type="button" className="chart-alert-open" title="定位到信号 K 线"
-          aria-label={`查看 ${row.symbol} ${row.interval} ${row.name} ${side} 信号 K 线`} onClick={() => onOpen(row)}>
-          <span className="chart-alert-top">
-            <BellRing size={15} aria-hidden />
-            <strong>{row.symbol}</strong><span>{row.interval}</span><b>{side}</b>
-          </span>
-          <span className="chart-alert-rule">{row.name}</span>
-          <span className="chart-alert-data">
-            <span>触发价 {priceScaleFormatter(row.price)}</span>
-            <time title="北京时间" dateTime={new Date(row.trigger_time).toISOString()}>{time.format(row.trigger_time)}</time>
-          </span>
-        </button>
-        <div className="chart-alert-actions">
-          {index === 0 && <button type="button" title={sound} aria-label={sound} onClick={() => void ring(true)}
-            className={blocked ? "enable-chime" : undefined}>
-            {blocked ? <><VolumeX size={14} />开启声音</> : <Volume2 size={16} />}
-          </button>}
-          <button type="button" title="关闭" aria-label={`关闭 ${row.symbol} ${row.interval} ${row.name} 提醒`}
-            onClick={() => dismiss(key)}><X size={17} /></button>
-        </div>
-      </article>;
-    })}
+  function dismissAll() {
+    setExpanded(false);
+    setInboxes(previous => ({ ...previous, [chartKey]: [] }));
+  }
+
+  if (!count) return null;
+  const toggleTitle = showList ? "收起通知" : "展开通知";
+  return <div className="chart-alert-stack" role="region" aria-label="新信号提醒" aria-live="polite"
+    data-expanded={showList} onKeyDown={event => { if (event.key === "Escape") setExpanded(false); }}>
+    <div className="chart-alert-list" ref={stack}>
+      {!showList && visible.slice(1, 3).map(row =>
+        <span key={`peek-${signalCandleKey(row)}`} aria-hidden className="chart-alert-peek" data-direction={row.direction} />
+      )}
+      {(showList ? visible : visible.slice(0, 1)).map((row, index) => {
+        const key = signalCandleKey(row);
+        const side = row.direction === "long" ? "做多" : "做空";
+        const sound = blocked ? "点击开启并试听提示音" : "试听信号提示音";
+        return <article className="chart-alert" data-direction={row.direction} key={key}>
+          <button type="button" className="chart-alert-open" title="定位到信号 K 线"
+            aria-label={`查看 ${row.symbol} ${row.interval} ${row.name} ${side} 信号 K 线`} onClick={() => { setExpanded(false); onOpen(row); }}>
+            <span className="chart-alert-top">
+              <BellRing size={15} aria-hidden />
+              <strong>{row.symbol}</strong><span>{row.interval}</span><b>{side}</b>
+            </span>
+            <span className="chart-alert-rule">{row.name}</span>
+            <span className="chart-alert-data">
+              <span>触发价 {priceScaleFormatter(row.price)}</span>
+              <time title="北京时间" dateTime={new Date(row.trigger_time).toISOString()}>{time.format(row.trigger_time)}</time>
+            </span>
+          </button>
+          <div className="chart-alert-actions">
+            {index === 0 && <button type="button" title={sound} aria-label={sound} onClick={() => void ring(true)}
+              className={blocked ? "enable-chime" : undefined}>
+              {blocked ? <><VolumeX size={14} /><span>开启声音</span></> : <Volume2 size={16} />}
+            </button>}
+            <button type="button" title="关闭" aria-label={`关闭 ${row.symbol} ${row.interval} ${row.name} 提醒`}
+              onClick={() => dismiss(key)}><X size={17} /></button>
+          </div>
+        </article>;
+      })}
+    </div>
+    <div className="chart-alert-tools">
+      <button type="button" className="chart-alert-total" title={count > 1 ? toggleTitle : undefined}
+        aria-expanded={showList} disabled={count < 2} onClick={() => {
+          if (stack.current) stack.current.scrollTop = 0;
+          setExpanded(!showList);
+        }}>
+        <span><strong>{count}</strong> 次通知</span>
+        {count > 1 && <ChevronDown size={14} aria-hidden />}
+      </button>
+      <button type="button" className="chart-alert-clear" onClick={dismissAll}>全部关闭</button>
+    </div>
   </div>;
 }

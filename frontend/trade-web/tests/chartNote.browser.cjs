@@ -57,8 +57,9 @@ exports.setup = async function setup(page, settings) {
     assert.equal(await preview.innerText(), "记录每次决策的理由。");
     const readStyle = el => [getComputedStyle(el).color, getComputedStyle(el).fontWeight];
     assert.deepEqual(await preview.evaluate(readStyle), ["rgb(65, 133, 255)", "600"]);
-    for (const width of [1860, 900]) {
+    for (const width of [1860, 900, 740]) {
       await page.setViewportSize({ width, height: width < 1000 ? 640 : 900 });
+      assert.equal((await dialog.boundingBox()).width, Math.min(760, width - 32));
       assert(await dialog.evaluate(el => {
         const card = el.querySelector(".chart-note-options"), list = el.querySelector(".chart-note-list");
         return Math.abs(card.clientWidth - list.clientWidth) <= 2 && [el, card, ...card.children]

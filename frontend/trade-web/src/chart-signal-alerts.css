@@ -1,29 +1,113 @@
+.kline-stage:has(> .chart-alert-stack) { container: alert-stage / inline-size; }
 .chart-alert-stack {
+  --stack-width: min(96%, clamp(320px, 100% - var(--kline-axis-width) - 520px, 382px));
   position: absolute;
   z-index: 7;
   top: 0;
-  /* Leave room for the right-hand overview on a standard desktop. */
-  left: clamp(min(50%, 335px), calc(100% - var(--kline-axis-width) - 470px), 50%);
+  left: clamp(min(50%, 339px), calc(100% - var(--kline-axis-width) - 312px - var(--stack-width) / 2), 50%);
   transform: translateX(-50%);
-  width: min(294px, 94%);
+  width: var(--stack-width);
   max-height: min(48%, 274px, max(106px, var(--position-tool-main-height)));
-  padding: 8px 4px 5px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 88px;
+  grid-template-rows: minmax(0, 1fr);
+  align-items: start;
+  gap: 6px;
+  padding-top: 8px;
+  filter: drop-shadow(0 5px 10px rgb(8 14 20 / 20%));
+  pointer-events: none;
+}
+/* On compact charts the price, alert and overview no longer fit on one row. */
+@container alert-stage (max-width: 884px) {
+  .chart-alert-stack {
+    left: auto;
+    right: calc(var(--kline-axis-width) + 10px);
+    transform: none;
+  }
+  .chart-alert-stack + .kline-main-overlays .stoch-overview {
+    margin-top: 103px;
+    --reading-height: 15px;
+    --reading-gap: 1px;
+    --macd-heading-height: 24px;
+  }
+  .chart-alert-stack + .kline-main-overlays .stoch-heading { min-height: 27px; }
+  .chart-alert-stack + .kline-main-overlays .overview-toggle { top: 0; }
+  .chart-alert-stack + .kline-main-overlays .kline-summary { max-width: calc(100% - 330px); }
+}
+@container alert-stage (max-width: 555px) {
+  .chart-alert-stack { right: 50%; transform: translateX(50%); }
+  .chart-alert-stack + .kline-main-overlays .kline-summary { margin-top: 103px; max-width: none; }
+}
+.chart-alert-list {
+  position: relative;
+  min-height: 0;
+  max-height: 100%;
+  pointer-events: auto;
+  container: alert-list / inline-size;
+}
+.chart-alert-stack[data-expanded="true"] .chart-alert-list {
   overflow-y: auto;
   overscroll-behavior: contain;
   overflow-anchor: none;
   scrollbar-width: thin;
-  scrollbar-color: #df5264 transparent;
-  border-radius: 0 0 10px 10px;
-  filter: drop-shadow(0 5px 10px rgb(30 4 9 / 20%));
+  scrollbar-color: var(--line-bright) transparent;
+  border-radius: 9px;
 }
+.chart-alert-stack [data-direction="long"] { --alert-color: #00795b; }
+.chart-alert-stack [data-direction="short"] { --alert-color: #d02039; }
+.chart-alert-peek {
+  position: absolute;
+  inset: auto 8px -6px;
+  height: 22px;
+  border-radius: 0 0 9px 9px;
+  background: color-mix(in srgb, var(--alert-color) 74%, var(--chart-surface));
+  pointer-events: none;
+  z-index: -1;
+}
+.chart-alert-peek + .chart-alert-peek {
+  inset: auto 16px -12px;
+  background: color-mix(in srgb, var(--alert-color) 47%, var(--chart-surface));
+  z-index: -2;
+}
+.chart-alert-tools {
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  height: 82px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow: hidden;
+  background: var(--bg-elevated);
+  pointer-events: auto;
+}
+.chart-alert-tools button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  background: transparent;
+  color: var(--text);
+  font: 500 12px/1.2 var(--font-ui);
+  white-space: nowrap;
+  padding: 0 3px;
+}
+.chart-alert-tools button:focus-visible { outline: 2px solid var(--green); outline-offset: -3px; }
+.chart-alert-total strong { font-size: 15px; font-variant-numeric: tabular-nums; }
+.chart-alert-total svg { color: var(--muted); }
+.chart-alert-total[aria-expanded="true"] svg { transform: rotate(180deg); }
+.chart-alert-total:disabled { cursor: default; }
+.chart-alert-tools .chart-alert-clear { border-top: 1px solid var(--line); color: var(--muted); }
+.chart-alert-total:hover:enabled { background: var(--panel-hover); }
+.chart-alert-clear:hover { color: var(--red); background: color-mix(in srgb, var(--red) 9%, transparent); }
 .chart-alert {
-  background: #d02039;
+  background: var(--alert-color);
   color: #fff;
   border-radius: 9px;
   position: relative;
   font: 12px/1.4 var(--font-ui);
   font-variant-numeric: tabular-nums;
-  animation: chart-alert-drop 240ms cubic-bezier(.2,.75,.32,1);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .chart-alert:first-of-type { animation: chart-alert-drop 240ms cubic-bezier(.2,.75,.32,1); }
 }
 .chart-alert + .chart-alert { margin-top: 6px; }
 .chart-alert-top, .chart-alert-actions, .chart-alert-data { display: flex; align-items: center; }
@@ -38,10 +122,10 @@
 .chart-alert-open:hover { background: rgb(255 255 255 / 9%); }
 .chart-alert-open:focus-visible { outline: 2px solid white; outline-offset: -3px; }
 .chart-alert-top { gap: 6px; min-height: 25px; padding-right: 26px; }
-.chart-alert:first-child .chart-alert-top { padding-right: 51px; }
+.chart-alert:first-of-type .chart-alert-top { padding-right: 51px; }
 .chart-alert:has(.enable-chime) .chart-alert-top { padding-right: 100px; }
 .chart-alert-top strong { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chart-alert-top b { font-size: 11px; padding: 1px 5px; border-radius: 4px; background: #fff; color: #af1228; white-space: nowrap; }
+.chart-alert-top b { font-size: 11px; padding: 1px 5px; border-radius: 4px; background: #fff; color: var(--alert-color); white-space: nowrap; }
 .chart-alert-actions { position: absolute; top: 7px; right: 6px; }
 .chart-alert-actions button {
   display: grid;
@@ -59,10 +143,13 @@
 .chart-alert-actions button:focus-visible { outline: 2px solid #fff; }
 .chart-alert-rule { display: block; margin: 3px 0; font-size: 13px; font-weight: 600; }
 .chart-alert-data { justify-content: space-between; gap: 8px; }
+@container alert-list (max-width: 259px) {
+  .chart-alert-top > svg, .chart-alert-actions .enable-chime span { display: none; }
+  .chart-alert:has(.enable-chime) .chart-alert-top { padding-right: 51px; }
+  .chart-alert-actions .enable-chime { width: 25px; }
+  .chart-alert-open { padding-inline: 9px; }
+}
 @keyframes chart-alert-drop {
   from { transform: translateY(calc(-100% - 10px)); opacity: 0; }
   to { transform: translateY(0); opacity: 1; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .chart-alert { animation: none; }
 }
