@@ -1,0 +1,158 @@
+// Drive the actual chart collector and Web Audio graph. No live accounts or OS notifications.
+const assert = require("node:assert/strict");
+const quarter = 900_000;
+
+exports.setup = async function setup(page, settings, equity) {
+  const boundary = Math.floor(Date.now() / quarter) * quarter + (equity ? 300_000 : quarter);
+  const now = boundary - 10_000;
+  const symbol = equity ? "TSLAUSDT" : "BTCUSDT";
+  const width = equity ? 300_000 : quarter;
+  const feed = [];
+  let polls = 0;
+  if (!equity) settings.signalSymbolGroups = [{ id: "default", name: "默认分组", symbols: ["ETHUSDT", "BTCUSDT"] }];
+  await page.addInitScript(({ start, noGesture }) => {
+    // Playwright evaluation itself can set user activation in Chromium.
+    if (noGesture) Object.defineProperty(navigator, "userActivation", { value: { hasBeenActive: false } });
+    window.marketNow = start;
+    Date.now = () => window.marketNow;
+    const timeout = window.setTimeout;
+    window.setTimeout = (fn, ms, ...args) => timeout(fn, ms === 30000 ? 350 : ms, ...args);
+    // Measure each note at the destination, including its gain envelope.
+    window.peaks = [];
+    const connect = AudioNode.prototype.connect;
+    AudioNode.prototype.connect = function(target, ...args) {
+      if (!(target instanceof AudioDestinationNode)) return connect.call(this, target, ...args);
+      const probe = this.context.createAnalyser();
+      probe.fftSize = 32768;
+      connect.call(this, probe);
+      const result = connect.call(probe, target, ...args);
+      const index = window.peaks.push(0) - 1;
+      const samples = new Float32Array(probe.fftSize);
+      const stop = performance.now() + 700;
+      function sample() {
+        probe.getFloatTimeDomainData(samples);
+        let peak = 0;
+        for (const value of samples) peak = Math.max(peak, Math.abs(value));
+        window.peaks[index] = Math.max(window.peaks[index], peak);
+        if (performance.now() < stop && peak < 0.1) timeout(sample, 50);
+      }
+      sample();
+      return result;
+    };
+  }, { start: now, noGesture: !!process.env.NO_GESTURE });
+  function hit(contract, end) {
+    return {
+      symbol: contract, interval: "15m", direction: "long", signal_type: "ema-dual-cross",
+      rule_version: "1", name: "EMA 双线穿越", price: 210, score: 100, level: 144,
+      trigger_time: end - 1, trigger_open_time: end - quarter, ema21: 201, ema55: 200, ema144: 199,
+      parameters: { emaFast: 21, emaMid: 55, emaSlow: 144 },
+      ohlc: { open: 195, close: 210, high: 211, low: 194 },
+    };
+  }
+  feed.push(hit("ETHUSDT", boundary - quarter));
+  return {
+    now,
+    items(interval) {
+      if (interval !== "15m") return [];
+      polls++;
+      return feed;
+    },
+    async run() {
+      page.setDefaultTimeout(6500);
+      const stage = page.locator(".kline-stage").first();
+      await stage.locator(".kline-symbol").filter({ hasText: symbol.replace("USDT", "") }).waitFor();
+      await stage.locator(".kline-loading").waitFor({ state: "hidden" });
+      const stack = stage.getByRole("region", { name: "新信号提醒" });
+      const cards = stack.locator("article");
+      await page.waitForFunction(channel => window.testSockets.some(s => s.subscription?.channel === channel),
+        (equity ? "equity" : "market") + ".kline");
+      if (!process.env.NO_GESTURE) await page.locator(".brand-lockup").click();
+      await page.waitForTimeout(500);
+      assert.equal(await cards.count(), 0, "no alert on startup");
+      assert(!equity ? polls > 0 : polls === 0, "market-scoped polling");
+      async function closeBar(end) {
+        await page.evaluate(({ end, symbol, channel }) => {
+          window.marketNow = end + 250;
+          const socket = window.testSockets.find(s => s.readyState === 1 && s.subscription?.channel === channel);
+          socket.onmessage({ data: JSON.stringify({ type: "event", channel, data: {
+            symbol, interval: "1m", openTime: end - 60000, closed: true, eventTime: end,
+            openPrice: 195, closePrice: 210, highPrice: 211, lowPrice: 194, volume: 2,
+          } }) });
+        }, { end, symbol, channel: (equity ? "equity" : "market") + ".kline" });
+      }
+      async function verify(count, notes) {
+        await page.waitForFunction(n => document.querySelectorAll(".chart-alert").length === n, count).catch(async cause => {
+          console.log(await cards.allInnerTexts());
+          throw cause;
+        });
+        await page.waitForFunction(n => window.peaks.length === n && window.peaks.every(v => v > 0.03), notes).catch(async cause => {
+          console.log(await page.evaluate(() => ({ peaks: window.peaks, active: navigator.userActivation?.hasBeenActive,
+            action: document.querySelector(".chart-alert button")?.title })));
+          throw cause;
+        });
+        await page.waitForTimeout(320);
+        const peaks = await page.evaluate(() => window.peaks.map(peak => peak.toFixed(3)));
+        console.log(symbol, "cards", count, "measured note peaks", peaks.join(","));
+        assert.equal(peaks.length, notes);
+        assert.equal(await cards.count(), count);
+      }
+      const count = equity ? 2 : 3;
+      for (let round = 0; round < count; round++) {
+        const end = boundary + round * width;
+        await closeBar(end);
+        if (round === 0 && process.env.NO_GESTURE) {
+          const enable = stage.getByRole("button", { name: "点击开启并试听提示音" });
+          await enable.waitFor();
+          assert.equal(await page.evaluate(() => window.peaks.length), 0);
+          await enable.click();
+        }
+        // The second five-minute equity update closes a pending 3m match in the same batch.
+        const expected = equity && round === 1 ? 3 : round + 1;
+        await verify(expected, (round + 1) * 2);
+        if (expected === 3 && equity) assert.match(await cards.nth(1).innerText(), /3m/);
+        const card = await cards.first().innerText();
+        assert(card.includes(symbol) && card.includes(equity ? "5m" : "15m") && card.includes("做多")
+          && card.includes("EMA 双线穿越") && card.includes("210.00"));
+        if (!equity && round === 0) feed.push(hit(symbol, end), hit("UNWATCHEDUSDT", end));
+        await closeBar(end);
+        await page.waitForTimeout(420);
+        assert.equal(await cards.count(), expected, "repeated candle or scan");
+        assert.equal(await page.evaluate(() => window.peaks.length), (round + 1) * 2);
+      }
+      if (!equity) {
+        await page.evaluate(end => { window.marketNow = end + 250; }, boundary + 3 * width);
+        feed.push({ ...hit("ETHUSDT", boundary + 3 * width), direction: "short", ema21: 199, ema144: 201,
+          price: 195, ohlc: { open: 210, close: 195, high: 211, low: 194 } });
+        await verify(4, 8);
+        assert.match(await cards.first().innerText(), /ETHUSDT[\s\S]*做空[\s\S]*195.00/);
+      }
+      assert(await stack.evaluate(el => Math.abs(el.getBoundingClientRect().y - el.closest(".kline-stage").getBoundingClientRect().y) < 1));
+      if (process.env.SHOTS) await stage.screenshot({ path: process.env.SHOTS + "/signal-alerts.png" });
+      const rect = await stack.boundingBox(), overview = await stage.locator(".stoch-overview").boundingBox();
+      assert(rect.x + rect.width <= overview.x, "cards leave overview visible at desktop width");
+      if (!equity) {
+        const nav = page.getByRole("navigation", { name: "主导航" });
+        await nav.getByRole("button", { name: "美股", exact: true }).click();
+        await page.locator(".equity-workspace .kline-stage").waitFor();
+        assert.equal(await cards.count(), 0, "digital alerts stay out of equity charts");
+        await nav.getByRole("button", { name: "数字", exact: true }).click();
+        await stack.waitFor();
+        assert.equal(await cards.count(), 4, "pending alerts survive navigation");
+        assert.equal(await page.evaluate(() => window.peaks.length), 8, "restoring the stack is silent");
+      }
+      await page.setViewportSize({ width: 1050, height: 660 });
+      if (!equity) assert(await stack.evaluate(el => el.scrollHeight > el.clientHeight));
+      const initial = await cards.count();
+      const withPreview = (equity ? count : initial) * 2 + 2;
+      await cards.last().getByRole("button", { name: /关闭/ }).click();
+      assert.equal(await cards.count(), initial - 1);
+      await cards.first().getByRole("button", { name: "试听信号提示音" }).click();
+      await verify(initial - 1, withPreview);
+      for (let i = 1; i < initial; i++) await cards.first().getByRole("button", { name: /关闭/ }).click();
+      await page.waitForTimeout(800);
+      assert.equal(await stack.count(), 0, "dismissed alerts stay dismissed");
+      assert.equal(await page.evaluate(() => window.peaks.length), withPreview);
+      console.log("Signal alert stack, source scope, audio, deduplication, scroll and dismissal passed");
+    },
+  };
+};

@@ -22,6 +22,7 @@ import {
 } from "./lib/binance";
 import { marketRealtime } from "./lib/realtime";
 import KlineChart from "./KlineChart";
+import ChartSignalAlerts, { SignalAlertProvider } from "./ChartSignalAlerts";
 import ContractQuote from "./ContractQuote";
 import ChartNote from "./ChartNote";
 import TradePanel from "./TradePanel";
@@ -73,6 +74,7 @@ function formatDelta(value: number) {
 
 const isTheme = (value: unknown): value is "dark" | "light" => value === "dark" || value === "light";
 const isNav = (value: unknown): value is NavItem => value === "行情" || (value === "美股" && !isBitgetSite()) || value === "历史" || value === "账户" || value === "信号" || value === "记事";
+const EMPTY_EXCLUSIONS: string[] = [];
 const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
 
 function TerminalApp() {
@@ -166,7 +168,10 @@ function TerminalApp() {
 
   const [notifyConfigs] = useSignalConfigurations();
   const [notifySymbolGroups] = useSignalSymbolGroups();
-  const notifyError = useSignalNotifier({ enabled: notifyEnabled, markets, watchlistSymbols: watchlist.symbols, configs: notifyConfigs, symbolGroups: notifySymbolGroups, onOpen: (row) => {
+  const [excluded] = usePreference<string[]>("excludedSymbols", EMPTY_EXCLUSIONS, (value): value is string[] =>
+    Array.isArray(value) && value.every(symbol => typeof symbol === "string"));
+  const chartActive = activeNav === "行情" && !showAssistant;
+  const { error: notifyError, monitored } = useSignalNotifier({ enabled: notifyEnabled, chartActive, markets, watchlistSymbols: watchlist.symbols, configs: notifyConfigs, symbolGroups: notifySymbolGroups, onOpen: (row) => {
     setActiveNav("行情");
     setRailMode("signals");
     openSignal(row);
@@ -482,6 +487,8 @@ function TerminalApp() {
         </aside>
         <main className="chart-workspace" ref={wsRef}>
           <div className="chart-underlay" inert={showAssistant || undefined}><ErrorBoundary label="K 线图表"><KlineChart symbol={selectedSymbol} symbolQuote={symbolQuote} toolbarNote={<ChartNote />} showStochOverview tradeContextVisible={activeNav === "行情"} tradeRevision={tradeRevision}
+            signalAlerts={chartActive && <ChartSignalAlerts source={selectedSymbol + "/" + chartPreference.interval}
+              detected={chartSignals.detected} monitored={monitored} excluded={excluded} />}
             signalControls={{ ...chartSignals.controls, onShowRule: id => setExplainedRules([signalRule(id)]) }}
             markers={chartSignals.markers} focusTime={signalTime} focusKey={chartSignal?.key} tradeToggle={tradeToggle} tradeDrawer={tradeDrawer} insightToggle={!showAssistant && <button className="insight-toggle" type="button" aria-label={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} title={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} aria-pressed={showInsightPanel} onClick={() => setShowInsightPanel((show) => !show)}>{showInsightPanel ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}</button>} theme={theme} onStopPrice={handleStopPrice} onEditManualTakeProfit={handleEditManualTakeProfit} markPrice={priceMap[selectedSymbol]} /></ErrorBoundary></div>
           {selectedSymbol && showAssistant && <ErrorBoundary label="合约分析助手"><ContractAnalysisAssistant key={selectedSymbol} symbol={selectedSymbol} baseAsset={selected?.baseAsset ?? selectedSymbol.replace(/USDT$/, "")} structuresContainer={structuresContainer} returnFocusTo={assistantOpener.current} onClose={() => setShowAssistant(false)} /></ErrorBoundary>}
@@ -516,5 +523,5 @@ export default function App() {
 function AuthenticatedApp() {
   const { user, hydrating } = useAccount();
   if (hydrating || !user) return <AccountGate loading={hydrating} />;
-  return <TerminalApp key={user.id} />;
+  return <SignalAlertProvider key={user.id}><TerminalApp /></SignalAlertProvider>;
 }

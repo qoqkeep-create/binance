@@ -7,8 +7,9 @@ import {
   readNotifyEnabled, showSignalNotification, withNotifyTabLock,
 } from "./lib/signalNotifications";
 
-export function useSignalNotifier({ enabled, markets, watchlistSymbols, configs, symbolGroups = [], onOpen }: {
+export function useSignalNotifier({ enabled, chartActive, markets, watchlistSymbols, configs, symbolGroups = [], onOpen }: {
   enabled: boolean;
+  chartActive: boolean;
   markets: { all: MarketRow[]; top20: MarketRow[] };
   watchlistSymbols: readonly string[];
   configs: SignalConfigurations;
@@ -23,6 +24,9 @@ export function useSignalNotifier({ enabled, markets, watchlistSymbols, configs,
   const onOpenRef = useRef(onOpen);
   onOpenRef.current = onOpen;
   const [error, setError] = useState("");
+  const [monitored, setMonitored] = useState<SignalRow[]>([]);
+  // One poll for both in-chart and opt-in OS notifications, even when the rail is closed.
+  const scanChart = chartActive && [...scopes.values()].some(scope => scope.symbols.size > 0);
 
   useEffect(() => {
     const open = (value: unknown) => {
@@ -45,15 +49,19 @@ export function useSignalNotifier({ enabled, markets, watchlistSymbols, configs,
 
   useEffect(() => {
     setError("");
-    if (!enabled || !intervalKey) return;
+    setMonitored([]);
+    if ((!enabled && !scanChart) || !intervalKey) return;
     const controller = new AbortController();
-    const active = () => !controller.signal.aborted && readNotifyEnabled();
+    const active = () => enabled && !controller.signal.aborted && readNotifyEnabled();
     let timer = 0;
     let bootstrap = true;
     const tick = async () => {
       try {
-        if (!active()) return;
+        if (!scanChart && !active()) return;
         const rows = await fetchScopedSignals(scopesRef.current, controller.signal);
+        if (controller.signal.aborted) return;
+        if (scanChart) setMonitored(rows.filter(row => inNotifyScope(row, scopesRef.current)));
+        if (!active()) return;
         await withNotifyTabLock(async () => {
           if (!active()) return;
           try {
@@ -72,6 +80,6 @@ export function useSignalNotifier({ enabled, markets, watchlistSymbols, configs,
     };
     void tick();
     return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [enabled, intervalKey, scopeKey]);
-  return error;
+  }, [enabled, scanChart, intervalKey, scopeKey]);
+  return { error, monitored };
 }

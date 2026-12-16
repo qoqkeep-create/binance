@@ -1,0 +1,56 @@
+.chart-alert-stack {
+  position: absolute;
+  z-index: 7;
+  top: 0;
+  /* Leave room for the right-hand overview on a standard desktop. */
+  left: clamp(min(50%, 335px), calc(100% - var(--kline-axis-width) - 470px), 50%);
+  transform: translateX(-50%);
+  width: min(294px, 94%);
+  max-height: min(48%, 274px, max(106px, var(--position-tool-main-height)));
+  padding: 8px 4px 5px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  scrollbar-width: thin;
+  scrollbar-color: #df5264 transparent;
+  border-radius: 0 0 10px 10px;
+  filter: drop-shadow(0 5px 10px rgb(30 4 9 / 20%));
+}
+.chart-alert {
+  background: #d02039;
+  color: #fff;
+  border-radius: 9px;
+  padding: 7px 11px 10px;
+  font: 12px/1.4 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  animation: chart-alert-drop 240ms cubic-bezier(.2,.75,.32,1);
+}
+.chart-alert + .chart-alert { margin-top: 6px; }
+.chart-alert-top, .chart-alert-actions, .chart-alert-data { display: flex; align-items: center; }
+.chart-alert-top { gap: 6px; }
+.chart-alert-top strong { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chart-alert-top b { font-size: 11px; padding: 1px 5px; border-radius: 4px; background: #fff; color: #af1228; white-space: nowrap; }
+.chart-alert-actions { margin-left: auto; margin-right: -5px; }
+.chart-alert-actions button {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  border-radius: 5px;
+}
+.chart-alert-actions .enable-chime { display: flex; gap: 3px; width: auto; padding: 0 5px; background: rgb(0 0 0 / 15%); font-size: 11px; white-space: nowrap; }
+.chart-alert-actions button:hover { background: rgb(255 255 255 / 18%); }
+.chart-alert-actions button:focus-visible { outline: 2px solid #fff; }
+.chart-alert-rule { margin: 3px 0; font-size: 13px; font-weight: 600; }
+.chart-alert-data { justify-content: space-between; gap: 8px; }
+@keyframes chart-alert-drop {
+  from { transform: translateY(calc(-100% - 10px)); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chart-alert { animation: none; }
+}

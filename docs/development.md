@@ -2,6 +2,12 @@
 
 > 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
 
+## Web 主图新信号提醒（2026-12-16）
+
+在 `frontend/trade-web` 执行 `npm run build`、`npm test`、`node tests/staticAssets.test.mjs`。使用原有 Chrome 测试，在 `node tests/overview.browser.cjs` 前加 `SIGNAL_ALERTS=1`。另设 `EQUITIES=1` 测试美股，`NO_GESTURE=1` 模拟首次打开没有交互的声音开启流程，`THEME=light` 使用浅色。
+
+`tests/chartAlerts.browser.cjs` 使用模拟账号、监控分组、收盘行情及浏览器时钟。连续验证数字主图三次命中、另一个合约的监控空单、轮询与重发去重、市场切换、滚动和逐条关闭。美股在 15m 主图下检测 3m 和 5m 同批触发。用 AnalyserNode 在浏览器音频输出端测量每个音符的峰值，验证每批两个音符和手动试听。此测试不判断设备扬声器实际音量，不发送系统推送或真实订单。
+
 ## Web 数字合约开仓校验（2026-12-16）
 
 在 `frontend/trade-web` 运行 `npm run build`、`node tests/staticAssets.test.mjs` 和 `npm test`。单元测试覆盖EMA 单独命中、两项同时命中、55 与 144 顺序互换、均线重合、零分、四种 MACD 方向和跨零轴、StochRSI 20/80 边界、图表自定义指标参数、盘中更新、缺口、过期和不足 144 根。

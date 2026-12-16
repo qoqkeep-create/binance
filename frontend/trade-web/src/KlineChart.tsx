@@ -132,7 +132,7 @@ const formatCrosshairTime = (seconds: number) => {
   return `${crosshairWeekdays[d.getDay()]} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
-export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStochOverview = false, insightToggle, tradeToggle, tradeDrawer, showTradeLevels = true, tradeContextVisible = true, tradeRevision = 0, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalControls, signalInterval, focusTime, focusKey }: {
+export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStochOverview = false, insightToggle, tradeToggle, tradeDrawer, showTradeLevels = true, tradeContextVisible = true, tradeRevision = 0, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalControls, signalAlerts, signalInterval, focusTime, focusKey }: {
   symbol: string;
   symbolQuote?: ReactNode;
   toolbarNote?: ReactNode;
@@ -149,6 +149,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   markPrice?: number;
   markers?: SignalMarker[];
   signalControls?: MainChartSignalControls;
+  signalAlerts?: ReactNode;
   /** 信号触发秒时间戳（开盘／收盘均可），按当前周期精确定位。 */
   focusTime?: number;
   /** 同一条信号再次点击时更新此值，重新定位。 */
@@ -1654,6 +1655,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
       </div>
       {tradeDrawer}
       <div className={`kline-stage${activePositionTool || activeLineTool || activeFibTool ? " is-drawing" : ""}`} data-chart-theme={theme} style={{ "--position-tool-main-height": mainPaneHeight > 0 ? `${mainPaneHeight}px` : "100%", "--kline-axis-width": `${axisW || 70}px` } as CSSProperties}>
+        {signalAlerts}
         <div className="kline-main-overlays">
           <div className="kline-studies">
             <div ref={studiesRef} className="kline-summary">

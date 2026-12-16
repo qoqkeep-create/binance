@@ -394,6 +394,7 @@ async function run(browser) {
   let version = 1, settings = { selectedSymbol: symbols[0], theme: process.env.THEME || "dark" };
   if (process.env.EQUITIES) settings.activeNav = "美股";
   else settings.activeNav = "引擎"; // Retired navigation preference falls back to the digital market.
+  const alerts = process.env.SIGNAL_ALERTS ? await require("./chartAlerts.browser.cjs").setup(page, settings, !!process.env.EQUITIES) : null;
   page.on("pageerror", error => errors.push(error.message));
   await page.addInitScript(user => {
     localStorage.setItem("trade-web.saved-account.1", JSON.stringify(user));
@@ -487,7 +488,8 @@ async function run(browser) {
     if (url.searchParams.get("source") === "external") errors.push("unexpected external signal request");
     if (path === "/v1/signal/list") {
       // No monitored records: chart detections must still reach the list.
-      return reply({ interval: url.searchParams.get("interval"), items: [] });
+      const interval = url.searchParams.get("interval");
+      return reply({ interval, items: alerts?.items(interval) ?? [] });
     }
     if (path === "/api/equity-perps/quotes") {
       const symbols = ["TSLA", "NVDA", "AAPL", "MSTR", "JPM", "MSFT", "AMZN", "GOOGL", "META", "COIN", "AMD", "PLTR", "TSM", "AVGO",
@@ -512,10 +514,12 @@ async function run(browser) {
       const tf = url.searchParams.get("interval");
       const step = ({ "1m": 60, "3m": 180, "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400, "1w": 604800 })[tf];
       const offset = tf === "1w" ? 4 * 86400 : 0;
-      const last = Math.floor((Date.now() / 1000 - offset) / step) * step + offset;
+      const last = Math.floor(((alerts?.now ?? Date.now()) / 1000 - offset) / step) * step + offset;
       const flat = url.searchParams.get("symbol") === "ETHUSDT" || step === 3600;
       if (url.searchParams.has("beforeOpenTime")) return reply({ items: [] });
       return reply({ items: Array.from({ length: 300 }, (_, i) => {
+        if (alerts) return { openTime: (last - (299 - i) * step) * 1000, openPrice: i === 299 ? 195 : 200,
+          closePrice: 200, highPrice: 201, lowPrice: i === 299 ? 194 : 199, volume: 10 };
         if (manyZones) {
           const test = (i - 190) / 12;
           const d = [16, 16, 12, 12, 8, 8, 4, 4][test];
@@ -550,6 +554,12 @@ async function run(browser) {
     return reply(path.endsWith("/list") ? [] : {});
   });
   await page.goto(base.href);
+  if (alerts) {
+    await alerts.run();
+    assert.deepEqual(errors, []);
+    assert.deepEqual(commands, []);
+    return;
+  }
   assert.equal(await page.locator(".main-nav .nav-item").filter({ hasText: "信号" }).textContent(), "信号");
   if (process.env.EQUITIES) {
     page.setDefaultTimeout(7000);

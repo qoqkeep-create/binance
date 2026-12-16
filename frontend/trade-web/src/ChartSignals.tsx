@@ -159,5 +159,5 @@ export function useChartSignals(symbol: string, interval: string) {
   const visible = useMemo(() => visibleChartSignals(detected, symbol, interval, layers, overrides),
     [detected, symbol, interval, layers, overrides]);
   const markers = useMemo(() => [...visible.values()].map(signalRowToMarker), [visible]);
-  return { controls: { layers, onChange, collect, history }, notice, recent, markers, visible, setRowVisible };
+  return { controls: { layers, onChange, collect, history }, notice, recent, detected, markers, visible, setRowVisible };
 }

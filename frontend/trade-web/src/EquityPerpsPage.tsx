@@ -8,6 +8,7 @@ import MarketWatchlistDialog from "./MarketWatchlistDialog";
 import { SignalRailList } from "./SignalMarketRail";
 import { useSignalClock } from "./useSignalClock";
 import KlineChart from "./KlineChart";
+import ChartSignalAlerts from "./ChartSignalAlerts";
 import ContractQuote from "./ContractQuote";
 import { MarketData, equityMarket } from "./MarketData";
 import { intervalSeconds, type ChartInterval } from "./lib/analysisIndicators";
@@ -179,6 +180,7 @@ function EquityWorkspace({ selected, theme, onRule, markets, expanded, onToggle 
     <main className="chart-workspace">
       <KlineChart symbol={symbol} theme={theme} showStochOverview showTradeLevels={false} tradeContextVisible={false}
         symbolQuote={<><span className="kline-price">{price(lastPrice)}</span><span className="kline-change"><small>24h</small><span className={tone(selected)}>{change(selected)}</span></span></>}
+        signalAlerts={<ChartSignalAlerts source={symbol} detected={rows} />}
         signalControls={{ ...signals.controls, onShowRule: onRule }} markers={signals.markers}
         focusKey={focus?.key} focusTime={focus ? signalRowToMarker(focus.row).time : undefined}
         insightToggle={<button className="insight-toggle" aria-label={expanded ? "收起合约速览" : "显示合约速览"} aria-expanded={expanded}
