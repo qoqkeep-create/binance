@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { useAccount } from "./AccountProvider";
 import { useMarketData } from "./MarketData";
 import { BellRing, ChevronDown, Volume2, VolumeX, X } from "lucide-react";
@@ -37,6 +37,34 @@ const AlertContext = createContext<[Inboxes, Dispatch<SetStateAction<Inboxes>>] 
 export function SignalAlertProvider({ children }: { children: ReactNode }) {
   const state = useState<Inboxes>({});
   return <AlertContext.Provider value={state}>{children}</AlertContext.Provider>;
+}
+
+// Compare inboxes, not DOM position. A restored card and a promoted card are both
+// first in the stack, but only a newly received signal should drop from above.
+function useCardTransition(rows: SignalRow[], expanded: boolean) {
+  const previous = useRef(rows);
+  const [motion, setMotion] = useState<{ head?: SignalRow; enter?: "drop" | "rise"; leaving?: SignalRow }>({});
+  useLayoutEffect(() => {
+    const before = previous.current;
+    previous.current = rows;
+    const head = rows[0];
+    if (before[0] === head) {
+      if (expanded) setMotion(current => current.leaving ? { ...current, leaving: undefined } : current);
+      return;
+    }
+    if (head && !before.includes(head)) {
+      setMotion({ head, enter: "drop" });
+      return;
+    }
+    const fade = !expanded && (head || before.length === 1) && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // Keep the last card's alignment until its fade completes.
+    setMotion(current => ({ head, enter: head ? "rise" : current.enter, leaving: fade ? before[0] : undefined }));
+  }, [rows, expanded]);
+  return {
+    enter: motion.head === rows[0] ? motion.enter : undefined,
+    leaving: motion.leaving,
+    finish: () => setMotion(current => ({ ...current, leaving: undefined })),
+  };
 }
 
 type Props = {
@@ -86,7 +114,7 @@ export default function ChartSignalAlerts({ source, detected, onOpen, monitored 
     void ring();
   }, [source, detected, monitored, excluded, entryRead, ring, chartKey, setInboxes]);
 
-  const visible = alerts.filter(row => !excluded?.includes(row.symbol));
+  const visible = useMemo(() => alerts.filter(row => !excluded?.includes(row.symbol)), [alerts, excluded]);
   // Only a foreground render can acknowledge delivery. Never advance on an empty poll.
   const newest = visible[0]?.trigger_time;
   useEffect(() => {
@@ -95,6 +123,7 @@ export default function ChartSignalAlerts({ source, detected, onOpen, monitored 
 
   const count = visible.length;
   const showList = expanded && count > 1;
+  const { enter, leaving, finish } = useCardTransition(visible, showList);
   function dismiss(key: string) {
     if (count <= 2) setExpanded(false);
     setInboxes(previous => ({ ...previous, [chartKey]: previous[chartKey].filter(item => signalCandleKey(item) !== key) }));
@@ -105,19 +134,26 @@ export default function ChartSignalAlerts({ source, detected, onOpen, monitored 
     setInboxes(previous => ({ ...previous, [chartKey]: [] }));
   }
 
-  if (!count) return null;
+  if (!count && !leaving) return null;
+  const displayed = showList ? visible : visible.slice(0, 1);
+  if (leaving && !showList) displayed.push(leaving);
   const toggleTitle = showList ? "收起通知" : "展开通知";
   return <div className="chart-alert-stack" role="region" aria-label="新信号提醒" aria-live="polite"
-    data-expanded={showList} onKeyDown={event => { if (event.key === "Escape") setExpanded(false); }}>
+    data-promoted={enter === "rise"} data-expanded={showList} onKeyDown={event => { if (event.key === "Escape") setExpanded(false); }}>
     <div className="chart-alert-list" ref={stack}>
       {!showList && visible.slice(1, 3).map(row =>
         <span key={`peek-${signalCandleKey(row)}`} aria-hidden className="chart-alert-peek" data-direction={row.direction} />
       )}
-      {(showList ? visible : visible.slice(0, 1)).map((row, index) => {
+      {displayed.map((row, index) => {
+        const fading = row === leaving;
+        const Card = fading ? "div" : "article";
+        const first = index === 0 || fading;
         const key = signalCandleKey(row);
         const side = row.direction === "long" ? "做多" : "做空";
         const sound = blocked ? "点击开启并试听提示音" : "试听信号提示音";
-        return <article className="chart-alert" data-direction={row.direction} key={key}>
+        return <Card className="chart-alert" data-direction={row.direction} key={key}
+          data-motion={fading ? "fade" : first ? enter : undefined}
+          inert={fading} aria-hidden={fading || undefined} onAnimationEnd={fading ? finish : undefined}>
           <button type="button" className="chart-alert-open" title="定位到信号 K 线"
             aria-label={`查看 ${row.symbol} ${row.interval} ${row.name} ${side} 信号 K 线`} onClick={() => {
               setExpanded(false);
@@ -134,14 +170,14 @@ export default function ChartSignalAlerts({ source, detected, onOpen, monitored 
             </span>
           </button>
           <div className="chart-alert-actions">
-            {index === 0 && <button type="button" title={sound} aria-label={sound} onClick={() => void ring(true)}
+            {first && <button type="button" title={sound} aria-label={sound} onClick={() => void ring(true)}
               className={blocked ? "enable-chime" : undefined}>
               {blocked ? <><VolumeX size={14} /><span>开启声音</span></> : <Volume2 size={16} />}
             </button>}
             <button type="button" title="关闭" aria-label={`关闭 ${row.symbol} ${row.interval} ${row.name} 提醒`}
               onClick={() => dismiss(key)}><X size={17} /></button>
           </div>
-        </article>;
+        </Card>;
       })}
     </div>
     {count > 1 && <div className="chart-alert-tools">

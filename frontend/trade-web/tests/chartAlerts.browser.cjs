@@ -5,6 +5,8 @@ const quarter = 900_000;
 exports.setup = async function setup(page, settings, equity) {
   const boundary = Math.floor(Date.now() / quarter) * quarter + (equity ? 300_000 : quarter);
   const catchUp = !!process.env.ALERT_CATCH_UP;
+  const reduced = catchUp && equity && settings.theme === "light";
+  if (reduced) await page.emulateMedia({ reducedMotion: "reduce" });
   let now = boundary - (catchUp ? 1 : 10_000);
   const symbol = equity ? "TSLAUSDT" : "BTCUSDT";
   const width = equity ? 300_000 : quarter;
@@ -19,6 +21,10 @@ exports.setup = async function setup(page, settings, equity) {
     const timeout = window.setTimeout;
     window.setTimeout = (fn, ms, ...args) => timeout(fn, ms === 30000 ? 350 : ms, ...args);
     // Observe the decoded clip, its output, and its natural end before the next signal.
+    window.alertAnimations = [];
+    document.addEventListener("animationstart", event => {
+      if (event.target.closest(".chart-alert-list")) window.alertAnimations.push(event.animationName);
+    });
     window.peaks = [];
     window.clips = [];
     const connect = AudioNode.prototype.connect;
@@ -111,6 +117,13 @@ exports.setup = async function setup(page, settings, equity) {
             && hits.some(text => text.includes("5m")), "equity catch-up covers multiple intervals");
           assert.equal(await read(), boundary + width - 1);
           assert.equal(await page.evaluate(() => localStorage.getItem("trade-web.chartAlerts.readThrough.1.chart")), null);
+          if (reduced) {
+            await total.click();
+            await cards.first().getByRole("button", { name: /关闭/ }).click();
+            await total.filter({ hasText: "2 次通知" }).waitFor();
+            await page.waitForTimeout(200);
+            assert.deepEqual(await page.evaluate(() => window.alertAnimations), [], "reduced motion switches cards directly");
+          }
           await clear.click();
           await hide(true);
           await page.waitForTimeout(100);
@@ -155,12 +168,14 @@ exports.setup = async function setup(page, settings, equity) {
         await cards.first().filter({ hasText: "ETHUSDT" }).waitFor();
         await verifySingle();
         assert.equal(await read(), boundary + quarter - 1);
+        await page.evaluate(() => { window.alertAnimations = []; });
         await hide(true);
         await stack.waitFor({ state: "hidden" });
         await hide(false);
         await stack.waitFor();
         await page.waitForTimeout(600);
         await verifySingle();
+        assert.deepEqual(await page.evaluate(() => window.alertAnimations), [], "restoration is not a new arrival");
         assert.equal(await page.evaluate(() => window.peaks.length), 2, "returning restores an open card silently");
         await cards.first().getByRole("button", { name: /关闭/ }).click();
         await closeBar(boundary + 2 * quarter);
@@ -254,6 +269,8 @@ exports.setup = async function setup(page, settings, equity) {
         assert.match(await cards.first().innerText(), /ETHUSDT[\s\S]*做空[\s\S]*195.00/);
       }
       const initial = await notificationCount();
+      assert((await page.evaluate(() => window.alertAnimations)).includes("chart-alert-drop"),
+        "a new signal enters from the top");
       assert.equal((await total.innerText()).trim(), initial + " 次通知");
       const top = await cards.first().boundingBox();
       for (let i = 0; i < 2; i++) {
@@ -327,7 +344,10 @@ exports.setup = async function setup(page, settings, equity) {
       await verify(initial - 1, withPreview);
       assert.match(await current.innerText(), equity ? /NVDA/ : /BTC/, "close and preview preserve the current chart");
       assert.match(await period.innerText(), /^1h$/i);
-      await page.evaluate(() => { window.triangles = []; });
+      if (equity && settings.theme === "light") await page.setViewportSize({ width: 1720, height: 850 });
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      const beforeFocus = await cards.first().boundingBox();
+      await page.evaluate(() => { window.triangles = []; window.alertAnimations = []; });
       // Hold the target candles until we verify the alert is still available during loading.
       let release;
       const pending = new Promise(resolve => { release = resolve; });
@@ -346,7 +366,16 @@ exports.setup = async function setup(page, settings, equity) {
       release();
       await page.waitForFunction(() => window.triangles.some(t => t.color === "#385bc6"));
       await stage.locator(".chart-widget-notice").waitFor({ state: "hidden" });
+      await page.waitForFunction(() => window.alertAnimations.length > 0);
+      await stack.evaluate(el => Promise.all(el.getAnimations({ subtree: true }).map(a => a.finished)));
+      const animations = await page.evaluate(() => window.alertAnimations);
+      assert(!animations.includes("chart-alert-drop"), "promoting an existing notification must not replay the arrival animation");
+      assert(animations.includes("chart-alert-fade") && animations.includes("chart-alert-rise"), "fade in place and lift the next card");
       assert.equal(await notificationCount(), initial - 2, "focus dismisses only the selected alert");
+      const afterFocus = await cards.first().boundingBox();
+      assert(Math.abs(afterFocus.x - beforeFocus.x) < 1 && Math.abs(afterFocus.y - beforeFocus.y) < 1
+        && Math.abs(afterFocus.width - beforeFocus.width) < 1, "the next card occupies the same slot even from two to one");
+      await page.evaluate(() => { window.alertAnimations = []; });
       assert.match(await cards.first().innerText(), equity ? /3m/ : /BTCUSDT/);
       if (equity && settings.theme === "light") {
         assert.equal(await page.locator(".equity-workspace .market-row").filter({ hasText: "TSLA" }).count(), 0,
@@ -376,6 +405,9 @@ exports.setup = async function setup(page, settings, equity) {
       }
       await page.waitForTimeout(800);
       assert.equal(await stack.count(), 0, "dismissed alerts stay dismissed");
+      const repeated = await page.evaluate(() => window.alertAnimations);
+      assert(!repeated.includes("chart-alert-drop"), "closing, expanding and keyboard selection do not replay arrival");
+      if (equity) assert.deepEqual(repeated, ["chart-alert-fade"], "the final card only fades out");
       assert.equal(await page.evaluate(() => window.peaks.length), withPreview);
       const downloads = await page.evaluate(() => performance.getEntriesByType("resource")
         .filter(entry => /\/heaven-[\w-]+\.mp3$/.test(entry.name)).length);
