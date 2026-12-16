@@ -87,8 +87,41 @@ class EquityPerpsTests(SimpleTestCase):
         self.assertEqual((row["symbol"], row["lastPrice"], row["lowPrice"], row["quoteVolume24h"]),
                          ("TSLAUSDT", 111, 90, 242))
         self.assertEqual(row.pop("rank"), 1)
+        self.assertEqual(row.pop("profile")["name"], "特斯拉")
         publish.assert_called_once_with("equity.ticker.batch", [("all", {"items": [row], "eventTime": 61000})])
         self.assertIsNone(cache.get("market:tickers"))
+
+    @patch.object(service, "public_request")
+    def test_featured_equities_and_etfs_follow_ranked_companies_without_duplicate_ranks(self, public):
+        extra = ["STXXUSDT", "DAMDUSDT", "WDCUSDT", "IBITUSDT", "TSLAUSDT"]
+        equity.cache_directory({"symbols": [contract(s) for s in extra] + [
+            contract("STXUSDT", contractType="PERPETUAL", underlyingType="COIN"),
+            contract("SOXLUSDT", status="PENDING_TRADING")]})
+        public.return_value = [{"symbol": s, "lastPrice": 20} for s in extra]
+        items = self.client.get("/api/equity-perps/quotes").json()["data"]["items"]
+        self.assertEqual([row["symbol"] for row in items], ["TSLAUSDT", "WDCUSDT", "STXXUSDT", "DAMDUSDT"])
+        self.assertEqual([row["rank"] for row in items], [1, None, None, None])
+        self.assertEqual(items[2]["profile"]["name"], "希捷科技")
+        self.assertEqual(items[3]["profile"]["category"], "2 倍反向 ETF")
+        self.assertNotIn("STXUSDT", ranking.FEATURED)
+        with patch.object(bus, "publish_batch") as publish:
+            equity.update_tickers([{"s": s, "c": 20} for s in extra])
+            ticks = publish.call_args.args[1][0][1]["items"]
+            self.assertEqual({t["symbol"] for t in ticks}, set(equity.directory()))
+            self.assertTrue(all("profile" not in t for t in ticks))
+        cache.delete(ranking.RANKING)
+        self.assertEqual(equity.directory(cached_only=True), [])
+
+    def test_featured_list_and_large_user_watchlist(self):
+        self.assertEqual(len(ranking.FEATURED), 45)
+        self.assertEqual(sum(p["kind"] == "etf" for p in ranking.FEATURED.values()), 12)
+        self.assertTrue(all(p["description"] and p["name"] for p in ranking.FEATURED.values()))
+        all_featured = list(ranking.FEATURED)
+        self.assertEqual(merge_settings({}, {"equityWatchlist": all_featured})["equityWatchlist"], all_featured)
+        listing = {"Nasdaq Traded": "Y", "Test Issue": "N"}
+        listings = [{**listing, "Symbol": "STX", "ETF": "N"}, {**listing, "Symbol": "STXX", "ETF": "Y"}]
+        self.assertEqual(ranking.rank_companies(["STXXUSDT"], listings, [{"symbol": "STX", "marketCap": 1}]),
+                         ["STXXUSDT"])
 
     def test_previous_larger_ranking_and_ticker_cache_are_trimmed(self):
         pairs = [f"T{i}USDT" for i in range(100)]
@@ -125,15 +158,15 @@ class EquityPerpsTests(SimpleTestCase):
         ranking.refresh(pairs)
         expected = pairs[::-1][:30]
         self.assertEqual(cache.get(ranking.RANKING)["symbols"], expected)
-        self.assertEqual(ranking.pool(pairs), expected)
-        self.assertEqual(ranking.pool(pairs[:-1]), expected[1:])
+        self.assertEqual(list(ranking.pool(pairs)), expected)
+        self.assertEqual(list(ranking.pool(pairs[:-1])), expected[1:])
         ranking.refresh(pairs)
         self.assertEqual(get.call_count, 2)
         rows.clear()
         cache.delete(ranking.RANKING + ":attempt")
         with patch.object(ranking, "REFRESH_SECONDS", 0), self.assertRaises(ValueError):
             ranking.refresh(pairs)
-        self.assertEqual(ranking.pool(pairs), expected)
+        self.assertEqual(list(ranking.pool(pairs)), expected)
 
     @patch.object(service, "public_request")
     def test_out_of_pool_perpetual_cannot_receive_history_or_streams(self, public):
@@ -150,7 +183,7 @@ class EquityPerpsTests(SimpleTestCase):
         previous = {"signalWatchlist": ["crypto"], "equityWatchlist": ["TSLAUSDT"]}
         patch = {"equitySignalWatchlist": ["stock"], "equityWatchlist": []}
         self.assertEqual(merge_settings(previous, patch), {**previous, **patch})
-        for invalid in (["TSLA"], [None], ["TSLAUSDT"] * 31):
+        for invalid in (["TSLA"], [None], ["TSLAUSDT"] * (ranking.MAX_POOL_SIZE + 1)):
             with self.assertRaises(SettingsValidationError):
                 merge_settings(previous, {"equityWatchlist": invalid})
 

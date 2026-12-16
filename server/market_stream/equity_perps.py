@@ -31,8 +31,12 @@ def cache_directory(info):
 
 
 def directory(*, cached_only=False):
+    return list(_pool(cached_only=cached_only))
+
+
+def _pool(*, cached_only=False):
     if settings.MARKET_PROVIDER != "binance":
-        return []
+        return {}
     pairs = cache.get(DIRECTORY)
     if pairs is None and not cached_only:
         pairs = cache_directory(service.public_request("/fapi/v1/exchangeInfo", timeout=8))
@@ -67,7 +71,7 @@ def update_tickers(rows):
 
 
 def quotes():
-    pairs = directory()
+    pairs = _pool()
     if not pairs:
         return []
     # REST seeds even quiet pairs. Keep it separate from the collector's live
@@ -82,9 +86,9 @@ def quotes():
         cache.set(seed_key, seed, 120)
     live = cache.get(LIVE_QUOTES, {})
     result = []
-    for rank, symbol in enumerate(pairs, 1):
+    for symbol, rank in pairs.items():
         latest = max((seed.get(symbol, {}), live.get(symbol, {})), key=lambda r: r.get("eventTime", 0))
-        result.append({**latest, "symbol": symbol, "rank": rank})
+        result.append({**latest, "symbol": symbol, "rank": rank, "profile": equity_ranking.profile(symbol)})
     return result
 
 

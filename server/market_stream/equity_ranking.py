@@ -1,4 +1,4 @@
-"""Keep only issuer ranking. No stock prices enter the perpetual quote feed."""
+"""Rank issuers without importing any stock prices into the perpetual quote feed."""
 import csv
 from decimal import Decimal, InvalidOperation
 import io
@@ -7,13 +7,16 @@ import time
 import requests
 from django.core.cache import cache
 
+from market_stream.equity_profiles import FEATURED, PROFILES
+
 SCREENER = "https://api.nasdaq.com/api/screener/stocks?tableonly=true&limit=10000&offset=0&download=true"
 SECURITIES = "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt"
 RANKING = "equity-perps:company-rank:v1"
 LIMIT = 30
+MAX_POOL_SIZE = LIMIT + len(FEATURED)
 REFRESH_SECONDS = 6 * 3600
 # Binance / Nasdaq Trader / Nasdaq Screener use different class-share punctuation.
-LISTING_ALIASES = {"BRKB": "BRK.B"}
+LISTING_ALIASES = {"BRKB": "BRK.B", "STXX": "STX"}
 
 
 def rank_companies(pairs, listings, screener):
@@ -66,10 +69,35 @@ def refresh(pairs):
     ordered = rank_companies(pairs, listings, rows)
     if len(ordered) < LIMIT:
         raise ValueError("Incomplete issuer ranking")
-    cache.set(RANKING, {"asOf": now, "symbols": ordered[:LIMIT]}, 7 * 86400)
+    # A future top-30 entrant may not have a hand-written note yet.
+    top = ordered[:LIMIT]
+    missing = {LISTING_ALIASES.get(s[:-4], s[:-4]).replace(".", "/"): s for s in top if s not in PROFILES}
+    issuers = {}
+    for row in rows:
+        symbol = missing.get(row.get("symbol"))
+        if symbol and row.get("name"):
+            issuers[symbol] = {"name": row["name"], "industry": row.get("industry") or row.get("sector")}
+    cache.set(RANKING, {"asOf": now, "symbols": top, "issuers": issuers}, 7 * 86400)
 
 
 def pool(pairs):
+    """Return active contracts in display order. Only the ranked subset has a rank."""
     active = set(pairs)
     ranking = cache.get(RANKING) or {}
-    return [s for s in ranking.get("symbols", []) if s in active][:LIMIT]
+    members = {s: i for i, s in enumerate(ranking.get("symbols", [])[:LIMIT], 1) if s in active}
+    if members:
+        for symbol in FEATURED:
+            if symbol in active:
+                members.setdefault(symbol, None)
+    return members
+
+
+def profile(symbol):
+    if symbol in PROFILES:
+        return PROFILES[symbol]
+    issuer = (cache.get(RANKING) or {}).get("issuers", {}).get(symbol, {})
+    name = issuer.get("name") or symbol.removesuffix("USDT")
+    industry = issuer.get("industry")
+    description = f"所属行业为 {industry}。" if industry else ""
+    return {"kind": "company", "name": name, "category": "上市公司",
+            "description": description + "该公司位于币安美股永续合约覆盖企业的市值前 30 名。"}

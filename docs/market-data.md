@@ -9,9 +9,11 @@
 ## Web 美股永续（2026-12-16）
 
 - 复用币安合约 `exchangeInfo` 目录更新，严格筛选 `TRADING`、`TRADIFI_PERPETUAL`、`EQUITY`、报价和保证金均为 USDT 且 pair 与 symbol 一致的合约。合约数随上架和下架变化。单独缓存，不写入币种池、交易白名单或 `MarketCandle`。
-- 在上述目录中，按[纳斯达克公司市值](https://www.nasdaq.com/market-activity/stocks/screener)倒序取前 30 个合约。使用[证券目录](https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt)核对代码和 ETF 标记，排除 ETF、测试证券、优先股、无法匹配或无有效市值的条目。BRKB 对应 BRK.B 和 BRK/B。相同市值按合约代码排序。仅缓存排序，外部行情不会进入币安价格、涨幅、K 线或信号。
-- 币安主行情采集器每 6 小时刷新排序，失败后约 5 分钟重试。有效映射不足 30 条时保留最近成功的名次，最长保留 7 天。未取得有效排序时不降级为成交额或全量目录。报价、K 线和实时流都限制在当前排名池内。已经停止交易的合约直接从池中移除，下次成功刷新排名时补足。用于重算排名的币安候选目录只缓存合约代码，排名缓存只保留前 30。
-- 「行情」仅展示自选。「添加自选」按市值排名检索当前池。首次进入初始化前 20 并保存到账户。已自定义的列表不随重排补入新标的，主动清空后保持为空。池外自选不会出现在行情列表，收到完整 30 个合约后同步清理自选中的过期项。
+- 主榜按[纳斯达克公司市值](https://www.nasdaq.com/market-activity/stocks/screener)倒序取前 30 个合约。使用[证券目录](https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt)核对代码和 ETF 标记。主榜排除 ETF、测试证券、优先股、无法匹配或无有效市值的条目。BRKB 对应 BRK.B 和 BRK/B。希捷科技的股票代码为 STX，[币安永续代码为 STXXUSDT](https://defillama.com/rwa/perps/contract/binance%253Astxxusdt)，已按币安 `/fapi/v1/constituents` 的 STX 指数成分核对。数字合约 STXUSDT 不进入美股。
+- 在主榜后按 `market_stream/equity_profiles.py` 中 `FEATURED` 的顺序补入指定的 33 家公司和 12 只 ETF，与主榜重合的只保留一次。只接收在交易的美股永续。报价、K 线和实时推送均受合并池限制。实际数量随排名重合和上下架变化，最多 75 个。未列入清单的 ETF 仍排除。补充标的 `rank` 为 null，前端显示行业或基金类别。
+- 币安主行情采集器每 6 小时刷新排序，失败后约 5 分钟重试。有效映射不足 30 条时保留最近成功的名次，最长保留 7 天。没有有效排名时不降级为成交额或全量目录。用于重算排名的币安候选目录只缓存合约代码。主榜缓存只保留前 30，未编写简介的新上榜公司另留名称与行业供展示。
+- 「行情」仅展示个人自选。「添加自选」支持代码、名称和类别检索。首次进入默认市值前 20 并保存到账户。池变化不会自动改写已有自选，主动清空后保持为空。暂时不在池内的自选不展示。
+- 报价快照的 `profile` 包含名称、类别、简短介绍和公司或 ETF 类型。高频行情事件不重复发送简介。右栏交易预览下方显示当前合约的标的简介。杠杆 ETF 介绍按发行方的单日目标说明，来源包括 [Direxion](https://www.direxion.com/product/daily-semiconductor-bull-bear-3x-etfs)、[GraniteShares](https://graniteshares.com/etfs/mvll/)、[Defiance](https://www.defianceetfs.com/damd/) 和 [ProShares](https://www.proshares.com/our-etfs/leveraged-and-inverse/sqqq)。市值和简介不参与收益、价格或信号计算。
 - 登录后只读访问 `GET /api/equity-perps/quotes` 和 `GET /api/equity-perps/klines`。行情快照结合期货 24h ticker 与现有全市场推送，按事件时间合并。历史使用币安连续合约原生 K 线，参数为 `symbol`、`interval`、`limit`（1 到 1500）、可选的毫秒排他上界 `beforeOpenTime`。沿用共享请求预算，拒绝目录外标的。最新页最多缓存 4 秒且不跨收盘，已收盘历史页缓存 10 分钟。
 - 登录 WSS 使用 `equity.ticker.batch` 与 `equity.kline`。客户端订阅一个合约的 1m，按当前周期更新尾根。查看记录由订阅与心跳续期，90 秒过期。采集进程每 2 秒核对目录与查看记录，按需在共享连接上增减 `<pair>_tradifi_perpetual@continuousKline_1m`，无人查看时释放该连接。行情与原币种独立分发和计序。
 - Web 支持 3m、5m、15m、1h、4h 和 1d，日线上级支撑压力另用 1w。首屏主图、指标和信号共享每周期最多 1020 根的快照，向左滚动按需获取更早历史。接口没有报价时显示空值，不使用其他市场的价格填补。

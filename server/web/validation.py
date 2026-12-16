@@ -11,6 +11,7 @@ import unicodedata
 
 from rest_framework import serializers
 from market_stream.core import MAX_EXCLUDED_SYMBOLS, is_market_symbol
+from market_stream.equity_ranking import MAX_POOL_SIZE as EQUITY_POOL_LIMIT
 from signal_engine.constants import ACTIVE_SIGNAL_TYPES, EMA_CROSS_TYPE, FIRST_TOUCH_TYPE, REVERSAL_TYPE, RULE_INTERVALS, SIGNAL_INTERVALS as _SIGNAL_INTERVALS, ST_FLIP_TYPE
 
 
@@ -321,8 +322,8 @@ def validate_patch(value: object) -> dict:
         elif key == "signalSymbolGroups":
             item = _validate_signal_symbol_groups(item)
         elif key == "equityWatchlist":
-            if not isinstance(item, list) or len(item) > 30 or any(not _is_valid_usdt_contract(s) for s in item):
-                raise SettingsValidationError("美股自选须为最多 30 个 USDT 合约。")
+            if not isinstance(item, list) or len(item) > EQUITY_POOL_LIMIT or any(not _is_valid_usdt_contract(s) for s in item):
+                raise SettingsValidationError(f"美股自选须为最多 {EQUITY_POOL_LIMIT} 个 USDT 合约。")
             item = list(dict.fromkeys(item))
         elif key in {"signalWatchlist", "equitySignalWatchlist"}:
             item = _validate_signal_watchlist(item)

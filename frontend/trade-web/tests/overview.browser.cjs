@@ -408,9 +408,17 @@ async function run(browser) {
       if (delayPool) return new Promise(resolve => setTimeout(resolve, 280)).then(() => sendQuotes());
       return sendQuotes();
       function sendQuotes() {
-        return reply({ items: symbols.map((s, index) => ({ symbol: s + "USDT", rank: index + 1, lastPrice: 186.5 + index * 3,
-        highPrice: 202 + index * 3, lowPrice: 180 + index * 3, quoteVolume24h: 182500000 / (index + 1),
-        priceChangePercent24h: (index % 3 - 1) * 2.15 + index * 0.11 })) });
+        const extra = ["STXX", "WDC", "SQQQ"];
+        const names = { TSLA: "特斯拉", NVDA: "英伟达", STXX: "希捷科技", WDC: "西部数据", SQQQ: "ProShares 纳指 100 ETF" };
+        return reply({ items: [...symbols, ...extra].map((s, index) => ({
+          symbol: s + "USDT", rank: extra.includes(s) ? null : index + 1, lastPrice: 186.5 + index * 3,
+          highPrice: 202 + index * 3, lowPrice: 180 + index * 3, quoteVolume24h: 182500000 / (index + 1),
+          priceChangePercent24h: (index % 3 - 1) * 2.15 + index * 0.11,
+          profile: s === "SQQQ"
+            ? { name: names[s], kind: "etf", category: "3 倍反向 ETF", description: "目标是获得纳斯达克 100 指数单日涨跌幅的反向 3 倍。每日重置，跨日回报可能偏离该倍数。" }
+            : { name: names[s] || s, kind: "company", category: s === "TSLA" ? "新能源汽车" : "科技",
+                description: s === "TSLA" ? "设计、制造和销售电动汽车，提供充电和辅助驾驶服务，同时生产家用及电网级储能系统。" : "测试简介 " + s },
+        })) });
       }
     }
     if (path === "/api/market/klines" || path === "/api/equity-perps/klines") {
@@ -479,6 +487,9 @@ async function run(browser) {
     await page.locator(".kline-price").filter({ hasText: "186.72" }).waitFor();
     assert.equal(await page.locator(".contract-quote .contract-price strong").innerText(), "186.72");
     assert.equal(await page.locator(".contract-quote .contract-turnover b").innerText(), "182.5M USDT");
+    const profile = page.getByRole("region", { name: "标的简介" });
+    assert.equal(await profile.locator("h3").innerText(), "特斯拉");
+    assert.ok((await profile.boundingBox()).y > (await page.locator(".equity-preview").boundingBox()).y);
     const history = equityRequests.filter(r => r.path === "/api/equity-perps/klines");
     assert.deepEqual(history.map(r => r.interval).sort(), ["15m", "1d", "1h", "3m", "4h", "5m"]);
     if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/equities.png" });
@@ -507,7 +518,8 @@ async function run(browser) {
     await mode.getByText("行情").click();
     await left.getByText("添加自选").click();
     const dialog = page.locator(".market-watchlist-dialog");
-    assert.equal(await dialog.locator(".watchlist-result").count(), 30);
+    assert.equal(await dialog.locator(".watchlist-result").count(), 33);
+    assert.equal(await dialog.locator(".watchlist-result").filter({hasText:"市值 #"}).count(), 30);
     assert.equal(await dialog.locator(".is-added").count(), 20);
     await page.getByLabel("搜索美股永续合约").fill("test28");
     assert.equal(await dialog.locator(".watchlist-result").count(), 1);
@@ -586,6 +598,26 @@ async function run(browser) {
     await left.getByText("TEST28").waitFor();
     assert.equal(await left.getByText("AAPL").count(), 0);
     assert.equal(await left.locator(".market-row").count(), 20);
+    assert.equal(await profile.locator("h3").innerText(), "英伟达");
+    await left.getByText("添加自选").click();
+    const query = page.getByLabel("搜索美股永续合约");
+    for (const term of ["希捷", "STX/USDT"]) {
+      await query.fill(term);
+      assert.equal(await dialog.locator(".watchlist-result").count(), 1);
+      assert.equal(await dialog.getByLabel("加自选 STXXUSDT").count(), 1);
+    }
+    await query.fill("反向");
+    assert.equal(await dialog.locator(".watchlist-result").count(), 1);
+    assert.ok(!(await dialog.locator(".watchlist-result").innerText()).includes("市值"));
+    await dialog.getByLabel("加自选 SQQQUSDT").click();
+    await dialog.getByLabel("查看 SQQQUSDT K 线").click();
+    await profile.locator("h3").filter({ hasText: "ProShares" }).waitFor();
+    assert.match(await profile.innerText(), /3 倍反向 ETF/);
+    assert.match(await profile.innerText(), /每日重置/);
+    await page.locator(".kline-symbol").filter({ hasText: "SQQQ" }).waitFor();
+    assert.equal(await left.locator(".market-row").count(), 21);
+    assert.ok(await page.locator(".equity-preview .trade-submit").isDisabled());
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/etf-profile.png" });
     settings.activeNav = "美股";
     settings.equityWatchlist = [];
     await page.reload();
@@ -593,7 +625,7 @@ async function run(browser) {
     await left.getByText("添加自选").click();
     assert.equal(await dialog.locator(".is-added").count(), 0);
     assert.deepEqual(errors, []);
-    console.log("30 pool, 20 defaults, explicit empty list, signal/watchlist isolation passed");
+    console.log("Top 30 + extra issuers and ETF, profiles, 20 defaults, explicit empty list, signal/watchlist isolation passed");
     console.log("Equity-only REST and sockets, quote, four signals, rule dialog, period navigation, favorites and isolated trading passed");
     return;
   }

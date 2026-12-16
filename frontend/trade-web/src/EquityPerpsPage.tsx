@@ -46,7 +46,7 @@ function useEquityCatalog(onStatus: Props["onStatus"]) {
           const latest = new Map(previous.map(row => [row.symbol, row]));
           return rows.map(row => {
             const old = latest.get(row.symbol);
-            return old && (old.eventTime ?? 0) > (row.eventTime ?? 0) ? { ...old, rank: row.rank } : row;
+            return old && (old.eventTime ?? 0) > (row.eventTime ?? 0) ? { ...old, rank: row.rank, profile: row.profile } : row;
           });
         });
         setError(false);
@@ -118,7 +118,7 @@ function EquityMarkets({ rows, symbol, onSelect, onAdd }: {
       {rows.map(row => <button key={row.symbol} className={`market-row ${row.symbol === symbol ? "selected" : ""}`}
         onClick={() => onSelect(row.symbol)} aria-current={row.symbol === symbol}>
         <div className="market-name"><strong>{row.baseAsset}<span>/USDT</span></strong>
-          <small>市值 #{row.rank} · {row.quoteVolume ? amount.format(row.quoteVolume) : "—"} vol</small></div>
+          <small>{row.rank ? `市值 #${row.rank}` : row.profile?.category} · {row.quoteVolume ? amount.format(row.quoteVolume) : "—"} vol</small></div>
         <div className="market-quote"><strong>{price(row.lastPrice)}</strong><small className={tone(row)}>{change(row)}</small></div>
       </button>)}
     </div>
@@ -188,6 +188,11 @@ function EquityWorkspace({ selected, theme, onRule, markets }: Pick<Props, "them
     {expanded && <aside className="insight-panel equity-insight" aria-label="合约速览">
       <ContractQuote symbol={symbol} ticker={selected} />
       <EquityTradePreview lastPrice={lastPrice} />
+      {selected.profile && <section className="equity-profile" aria-label="标的简介">
+        <header><h2>标的简介</h2><span data-kind={selected.profile.kind}>{selected.profile.category}</span></header>
+        <h3>{selected.profile.name}</h3>
+        <p>{selected.profile.description}</p>
+      </section>}
     </aside>}
   </>;
 }
@@ -202,17 +207,12 @@ export default function EquityPerpsPage({ onStatus, ...props }: Props) {
     flushPreferences();
     setDialog(false);
   };
-  const defaults = quotes.slice(0, 20).map(row => row.symbol);
+  const defaults = quotes.filter(row => row.rank && row.rank <= 20).map(row => row.symbol);
   const saved = watchlist ?? defaults;
   // null means first use. An intentionally cleared account list stays empty.
   useEffect(() => {
-    if (!quotes.length) return;
-    if (watchlist === null) saveList(current => current ?? quotes.slice(0, 20).map(row => row.symbol));
-    else if (quotes.length === 30) {
-      const pool = new Set(quotes.map(row => row.symbol));
-      if (watchlist.some(s => !pool.has(s))) saveList(current => (current ?? []).filter(s => pool.has(s)));
-    }
-  }, [quotes, watchlist, saveList]);
+    if (watchlist === null && defaults.length === 20) saveList(current => current ?? defaults);
+  }, [defaults, watchlist, saveList]);
   const rows = quotes.filter(row => saved.includes(row.symbol));
   const selected = rows.find(row => row.symbol === symbol) ?? rows[0];
   const toggle = (s: string) => {
@@ -231,7 +231,7 @@ export default function EquityPerpsPage({ onStatus, ...props }: Props) {
         <EquityWorkspace selected={selected} markets={markets} {...props} />
       </IndicatorCandles> : quotes.length ? <>
         <aside className="market-rail"><EmptyEquityRail markets={markets} /></aside>
-        <button className="equity-empty" onClick={() => setDialog(true)}>从市值前 30 中添加自选</button>
+        <button className="equity-empty" onClick={() => setDialog(true)}>从美股永续池添加自选</button>
       </> : !error && <div className="equity-empty" role="status">正在加载美股永续行情…</div>}
       {dialog && <MarketWatchlistDialog equity markets={quotes} symbols={saved} loading={false} saving={false} error={null}
         onToggle={toggle} onSelect={s => { select(s); closeDialog(); }} onRetry={reload} onClose={closeDialog} />}

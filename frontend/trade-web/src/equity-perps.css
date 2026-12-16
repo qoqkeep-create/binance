@@ -29,3 +29,10 @@
   .workspace.equity-workspace { grid-template-columns: var(--market-rail-width) minmax(0, 1fr); min-height: 540px; }
   .equity-workspace .equity-insight { grid-column: auto; position: absolute; inset: 46px 0 0 auto; width: 270px; z-index: 12; box-shadow: -8px 0 24px #0002; }
 }
+
+.equity-insight .equity-profile { margin: 0 12px 12px; padding: 13px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-elevated); }
+.equity-profile header span { font-size: 11px; font-weight: 500; color: var(--muted); background: var(--panel-hover); padding: 3px 6px; border-radius: 4px; }
+.equity-profile header span[data-kind="etf"] { color: var(--accent-strong); background: color-mix(in srgb, #8b70cf 15%, var(--panel)); }
+.equity-profile h3 { margin: 12px 0 5px; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.equity-profile p { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.7; overflow-wrap: anywhere; }
+.market-favorites-dialog .watchlist-result-symbol .watchlist-issuer { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 12px; }

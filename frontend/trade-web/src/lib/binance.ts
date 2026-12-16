@@ -7,7 +7,13 @@ import { rankMarketCap, type DailyRanges } from "./marketGroups.js";
 export interface FuturesSymbol { symbol: string; baseAsset: string; quoteAsset: string; status: string; contractType: string; onboardDate?: number }
 export interface Ticker24h { symbol: string; lastPrice: number; priceChangePercent: number; quoteVolume: number; highPrice: number; lowPrice: number; volume: number; count?: number; eventTime?: number }
 export interface Candle { time: number; open: number; high: number; low: number; close: number; volume: number; seeded?: boolean }
-export interface MarketRow extends Ticker24h { baseAsset: string; marketCap?: number; rank?: number }
+export interface EquityProfile {
+  kind: "company" | "etf";
+  name: string;
+  category: string;
+  description: string;
+}
+export interface MarketRow extends Ticker24h { baseAsset: string; marketCap?: number; rank?: number; profile?: EquityProfile }
 interface Envelope<T> { code: number; message?: string; data: T }
 interface TickerPayload { highPrice?: number; lowPrice?: number; symbol: string; lastPrice: number | string; quoteVolume24h: number | string; priceChangePercent24h: number | string; eventTime?: number }
 interface KlinePayload { symbol: string; interval: string; items: Array<Record<string, unknown>> }
@@ -73,10 +79,11 @@ export async function getMarketGroups(): Promise<{ top20: MarketRow[]; all: Mark
   return { top20, all };
 }
 export async function getEquityQuotes(signal: AbortSignal): Promise<MarketRow[]> {
-  const data = await request<{ items: (TickerPayload & { rank: number })[] }>("/api/equity-perps/quotes", { signal });
-  return data.items.filter(row => Number.isInteger(row.rank) && row.rank > 0 && row.rank <= 30)
-    .map(row => ({ ...mapTicker(row), baseAsset: row.symbol.replace(/USDT$/, ""), rank: row.rank }))
-    .sort((a, b) => a.rank - b.rank);
+  type EquityQuote = TickerPayload & { rank: number | null; profile?: EquityProfile };
+  const data = await request<{ items: EquityQuote[] }>("/api/equity-perps/quotes", { signal });
+  // The service sends ranked issuers first, then the additional contracts in list order.
+  return data.items.filter(row => row.rank === null ? !!row.profile : Number.isInteger(row.rank) && row.rank > 0 && row.rank <= 30)
+    .map(row => ({ ...mapTicker(row), baseAsset: row.symbol.replace(/USDT$/, ""), rank: row.rank ?? undefined, profile: row.profile }));
 }
 
 async function loadKlines(market: "market" | "equity-perps", symbol: string, interval = "15m", limit = 500, signal?: AbortSignal, beforeOpenTime?: number): Promise<Candle[]> {
