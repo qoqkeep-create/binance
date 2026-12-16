@@ -18,7 +18,9 @@ async function checkRowHover(row, main, actions) {
 }
 
 async function checkSignalConfiguration(page, theme) {
-  await page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: /^信号/ }).click();
+  const signalNav = page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "信号", exact: true });
+  await signalNav.click();
+  assert.equal(await signalNav.textContent(), "信号");
   const list = page.getByRole("group", { name: "选择信号类型" });
   await list.waitFor();
   const rules = list.getByRole("button");
@@ -463,6 +465,7 @@ async function run(browser) {
     return reply(path.endsWith("/list") ? [] : {});
   });
   await page.goto(base.href);
+  assert.equal(await page.locator(".main-nav .nav-item").filter({ hasText: "信号" }).textContent(), "信号");
   if (process.env.EQUITIES) {
     page.setDefaultTimeout(7000);
     await page.locator(".equity-insight").waitFor();
@@ -563,10 +566,20 @@ async function run(browser) {
           const box = node.getBoundingClientRect();
           return [box.x, box.y, box.width, box.height];
         });
-        const initial = bounds();
-        const result = window.navMovement = {max: 0, frames: 0, pending: 0};
+        const quoteBounds = () => {
+          const card = document.querySelector(".contract-quote");
+          if (!card) return [];
+          return [card, ...card.children].flatMap(node => {
+            const {x, y, width, height} = node.getBoundingClientRect();
+            return [x, y, width, height];
+          }).concat(parseFloat(getComputedStyle(card.querySelector("h2")).fontSize));
+        };
+        const initial = bounds(), initialQuote = quoteBounds();
+        const result = window.navMovement = {max: 0, quoteShift: 0, frames: 0, pending: 0};
         const sample = () => {
-          const current = bounds();
+          const current = bounds(), quote = quoteBounds();
+          if (!quote.length || quote.length !== initialQuote.length) result.quoteShift = Infinity;
+          else result.quoteShift = Math.max(result.quoteShift, ...quote.map((n, i) => Math.abs(n - initialQuote[i])));
           result.frames++;
           if (document.querySelector(".equity-workspace .equity-empty")) result.pending++;
           result.max = Math.max(result.max, ...current.map((n, i) => Math.abs(n - initial[i])));
@@ -583,7 +596,8 @@ async function run(browser) {
         resolve(window.navMovement);
       })));
       assert.ok(movement.pending > 0 && movement.max < 0.5, width + "px nav geometry " + JSON.stringify(movement));
-      console.log(width + "px max navigation shift", movement.max, "px across", movement.frames, "frames");
+      assert.equal(movement.quoteShift, 0, width + "px shared quote layout while switching markets");
+      console.log(width + "px max navigation and quote shift", movement.max, movement.quoteShift, "px across", movement.frames, "frames");
     }
     delayPool = false;
     await page.waitForTimeout(650);

@@ -385,7 +385,7 @@ function TerminalApp() {
       <header className="topbar">
         <div className="brand-lockup"><img className="brand-logo" src={`${import.meta.env.BASE_URL}favicon.png`} alt={isBitgetSite() ? "Bitget" : "ORBITAL"} /><div><div className="brand-name">ORBITAL</div><div className="brand-sub">MARKET INTELLIGENCE</div></div></div>
         <nav className="main-nav" aria-label="主导航">
-          {(["行情", ...(isBitgetSite() ? [] : ["美股"]), "信号", "历史", "账户", "记事"] as NavItem[]).map((item) => <button key={item} className={`nav-item ${activeNav === item ? "active" : ""}`} onClick={() => setActiveNav(item)}>{item === "行情" ? "数字" : item}{item === "信号" && (activeNav !== "信号" || signalView === "types") && <span className="nav-badge">LIVE</span>}</button>)}
+          {(["行情", ...(isBitgetSite() ? [] : ["美股"]), "信号", "历史", "账户", "记事"] as NavItem[]).map((item) => <button key={item} className={`nav-item ${activeNav === item ? "active" : ""}`} onClick={() => setActiveNav(item)}>{item === "行情" ? "数字" : item}</button>)}
         </nav>
         <div className="top-actions">
           <div className={`connection-status is-${latencyInfo.tone}`} role="button" tabIndex={0} title="点击查看连接分层诊断" onClick={() => setDiagOpen((open) => !open)} onKeyDown={(event) => { if (event.key === "Enter") setDiagOpen((open) => !open); }}><span className={`status-light ${connection === "live" ? "is-live" : ""}`} /> {connectionLabel}<span className="conn-latency">{latencyInfo.text}</span></div>
@@ -446,7 +446,8 @@ function TerminalApp() {
       )}
 
       {equities ? <ErrorBoundary label="美股永续">
-        <EquityPerpsPage theme={theme} onStatus={setEquityStatus} onRule={id => setExplainedRules(id ? [signalRule(id)] : SIGNAL_TYPES)} />
+        <EquityPerpsPage theme={theme} expanded={showInsightPanel} onToggle={() => setShowInsightPanel(show => !show)}
+          onStatus={setEquityStatus} onRule={id => setExplainedRules(id ? [signalRule(id)] : SIGNAL_TYPES)} />
       </ErrorBoundary> : <IndicatorCandles symbol={selectedSymbol} active={activeNav === "行情"}>
       <div className={`workspace${panelVisible ? "" : " without-insight"}`} hidden={activeNav !== "行情"}>
         <aside className="market-rail">

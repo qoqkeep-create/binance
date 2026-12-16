@@ -19,7 +19,7 @@ import { signalIdentity, signalRowToMarker, type SignalRow } from "./lib/signals
 import "./equity-perps.css";
 
 type Status = "loading" | "ready" | "error";
-type Props = { theme: "dark" | "light"; onStatus: (state: Status) => void; onRule: (id?: string) => void };
+type Props = { theme: "dark" | "light"; expanded: boolean; onToggle: () => void; onStatus: (state: Status) => void; onRule: (id?: string) => void };
 const amount = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 });
 const base = (symbol: string) => symbol.slice(0, -4);
 const price = (value: number) => value > 0 ? priceScaleFormatter(value) : "—";
@@ -146,10 +146,9 @@ function EquityTradePreview({ lastPrice }: { lastPrice: number }) {
   </section>;
 }
 
-function EquityWorkspace({ selected, theme, onRule, markets }: Pick<Props, "theme" | "onRule"> & { selected: MarketRow; markets: React.ReactNode }) {
+function EquityWorkspace({ selected, theme, onRule, markets, expanded, onToggle }: Omit<Props, "onStatus"> & { selected: MarketRow; markets: React.ReactNode }) {
   const { symbol, lastPrice } = selected;
   const [chart, setChart] = usePreference<{ interval: string }>("equityChart", { interval: "15m" });
-  const [expanded, setExpanded] = useState(() => window.innerWidth > 1020);
   const [target, setTarget] = useState<{ row: SignalRow; key: number }>();
   useEffect(() => setTarget(undefined), [symbol]);
   const signals = useChartSignals(symbol, chart.interval);
@@ -183,17 +182,8 @@ function EquityWorkspace({ selected, theme, onRule, markets }: Pick<Props, "them
         signalControls={{ ...signals.controls, onShowRule: onRule }} markers={signals.markers}
         focusKey={focus?.key} focusTime={focus ? signalRowToMarker(focus.row).time : undefined}
         insightToggle={<button className="insight-toggle" aria-label={expanded ? "收起合约速览" : "显示合约速览"} aria-expanded={expanded}
-          onClick={() => setExpanded(value => !value)}>{expanded ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}</button>} />
+          onClick={onToggle}>{expanded ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}</button>} />
     </main>
-    {expanded && <aside className="insight-panel equity-insight" aria-label="合约速览">
-      <ContractQuote symbol={symbol} ticker={selected} />
-      <EquityTradePreview lastPrice={lastPrice} />
-      {selected.profile && <section className="equity-profile" aria-label="标的简介">
-        <header><h2>标的简介</h2><span data-kind={selected.profile.kind}>{selected.profile.category}</span></header>
-        <h3>{selected.profile.name}</h3>
-        <p>{selected.profile.description}</p>
-      </section>}
-    </aside>}
   </>;
 }
 
@@ -224,15 +214,26 @@ export default function EquityPerpsPage({ onStatus, ...props }: Props) {
     });
   };
   const markets = <EquityMarkets rows={rows} symbol={selected?.symbol} onSelect={select} onAdd={() => setDialog(true)} />;
+  const loading = !quotes.length && !error;
+  const showPanel = props.expanded && (!!selected || (loading && watchlist?.length !== 0));
   return <MarketData.Provider value={equityMarket}>
-    <div className="workspace equity-workspace">
+    <div className={`workspace equity-workspace${showPanel ? "" : " without-insight"}`}>
       {error && <button className="equity-error" onClick={reload}><RefreshCw size={14} /> 行情同步失败，点击重试</button>}
       {selected ? <IndicatorCandles symbol={selected.symbol} active>
         <EquityWorkspace selected={selected} markets={markets} {...props} />
       </IndicatorCandles> : quotes.length ? <>
         <aside className="market-rail"><EmptyEquityRail markets={markets} /></aside>
         <button className="equity-empty" onClick={() => setDialog(true)}>从美股永续池添加自选</button>
-      </> : !error && <div className="equity-empty" role="status">正在加载美股永续行情…</div>}
+      </> : loading && <div className="equity-empty" role="status">正在加载美股永续行情…</div>}
+      {showPanel && <aside className="insight-panel equity-insight" aria-label="合约速览">
+        <ContractQuote symbol={selected?.symbol ?? "—"} ticker={selected} />
+        {selected && <EquityTradePreview lastPrice={selected.lastPrice} />}
+        {selected?.profile && <section className="equity-profile" aria-label="标的简介">
+          <header><h2>标的简介</h2><span data-kind={selected.profile.kind}>{selected.profile.category}</span></header>
+          <h3>{selected.profile.name}</h3>
+          <p>{selected.profile.description}</p>
+        </section>}
+      </aside>}
       {dialog && <MarketWatchlistDialog equity markets={quotes} symbols={saved} loading={false} saving={false} error={null}
         onToggle={toggle} onSelect={s => { select(s); closeDialog(); }} onRetry={reload} onClose={closeDialog} />}
     </div>
