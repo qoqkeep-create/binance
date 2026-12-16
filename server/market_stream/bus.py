@@ -6,7 +6,10 @@ from django.conf import settings
 import redis
 
 BUS_CHANNEL = "integrated:events:v1"
-MARKET_CHANNELS = {"market.kline", "market.ticker", "market.ticker.batch", "market.history"}
+EQUITY_VIEWERS = "equity-perps:viewers"
+KLINE_CHANNELS = {"market.kline", "equity.kline"}
+TICKER_BATCHES = {"market.ticker.batch", "equity.ticker.batch"}
+MARKET_CHANNELS = KLINE_CHANNELS | TICKER_BATCHES | {"market.ticker", "market.history"}
 # Sorted set of symbols with a live kline subscription; score = last seen epoch seconds.
 ACTIVE_SYMBOLS_KEY = "market:active-symbols"
 ACTIVE_SYMBOLS_WINDOW = 90
@@ -25,8 +28,8 @@ return sequence
 
 
 def delivery_topic(payload):
-    if payload.get("channel") == "market.ticker.batch":
-        return "integrated:market:v2:market.ticker.batch:all:-"
+    if payload.get("channel") in TICKER_BATCHES:
+        return f"integrated:market:v2:{payload['channel']}:all:-"
     if payload.get("channel") not in MARKET_CHANNELS:
         return BUS_CHANNEL
     data = payload["data"]
@@ -39,8 +42,8 @@ def subscription_topics(subscriptions):
     for channel, filters in subscriptions.items():
         if channel not in MARKET_CHANNELS:
             continue
-        if channel == "market.ticker.batch":
-            topics.add("integrated:market:v2:market.ticker.batch:all:-")
+        if channel in TICKER_BATCHES:
+            topics.add(f"integrated:market:v2:{channel}:all:-")
             continue
         symbols = filters["symbols"] or {"*"}
         intervals = {"-"} if channel == "market.ticker" else filters["intervals"] or {"*"}
@@ -74,7 +77,7 @@ def sequence_key(channel, key, data):
 
 
 def closed_sequence_key(channel, key, data):
-    suffix = ":closed" if channel == "market.kline" and data.get("closed") is True else ""
+    suffix = ":closed" if channel in KLINE_CHANNELS and data.get("closed") is True else ""
     return f"integrated:sequence:{channel}:{key}{suffix}"
 
 
@@ -93,5 +96,5 @@ def _publish_batch(entries):
             prefix = json.dumps(payload, separators=(",", ":"))[:-1] + ',"sequence":'
             pipe.eval(PUBLISH_SEQUENCED, 2, sequence_key(channel, key, data),
                       closed_sequence_key(channel, key, data), delivery_topic(payload), prefix,
-                      "1" if channel == "market.kline" and data.get("closed") is True else "0")
+                      "1" if channel in KLINE_CHANNELS and data.get("closed") is True else "0")
         pipe.execute()

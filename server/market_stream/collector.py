@@ -10,7 +10,7 @@ from django.core.cache import cache
 from redis.exceptions import RedisError
 from websockets.asyncio.client import connect
 
-from market_stream import repair, service, upstream
+from market_stream import equity_live, equity_perps, repair, service, upstream
 from market_stream.catalog import published_universe, refresh_market_caps
 from market_stream.collection import collection_symbols, publish_collection
 from market_stream.core import INTERVAL_MS, PREWARM_INTERVALS, normalize_kline
@@ -49,7 +49,7 @@ class MarketCollector:
                 self.pending[key] = candle
                 self.live_ready.set()
 
-    async def consume(self, streams):
+    async def consume(self, streams, *, receiver=None):
         url = settings.MARKET_WS_URL.rstrip("/") + "/stream?streams=" + "/".join(streams)
         attempt = 0
         while True:
@@ -65,6 +65,8 @@ class MarketCollector:
                     try:
                         # Spread rotations before Binance's 24h connection expiry.
                         async with asyncio.timeout(upstream.rotation_seconds()):
+                            if receiver:
+                                return await receiver(socket)
                             await self.receive_messages(socket)
                     except TimeoutError:
                         log.info("Market stream rotating before expiry")
@@ -134,11 +136,18 @@ class MarketCollector:
             await self.tickers_ready.wait()
             self.tickers_ready.clear()
             tickers, self.ticker_pending = self.ticker_pending, {}
+            if not tickers:
+                continue
+            batch = list(tickers.values())
             try:
-                if tickers:
-                    await asyncio.to_thread(service.update_tickers, list(tickers.values()))
+                await asyncio.to_thread(service.update_tickers, batch)
             except Exception as exc:
                 log.warning("Market ticker delivery deferred (%s)", type(exc).__name__)
+            if settings.MARKET_PROVIDER == "binance":
+                try:
+                    await asyncio.to_thread(equity_perps.update_tickers, batch)
+                except Exception as exc:
+                    log.warning("Equity ticker delivery deferred (%s)", type(exc).__name__)
 
     async def backfill(self, lane="history"):
         while True:
@@ -288,6 +297,7 @@ class MarketCollector:
             intervals = INTERVAL_MS
             if settings.MARKET_PROVIDER == "binance":
                 tasks.append(asyncio.create_task(self.consume(["!ticker@arr"])))
+                tasks.append(asyncio.create_task(equity_live.watch(self)))
             tasks.extend([asyncio.create_task(self.flush()), asyncio.create_task(self.flush_tickers())])
             workers = 1 if settings.MARKET_PROVIDER == "bitget" else 6
             tasks.extend(asyncio.create_task(self.backfill("statistics")) for _ in range(workers))

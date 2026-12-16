@@ -270,7 +270,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     if (!(preferenceKeys as readonly string[]).includes(key)) return;
     const next = update(settings.current[key]);
     if (next === undefined || same(next, settings.current[key])) return;
-    const previous = key === "chart" && isPreferenceObject(fallback)
+    const previous = (key === "chart" || key === "equityChart") && isPreferenceObject(fallback)
       ? { ...fallback, ...(isPreferenceObject(settings.current[key]) ? settings.current[key] : {}) } : settings.current[key];
     const patch = preferencePatch(key, previous, next);
     settings.current = { ...settings.current, [key]: next };
@@ -298,14 +298,14 @@ export function useAccount() {
 export function usePreference<T>(key: string, fallback: T, validate?: (value: unknown) => value is T): [T, (next: T | ((current: T) => T)) => void] {
   const { settings, updatePreference } = useAccount();
   const valid = (value: unknown): value is T => value !== undefined && (!validate || validate(value));
-  const stored = key === "chart" && isPreferenceObject(fallback) && isPreferenceObject(settings[key]) ? { ...fallback, ...settings[key] } : settings[key];
+  const stored = (key === "chart" || key === "equityChart") && isPreferenceObject(fallback) && isPreferenceObject(settings[key]) ? { ...fallback, ...settings[key] } : settings[key];
   const value = valid(stored) ? stored : fallback;
   const inputs = useRef({ fallback, validate });
   inputs.current = { fallback, validate };
   const setValue = useCallback((next: T | ((current: T) => T)) => {
     updatePreference(key, (stored) => {
       const { fallback, validate } = inputs.current;
-      const effective = key === "chart" && isPreferenceObject(fallback) && isPreferenceObject(stored) ? { ...fallback, ...stored } : stored;
+      const effective = (key === "chart" || key === "equityChart") && isPreferenceObject(fallback) && isPreferenceObject(stored) ? { ...fallback, ...stored } : stored;
       const current = effective !== undefined && (!validate || validate(effective)) ? effective as T : fallback;
       const result = typeof next === "function" ? (next as (value: T) => T)(current) : next;
       return same(result, current) ? stored : result;

@@ -11,7 +11,8 @@ if (!source.includes('type SocketKind = "ticker" | "kline"')) {
 if (!source.includes('private sockets: Record<SocketKind, SocketState>')) {
   throw new Error("realtime client must own independent socket state");
 }
-if (!source.includes('channel: "market.ticker.batch"') || !source.includes('channel: "market.kline"')) {
+if (!source.includes('channel: `${this.scope}.ticker.batch`') || !source.includes('channel: `${this.scope}.kline`')
+  || !source.includes('scope: "market" | "equity" = "market"')) {
   throw new Error("ticker and kline subscriptions must remain explicit");
 }
 if (!source.includes('this.klineSequences.clear()')) {

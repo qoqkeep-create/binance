@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CircleCheck, CircleMinus, Eye, EyeOff, Info, Plus, Triangle, X } from "lucide-react";
-import { getKlines, type Candle } from "./lib/binance";
+import type { Candle } from "./lib/binance";
+import { useMarketData } from "./MarketData";
 import { intervalSeconds, type ChartInterval } from "./lib/analysisIndicators";
 import { detectChartSignals, initialSignalLayers, signalCandleKey, visibleChartSignals, type SignalDisplay, type SignalLayers } from "./lib/chartSignals";
 import { chartSupportsRule, SIGNAL_TYPES, signalRowToMarker, signalsWithinRetentionWindow, type SignalRow } from "./lib/signals";
@@ -80,6 +81,7 @@ interface Snapshot {
 
 const WARMUP = 720; // Same maximum prefix as signal_engine.constants.WARMUP_BARS.
 export function useChartSignals(symbol: string, interval: string) {
+  const { getKlines } = useMarketData();
   const [layers, setLayers] = useState(initialSignalLayers);
   const [overrides, setOverrides] = useState(new Map<string, SignalRow | null>());
   const [recent, setRecent] = useState<SignalRow[]>([]);
@@ -130,7 +132,7 @@ export function useChartSignals(symbol: string, interval: string) {
         .catch(() => { /* The visible candles can still seed their own indicators. */ });
     }, 120);
     return () => { clearTimeout(timer); request.abort(); };
-  }, [key, symbol, interval, first]);
+  }, [key, symbol, interval, first, getKlines]);
 
   const history = useMemo(() => current && ({
     candles: prefix?.key === key ? prefix.candles.concat(current.candles) : current.candles,

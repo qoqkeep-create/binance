@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { bucketStart, intervalSeconds, type KnownInterval } from "./lib/analysisIndicators";
-import { getKlines } from "./lib/binance";
+import { useMarketData } from "./MarketData";
 import { priceZoneHistory, type ZoneLevels } from "./lib/priceZones";
 
 interface Page {
@@ -14,6 +14,7 @@ interface Page {
 // Fetch native candles, never resample the shorter chart (3m does not divide
 // 5m). One page covers 300 review bars and the same 720-bar seed as the chart.
 export function useUpperZones(symbol: string, interval: KnownInterval, latest: number | null, cursor: number | null) {
+  const { getKlines } = useMarketData();
   const [page, setPage] = useState<Page>();
   const width = intervalSeconds[interval];
   const stride = 300 * width;
@@ -42,7 +43,7 @@ export function useUpperZones(symbol: string, interval: KnownInterval, latest: n
     };
     timer = window.setTimeout(() => load(0), 140);
     return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [symbol, interval, end, width]);
+  }, [symbol, interval, end, width, getKlines]);
 
   // A late response must never leak levels between symbols or timeframes.
   return page?.symbol === symbol && page.interval === interval && page.end === end ? page : undefined;

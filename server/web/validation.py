@@ -290,18 +290,18 @@ def validate_patch(value: object) -> dict:
         raise SettingsValidationError("设置须为 JSON 对象。")
     enums = {
         "theme": {"dark", "light"},
-        "activeNav": {"行情", "信号", "引擎", "历史", "账户", "记事"},
+        "activeNav": {"行情", "美股", "信号", "引擎", "历史", "账户", "记事"},
         "marketGroup": {"top20", "watchlist", "alts", "gainers", "losers", "nearHigh", "nearLow"},
         "assistantTopInterval": {"2m", "5m", "10m"},
     }
-    allowed = set(enums) | {"selectedSymbol", "marketQuery", "showInsightPanel", "skipCloseConfirmation", "chart", "chartNote", "signalConfigs", "signalSymbolGroups", "signalWatchlist", "excludedSymbols"}
+    allowed = set(enums) | {"selectedSymbol", "equitySymbol", "equityChart", "marketQuery", "showInsightPanel", "skipCloseConfirmation", "chart", "chartNote", "signalConfigs", "signalSymbolGroups", "signalWatchlist", "excludedSymbols"}
     if set(value) - allowed:
         raise SettingsValidationError("包含不支持的个人设置。")
     result = {}
     for key, item in value.items():
         if key in enums and (not isinstance(item, str) or item not in enums[key]):
             raise SettingsValidationError("个人设置选项无效。")
-        if key == "selectedSymbol" and (not is_market_symbol(item) or not item.endswith("USDT") or len(item) <= 4):
+        if key in {"selectedSymbol", "equitySymbol"} and (not is_market_symbol(item) or not item.endswith("USDT") or len(item) <= 4):
             raise SettingsValidationError("合约标识无效。")
         if key == "marketQuery":
             _visible_text(item, max_length=80, message="搜索条件须不超过 80 个可见字符。")
@@ -309,7 +309,7 @@ def validate_patch(value: object) -> dict:
             raise SettingsValidationError("面板设置须为布尔值。")
         if key == "skipCloseConfirmation" and type(item) is not bool:
             raise SettingsValidationError("无需确认设置须为布尔值。")
-        if key == "chart":
+        if key in {"chart", "equityChart"}:
             item = _validate_chart(item)
         elif key == "chartNote":
             item = _validate_chart_note(item)
@@ -326,12 +326,13 @@ def validate_patch(value: object) -> dict:
 
 
 def merge_settings(existing: object, patch: object) -> dict:
-    allowed = {"theme", "activeNav", "marketGroup", "selectedSymbol", "marketQuery", "showInsightPanel", "skipCloseConfirmation", "assistantTopInterval", "chart", "chartNote", "signalConfigs", "signalSymbolGroups", "signalWatchlist", "excludedSymbols"}
+    allowed = {"theme", "activeNav", "marketGroup", "selectedSymbol", "equitySymbol", "equityChart", "marketQuery", "showInsightPanel", "skipCloseConfirmation", "assistantTopInterval", "chart", "chartNote", "signalConfigs", "signalSymbolGroups", "signalWatchlist", "excludedSymbols"}
     current = {key: value for key, value in existing.items() if key in allowed} if isinstance(existing, dict) else {}
     checked = validate_patch(patch)
     merged = {**current, **checked}
-    if isinstance(current.get("chart"), dict) and isinstance(checked.get("chart"), dict):
-        merged["chart"] = {**current["chart"], **checked["chart"]}
+    for key in ("chart", "equityChart"):
+        if isinstance(current.get(key), dict) and isinstance(checked.get(key), dict):
+            merged[key] = {**current[key], **checked[key]}
     custom_group_ids: set[str] = set()
     if "signalSymbolGroups" in merged:
         validated_groups = _validate_signal_symbol_groups(merged["signalSymbolGroups"])

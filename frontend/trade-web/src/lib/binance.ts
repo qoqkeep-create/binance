@@ -9,13 +9,13 @@ export interface Ticker24h { symbol: string; lastPrice: number; priceChangePerce
 export interface Candle { time: number; open: number; high: number; low: number; close: number; volume: number; seeded?: boolean }
 export interface MarketRow extends Ticker24h { baseAsset: string; marketCap?: number; rank?: number }
 interface Envelope<T> { code: number; message?: string; data: T }
-interface TickerPayload { symbol: string; lastPrice: number | string; quoteVolume24h: number | string; priceChangePercent24h: number | string; eventTime?: number }
+interface TickerPayload { highPrice?: number; lowPrice?: number; symbol: string; lastPrice: number | string; quoteVolume24h: number | string; priceChangePercent24h: number | string; eventTime?: number }
 interface KlinePayload { symbol: string; interval: string; items: Array<Record<string, unknown>> }
 interface MarketCatalogPayload { symbols: string[]; marketCaps?: Record<string, string | number>; marketCapsUpdatedAt?: string | null }
 export interface MarketWatchlistPayload { symbols: string[]; quoteAsset: string; availableSymbols: string[]; isCustomized: boolean }
 
 const toNumber = (value: unknown) => { const parsed = typeof value === "number" ? value : Number(value); return Number.isFinite(parsed) ? parsed : 0; };
-const mapTicker = (row: TickerPayload): Ticker24h => ({ symbol: row.symbol, lastPrice: toNumber(row.lastPrice), priceChangePercent: toNumber(row.priceChangePercent24h), quoteVolume: toNumber(row.quoteVolume24h), highPrice: 0, lowPrice: 0, volume: 0, eventTime: row.eventTime });
+const mapTicker = (row: TickerPayload): Ticker24h => ({ symbol: row.symbol, lastPrice: toNumber(row.lastPrice), priceChangePercent: toNumber(row.priceChangePercent24h), quoteVolume: toNumber(row.quoteVolume24h), highPrice: toNumber(row.highPrice), lowPrice: toNumber(row.lowPrice), volume: 0, eventTime: row.eventTime });
 const mapCandle = (row: Record<string, unknown>): Candle => ({ time: Math.floor(toNumber(row.openTime) / 1000), open: toNumber(row.openPrice), high: toNumber(row.highPrice), low: toNumber(row.lowPrice), close: toNumber(row.closePrice), volume: toNumber(row.volume) });
 
 async function request<T>(path: string, init: RequestInit = {}, retry = true): Promise<T> {
@@ -72,15 +72,23 @@ export async function getMarketGroups(): Promise<{ top20: MarketRow[]; all: Mark
   const top20 = rankMarketCap(all);
   return { top20, all };
 }
-export async function getKlines(symbol: string, interval = "15m", limit = 500, signal?: AbortSignal, beforeOpenTime?: number): Promise<Candle[]> {
+export async function getEquityQuotes(signal: AbortSignal): Promise<Ticker24h[]> {
+  const data = await request<{ items: TickerPayload[] }>("/api/equity-perps/quotes", { signal });
+  return data.items.map(mapTicker);
+}
+
+async function loadKlines(market: "market" | "equity-perps", symbol: string, interval = "15m", limit = 500, signal?: AbortSignal, beforeOpenTime?: number): Promise<Candle[]> {
   const query = new URLSearchParams({ symbol: symbol.toUpperCase(), interval, limit: String(Math.min(1500, Math.max(1, limit))) });
   if (beforeOpenTime !== undefined) query.set("beforeOpenTime", String(Math.floor(beforeOpenTime)));
-  const data = await request<KlinePayload>(`/api/market/klines?${query}`, { signal });
+  const data = await request<KlinePayload>(`/api/${market}/klines?${query}`, { signal });
   return (data.items ?? []).map(mapCandle).filter((candle) => candle.time > 0 && candle.close > 0 && candle.high >= candle.low);
 }
 
+export const getKlines = loadKlines.bind(null, "market");
+export const getEquityKlines = loadKlines.bind(null, "equity-perps");
+
 export type StreamEvent =
-  | { type: "ticker"; symbol: string; price: number; changePercent: number; eventTime?: number }
+  | { type: "ticker"; symbol: string; price: number; changePercent: number; highPrice?: number; lowPrice?: number; quoteVolume?: number; eventTime?: number }
   | { type: "kline"; symbol: string; candle: Candle; closed: boolean; eventTime?: number }
   | { type: "gap"; symbol: string; interval: string; expected: number; received: number }
   | { type: "latency"; ms: number }

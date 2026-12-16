@@ -479,6 +479,8 @@ button { color: inherit; border: 0; cursor: pointer; }
 /* 主导航加宽至约 K 线区一半 + 连接延迟 */
 .main-nav { flex: 0 1 auto; width: clamp(320px, calc((100vw - 480px) / 2), 860px); justify-content: space-between; }
 .main-nav .nav-item { flex: 1; min-width: 0; justify-content: center; }
+.main-nav .nav-item:has(.nav-badge) { flex-basis: 38px; }
+@media (max-width: 1150px) { .main-nav .nav-badge { display: none; } .main-nav .nav-item:has(.nav-badge) { flex-basis: 0; } }
 .connection-status .conn-latency { margin-left: 6px; font-variant-numeric: tabular-nums; }
 .connection-status.is-good .conn-latency { color: var(--green); }
 .connection-status.is-fair .conn-latency { color: #f0b90b; }

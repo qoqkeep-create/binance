@@ -10,14 +10,14 @@ import {
 } from "lightweight-charts";
 import { useAccount, usePreference } from "./AccountProvider";
 import { listenChartPointer } from "./lib/chartPointer";
-import { getKlines, type Candle } from "./lib/binance";
+import type { Candle } from "./lib/binance";
+import { useMarketData } from "./MarketData";
 import { tradeApi, isLongSide, type OrderRow, type PositionRow } from "./lib/tradeApi";
 import { chartPnlLabel, projectedPositionPnl } from "./lib/positionPnl";
 import { ENTRY_SIZE, entryCandle, entryTop, positionEntries, type EntryObstacle, type PositionEntry } from "./lib/positionEntryMarkers";
 import { setCopiedPrice } from "./lib/priceClipboard";
 import { priceScaleFormatter, minMoveFor } from "./lib/priceFormat";
 import { intervalSeconds, isChartInterval, type ChartInterval } from "./lib/analysisIndicators";
-import { marketRealtime } from "./lib/realtime";
 import { buildChartIndicators, type ChartIndicatorSeries } from "./lib/chartIndicators";
 import { mergeCandle, mergeTicker, mergeBucketKline, sourceClosesBucket } from "./lib/candleMerge";
 import { getCachedKlines, putCachedKlines } from "./lib/klineCache";
@@ -159,7 +159,9 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   signalInterval?: ChartInterval;
 }) {
   const { hydrating, user } = useAccount();
-  const [preference, setPreference] = usePreference("chart", defaultChartPreference, validChartPreference);
+  const { getKlines, marketRealtime, chartKey } = useMarketData();
+  const cacheSymbol = chartKey === "chart" ? symbol : `${chartKey}:${symbol}`;
+  const [preference, setPreference] = usePreference(chartKey, defaultChartPreference, validChartPreference);
   const [inspectionInterval, setInspectionInterval] = useState<ChartInterval | null>(null);
   const selectedInterval = signalInterval ? inspectionInterval ?? signalInterval : preference.interval;
   function selectInterval(interval: ChartInterval) {
@@ -1367,7 +1369,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     // 不恢复则新币蜡烛落在窗外＝"切换后空白"，点自动才出来。
     chartRef.current.panes().forEach((_, index) => chartRef.current?.priceScale("right", index).applyOptions({ autoScale: true }));
     const controller = new AbortController();
-    const cached = getCachedKlines(symbol, selectedInterval);
+    const cached = getCachedKlines(cacheSymbol, selectedInterval);
     candlesSymbolRef.current = null;
     const cacheOk = cached && cached.length >= HISTORY_LIMIT;
     if (cacheOk) {
@@ -1394,7 +1396,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
           else setStatus("error");
           return;
         }
-        putCachedKlines(symbol, selectedInterval, candles);
+        putCachedKlines(cacheSymbol, selectedInterval, candles);
         candlesRef.current = candles;
         candlesSymbolRef.current = symbol;
         candlesLoadingRef.current = false;
@@ -1424,8 +1426,15 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
         if (active && !historicalWindowRef.current && candlesSymbolRef.current === symbol && candlesRef.current.length) renderData(candlesRef.current, false, true);
       }, 120);
     };
+    let needsRecovery = false;
     const unsubscribe = marketRealtime.subscribe({ symbol, interval: selectedInterval, handler: (event) => {
       if (!active || historicalWindowRef.current || candlesSymbolRef.current !== symbol) return;
+      if (chartKey === "equityChart" && event.type === "disconnected") needsRecovery = true;
+      if (needsRecovery && (event.type === "kline" || event.type === "ticker")) {
+        needsRecovery = false;
+        setAttempt(value => value + 1);
+        return;
+      }
       if (event.type === "gap") {
         if (event.symbol === symbol && event.interval === "1m" && Date.now() - gapReloadAtRef.current > 1000) {
           gapReloadAtRef.current = Date.now();
@@ -1489,7 +1498,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
       const prev = chart.timeScale().getVisibleLogicalRange();
       const merged = [...fresh, ...candlesRef.current];
       candlesRef.current = merged;
-      if (!historicalWindowRef.current) putCachedKlines(symbol, intervalRef.current, merged);
+      if (!historicalWindowRef.current) putCachedKlines(cacheSymbol, intervalRef.current, merged);
       renderData(merged, false, false, true);
       if (prev) chart.timeScale().setVisibleLogicalRange({ from: prev.from + fresh.length, to: prev.to + fresh.length });
     } catch { /* 保留现有历史，下次滚动再试 */ }
@@ -1554,7 +1563,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
       const candles = await getKlines(symbol, selectedInterval, HISTORY_LIMIT);
       if (!isCurrent()) return;
       if (!candles.length) { candlesLoadingRef.current = false; setStatus("error"); return; }
-      putCachedKlines(symbol, selectedInterval, candles);
+      putCachedKlines(cacheSymbol, selectedInterval, candles);
       candlesRef.current = candles;
       candlesSymbolRef.current = symbol;
       candlesLoadingRef.current = false;
@@ -1698,7 +1707,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
               </div>
               {signalControls && <ChartSignalLegend {...signalControls} interval={selectedInterval} />}
               {signalControls && chartRef.current && candleRef.current && user && <PriceZoneLayer
-                key={user.id} owner={user.id} symbol={symbol} interval={selectedInterval} theme={theme}
+                key={user.id} owner={chartKey === "chart" ? user.id : chartKey + "." + user.id} symbol={symbol} interval={selectedInterval} theme={theme}
                 chart={chartRef.current} series={candleRef.current} history={status === "ready" ? signalControls.history : undefined}
               />}
             </div>

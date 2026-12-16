@@ -11,11 +11,11 @@ from django.core.cache import cache
 from django.db import close_old_connections
 from rest_framework_simplejwt.authentication import JWTAuthentication
 
-from market_stream.bus import subscription_topics
+from market_stream.bus import MARKET_CHANNELS, TICKER_BATCHES, subscription_topics
 from market_stream.core import INTERVAL_MS, is_market_symbol
 from market_stream.fanout import FanoutError, get_fanout
 
-PUBLIC_CHANNELS = {"market.kline", "market.ticker", "market.ticker.batch", "market.history", "strategy.signal"}
+PUBLIC_CHANNELS = MARKET_CHANNELS | {"strategy.signal"}
 PRIVATE_CHANNELS = {"trading.account", "trading.position", "trading.order", "trading.fill"}
 logger = logging.getLogger(__name__)
 OUTGOING_CAPACITY = 128
@@ -171,6 +171,8 @@ def validate_subscription(item):
         raise ValueError("Too many symbols")
     if any(not is_market_symbol(symbol) for symbol in symbols):
         raise ValueError("Invalid symbols")
+    if channel == "equity.kline" and (len(symbols) != 1 or intervals != ["1m"]):
+        raise ValueError("Select one equity perpetual")
     if any(i not in INTERVAL_MS for i in intervals):
         raise ValueError("Invalid intervals")
     return channel, {"symbols": set(symbols), "intervals": set(intervals)}
@@ -190,7 +192,7 @@ def matches(payload, subscriptions, user_id, mode):
         return False
     filters = subscriptions[subscription_channel]
     data = payload.get("data", {})
-    if channel == "market.ticker.batch":
+    if channel in TICKER_BATCHES:
         items = data.get("items", [])
         return isinstance(items, list) and (
             not filters["symbols"] or any(item.get("symbol") in filters["symbols"] for item in items if isinstance(item, dict))
@@ -266,6 +268,8 @@ async def application(scope, receive, send):
                     raise ValueError("Unsupported version")
                 kind, request_id = data.get("type"), data.get("requestId")
                 if kind == "ping":
+                    if "equity.kline" in subscriptions:
+                        await member.renew_equity()
                     await enqueue(message("pong", requestId=request_id, data={"clientTimestamp": data.get("timestamp", 0)}))
                 elif kind in {"subscribe", "unsubscribe"}:
                     items = data.get("subscriptions", [])
@@ -282,6 +286,8 @@ async def application(scope, receive, send):
                     # The client can then read once to recover a notice published
                     # before its subscription became active.
                     await member.update(subscription_topics(subscriptions), SUBSCRIPTION_TIMEOUT)
+                    if "equity.kline" in subscriptions:
+                        await member.renew_equity()
                     await enqueue(message("ack", requestId=request_id, data={"subscriptions": items}))
                 else:
                     raise ValueError("Unsupported message type")

@@ -81,14 +81,14 @@ if (!source.includes("renderData(candlesRef.current, false, true)") || !source.i
 if (!source.includes("kline-loading") || !source.includes("kline-bars")) {
   throw new Error("An iOS-style equalizer-bar loading overlay must cover the chart while loading");
 }
-if (!source.includes('from "./lib/klineCache"') || !source.includes("getCachedKlines(symbol, selectedInterval)")) {
+if (!source.includes('from "./lib/klineCache"') || !source.includes("getCachedKlines(cacheSymbol, selectedInterval)") || !source.includes("putCachedKlines(cacheSymbol,")) {
   throw new Error("Symbol switches must use the shared client SWR cache for instant revisits");
 }
 const app = readFileSync(fileURLToPath(new URL("../src/App.tsx", import.meta.url)), "utf8");
 if (!app.includes("prefetchKlines(row.symbol, chartPreference.interval)")) {
   throw new Error("Market rows must prefetch klines on hover for instant switches");
 }
-if (!app.includes('(["行情", "信号", "引擎", "历史", "账户", "记事"] as NavItem[])') || app.includes("持仓") || app.includes("nav-index")) {
+if (!app.includes('(["行情", ...(isBitgetSite() ? [] : ["美股"]), "信号", "引擎", "历史", "账户", "记事"] as NavItem[])') || app.includes("持仓") || app.includes("nav-index")) {
   throw new Error("Main nav must omit the standalone 持仓 page and keep the remaining order without index numbers");
 }
 const pages = readFileSync(fileURLToPath(new URL("../src/Pages.tsx", import.meta.url)), "utf8");

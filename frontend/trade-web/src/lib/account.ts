@@ -20,7 +20,7 @@ export interface SettingsResponse {
   updatedAt: string | number | null;
 }
 
-export const preferenceKeys = ["theme", "activeNav", "marketGroup", "selectedSymbol", "marketQuery", "showInsightPanel", "skipCloseConfirmation", "assistantTopInterval", "chart", "chartNote", "signalConfigs", "signalSymbolGroups", "signalWatchlist"] as const;
+export const preferenceKeys = ["theme", "activeNav", "marketGroup", "selectedSymbol", "equitySymbol", "equityChart", "marketQuery", "showInsightPanel", "skipCloseConfirmation", "assistantTopInterval", "chart", "chartNote", "signalConfigs", "signalSymbolGroups", "signalWatchlist"] as const;
 
 export class AccountApiError extends Error {
   readonly status: number;
@@ -47,7 +47,9 @@ export function isPreferenceObject(value: unknown): value is Record<string, unkn
 /** Chart fields are independent preferences, so another device's field survives. */
 export function mergePreferenceSettings(base: AccountSettings, patch: AccountSettings): AccountSettings {
   const merged = { ...base, ...patch };
-  if (isPreferenceObject(base.chart) && isPreferenceObject(patch.chart)) merged.chart = { ...base.chart, ...patch.chart };
+  for (const key of ["chart", "equityChart"]) {
+    if (isPreferenceObject(base[key]) && isPreferenceObject(patch[key])) merged[key] = { ...base[key], ...patch[key] };
+  }
   if (isPreferenceObject(patch.signalConfigs)) {
     const configs = isPreferenceObject(base.signalConfigs) ? { ...base.signalConfigs } : {};
     for (const [type, fields] of Object.entries(patch.signalConfigs)) {
@@ -70,10 +72,10 @@ export function preferencePatch(key: string, previous: unknown, next: unknown): 
     }
     return Object.keys(changed).length ? { signalConfigs: changed } : {};
   }
-  if (key !== "chart" || !isPreferenceObject(next)) return { [key]: next };
+  if ((key !== "chart" && key !== "equityChart") || !isPreferenceObject(next)) return { [key]: next };
   const prior = isPreferenceObject(previous) ? previous : {};
   const changed = Object.fromEntries(Object.entries(next).filter(([field, value]) => value !== undefined && JSON.stringify(value) !== JSON.stringify(prior[field])));
-  return Object.keys(changed).length ? { chart: changed } : {};
+  return Object.keys(changed).length ? { [key]: changed } : {};
 }
 
 /** Only clear values still equal to the request; newer local edits remain dirty. */
@@ -91,11 +93,11 @@ export function acknowledgePreferencePatch(pending: AccountSettings, sent: Accou
       }
       if (Object.keys(configs).length) remaining.signalConfigs = configs;
       else delete remaining.signalConfigs;
-    } else if (key === "chart" && isPreferenceObject(value) && isPreferenceObject(remaining.chart)) {
-      const chart = { ...remaining.chart };
+    } else if ((key === "chart" || key === "equityChart") && isPreferenceObject(value) && isPreferenceObject(remaining[key])) {
+      const chart = { ...remaining[key] };
       for (const [field, setting] of Object.entries(value)) if (JSON.stringify(chart[field]) === JSON.stringify(setting)) delete chart[field];
-      if (Object.keys(chart).length) remaining.chart = chart;
-      else delete remaining.chart;
+      if (Object.keys(chart).length) remaining[key] = chart;
+      else delete remaining[key];
     } else if (JSON.stringify(remaining[key]) === JSON.stringify(value)) delete remaining[key];
   }
   return remaining;

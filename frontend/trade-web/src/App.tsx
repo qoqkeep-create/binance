@@ -36,6 +36,8 @@ import { prefetchKlines } from "./lib/klineCache";
 import { priceScaleFormatter } from "./lib/priceFormat";
 import { v1Path } from "./lib/runtime";
 import "./styles.css";
+import EquityPerpsPage from "./EquityPerpsPage";
+import { equityMarket } from "./MarketData";
 import ContractAnalysisAssistant from "./ContractAnalysisAssistant";
 import { AccountProvider, useAccount, usePreference } from "./AccountProvider";
 import { AccountControl, AccountGate } from "./AccountDialog";
@@ -56,7 +58,7 @@ import { signalCandleKey } from "./lib/chartSignals";
 import { SIGNAL_TYPES, signalRule, signalRowToMarker, type SignalRow } from "./lib/signals";
 import { isBitgetSite } from "./lib/siteBrand";
 
-type NavItem = "行情" | "历史" | "账户" | "信号" | "引擎" | "记事";
+type NavItem = "行情" | "美股" | "历史" | "账户" | "信号" | "引擎" | "记事";
 
 const money = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 });
@@ -80,19 +82,20 @@ function formatPointChange(value?: number) {
 }
 
 const isTheme = (value: unknown): value is "dark" | "light" => value === "dark" || value === "light";
-const isNav = (value: unknown): value is NavItem => value === "行情" || value === "历史" || value === "账户" || value === "信号" || value === "引擎" || value === "记事";
+const isNav = (value: unknown): value is NavItem => value === "行情" || (value === "美股" && !isBitgetSite()) || value === "历史" || value === "账户" || value === "信号" || value === "引擎" || value === "记事";
 const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
 
 function TerminalApp() {
   const { hydrating, user } = useAccount();
   const [theme, setTheme] = usePreference<"dark" | "light">("theme", document.documentElement.dataset.theme === "light" ? "light" : "dark", isTheme);
   const [activeNav, setActiveNav] = usePreference<NavItem>("activeNav", "行情", isNav);
-  const watchlist = useMarketWatchlist(user?.id ?? null);
+  const equities = activeNav === "美股";
+  const notifyEnabled = useSyncExternalStore(subscribeNotifyEnabled, readNotifyEnabled);
+  const watchlist = useMarketWatchlist(equities && !notifyEnabled ? null : user?.id ?? null);
   const [watchlistDialogOpen, setWatchlistDialogOpen] = useState(false);
   const [railMode, setRailMode] = useState<"markets" | "signals">("markets");
   const [signalKind, setSignalKind] = useState(SIGNAL_TYPES[0].id);
   const [signalView, setSignalView] = useState<SignalView>("types");
-  const notifyEnabled = useSyncExternalStore(subscribeNotifyEnabled, readNotifyEnabled);
   const [notifyPending, setNotifyPending] = useState(false);
   const [notifyMessage, setNotifyMessage] = useState("");
   const [notifyErrorDismissed, setNotifyErrorDismissed] = useState(false);
@@ -129,6 +132,7 @@ function TerminalApp() {
     if (signalTarget && (!chartSignal || !chartSignals.visible.has(signalCandleKey(signalTarget.row)))) setSignalTarget(null);
   }, [signalTarget, chartSignal, chartSignals.visible]);
   const [showInsightPanel, setShowInsightPanel] = usePreference("showInsightPanel", true, isBoolean);
+  const [equityStatus, setEquityStatus] = useState<"loading" | "ready" | "error">("loading");
   const [marketStatus, setMarketStatus] = useState<"loading" | "ready" | "error">("loading");
   const [marketAttempt, setMarketAttempt] = useState(0);
   const reloadWatchlist = () => {
@@ -232,6 +236,7 @@ function TerminalApp() {
   }, [theme, user]);
 
   useEffect(() => {
+    if (equities && !notifyEnabled) return;
     if (!user) {
       setMarketStatus("loading");
       setMarketCatalog({ top20: [], all: [] });
@@ -244,7 +249,7 @@ function TerminalApp() {
       setMarketStatus("ready");
     }).catch(() => { if (!cancelled) setMarketStatus("error"); });
     return () => { cancelled = true; };
-  }, [marketAttempt, user]);
+  }, [marketAttempt, user, equities, notifyEnabled]);
 
   const activeMarkets = useMemo(() => {
     const bySymbol = new Map(markets.all.map((row) => [row.symbol, row]));
@@ -298,13 +303,13 @@ function TerminalApp() {
     void refreshPositions();
   }, [refreshPositions, setActiveNav, setSelectedSymbol]);
   useEffect(() => {
-    if (!user) return;
+    if (!user || equities) return;
     let cancelled = false;
     const loadCount = () => { if (!cancelled) void refreshPositions(); };
     void loadCount();
     const timer = window.setInterval(loadCount, 10_000);
     return () => { cancelled = true; window.clearInterval(timer); };
-  }, [user]);
+  }, [user, equities, refreshPositions]);
 
   async function probeTls() {
     const started = performance.now();
@@ -317,9 +322,10 @@ function TerminalApp() {
   }
   useEffect(() => { if (diagOpen) void probeTls(); }, [diagOpen]);
 
+  const catalogStatus = equities ? equityStatus : marketStatus;
   const connStages = [
     { name: "域名 / TLS / 证书", ok: tlsProbe?.ok ?? null, detail: tlsProbe ? (tlsProbe.ok ? `握手 ${tlsProbe.ms}ms` : "握手失败/超时") : "待检测" },
-    { name: "REST 行情目录", ok: marketStatus === "ready" ? true : marketStatus === "error" ? false : null, detail: marketStatus === "ready" ? "已同步" : marketStatus === "error" ? "同步失败" : "同步中" },
+    { name: "REST 行情目录", ok: catalogStatus === "ready" ? true : catalogStatus === "error" ? false : null, detail: catalogStatus === "ready" ? "已同步" : catalogStatus === "error" ? "同步失败" : "同步中" },
     { name: "WS 握手 / 鉴权", ok: connection === "live" ? true : connection === "disconnected" ? false : null, detail: connection === "live" ? "已连接" : connection === "disconnected" ? "被拒/断开" : "连接中" },
     { name: "WS ticker 推送", ok: tickerOk ? true : connection === "disconnected" ? false : null, detail: tickerOk ? "收到报价" : "未收到" },
     { name: "WS kline 推送", ok: klineOk ? true : connection === "disconnected" ? false : null, detail: klineOk ? "收到K线" : "未收到" },
@@ -330,7 +336,18 @@ function TerminalApp() {
       return;
     }
     setConnection("connecting");
-    // 订阅只随登录建立一次：ticker 过滤走 ref 动态列表、kline 用通配，
+    setLatency(null);
+    setTickerOk(false);
+    setKlineOk(false);
+    if (equities) {
+      return equityMarket.marketRealtime.subscribe({ symbol: "*", interval: "1m", handler(event) {
+        if (event.type === "disconnected" || event.type === "error") { setConnection("disconnected"); setLatency(null); setTickerOk(false); setKlineOk(false); }
+        if (event.type === "latency") { setLatency(event.ms); setConnection("live"); }
+        if (event.type === "kline") setKlineOk(true);
+        if (event.type === "ticker") { setTickerOk(true); setConnection("live"); }
+      } });
+    }
+    // ticker 过滤走 ref 动态列表、kline 用通配，
     // 列表/切币变化不再触发重订阅（活连接重发订阅帧，无断档）。
     const unsubscribe = marketRealtime.subscribe({ symbol: "*", interval: "15m", tickerSymbols: () => (tickerSymbolsRef.current.length ? tickerSymbolsRef.current : [selectedSymbolRef.current].filter(Boolean)), handler: (event: StreamEvent) => {
       if (event.type === "disconnected" || event.type === "error") { setConnection("disconnected"); setLatency(null); setTickerOk(false); setKlineOk(false); }
@@ -356,8 +373,8 @@ function TerminalApp() {
         return { top20: update(current.top20), all: update(current.all) };
       });
     }, 500);
-    return () => { window.clearInterval(flush); unsubscribe(); };
-  }, [user]);
+    return () => { window.clearInterval(flush); unsubscribe(); pendingTickersRef.current.clear(); };
+  }, [user, equities]);
 
   // 主导航首项与 K 线区左缘竖直对齐：按实测差值补 margin，随布局变化重算。
   useLayoutEffect(() => {
@@ -377,7 +394,7 @@ function TerminalApp() {
     if (chart) observer.observe(chart);
     window.addEventListener("resize", align);
     return () => { observer.disconnect(); window.removeEventListener("resize", align); };
-  }, [activeNav, panelVisible, showAssistant]);
+  }, [activeNav, panelVisible, showAssistant, equityStatus]);
 
   const handleToggleDock = useCallback(() => setDockOpen((open) => !open), []);
   const handleCloseManualTpEdit = useCallback(() => setManualTpEdit(null), []);
@@ -397,7 +414,7 @@ function TerminalApp() {
       <header className="topbar">
         <div className="brand-lockup"><img className="brand-logo" src={`${import.meta.env.BASE_URL}favicon.png`} alt={isBitgetSite() ? "Bitget" : "ORBITAL"} /><div><div className="brand-name">ORBITAL</div><div className="brand-sub">MARKET INTELLIGENCE</div></div></div>
         <nav className="main-nav" aria-label="主导航" ref={navRef}>
-          {(["行情", "信号", "引擎", "历史", "账户", "记事"] as NavItem[]).map((item) => <button key={item} className={`nav-item ${activeNav === item ? "active" : ""}`} onClick={() => setActiveNav(item)}>{item}{item === "信号" && (activeNav !== "信号" || signalView === "types") && <span className="nav-badge">LIVE</span>}</button>)}
+          {(["行情", ...(isBitgetSite() ? [] : ["美股"]), "信号", "引擎", "历史", "账户", "记事"] as NavItem[]).map((item) => <button key={item} className={`nav-item ${activeNav === item ? "active" : ""}`} onClick={() => setActiveNav(item)}>{item}{item === "信号" && (activeNav !== "信号" || signalView === "types") && <span className="nav-badge">LIVE</span>}</button>)}
         </nav>
         <div className="top-actions">
           <div className={`connection-status is-${latencyInfo.tone}`} role="button" tabIndex={0} title="点击查看连接分层诊断" onClick={() => setDiagOpen((open) => !open)} onKeyDown={(event) => { if (event.key === "Enter") setDiagOpen((open) => !open); }}><span className={`status-light ${connection === "live" ? "is-live" : ""}`} /> {connectionLabel}<span className="conn-latency">{latencyInfo.text}</span></div>
@@ -457,7 +474,9 @@ function TerminalApp() {
         </div>
       )}
 
-      <IndicatorCandles symbol={selectedSymbol} active={activeNav === "行情"}>
+      {equities ? <ErrorBoundary label="美股永续">
+        <EquityPerpsPage theme={theme} onStatus={setEquityStatus} onRule={id => setExplainedRules([signalRule(id)])} />
+      </ErrorBoundary> : <IndicatorCandles symbol={selectedSymbol} active={activeNav === "行情"}>
       <div className={`workspace${panelVisible ? "" : " without-insight"}`} hidden={activeNav !== "行情"}>
         <aside className="market-rail">
           <div className="market-rail-top">
@@ -545,14 +564,14 @@ function TerminalApp() {
           </div>
         </aside>}
       </div>
-      </IndicatorCandles>
+      </IndicatorCandles>}
       {activeNav === "历史" && <div className="pg-scroll"><ErrorBoundary label="历史记录"><HistoryPage /></ErrorBoundary></div>}
       {activeNav === "账户" && <div className="pg-scroll"><ErrorBoundary label="账户设置"><AccountPage focus={accountFocus} /></ErrorBoundary></div>}
       {activeNav === "记事" && <div className="pg-scroll"><ErrorBoundary label="记事"><NotesPage storageScope={user?.id} /></ErrorBoundary></div>}
       {activeNav === "信号" && <ErrorBoundary label="信号"><SignalPage initialType={signalKind} theme={theme} view={signalView} onViewChange={setSignalView} onOpenSymbol={(symbol, interval) => { setSelectedSymbol(symbol); setChartPreference((previous) => ({ ...previous, interval })); setActiveNav("行情"); }} /></ErrorBoundary>}
       {activeNav === "引擎" && <section className="empty-state"><div className="empty-orbit"><Cpu size={34} /></div><h1>引擎模块即将上线</h1><p>信号引擎将在这里管理扫描规则与自定义配置。切换回行情查看实时盘面。</p><button onClick={() => setActiveNav("行情")}><LayoutDashboard size={15} /> 返回行情</button></section>}
       {watchlistDialogOpen && <MarketWatchlistDialog markets={markets.all} symbols={watchlist.symbols} loading={watchlist.loading || marketStatus === "loading"} saving={watchlist.saving} error={watchlist.error} onToggle={(symbol) => { void watchlist.toggle(symbol); }} onSelect={(symbol) => { setSelectedSymbol(symbol); setWatchlistDialogOpen(false); }} onRetry={watchlist.retry} onReload={reloadWatchlist} onClose={() => setWatchlistDialogOpen(false)} />}
-      <footer className="statusbar"><span><Wifi size={13} /> {isBitgetSite() ? "Bitget API" : "币安 API"} <strong>{marketStatus === "ready" ? "已同步" : marketStatus === "loading" ? "同步中" : "同步失败"}</strong></span><span><Activity size={13} /> WebSocket <strong className={connection === "live" ? "positive" : ""}>{connectionLabel}</strong></span><span className="statusbar-right">ORBITAL TERMINAL <b>v0.1.0</b></span></footer>
+      <footer className="statusbar"><span><Wifi size={13} /> {isBitgetSite() ? "Bitget API" : "币安 API"} <strong>{catalogStatus === "ready" ? "已同步" : catalogStatus === "loading" ? "同步中" : "同步失败"}</strong></span><span><Activity size={13} /> WebSocket <strong className={connection === "live" ? "positive" : ""}>{connectionLabel}</strong></span><span className="statusbar-right">ORBITAL TERMINAL <b>v0.1.0</b></span></footer>
     </div>
   );
 }

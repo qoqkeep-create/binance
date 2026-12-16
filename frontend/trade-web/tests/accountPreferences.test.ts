@@ -4,6 +4,12 @@ function equal(actual: unknown, expected: unknown, message: string) {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(`${message}: ${JSON.stringify(actual)} != ${JSON.stringify(expected)}`);
 }
 
+const equity = preferencePatch("equityChart", { interval: "15m", studies: [] }, { interval: "5m", studies: [] });
+equal(equity, { equityChart: { interval: "5m" } }, "equity interval patch is isolated");
+equal(mergePreferenceSettings({ chart: { interval: "3m" }, equityChart: { studies: [] } }, equity),
+  { chart: { interval: "3m" }, equityChart: { studies: [], interval: "5m" } }, "separate chart settings");
+equal(acknowledgePreferencePatch({ chart: { interval: "3m" }, equityChart: { interval: "5m", studies: [] } }, equity),
+  { chart: { interval: "3m" }, equityChart: { studies: [] } }, "equity save acknowledges only its own fields");
 const local = preferencePatch("chart", { interval: "15", timeFrame: "2d" }, { interval: "240", timeFrame: "2d" });
 equal(local, { chart: { interval: "240" } }, "changing interval does not dirty unchanged chart fields");
 equal(preferencePatch("chart", { interval: "15" }, { interval: "15" }), {}, "unchanged defaults produce no patch");

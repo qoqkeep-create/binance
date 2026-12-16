@@ -2,6 +2,12 @@
 
 > 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
 
+## Web 美股永续（2026-12-16）
+
+隔离 SQLite、临时 Redis、禁用外部网络，检查迁移并在共享模式运行 `web mobile.test_signal_notifications market_stream users mobile.tests api_bindings`，352 项中 351 项通过、1 项跳过。独立信号模式的 `signal_engine` 共 161 项，159 项通过、2 项跳过。跳过项需要数据库计数器或行锁能力。新用例覆盖目录隔离、只读鉴权、时间边界、缓存、过时报价过滤、偏好合并、Redis 动态订阅与收盘序号。
+
+在 `frontend/trade-web` 运行 `npm test`、`npm run build`、`node tests/staticAssets.test.mjs`。Chrome 运行 `tests/overview.browser.cjs` 的原行情与 `EQUITIES=1` 两组场景，均验证深浅主题。测试拦截业务接口和 WebSocket，以模拟账户验证美股页首屏每周期一份快照、实时行情更新、四种信号和定位、搜索与星标、切页后记住合约与周期。直接进入美股页时检查没有交易、持仓、币种行情请求。未对真实账户下单。
+
 ## ST6 翻转首触 EMA55（2026-12-15）
 
 在隔离 SQLite、独立 Redis 和禁止外连的进程中检查迁移并运行 `signal_engine`。161 项中 159 项通过，2 项需要 MySQL 计数器或行锁支持而跳过。共享模式下运行 `web mobile.test_signal_notifications market_stream.test_collection market_stream.test_fast_path users mobile.tests api_bindings`，183 项通过。覆盖首触去重、翻转当根、反向重置、连续与缺失 K 线、跨页恢复、预热、实时扫描、历史归档、独立监控分组及通知边界。未发送真实测试通知或交易指令。

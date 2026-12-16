@@ -8,7 +8,7 @@ from weakref import WeakKeyDictionary
 from django.conf import settings
 import redis.asyncio as redis
 
-from market_stream.bus import ACTIVE_SYMBOLS_KEY, ACTIVE_SYMBOLS_WINDOW, BUS_CHANNEL
+from market_stream.bus import ACTIVE_SYMBOLS_KEY, ACTIVE_SYMBOLS_WINDOW, BUS_CHANNEL, EQUITY_VIEWERS
 
 logger = logging.getLogger(__name__)
 _fanouts = WeakKeyDictionary()
@@ -38,6 +38,7 @@ class Subscription:
         self.owner, self.queue, self.accepts = owner, queue, accepts
         self.topics = set()
         self.expand_ticker_batch = True
+        self._equity_renewed = None
         self.failure = asyncio.get_running_loop().create_future()
 
     def fail(self, reason):
@@ -69,6 +70,19 @@ class Subscription:
 
     async def update(self, topics, timeout=3):
         await self.owner.change(self, set(topics), timeout)
+
+    async def renew_equity(self):
+        symbols = {topic.rsplit(":", 2)[1] for topic in self.topics if ":equity.kline:" in topic}
+        if not symbols or self.owner._client is None:
+            return
+        now = int(time.time())
+        if self._equity_renewed and self._equity_renewed[0] == symbols and now - self._equity_renewed[1] < 25:
+            return
+        try:
+            await self.owner._client.zadd(EQUITY_VIEWERS, dict.fromkeys(symbols, now))
+            self._equity_renewed = (symbols, now)
+        except redis.RedisError:
+            logger.warning("Equity viewer renewal deferred")
 
     async def close(self):
         await self.owner.detach(self)

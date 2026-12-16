@@ -25,7 +25,9 @@ interface SocketState {
  * burst cannot occupy the selected-symbol K-line socket, while subscribers
  * and authentication remain shared at the application level.
  */
-class MarketRealtime {
+export class MarketRealtime {
+  constructor(private readonly scope: "market" | "equity" = "market") {}
+
   private subs = new Set<RealtimeSubscription>();
   private sockets: Record<SocketKind, SocketState> = {
     ticker: { generation: 0, backoff: 1000 },
@@ -74,16 +76,17 @@ class MarketRealtime {
     if (kind === "ticker") {
       socket.send(JSON.stringify({
         version: 1, type: "subscribe", requestId: `web-${++this.requestId}`,
-        subscriptions: [{ channel: "market.ticker.batch", filters: { symbols: [], intervals: [] } }],
+        subscriptions: [{ channel: `${this.scope}.ticker.batch`, filters: { symbols: [], intervals: [] } }],
       }));
       return;
     }
     const klineSymbols = [...new Set([...this.subs]
       .map((sub) => sub.symbol)
       .filter((symbol) => symbol !== "*"))];
+    if (this.scope === "equity" && !klineSymbols.length) return;
     socket.send(JSON.stringify({
       version: 1, type: "subscribe", requestId: `web-${++this.requestId}`,
-      subscriptions: [{ channel: "market.kline", filters: { symbols: klineSymbols, intervals: ["1m"] } }],
+      subscriptions: [{ channel: `${this.scope}.kline`, filters: { symbols: klineSymbols, intervals: ["1m"] } }],
     }));
   }
 
@@ -163,9 +166,9 @@ class MarketRealtime {
           return;
         }
         if (envelope.type !== "event") return;
-        if (kind === "ticker" && envelope.channel === "market.ticker.batch") {
+        if (kind === "ticker" && envelope.channel === `${this.scope}.ticker.batch`) {
           this.dispatchTickerBatch(data);
-        } else if (kind === "kline" && envelope.channel === "market.kline") {
+        } else if (kind === "kline" && envelope.channel === `${this.scope}.kline`) {
           this.dispatchKline(envelope, data);
         }
       } catch { /* ignore malformed frame */ }
@@ -212,7 +215,9 @@ class MarketRealtime {
       const itemTime = Number(item.eventTime ?? eventTime);
       for (const { sub, filterSet } of resolvedSubs) {
         const wanted = filterSet ? filterSet.has(symbol) : sub.symbol === symbol || sub.symbol === "*";
-        if (wanted) sub.handler({ type: "ticker", symbol, price, changePercent: change, eventTime: itemTime });
+        if (wanted) sub.handler({ type: "ticker", symbol, price, changePercent: change, eventTime: itemTime,
+          ...(this.scope === "equity" ? { highPrice: Number(item.highPrice), lowPrice: Number(item.lowPrice),
+            quoteVolume: Number(item.quoteVolume24h) } : {}) });
       }
     }
   }

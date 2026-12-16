@@ -1,11 +1,12 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { intervalSeconds } from "./lib/analysisIndicators";
-import { getKlines, type Candle } from "./lib/binance";
+import type { Candle } from "./lib/binance";
+import { useMarketData } from "./MarketData";
 import { mergeBucketKline, mergeTicker, sourceClosesBucket } from "./lib/candleMerge";
-import { marketRealtime } from "./lib/realtime";
 import { STOCH_PERIODS, type StochPeriod } from "./lib/stochOverview";
 
-type Bars = Partial<Record<StochPeriod, Candle[]>>;
+const EQUITY_PERIODS = [...STOCH_PERIODS, "1d"] as const;
+export type Bars = Partial<Record<StochPeriod, Candle[]>>;
 type Snapshot = { symbol: string; bars: Bars; loading: boolean; now: number };
 const empty: Snapshot = { symbol: "", bars: {}, loading: true, now: 0 };
 const IndicatorContext = createContext(empty);
@@ -16,6 +17,8 @@ export const useIndicatorCandles = () => useContext(IndicatorContext);
 export function IndicatorCandles({ symbol, active, children }: {
   symbol: string; active: boolean; children: ReactNode;
 }) {
+  const { getKlines, marketRealtime, chartKey } = useMarketData();
+  const periods = chartKey === "equityChart" ? EQUITY_PERIODS : STOCH_PERIODS;
   const [snapshot, setSnapshot] = useState(empty);
   useEffect(() => {
     if (!active || !symbol) { setSnapshot(empty); return; }
@@ -41,7 +44,7 @@ export function IndicatorCandles({ symbol, active, children }: {
       publish();
       await Promise.all(periods.map(async (period) => {
         try {
-          const rows = await getKlines(symbol, period, 300, AbortSignal.any([signal, AbortSignal.timeout(15_000)]));
+          const rows = await getKlines(symbol, period, chartKey === "equityChart" ? 1020 : 300, AbortSignal.any([signal, AbortSignal.timeout(15_000)]));
           if (signal.aborted || request !== generation || !rows.length) return;
           const live = bars[period] ?? [];
           const last = rows[rows.length - 1].time;
@@ -59,26 +62,27 @@ export function IndicatorCandles({ symbol, active, children }: {
       loading = false;
       publish();
     }
-    void load(STOCH_PERIODS);
+    void load(periods);
     const unsubscribe = marketRealtime.subscribe({ symbol, interval: "1m", handler: (event) => {
       if (signal.aborted) return;
       if (event.type === "disconnected") { disconnected = true; publish(); return; }
       if (event.type === "gap" && event.symbol === symbol && event.interval === "1m") {
-        void load(STOCH_PERIODS);
+        void load(periods);
         return;
       }
       if ((event.type !== "ticker" && event.type !== "kline") || event.symbol !== symbol) return;
-      if (disconnected) { disconnected = false; void load(STOCH_PERIODS); }
+      if (disconnected) { disconnected = false; void load(periods); }
       const time = event.type === "kline" ? event.candle.time : (event.eventTime || Date.now()) / 1000;
       const price = event.type === "kline" ? event.candle.close : event.price;
       if (!Number.isFinite(time) || !Number.isFinite(price) || price <= 0) return;
-      for (const period of STOCH_PERIODS) {
+      for (const period of periods) {
         const width = intervalSeconds[period];
         const bucket = Math.floor(time / width) * width;
         const closed = event.type === "kline" && sourceClosesBucket(bucket, width, time, 60, event.closed);
         if (closed) closedThrough.set(period, Math.max(closedThrough.get(period) ?? 0, bucket));
         else if (bucket <= (closedThrough.get(period) ?? 0)) continue;
         const previous = bars[period] ?? [];
+        if (!previous.length && periods === EQUITY_PERIODS) continue;
         const next = event.type === "kline" ? mergeBucketKline(previous, event.candle, bucket, closed)
           : mergeTicker(previous, event.price, bucket);
         if (next !== previous) {
@@ -91,9 +95,9 @@ export function IndicatorCandles({ symbol, active, children }: {
     const check = window.setInterval(() => {
       if (loading) return;
       const now = Date.now() / 1000;
-      const missing = STOCH_PERIODS.filter((period) => {
+      const missing = periods.filter((period) => {
         const rows = bars[period];
-        if (!rows || rows.length < 34) return true;
+        if (!rows?.length || (periods !== EQUITY_PERIODS && rows.length < 34)) return true;
         const width = intervalSeconds[period];
         const last = rows.length - 1;
         return rows[last].time + 2 * width <= now ||
@@ -108,7 +112,7 @@ export function IndicatorCandles({ symbol, active, children }: {
       window.clearTimeout(paint);
       window.clearInterval(check);
     };
-  }, [symbol, active]);
+  }, [symbol, active, periods, chartKey, getKlines, marketRealtime]);
   return <IndicatorContext.Provider value={active && snapshot.symbol === symbol ? snapshot : empty}>
     {children}
   </IndicatorContext.Provider>;

@@ -58,6 +58,12 @@ def symbols(refresh=False, *, cached_only=False):
             info = directory()
         else:
             info = public_request("/fapi/v1/exchangeInfo")
+            if not settings.SIGNAL_MODULE_ONLY:
+                from market_stream.equity_perps import cache_directory
+                try:
+                    cache_directory(info)
+                except Exception as exc:
+                    log.warning("Equity perpetual directory refresh deferred (%s)", type(exc).__name__)
         result = sorted(row["symbol"] for row in info["symbols"] if row.get("status") == "TRADING"
                         and row.get("contractType") == "PERPETUAL" and row.get("quoteAsset") == settings.MARKET_QUOTE_ASSET
                         and not is_measure_symbol(row["symbol"]))

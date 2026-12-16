@@ -1,4 +1,5 @@
 from django.urls import path
+from market_stream import equity_perps
 from market_stream.views import DailyRangesView, KlinesView, SymbolsView, TickersView, UniverseView, WatchlistView
 from market_stream.diagnostics import ChartLoadReportsView
 from mobile.auth import MobileLoginView, MobileLogoutView, MobileMeView, MobileRefreshView, MobileRegisterView
@@ -19,6 +20,8 @@ urlpatterns = [
     path("auth/me", MobileMeView.as_view()),
     path("auth/refresh", MobileRefreshView.as_view()),
     path("auth/logout", MobileLogoutView.as_view()),
+    path("equity-perps/quotes", equity_perps.QuotesView.as_view()),
+    path("equity-perps/klines", equity_perps.HistoryView.as_view()),
     path("market/klines", KlinesView.as_view()),
     path("market/chart-load-reports", ChartLoadReportsView.as_view()),
     path("market/tickers", TickersView.as_view()),
