@@ -2,11 +2,23 @@ import type { Candle } from "./binance.js";
 import { intervalSeconds, type ChartInterval } from "./analysisIndicators.js";
 import { closedCandleRuns } from "./closedCandles.js";
 import { ema, macd, stochRsi, supertrend } from "./chartIndicators.js";
-import { chartSupportsRule, ST_FLIP_TYPE, ST_FLIP_PARAMS, dailyTouchDirection, DAILY_TOUCH_TYPE, crossDirection, EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, SIGNAL_TYPES, signalRule, touchDirection, touchLevel, type SignalRow } from "./signals.js";
+import { chartSupportsRule, ST_FLIP_TYPE, ST_FLIP_PARAMS, dailyTouchDirection, DAILY_TOUCH_TYPE, crossDirection, EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, SIGNAL_TYPES, signalRule, touchDirection, touchLevels, TOUCH_GAP_BARS, type SignalRow } from "./signals.js";
 
 export type SignalDisplay = "visible" | "hidden" | "removed";
 export type SignalLayers = Record<string, SignalDisplay>;
 export const initialSignalLayers: SignalLayers = Object.fromEntries(SIGNAL_TYPES.map(({ id }) => [id, "visible"]));
+
+// One detector per continuous series. Only accepted contacts advance a line's window.
+export function touchTracker() {
+  const last = new Map<string, number>();
+  return (index: number, direction: SignalRow["direction"], levels: number[]) => levels.filter(level => {
+    const key = direction + ":" + level;
+    const previous = last.get(key);
+    if (previous !== undefined && index - previous < TOUCH_GAP_BARS) return false;
+    last.set(key, index);
+    return true;
+  });
+}
 
 // Chart indicators are configurable. The signals always use their own fixed parameters.
 export function detectChartSignals(candles: Candle[], symbol: string, interval: ChartInterval, first: number, closedThrough: number): SignalRow[] {
@@ -19,6 +31,7 @@ export function detectChartSignals(candles: Candle[], symbol: string, interval: 
     const fast = ema(closes, 21), mid = ema(closes, 55), slow = ema(closes, 144);
     const oscillator = stochRsi(closes), convergence = macd(closes);
     const trend = scanFlip ? supertrend(run, ST_FLIP_PARAMS.supertrendPeriod, ST_FLIP_PARAMS.supertrendMultiplier) : null;
+    const freshTouches = touchTracker();
     let pendingFlip: number | undefined;
     for (let i = trend ? 1 : 143; i < run.length; i++) {
       const { time, high, low, open, close } = run[i];
@@ -32,7 +45,7 @@ export function detectChartSignals(candles: Candle[], symbol: string, interval: 
         flip = pendingFlip;
         pendingFlip = undefined;
       }
-      if (time < first || b === null) continue;
+      if (b === null) continue;
       const a = fast[i]!, c = slow[i] ?? undefined;
       const makeRow = (type: string, direction: SignalRow["direction"], level: number): SignalRow => {
         const rule = signalRule(type);
@@ -42,21 +55,29 @@ export function detectChartSignals(candles: Candle[], symbol: string, interval: 
           ohlc: { open, close, high, low }, ema21: a, ema55: b, ema144: c,
         };
       };
-      if (flip !== undefined) {
+      if (time >= first && flip !== undefined) {
         result.push({ ...makeRow(ST_FLIP_TYPE, direction === 1 ? "long" : "short", 55),
           supertrend_flip_time: flip * 1000, supertrend_direction: direction === 1 ? "up" : "down" });
       }
       if (c === undefined) continue;
-      const crossed = crossDirection(open, close, a, b, c);
-      if (crossed) result.push(makeRow(EMA_CROSS_TYPE, crossed, 144));
-      const level = touchLevel(low, high, b, c);
-      if (!level) continue;
+      if (time >= first) {
+        const crossed = crossDirection(open, close, a, b, c);
+        if (crossed) result.push(makeRow(EMA_CROSS_TYPE, crossed, 144));
+      }
+      const levels = touchLevels(low, high, b, c);
+      if (!levels.length) continue;
       const { dif, dea } = convergence[i];
       const k = oscillator[i].k;
       if (k !== null && dif !== null && dea !== null) {
         const touched = touchDirection(a, c, k, dif, dea);
-        if (touched) result.push({ ...makeRow(EMA55_TOUCH_TYPE, touched, level), stoch_k: k, macd_dif: dif, macd_dea: dea });
+        // The warmup prefix participates even when it is outside the displayed chart.
+        const eligible = touched ? freshTouches(i, touched, levels) : [];
+        if (time >= first && touched && eligible.length) {
+          result.push({ ...makeRow(EMA55_TOUCH_TYPE, touched, eligible[0]), touch_levels: eligible,
+            name: "EMA" + eligible.join("/") + " 触线", stoch_k: k, macd_dif: dif, macd_dea: dea });
+        }
       }
+      if (time < first) continue;
       const daily = dailyTouchDirection(interval, low, high, a, b, c);
       if (daily) result.push(makeRow(DAILY_TOUCH_TYPE, daily, 144));
     }

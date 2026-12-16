@@ -4,6 +4,8 @@ const quarter = 900_000;
 
 exports.setup = async function setup(page, settings, equity) {
   const boundary = Math.floor(Date.now() / quarter) * quarter + (equity ? 300_000 : quarter);
+  const touches = !!process.env.TOUCH_ALERTS;
+  if (touches) settings[equity ? "equityChart" : "chart"] = { interval: "3m" };
   const catchUp = !!process.env.ALERT_CATCH_UP;
   const reduced = catchUp && equity && settings.theme === "light";
   if (reduced) await page.emulateMedia({ reducedMotion: "reduce" });
@@ -72,6 +74,13 @@ exports.setup = async function setup(page, settings, equity) {
   }
   return {
     get now() { return now; },
+    // Consecutive 3m contacts with 55, 55, then both lines. Only 55 and 144 should appear.
+    candle(tf, i, openTime) {
+      if (!touches || tf !== "3m") return;
+      const close = i < 260 ? 200 : i < 295 ? 200 - (i - 259) / 2 : 182.5 + i - 294;
+      return { openTime, openPrice: close, closePrice: close, lowPrice: close - 2,
+        highPrice: i >= 298 ? 204 : i >= 296 ? 193 : close + 2, volume: 10 };
+    },
     items(interval) {
       if (interval !== "15m") return [];
       polls++;
@@ -95,6 +104,27 @@ exports.setup = async function setup(page, settings, equity) {
         (equity ? "equity" : "market") + ".kline");
       if (!process.env.NO_GESTURE) await page.locator(".brand-lockup").click();
       await page.waitForTimeout(500);
+      if (touches) {
+        await total.filter({ hasText: "2 次通知" }).waitFor();
+        await total.click();
+        assert.deepEqual(await cards.locator(".chart-alert-rule").allInnerTexts(), ["EMA144 触线", "EMA55 触线"]);
+        const stamps = await cards.locator("time").evaluateAll(nodes => nodes.map(n => Date.parse(n.dateTime)));
+        assert.equal(stamps[0] - stamps[1], 2 * 180_000, "second 55 is skipped, next candle alerts on 144");
+        await page.locator(".market-rail-switch button").filter({ hasText: "信号" }).click();
+        await page.locator(".signal-category > button").filter({ hasText: "EMA55/144" }).click();
+        const rows = page.locator(".signal-market-row").filter({ hasText: "3m" });
+        await rows.nth(1).waitFor();
+        assert.equal(await rows.count(), 2, "no duplicate 55 in list");
+        assert.deepEqual(await rows.locator(".signal-market-rule").allInnerTexts(), ["▼ 金叉做空 · 144", "▼ 金叉做空 · 55"]);
+        await clear.click();
+        await stack.waitFor({ state: "hidden" });
+        await page.reload();
+        await stage.locator(".kline-symbol").waitFor();
+        await page.waitForTimeout(650);
+        assert.equal(await stack.count(), 0, "no duplicate alerts after reload");
+        console.log("Three consecutive 3m contacts yield two signals, 55 and 144, in alerts and list");
+        return;
+      }
       if (catchUp) {
         const key = "trade-web.chartAlerts.readThrough.1." + (equity ? "equityChart" : "chart");
         const read = () => page.evaluate(key => Number(localStorage.getItem(key)), key);

@@ -5,7 +5,8 @@ from signal_engine.ema import MID, SLOW
 from signal_engine.ema_cross import EmaDetector
 from signal_engine.indicators import EMAState, finite
 
-RULE_VERSION = "2"
+RULE_VERSION = "3"
+TOUCH_GAP_BARS = 10
 RSI_PERIOD = 14
 STOCH_PERIOD = 14
 K_PERIOD = 3
@@ -83,6 +84,20 @@ class Ema55TouchDetector(EmaDetector):
         self.macd_slow = EMAState(MACD_SLOW)
         self.signal = EMAState(MACD_SIGNAL)
         self.dif = None
+        self.last_touches = {}
+
+    def fresh_touches(self, candle, direction, mid, slow):
+        levels = []
+        for period, price in ((MID, mid), (SLOW, slow)):
+            if not candle.low <= price <= candle.high:
+                continue
+            key = f"{direction}:{period}"
+            last = self.last_touches.get(key)
+            if last is not None and candle.open_time - last < TOUCH_GAP_BARS * self.duration:
+                continue
+            self.last_touches[key] = candle.open_time
+            levels.append(period)
+        return levels
 
     def evaluate(self, candle, fast, mid, slow):
         k = self.stoch.feed(candle.close)
@@ -100,24 +115,27 @@ class Ema55TouchDetector(EmaDetector):
         direction = touch_direction(candle.low, candle.high, fast, mid, slow, k, self.dif, dea)
         if direction is None:
             return None
-        # Keep one record per bar, even when the range contains both EMAs.
-        level = MID if candle.low <= mid <= candle.high else SLOW
-        lines = "EMA55/144" if level == MID and candle.low <= slow <= candle.high else f"EMA{level}"
+        levels = self.fresh_touches(candle, direction, mid, slow)
+        if not levels:
+            return None
+        lines = "EMA" + "/".join(map(str, levels))
         name = f"{lines} 水上死叉做多" if direction == "long" else f"{lines} 水下金叉做空"
-        hit = self.result(candle, direction, name, level, fast, mid, slow)
+        hit = self.result(candle, direction, name, levels[0], fast, mid, slow)
+        hit["touch_levels"] = levels
         hit.update(stoch_k=k, macd_dif=self.dif, macd_dea=dea, previous_dif=prev_dif, previous_dea=prev_dea)
         hit["parameters"].update(rsi=RSI_PERIOD, stoch=STOCH_PERIOD, k=K_PERIOD,
                                  macdFast=MACD_FAST, macdSlow=MACD_SLOW, macdSignal=MACD_SIGNAL)
         return hit
 
     def to_state(self):
-        return {**super().to_state(), "stoch": self.stoch.to_state(), "dif": self.dif,
+        return {**super().to_state(), "last_touches": dict(self.last_touches), "stoch": self.stoch.to_state(), "dif": self.dif,
                 "macd_fast": self.macd_fast.to_state(), "macd_slow": self.macd_slow.to_state(),
                 "signal": self.signal.to_state()}
 
     @classmethod
     def from_state(cls, state):
         detector = super().from_state(state)
+        detector.last_touches = dict(state["last_touches"])
         detector.stoch = StochK.from_state(state["stoch"])
         detector.dif = state["dif"]
         detector.macd_fast = EMAState.from_state(state["macd_fast"])

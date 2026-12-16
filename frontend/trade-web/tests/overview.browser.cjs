@@ -519,7 +519,7 @@ async function run(browser) {
       const flat = url.searchParams.get("symbol") === "ETHUSDT" || step === 3600;
       if (url.searchParams.has("beforeOpenTime")) return reply({ items: [] });
       return reply({ items: Array.from({ length: 300 }, (_, i) => {
-        if (alerts) return { openTime: (last - (299 - i) * step) * 1000, openPrice: i === 299 ? 195 : 200,
+        if (alerts) return alerts.candle(tf, i, (last - (299 - i) * step) * 1000) ?? { openTime: (last - (299 - i) * step) * 1000, openPrice: i === 299 ? 195 : 200,
           closePrice: 200, highPrice: 201, lowPrice: i === 299 ? 194 : 199, volume: 10 };
         if (manyZones) {
           const test = (i - 190) / 12;

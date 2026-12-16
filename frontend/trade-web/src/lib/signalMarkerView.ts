@@ -18,6 +18,7 @@ export interface SignalDetails {
   ema55: number;
   ema144?: number;
   flipBars?: number;
+  touchLevels?: number[];
   momentum?: { k: number; dif: number; dea: number };
 }
 

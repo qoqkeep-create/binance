@@ -2,6 +2,12 @@
 
 > 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
 
+## 紫色三角逐线间隔 10 根 K 线（2026-12-17）
+
+在 `frontend/trade-web` 执行 `npm run build`、`npm test`、`node tests/staticAssets.test.mjs` 和 `SIGNAL_ALERTS=1 TOUCH_ALERTS=1 node tests/overview.browser.cjs`。另设 `EQUITIES=1` 覆盖美股，`THEME=light` 覆盖浅色。3m 连续出现 EMA55、EMA55、双线时，应只在第一根记录 55 和第三根记录 144，列表和弹卡对应，刷新后不重报。常规主图及提醒测试覆盖悬浮、跳转、去重、补发和其他三个规则。
+
+隔离数据库运行 `signal_engine`、`mobile.test_signal_notifications` 及 Web 等关联测试，阻断外部网络。覆盖第 10 和第 11 根、同根双线、方向隔离、重启、行情修正、预热、候选推送、APNs 和 Echobell 模拟投递。BTCUSDT 1h 的 2,026 根固定样本在版本 2 有 66 条，按新规则独立筛选后有 35 条。每 120 根恢复一次 Python 检查点后结果一致。Web 全序列及 6 个带预热的窗口与后台逐条比对时间、方向、均线、价格和版本。
+
 ## Web 个人文字轮播和提醒跳转（2026-12-16）
 
 隔离 SQLite 和内存缓存下运行 Django `manage.py test web --noinput`，49 项通过。校验旧文字与多条记录往返保存、替换和清空、异常类型、长度、账号隔离与版本冲突。个人设置沿用 JSON 字段，`makemigrations --check --dry-run` 无变化。

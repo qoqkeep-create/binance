@@ -66,6 +66,7 @@ export default memo(function SignalTooltip({ hit, symbol, interval }: { hit: Sig
       {cross && <Condition icon={CandlestickChart} label={long ? "阳线实体" : "阴线实体"} value={`${from} → ${to}`} />}
       {lines.map(([period, price]) => {
         if (price < low || price > high) return null;
+        if (hit.details.touchLevels && !hit.details.touchLevels.includes(period)) return null;
         const contact = price > Math.max(open, close) ? "上影线触及" : price < Math.min(open, close) ? "下影线触及" : "实体触及";
         const verb = !cross ? contact : long ? "上穿" : "下穿";
         return <Condition key={period} icon={!cross ? CandlestickChart : long ? MoveUp : MoveDown}

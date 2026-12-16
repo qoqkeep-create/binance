@@ -60,6 +60,18 @@ class MarketSignalNotificationTests(TestCase):
             self.sync([self.signal("1d", signal_type=DAILY_TOUCH_TYPE)])
         self.assertEqual(NotificationDelivery.objects.count(), 2)
 
+    def test_purple_signal_reports_only_eligible_line_on_both_channels(self):
+        hit = self.signal("4h", signal_type=EMA55_TOUCH_TYPE, rule_version="3", touch_levels=[144], level=144)
+        self.sync([hit])
+        self.sync([hit])
+        deliveries = NotificationDelivery.objects.select_related("event")
+        self.assertEqual(deliveries.count(), 2)
+        for delivery in deliveries:
+            payload = delivery.event.payload
+            alert = payload["webhook"] if delivery.target == MARKET_SIGNAL_ECHO_TARGET else payload["aps"]["alert"]
+            self.assertIn("EMA144 触线", alert["body"])
+            self.assertNotIn("EMA55", alert["body"])
+
     def test_st6_only_queues_short_periods_once_for_subscribers(self):
         rows = [self.signal(interval, signal_type=ST_FLIP_TYPE, rule_version="1") for interval in ("3m", "5m", "15m")]
         self.sync(rows)

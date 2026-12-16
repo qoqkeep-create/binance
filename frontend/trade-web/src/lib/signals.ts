@@ -9,6 +9,7 @@ export interface SignalRow {
   signal_type: string;
   name: string;
   level: number;
+  touch_levels?: number[];
   price: number;
   trigger_time: number;
   score: number;
@@ -40,7 +41,8 @@ export const EMA_CROSS_VERSION = "1";
 export const EMA_CROSS_NAME = "EMA 双线穿越";
 export const MULTIFRAME_TYPE = "st-15m-3m-reversal";
 export const EMA55_TOUCH_TYPE = "ema55-stoch-macd";
-export const EMA55_TOUCH_VERSION = "2";
+export const EMA55_TOUCH_VERSION = "3";
+export const TOUCH_GAP_BARS = 10;
 export const EMA55_COLOR = "#A855F7";
 export const DAILY_TOUCH_TYPE = "ema-daily-dual-touch";
 export const DAILY_TOUCH_COLOR = "#E47B19";
@@ -61,7 +63,7 @@ export const SIGNAL_TYPES = [
     trigger: "K 线触及 EMA55 或 EMA144 任一条即可，影线刚好碰线也算。收盘时确认以下条件。",
     long: "EMA21 > EMA144 或 EMA21 > EMA55 > EMA144（多头排列）。StochRSI %K < 20，MACD 水上死叉（0 < DIF < DEA）。",
     short: "EMA21 < EMA144 或 EMA21 < EMA55 < EMA144（空头排列）。StochRSI %K > 80，MACD 水下金叉（DEA < DIF < 0）。",
-    note: "MACD 交叉可以发生在更早的 K 线上，触线时仍满足条件即可。每根 K 线只标一次。参数为 StochRSI (14, 14, 3, 3) 和 MACD (12, 26, 9)。",
+    note: "MACD 交叉可以发生在更早的 K 线上，触线时仍满足条件即可。同一标的、周期和方向下，EMA55 和 EMA144 分别计数。第 1 根触发后，第 11 根起才可再次触发同一条线。两线同根触发只记一次。参数为 StochRSI (14, 14, 3, 3) 和 MACD (12, 26, 9)。",
   },
   {
     id: DAILY_TOUCH_TYPE, name: "日线双触", version: "1", color: DAILY_TOUCH_COLOR,
@@ -96,8 +98,11 @@ export function dailyTouchDirection(interval: string, low: number, high: number,
   return fast < slow ? "short" : fast > slow ? "long" : null;
 }
 
-export function touchLevel(low: number, high: number, mid: number, slow: number) {
-  return low <= mid && mid <= high ? 55 : low <= slow && slow <= high ? 144 : null;
+export function touchLevels(low: number, high: number, mid: number, slow: number) {
+  const levels: number[] = [];
+  if (low <= mid && mid <= high) levels.push(55);
+  if (low <= slow && slow <= high) levels.push(144);
+  return levels;
 }
 
 // Strict three-line alignment is a subset of the 21/144 condition, not a second hit.
@@ -186,14 +191,17 @@ function validateRow(value: unknown, interval: string): SignalRow {
   }
   if (row.signal_type === EMA55_TOUCH_TYPE) {
     const { stoch_k, previous_dif, previous_dea, macd_dif, macd_dea } = row;
-    const level = touchLevel(ohlc.low, ohlc.high, ema55, ema144);
-    if (row.level !== level
+    // A physical dual touch may have only one eligible line in this rule version.
+    const touched = touchLevels(ohlc.low, ohlc.high, ema55, ema144);
+    const levels = row.touch_levels;
+    if (!Array.isArray(levels) || row.level !== levels[0] || levels.length > 2
+        || levels.some((level, index) => !touched.includes(level) || (index > 0 && level <= levels[index - 1]))
         || !finiteNumber(stoch_k) || stoch_k < 0 || stoch_k > 100
         || !finiteNumber(previous_dif) || !finiteNumber(previous_dea) || !finiteNumber(macd_dif) || !finiteNumber(macd_dea)
         || params.rsi !== 14 || params.stoch !== 14 || params.k !== 3
         || params.macdFast !== 12 || params.macdSlow !== 26 || params.macdSignal !== 9) throw invalidResponse();
     if (touchDirection(ema21, ema144, stoch_k, macd_dif, macd_dea) !== row.direction) throw invalidResponse();
-    return { ...result, stoch_k, previous_dif, previous_dea, macd_dif, macd_dea,
+    return { ...result, touch_levels: levels, stoch_k, previous_dif, previous_dea, macd_dif, macd_dea,
       parameters: { ...result.parameters, rsi: 14, stoch: 14, k: 3, macdFast: 12, macdSlow: 26, macdSignal: 9 } };
   }
   if (row.level !== 144 || crossDirection(ohlc.open, ohlc.close, ema21, ema55, ema144) !== row.direction) throw invalidResponse();
@@ -238,7 +246,7 @@ export function signalRowToMarker(row: SignalRow): SignalMarker {
     ? { k: stoch_k, dif: macd_dif, dea: macd_dea } : undefined;
   if (trigger_open_time !== undefined && ohlc && finiteNumber(ema21) && finiteNumber(ema55) && finiteNumber(ema144)
       && (!touch || momentum)) {
-    return candleSignalMarker({ signalType: row.signal_type, time: trigger_open_time / 1000, direction: row.direction, ...ohlc, ema21, ema55, ema144, momentum });
+    return candleSignalMarker({ signalType: row.signal_type, time: trigger_open_time / 1000, direction: row.direction, ...ohlc, ema21, ema55, ema144, momentum, touchLevels: row.touch_levels });
   }
   const style = row.signal_type === EMA_CROSS_TYPE ? {} : { color: signalRule(row.signal_type).color };
   return { ...style, time: Math.floor(row.trigger_time / 1000), price: row.price };

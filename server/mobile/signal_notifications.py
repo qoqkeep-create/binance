@@ -48,7 +48,11 @@ def _message(row):
     period = "日线" if interval == "1d" else interval
     title = f"{symbol} · {period} · {label}"
     clock = datetime.fromtimestamp(stamp / 1000, DISPLAY_TZ).strftime("%m-%d %H:%M:%S")
-    body = f"{name} · {price} · {clock}（北京时间）"
+    levels = row.get("touch_levels")
+    label = name
+    if kind == EMA55_TOUCH_TYPE and levels in ([55], [144], [55, 144]):
+        label = "EMA" + "/".join(map(str, levels)) + " 触线"
+    body = f"{label} · {price} · {clock}（北京时间）"
     # Candle identity deliberately survives a rule-version bump or a retry.
     signal_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"{kind}:{symbol}:{interval}:{stamp}"))
     return {

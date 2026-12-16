@@ -1,4 +1,4 @@
-import { detectChartSignals, initialSignalLayers, visibleChartSignals, mergeSignalRows, signalCandleKey } from "../src/lib/chartSignals.js";
+import { touchTracker, detectChartSignals, initialSignalLayers, visibleChartSignals, mergeSignalRows, signalCandleKey } from "../src/lib/chartSignals.js";
 import { ST_FLIP_TYPE, chartSupportsRule, DAILY_TOUCH_TYPE, EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, EMA55_COLOR, signalRowToMarker, signalIdentity, touchAlignment, touchDirection } from "../src/lib/signals.js";
 
 function check(value: unknown, message: string): asserts value {
@@ -15,6 +15,18 @@ for (const sign of [1, -1]) {
   check(touchDirection(fast, slow, 50 - sign * 40, sign, 2 * sign) === direction, "the original EMA21/144 condition remains sufficient");
   check(!touchDirection(fast, slow, 50, sign, 2 * sign), "alignment cannot bypass StochRSI");
   check(!touchDirection(fast, slow, 50 - sign * 40, 2 * sign, sign), "alignment cannot bypass MACD");
+}
+
+{
+  const accept = touchTracker();
+  for (const [i, direction, levels, expected] of [
+    [0, "short", [55], [55]], [1, "short", [55], []], [2, "short", [55, 144], [144]],
+    [3, "long", [55, 144], [55, 144]], [4, "long", [55, 144], []], [9, "short", [55], []],
+    [10, "short", [55, 144], [55]], [11, "short", [55, 144], []], [12, "short", [144], [144]],
+    [22, "short", [55, 144], [55, 144]],
+  ] as const) {
+    check(accept(i, direction, [...levels]).join() === expected.join(), "independent ten-bar touch windows at " + i);
+  }
 }
 
 // Same continuation fixture as the Python detector, reflected for long entries.
@@ -50,9 +62,16 @@ for (const [interval, width] of [["3m", 180], ["5m", 300], ["15m", 900], ["1h", 
     check(visibleChartSignals(mixed, symbol, interval, initialSignalLayers, all).size === count, "no projections from other periods or symbols");
     check(visibleChartSignals(mixed, symbol, interval, { [EMA_CROSS_TYPE]: "hidden", [EMA55_TOUCH_TYPE]: "removed" }, all).size === 0, "both controls clear drawings");
     const next = detectChartSignals(candles, symbol, interval, time + width, time + width);
-    check(next.length === 1 && next[0].signal_type === EMA55_TOUCH_TYPE, "seed bars are excluded and newly closed bars appear");
-    const merged = mergeSignalRows([...mixed, ...next], rows);
-    check(merged.length === count + 3 && signalIdentity(merged[0]) === signalIdentity(next[0]), "deduplicate within a rule only and show latest first");
+    check(!next.length, "the first contact in the warmup prefix suppresses the following one");
+    const wider = candles.map((c, i) => i === 206 ? { ...c, open: c.close, low: c.close - 10, high: c.close + 10 }
+      : i === 207 ? { ...c, low: 170, high: 230 } : c);
+    const touches = detectChartSignals(wider, symbol, interval, time, time + width)
+      .filter(row => row.signal_type === EMA55_TOUCH_TYPE);
+    check(touches.length === 2 && touches[0].touch_levels?.join() === "55" && touches[1].touch_levels?.join() === "144",
+      "the second candle hits both lines but only 144 remains available");
+    check(signalRowToMarker(touches[1]).details?.touchLevels?.join() === "144", "tooltip only lists eligible touches");
+    const merged = mergeSignalRows([...mixed, ...touches], rows);
+    check(merged.length === count + 3 && signalIdentity(merged[0]) === signalIdentity(touches[1]), "deduplicate within a rule only and show latest first");
     const gap = detectChartSignals(candles.filter((_, i) => i !== 130), symbol, interval, time, time);
     check(!gap.length, "a gap resets warmup");
   }
