@@ -25,7 +25,7 @@ export function SignalAlertProvider({ children }: { children: ReactNode }) {
 type Props = {
   source: string;
   detected: SignalRow[];
-  onOpen: (row: SignalRow) => void;
+  onOpen: (row: SignalRow, onFocused: () => void) => void;
   monitored?: SignalRow[];
   excluded?: readonly string[];
 };
@@ -92,7 +92,10 @@ export default function ChartSignalAlerts({ source, detected, onOpen, monitored 
         const sound = blocked ? "点击开启并试听提示音" : "试听信号提示音";
         return <article className="chart-alert" data-direction={row.direction} key={key}>
           <button type="button" className="chart-alert-open" title="定位到信号 K 线"
-            aria-label={`查看 ${row.symbol} ${row.interval} ${row.name} ${side} 信号 K 线`} onClick={() => { setExpanded(false); onOpen(row); }}>
+            aria-label={`查看 ${row.symbol} ${row.interval} ${row.name} ${side} 信号 K 线`} onClick={() => {
+              setExpanded(false);
+              onOpen(row, () => dismiss(key));
+            }}>
             <span className="chart-alert-top">
               <BellRing size={15} aria-hidden />
               <strong>{row.symbol}</strong><span>{row.interval}</span><b>{side}</b>
@@ -114,16 +117,16 @@ export default function ChartSignalAlerts({ source, detected, onOpen, monitored 
         </article>;
       })}
     </div>
-    <div className="chart-alert-tools">
-      <button type="button" className="chart-alert-total" title={count > 1 ? toggleTitle : undefined}
-        aria-expanded={showList} disabled={count < 2} onClick={() => {
+    {count > 1 && <div className="chart-alert-tools">
+      <button type="button" className="chart-alert-total" title={toggleTitle}
+        aria-expanded={showList} onClick={() => {
           if (stack.current) stack.current.scrollTop = 0;
           setExpanded(!showList);
         }}>
         <span><strong>{count}</strong> 次通知</span>
-        {count > 1 && <ChevronDown size={14} aria-hidden />}
+        <ChevronDown size={14} aria-hidden />
       </button>
       <button type="button" className="chart-alert-clear" onClick={dismissAll}>全部关闭</button>
-    </div>
+    </div>}
   </div>;
 }

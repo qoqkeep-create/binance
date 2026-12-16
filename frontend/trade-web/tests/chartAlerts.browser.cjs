@@ -69,7 +69,10 @@ exports.setup = async function setup(page, settings, equity) {
       const stack = stage.getByRole("region", { name: "新信号提醒" });
       const cards = stack.locator("article");
       const total = stack.locator(".chart-alert-total");
-      const notificationCount = async () => Number(await total.locator("strong").textContent());
+      const notificationCount = async () => stack.evaluate(el => {
+        const count = el.querySelector(".chart-alert-total strong");
+        return count ? Number(count.textContent) : el.querySelectorAll("article").length;
+      });
       const peek = stack.locator(".chart-alert-peek");
       const clear = stack.getByRole("button", { name: "全部关闭" });
       await page.waitForFunction(channel => window.testSockets.some(s => s.subscription?.channel === channel),
@@ -89,11 +92,18 @@ exports.setup = async function setup(page, settings, equity) {
           } }) });
         }, { end, symbol: forEquity ? "TSLAUSDT" : symbol, channel: (forEquity ? "equity" : "market") + ".kline" });
       }
+      async function verifySingle() {
+        assert.equal(await cards.count(), 1);
+        assert.equal(await stack.locator(".chart-alert-tools").count(), 0);
+        assert.equal(await total.count(), 0);
+        assert.equal(await clear.count(), 0);
+        assert.equal(await peek.count(), 0);
+        assert(await cards.first().getByRole("button", { name: /关闭/ }).isVisible());
+        assert.equal((await cards.first().boundingBox()).width, (await stack.boundingBox()).width);
+      }
       async function verify(count, sounds) {
-        await page.waitForFunction(n => Number(document.querySelector(".chart-alert-total strong")?.textContent) === n, count).catch(async cause => {
-          console.log(await cards.allInnerTexts());
-          throw cause;
-        });
+        await cards.first().waitFor();
+        if (count > 1) await total.filter({ hasText: count + " 次通知" }).waitFor();
         await page.waitForFunction(n => window.peaks.length === n && window.peaks.every(v => v > 0.03), sounds).catch(async cause => {
           console.log(await page.evaluate(() => ({ peaks: window.peaks, active: navigator.userActivation?.hasBeenActive,
             action: document.querySelector(".chart-alert button")?.title })));
@@ -111,7 +121,8 @@ exports.setup = async function setup(page, settings, equity) {
         assert.equal(await notificationCount(), count);
         assert.equal(await cards.count(), 1, "only the top card is interactive");
         assert.equal(await peek.count(), Math.min(2, count - 1));
-        assert.equal(await total.isEnabled(), count > 1);
+        if (count === 1) await verifySingle();
+        else assert(await total.isEnabled() && await clear.isVisible());
       }
       const count = equity ? 2 : 4;
       for (let round = 0; round < count; round++) {
@@ -130,6 +141,7 @@ exports.setup = async function setup(page, settings, equity) {
         const card = await cards.first().innerText();
         assert(card.includes(symbol) && card.includes(equity ? "5m" : "15m") && card.includes("做多")
           && card.includes("EMA 双线穿越") && card.includes("210.00"));
+        if (process.env.SHOTS && round === 0) await stage.screenshot({ path: process.env.SHOTS + "/single.png" });
         if (!equity && round === 0) feed.push(hit(symbol, end), hit("UNWATCHEDUSDT", end));
         await closeBar(end);
         await page.waitForTimeout(420);
@@ -184,7 +196,7 @@ exports.setup = async function setup(page, settings, equity) {
         await page.waitForTimeout(500);
         await closeBar(boundary + count * width + 300_000, true);
         await verify(1, ++sounds);
-        await clear.click();
+        await cards.first().getByRole("button", { name: /关闭/ }).click();
         await stack.waitFor({ state: "hidden" });
         await nav.getByRole("button", { name: "数字", exact: true }).click();
         await stack.waitFor();
@@ -219,27 +231,52 @@ exports.setup = async function setup(page, settings, equity) {
       assert.match(await current.innerText(), equity ? /NVDA/ : /BTC/, "close and preview preserve the current chart");
       assert.match(await period.innerText(), /^1h$/i);
       await page.evaluate(() => { window.triangles = []; });
+      // Hold the target candles until we verify the alert is still available during loading.
+      let release;
+      const pending = new Promise(resolve => { release = resolve; });
+      if (!equity) await page.route(/\/api\/market\/klines\?symbol=ETHUSDT&interval=15m&/, async route => {
+        await pending;
+        await route.fallback();
+      });
       await cards.first().locator(".chart-alert-rule").click();
       await current.filter({ hasText: equity ? "TSLA" : "ETH" }).waitFor();
       await period.filter({ hasText: equity ? /^5m$/i : /^15m$/i }).waitFor();
+      if (!equity) {
+        await stage.locator(".kline-loading").waitFor();
+        assert.equal(await notificationCount(), initial - 1, "pending navigation keeps its alert");
+        assert.match(await cards.first().innerText(), /ETHUSDT/);
+      }
+      release();
       await page.waitForFunction(() => window.triangles.some(t => t.color === "#385bc6"));
       await stage.locator(".chart-widget-notice").waitFor({ state: "hidden" });
-      assert.equal(await notificationCount(), initial - 1, "opening a signal leaves it in the stack");
+      assert.equal(await notificationCount(), initial - 2, "focus dismisses only the selected alert");
+      assert.match(await cards.first().innerText(), equity ? /3m/ : /BTCUSDT/);
       if (equity && settings.theme === "light") {
         assert.equal(await page.locator(".equity-workspace .market-row").filter({ hasText: "TSLA" }).count(), 0,
           "previewing an old alert does not add its symbol back to favorites");
       }
-      await total.click();
-      await cards.nth(1).getByRole("button", { name: /信号 K 线/ }).press("Enter");
+      if (equity) await verifySingle();
+      else await total.click();
+      const firstTime = await cards.first().locator("time").getAttribute("datetime");
+      await cards.nth(equity ? 0 : 1).getByRole("button", { name: /信号 K 线/ }).press("Enter");
       await current.filter({ hasText: equity ? "TSLA" : "BTC" }).waitFor();
       await period.filter({ hasText: equity ? /^3m$/i : /^15m$/i }).waitFor();
       await stage.locator(".chart-widget-notice").waitFor({ state: "hidden" });
       assert.equal(await page.evaluate(() => window.peaks.length), withPreview, "navigation is silent");
-      assert.equal(await cards.count(), 1);
-      await cards.first().getByRole("button", { name: /关闭/ }).click();
-      assert.equal(await notificationCount(), initial - 2);
-      assert.match(await cards.first().innerText(), equity ? /3m/ : /BTCUSDT/);
-      await clear.click();
+      if (equity) {
+        await stack.waitFor({ state: "hidden" });
+      } else {
+        await total.filter({ hasText: "2 次通知" }).waitFor();
+        assert.equal(await cards.first().locator("time").getAttribute("datetime"), firstTime,
+          "opening an older signal preserves the latest one");
+        if (settings.theme === "light") await clear.click();
+        else {
+          await cards.first().getByRole("button", { name: /关闭/ }).click();
+          await verifySingle();
+          await cards.first().locator(".chart-alert-data").click();
+          await stack.waitFor({ state: "hidden" });
+        }
+      }
       await page.waitForTimeout(800);
       assert.equal(await stack.count(), 0, "dismissed alerts stay dismissed");
       assert.equal(await page.evaluate(() => window.peaks.length), withPreview);

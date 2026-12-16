@@ -6,6 +6,8 @@ import { intervalSeconds, type ChartInterval } from "./lib/analysisIndicators";
 import { detectChartSignals, initialSignalLayers, signalCandleKey, visibleChartSignals, type SignalDisplay, type SignalLayers } from "./lib/chartSignals";
 import { chartSupportsRule, SIGNAL_TYPES, signalRowToMarker, signalsWithinRetentionWindow, type SignalRow } from "./lib/signals";
 
+export type SignalFocusTarget = { row: SignalRow; key: number; onFocused?: () => void };
+
 export interface ChartSignalControls {
   layers: SignalLayers;
   onChange: (id: string, display: SignalDisplay) => void;

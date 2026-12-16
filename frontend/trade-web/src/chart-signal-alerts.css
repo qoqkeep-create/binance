@@ -17,6 +17,10 @@
   filter: drop-shadow(0 5px 10px rgb(8 14 20 / 20%));
   pointer-events: none;
 }
+.chart-alert-stack:not(:has(.chart-alert-tools)) {
+  --stack-width: min(96%, 288px);
+  grid-template-columns: minmax(0, 1fr);
+}
 /* On compact charts the price, alert and overview no longer fit on one row. */
 @container alert-stage (max-width: 884px) {
   .chart-alert-stack {
@@ -94,9 +98,8 @@
 .chart-alert-total strong { font-size: 15px; font-variant-numeric: tabular-nums; }
 .chart-alert-total svg { color: var(--muted); }
 .chart-alert-total[aria-expanded="true"] svg { transform: rotate(180deg); }
-.chart-alert-total:disabled { cursor: default; }
 .chart-alert-tools .chart-alert-clear { border-top: 1px solid var(--line); color: var(--muted); }
-.chart-alert-total:hover:enabled { background: var(--panel-hover); }
+.chart-alert-total:hover { background: var(--panel-hover); }
 .chart-alert-clear:hover { color: var(--red); background: color-mix(in srgb, var(--red) 9%, transparent); }
 .chart-alert {
   background: var(--alert-color);

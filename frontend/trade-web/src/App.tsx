@@ -51,7 +51,7 @@ import MarketWatchlistDialog from "./MarketWatchlistDialog";
 import { useMarketWatchlist } from "./useMarketWatchlist";
 import { isUsdtMarketSymbol } from "./lib/marketSymbol";
 import type { MarketGroups } from "./lib/marketGroups";
-import { SignalLayerNotice, useChartSignals } from "./ChartSignals";
+import { SignalLayerNotice, useChartSignals, type SignalFocusTarget } from "./ChartSignals";
 import { signalCandleKey } from "./lib/chartSignals";
 import { SIGNAL_TYPES, signalRule, signalRowToMarker, type SignalRow } from "./lib/signals";
 import { isBitgetSite } from "./lib/siteBrand";
@@ -116,7 +116,7 @@ function TerminalApp() {
   }, [saveSelectedSymbol]);
   const [chartPreference, setChartPreference] = usePreference<{ interval: string }>("chart", { interval: "15m" });
   const chartSignals = useChartSignals(selectedSymbol, chartPreference.interval);
-  const [signalTarget, setSignalTarget] = useState<{ row: SignalRow; key: number } | null>(null);
+  const [signalTarget, setSignalTarget] = useState<SignalFocusTarget | null>(null);
   const chartSignal = signalTarget?.row.symbol === selectedSymbol && signalTarget.row.interval === chartPreference.interval ? signalTarget : null;
   const signalTime = chartSignal ? signalRowToMarker(chartSignal.row).time : undefined;
   useEffect(() => {
@@ -158,11 +158,11 @@ function TerminalApp() {
     setShowAssistant(true);
   }
 
-  function openSignal(row: SignalRow) {
+  function openSignal(row: SignalRow, onFocused?: () => void) {
     chartSignals.setRowVisible(row, true);
     setSelectedSymbol(row.symbol);
     setChartPreference((previous) => ({ ...previous, interval: row.interval }));
-    setSignalTarget((previous) => ({ row, key: (previous?.key ?? 0) + 1 }));
+    setSignalTarget((previous) => ({ row, onFocused, key: (previous?.key ?? 0) + 1 }));
     setShowAssistant(false);
   }
 
@@ -490,7 +490,8 @@ function TerminalApp() {
             signalAlerts={chartActive && <ChartSignalAlerts source={selectedSymbol + "/" + chartPreference.interval}
               onOpen={openSignal} detected={chartSignals.detected} monitored={monitored} excluded={excluded} />}
             signalControls={{ ...chartSignals.controls, onShowRule: id => setExplainedRules([signalRule(id)]) }}
-            markers={chartSignals.markers} focusTime={signalTime} focusKey={chartSignal?.key} tradeToggle={tradeToggle} tradeDrawer={tradeDrawer} insightToggle={!showAssistant && <button className="insight-toggle" type="button" aria-label={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} title={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} aria-pressed={showInsightPanel} onClick={() => setShowInsightPanel((show) => !show)}>{showInsightPanel ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}</button>} theme={theme} onStopPrice={handleStopPrice} onEditManualTakeProfit={handleEditManualTakeProfit} markPrice={priceMap[selectedSymbol]} /></ErrorBoundary></div>
+            markers={chartSignals.markers} focusTime={signalTime} focusKey={chartSignal?.key} onSignalFocused={chartSignal?.onFocused}
+            tradeToggle={tradeToggle} tradeDrawer={tradeDrawer} insightToggle={!showAssistant && <button className="insight-toggle" type="button" aria-label={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} title={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} aria-pressed={showInsightPanel} onClick={() => setShowInsightPanel((show) => !show)}>{showInsightPanel ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}</button>} theme={theme} onStopPrice={handleStopPrice} onEditManualTakeProfit={handleEditManualTakeProfit} markPrice={priceMap[selectedSymbol]} /></ErrorBoundary></div>
           {selectedSymbol && showAssistant && <ErrorBoundary label="合约分析助手"><ContractAnalysisAssistant key={selectedSymbol} symbol={selectedSymbol} baseAsset={selected?.baseAsset ?? selectedSymbol.replace(/USDT$/, "")} structuresContainer={structuresContainer} returnFocusTo={assistantOpener.current} onClose={() => setShowAssistant(false)} /></ErrorBoundary>}
         </main>
         {panelVisible && <aside className="insight-panel digital-insight" ref={setStructuresContainer} aria-label={showAssistant ? undefined : "盘面面板"} aria-labelledby={showAssistant ? "assistant-structures-title" : undefined}>

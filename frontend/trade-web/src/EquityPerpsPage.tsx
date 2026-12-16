@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LockKeyhole, PanelRightClose, PanelRightOpen, RefreshCw, Search } from "lucide-react";
 import { useAccount, usePreference } from "./AccountProvider";
-import { SignalLayerNotice, useChartSignals } from "./ChartSignals";
+import { SignalLayerNotice, useChartSignals, type SignalFocusTarget } from "./ChartSignals";
 import { IndicatorCandles, useIndicatorCandles } from "./IndicatorCandles";
 import { MarketRailSwitch, type RailMode } from "./MarketRailSwitch";
 import MarketWatchlistDialog from "./MarketWatchlistDialog";
@@ -152,7 +152,7 @@ function EquityWorkspace({ selected, theme, onRule, markets, expanded, onToggle,
 }) {
   const { symbol, lastPrice } = selected;
   const [chart, setChart] = usePreference<{ interval: string }>("equityChart", { interval: "15m" });
-  const [target, setTarget] = useState<{ row: SignalRow; key: number }>();
+  const [target, setTarget] = useState<SignalFocusTarget>();
   useEffect(() => setTarget(previous => previous?.row.symbol === symbol ? previous : undefined), [symbol]);
   const signals = useChartSignals(symbol, chart.interval);
   const { rows, loading, incomplete } = useEquitySignals(symbol);
@@ -165,11 +165,11 @@ function EquityWorkspace({ selected, theme, onRule, markets, expanded, onToggle,
     saveStars(previous => previous.includes(key) ? previous.filter(s => s !== key) : [...previous, key].slice(-300));
   };
   const focus = target?.row.symbol === symbol && target.row.interval === chart.interval && signals.visible.has(signalCandleKey(target.row)) ? target : null;
-  const open = (row: SignalRow) => {
+  const open = (row: SignalRow, onFocused?: () => void) => {
     if (row.symbol !== symbol) onSelect(row.symbol);
     signals.setRowVisible(row, true);
     setChart(previous => ({ ...previous, interval: row.interval }));
-    setTarget(previous => ({ row, key: (previous?.key ?? 0) + 1 }));
+    setTarget(previous => ({ row, onFocused, key: (previous?.key ?? 0) + 1 }));
   };
   return <>
     {signals.notice && <SignalLayerNotice added={signals.notice.added} />}
@@ -185,7 +185,7 @@ function EquityWorkspace({ selected, theme, onRule, markets, expanded, onToggle,
         symbolQuote={<><span className="kline-price">{price(lastPrice)}</span><span className="kline-change"><small>24h</small><span className={tone(selected)}>{change(selected)}</span></span></>}
         signalAlerts={<ChartSignalAlerts source={symbol} detected={rows} onOpen={open} />}
         signalControls={{ ...signals.controls, onShowRule: onRule }} markers={signals.markers}
-        focusKey={focus?.key} focusTime={focus ? signalRowToMarker(focus.row).time : undefined}
+        focusKey={focus?.key} onSignalFocused={focus?.onFocused} focusTime={focus ? signalRowToMarker(focus.row).time : undefined}
         insightToggle={<button className="insight-toggle" aria-label={expanded ? "收起合约速览" : "显示合约速览"} aria-expanded={expanded}
           onClick={onToggle}>{expanded ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}</button>} />
     </main>

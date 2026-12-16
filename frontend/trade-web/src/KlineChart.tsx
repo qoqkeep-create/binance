@@ -132,7 +132,7 @@ const formatCrosshairTime = (seconds: number) => {
   return `${crosshairWeekdays[d.getDay()]} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
-export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStochOverview = false, insightToggle, tradeToggle, tradeDrawer, showTradeLevels = true, tradeContextVisible = true, tradeRevision = 0, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalControls, signalAlerts, signalInterval, focusTime, focusKey }: {
+export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStochOverview = false, insightToggle, tradeToggle, tradeDrawer, showTradeLevels = true, tradeContextVisible = true, tradeRevision = 0, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalControls, signalAlerts, signalInterval, focusTime, focusKey, onSignalFocused }: {
   symbol: string;
   symbolQuote?: ReactNode;
   toolbarNote?: ReactNode;
@@ -154,6 +154,8 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   focusTime?: number;
   /** 同一条信号再次点击时更新此值，重新定位。 */
   focusKey?: string | number;
+  /** 仅在目标 K 线已定位后消费提醒，加载失败或切换目标时保留。 */
+  onSignalFocused?: () => void;
   /** 验证图以信号来源周期打开，切换周期只影响本次查看。 */
   signalInterval?: ChartInterval;
 }) {
@@ -205,8 +207,9 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   // Automatic layers never request a pan. Only explicit navigation and the verification preview can focus.
   const targetTime = Number.isFinite(focusTime) ? focusTime! : !layers && alignedMarkers.length ? Math.max(...alignedMarkers.map((marker) => marker.time)) : null;
   const focusIdentity = targetTime === null ? null : `${symbol}:${selectedInterval}:${targetTime}:${focusKey ?? ""}`;
-  const focusRequestRef = useRef({ identity: focusIdentity, symbol, interval: selectedInterval, time: targetTime });
-  focusRequestRef.current = { identity: focusIdentity, symbol, interval: selectedInterval, time: targetTime };
+  const focusRequest = { identity: focusIdentity, symbol, interval: selectedInterval, time: targetTime, onSignalFocused };
+  const focusRequestRef = useRef(focusRequest);
+  focusRequestRef.current = focusRequest;
   const focusControllerRef = useRef<AbortController | null>(null);
   const historicalWindowRef = useRef(false);
   const [signalFocusStatus, setSignalFocusStatus] = useState<"idle" | "loading" | "missing" | "error">("idle");
@@ -964,6 +967,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
       chart.timeScale().setVisibleLogicalRange(range);
       markerRevealDoneRef.current = request.identity;
       setSignalFocusStatus("idle");
+      request.onSignalFocused?.();
     };
     const range = rangeFor(candles);
     if (range) { centerOn(range); return; }
