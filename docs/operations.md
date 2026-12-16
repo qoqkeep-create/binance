@@ -1,3 +1,11 @@
+## Web 美股永续行情（2026-12-16）
+
+北京时间 12:14，8.216.45.0（东京服务器）将后端从 `integrated-quick-72dcbe9` 切换至 `integrated-quick-0b51e2e`，Web 从 `trade-web-20261215-flip-touch-72dcbe9` 切换至 `trade-web-20261216-equity-perps-0b51e2e`。应用和基础服务健康，MySQL 与 Redis 容器未替换。域名和 IP 两个入口均通过 8 个文件哈希、gzip、图标缓存、计划页及健康检查。Nginx 配置测试通过，保留现有 HTTP/2 指令弃用告警。
+
+8.216.45.0（东京服务器）的行情服务实测返回 212 个有报价的美股 USDT 永续，与原合约目录无交集。通过进程内模拟登录请求核对真实公开行情。TSLAUSDT 的 3m、5m、15m、1h、4h 各 1020 根，日线 323 根，周线 47 根，均无缺口且覆盖当前时间桶，15m 历史分页首尾连续。另查 NVDAUSDT 和 AAPLUSDT 的 3m。通过行情分发层切换 TSLAUSDT 和 NVDAUSDT，两个合约均收到实时 1m 及全市场 24h 批次。两项行情 HTTP 接口匿名请求均返回 401。
+
+Chrome 使用模拟登录与拦截接口复测已发布页面的深浅主题和原行情回归。另用上述 212 个报价和 TSLAUSDT 真实行情快照回放六周期图表，四条规则共检出 90 条记录。没有操作真实交易账户，未接入正股或更改原生客户端。
+
 ## ST6 翻转首触 EMA55（2026-12-15）
 
 北京时间 22:39，8.216.45.0（东京服务器）将后端从 `integrated-quick-00cbbd0` 切换至 `integrated-quick-72dcbe9`，Web 从 `trade-web-20261215-split-column-f423407` 切换至 `trade-web-20261215-flip-touch-72dcbe9`。切换前无待执行、运行中或结果未知的交易命令。八个容器健康，数据库、迁移和调度检查通过，MySQL 和 Redis 容器保持不变。Nginx 检查和重载通过，仍有原有的 HTTP/2 指令弃用提示。域名与 IP 入口的八份 Web 资源摘要、gzip 和健康检查通过。
