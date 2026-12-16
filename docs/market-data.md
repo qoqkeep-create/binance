@@ -1,5 +1,11 @@
 # 行情与原生图表
 
+## Web 合约价格卡片（2026-12-16）
+
+「数字」和「美股」共用 `ContractQuote`，显示当前合约、永续标记、最新价、24 小时涨跌幅、最低价、最高价、价格位置和 USDT 成交额。比例按（最新价 − 最低价）除以（最高价 − 最低价）计算，限制在 0 到 100% 之间。无报价时显示占位符，缺少有效高低价或区间没有宽度时隐藏位置标记。
+
+数字合约的 `/api/market/tickers` 与 `market.ticker.batch` 在原价格、涨跌幅和成交额基础上增加 `highPrice`、`lowPrice`。高低价沿用[币安合约行情推送](https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/ws-streams/market)的 `h`、`l` 和 [Bitget 合约行情推送](https://www.bitget.com/zh-CN/docs/classic/websocket/contract/public/Tickers-Channel)的 `high24h`、`low24h`。前端每 500 毫秒按合约合并现有推送，不新增请求或订阅。两个市场仍各用自己的行情接口。
+
 ## Web 美股永续（2026-12-16）
 
 - 复用币安合约 `exchangeInfo` 目录更新，严格筛选 `TRADING`、`TRADIFI_PERPETUAL`、`EQUITY`、报价和保证金均为 USDT 且 pair 与 symbol 一致的合约。合约数随上架和下架变化。单独缓存，不写入币种池、交易白名单或 `MarketCandle`。

@@ -8,6 +8,7 @@ import MarketWatchlistDialog from "./MarketWatchlistDialog";
 import { SignalRailList } from "./SignalMarketRail";
 import { useSignalClock } from "./useSignalClock";
 import KlineChart from "./KlineChart";
+import ContractQuote from "./ContractQuote";
 import { MarketData, equityMarket } from "./MarketData";
 import { intervalSeconds, type ChartInterval } from "./lib/analysisIndicators";
 import { getEquityQuotes, type MarketRow, type Ticker24h } from "./lib/binance";
@@ -146,7 +147,7 @@ function EquityTradePreview({ lastPrice }: { lastPrice: number }) {
 }
 
 function EquityWorkspace({ selected, theme, onRule, markets }: Pick<Props, "theme" | "onRule"> & { selected: MarketRow; markets: React.ReactNode }) {
-  const { symbol, lastPrice, highPrice, lowPrice, quoteVolume } = selected;
+  const { symbol, lastPrice } = selected;
   const [chart, setChart] = usePreference<{ interval: string }>("equityChart", { interval: "15m" });
   const [expanded, setExpanded] = useState(() => window.innerWidth > 1020);
   const [target, setTarget] = useState<{ row: SignalRow; key: number }>();
@@ -167,8 +168,6 @@ function EquityWorkspace({ selected, theme, onRule, markets }: Pick<Props, "them
     setChart(previous => ({ ...previous, interval: row.interval }));
     setTarget(previous => ({ row, key: (previous?.key ?? 0) + 1 }));
   };
-  const range = highPrice - lowPrice;
-  const at = range > 0 ? Math.min(100, Math.max(0, 100 * (lastPrice - lowPrice) / range)) : 50;
   return <>
     {signals.notice && <SignalLayerNotice added={signals.notice.added} />}
     <aside className="market-rail" aria-label="美股永续">
@@ -187,14 +186,7 @@ function EquityWorkspace({ selected, theme, onRule, markets }: Pick<Props, "them
           onClick={() => setExpanded(value => !value)}>{expanded ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}</button>} />
     </main>
     {expanded && <aside className="insight-panel equity-insight" aria-label="合约速览">
-      <section className="equity-stats">
-        <header><h2>{base(symbol)}<small> / USDT</small></h2><span>永续</span></header>
-        <div className="equity-price"><strong>{price(lastPrice)}</strong><span className={tone(selected)}>{change(selected)}</span></div>
-        <div className="equity-label"><span>24h 最低</span><span>最高</span></div>
-        <div className="equity-range">{range > 0 && <i style={{ left: at + "%" }} />}</div>
-        <div className="equity-label"><b>{price(lowPrice)}</b><b>{price(highPrice)}</b></div>
-        <div className="equity-label equity-turnover">24h 成交额<b>{quoteVolume ? amount.format(quoteVolume) + " USDT" : "—"}</b></div>
-      </section>
+      <ContractQuote symbol={symbol} ticker={selected} />
       <EquityTradePreview lastPrice={lastPrice} />
     </aside>}
   </>;

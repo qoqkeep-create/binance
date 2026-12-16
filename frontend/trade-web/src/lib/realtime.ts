@@ -216,8 +216,9 @@ export class MarketRealtime {
       for (const { sub, filterSet } of resolvedSubs) {
         const wanted = filterSet ? filterSet.has(symbol) : sub.symbol === symbol || sub.symbol === "*";
         if (wanted) sub.handler({ type: "ticker", symbol, price, changePercent: change, eventTime: itemTime,
-          ...(this.scope === "equity" ? { highPrice: Number(item.highPrice), lowPrice: Number(item.lowPrice),
-            quoteVolume: Number(item.quoteVolume24h) } : {}) });
+          highPrice: item.highPrice == null ? undefined : Number(item.highPrice),
+          lowPrice: item.lowPrice == null ? undefined : Number(item.lowPrice),
+          quoteVolume: item.quoteVolume24h == null ? undefined : Number(item.quoteVolume24h) });
       }
     }
   }

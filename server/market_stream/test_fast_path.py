@@ -104,7 +104,7 @@ class LiveFastPathTests(SimpleTestCase):
         from market_stream import service
 
         service.update_tickers([
-            {"s": "BTCUSDT", "c": "10", "q": "100", "P": "1", "E": 1000},
+            {"s": "BTCUSDT", "c": "10", "h": "12.5", "l": "8", "q": "100", "P": "1", "E": 1000},
             {"s": "ETHUSDT", "c": "20", "q": "200", "P": "2", "E": 1001},
         ])
 
@@ -114,6 +114,12 @@ class LiveFastPathTests(SimpleTestCase):
         self.assertEqual(entries[0][0], "all")
         self.assertEqual([item["symbol"] for item in entries[0][1]["items"]], ["BTCUSDT", "ETHUSDT"])
         self.assertEqual(entries[0][1]["eventTime"], 1001)
+        live = entries[0][1]["items"][0]
+        self.assertEqual((live["highPrice"], live["lowPrice"], live["quoteVolume24h"]), (12.5, 8, 100))
+        self.assertEqual(service.tickers(cached_only=True)[1], live)
+        self.assertEqual(service.ticker_payload({"symbol": "BTCUSDT", "lastPrice": "10", "highPrice": "12.5",
+                                                "lowPrice": "8", "quoteVolume": "100", "priceChangePercent": "1"},
+                                               now=1000), live)
 
     @patch("market_stream.bus.publish_batch")
     def test_unclosed_update_never_opens_a_database_transaction(self, publish):

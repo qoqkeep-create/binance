@@ -290,7 +290,7 @@ def validate_patch(value: object) -> dict:
         raise SettingsValidationError("设置须为 JSON 对象。")
     enums = {
         "theme": {"dark", "light"},
-        "activeNav": {"行情", "美股", "信号", "引擎", "历史", "账户", "记事"},
+        "activeNav": {"行情", "美股", "信号", "历史", "账户", "记事"},
         "marketGroup": {"top20", "watchlist", "alts", "gainers", "losers", "nearHigh", "nearLow"},
         "assistantTopInterval": {"2m", "5m", "10m"},
     }
@@ -299,6 +299,9 @@ def validate_patch(value: object) -> dict:
         raise SettingsValidationError("包含不支持的个人设置。")
     result = {}
     for key, item in value.items():
+        # Old saved settings and in-flight updates may reference the retired placeholder.
+        if key == "activeNav" and item == "引擎":
+            item = "行情"
         if key in enums and (not isinstance(item, str) or item not in enums[key]):
             raise SettingsValidationError("个人设置选项无效。")
         if key in {"selectedSymbol", "equitySymbol"} and (not is_market_symbol(item) or not item.endswith("USDT") or len(item) <= 4):

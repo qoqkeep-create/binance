@@ -1,0 +1,12 @@
+.contract-quote header span { padding: 2px 6px; border-radius: 4px; background: var(--panel-hover); color: var(--muted); font-size: 10px; }
+.contract-quote { font-variant-numeric: tabular-nums; color: var(--text); padding: 15px 14px; border-bottom: 1px solid var(--line); }
+.contract-quote header { display: flex; align-items: center; justify-content: space-between; gap: 7px; }
+.contract-quote h2 { margin: 0; font-size: 16px; font-weight: 650; overflow-wrap: anywhere; }
+.contract-quote small { color: var(--muted); font: 11px var(--font-ui); }
+.contract-price { display: flex; align-items: baseline; gap: 9px; margin: 5px 0 14px; font-size: 13px; }
+.contract-price strong { font-size: 26px; letter-spacing: -.5px; font-weight: 600; }
+.contract-stat { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; }
+.contract-stat b { color: var(--text); font-size: 12px; font-weight: 500; }
+.contract-range { position: relative; height: 4px; margin: 7px 0 6px; border-radius: 3px; background: linear-gradient(90deg, var(--red), var(--line-bright) 50%, var(--green)); }
+.contract-range i { position: absolute; top: 50%; transform: translate(-50%, -50%); height: 11px; width: 6px; border: 1px solid var(--panel); border-radius: 3px; background: var(--text); }
+.contract-turnover { margin-top: 12px; }

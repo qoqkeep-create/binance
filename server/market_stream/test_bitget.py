@@ -11,6 +11,12 @@ from signal_engine.views import _canonical
 
 @override_settings(MARKET_PROVIDER="bitget")
 class BitgetTests(SimpleTestCase):
+    def test_ticker_maps_daily_range_and_turnover(self):
+        row = bitget.ticker({"instId": "BTCUSDT", "lastPr": "100", "high24h": "109", "low24h": "95",
+                             "quoteVolume": "12345", "change24h": "0.02", "ts": "40000"})
+        tick = service.ticker_payload(row)
+        self.assertEqual((tick["lowPrice"], tick["highPrice"], tick["quoteVolume24h"]), (95, 109, 12345))
+
     def test_rank_reserves_separate_gold_slot(self):
         coins = {f"C{i}": {"market_cap": 100-i} for i in range(55)}
         coins.update({name: {"market_cap": 999} for name in ("USDC", "USDE", "EUR", "XAU")})

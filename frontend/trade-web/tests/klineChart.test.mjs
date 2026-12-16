@@ -88,8 +88,8 @@ const app = readFileSync(fileURLToPath(new URL("../src/App.tsx", import.meta.url
 if (!app.includes("prefetchKlines(row.symbol, chartPreference.interval)")) {
   throw new Error("Market rows must prefetch klines on hover for instant switches");
 }
-if (!app.includes('(["行情", ...(isBitgetSite() ? [] : ["美股"]), "信号", "引擎", "历史", "账户", "记事"] as NavItem[])') || app.includes("持仓") || app.includes("nav-index")) {
-  throw new Error("Main nav must omit the standalone 持仓 page and keep the remaining order without index numbers");
+if (!app.includes('(["行情", ...(isBitgetSite() ? [] : ["美股"]), "信号", "历史", "账户", "记事"] as NavItem[])') || app.includes("引擎") || app.includes("持仓") || app.includes("nav-index")) {
+  throw new Error("Main nav must omit 引擎 and the standalone 持仓 page and keep the remaining order without index numbers");
 }
 const pages = readFileSync(fileURLToPath(new URL("../src/Pages.tsx", import.meta.url)), "utf8");
 if (pages.includes("颜色模式") || pages.includes("onToggleTheme")) {
@@ -335,12 +335,11 @@ if (!source.includes("pane-info-indicator") || !source.includes('key === "macd" 
 if (!source.includes('grid: "rgba(240, 244, 250, 0.045)"')) {
   throw new Error("Chart grid must stay finer than the pane separators");
 }
-if (!app.includes("price-card-heading") || !app.includes("price-card-top") || !app.includes("price-card-quote") || app.includes("price-card-favorite")) {
-  throw new Error("Price card must show the coin heading above the price/change without a favorites button");
-}
-const watchlistCss2 = readFileSync(fileURLToPath(new URL("../src/market-watchlist.css", import.meta.url)), "utf8");
-if (!watchlistCss2.includes(".price-card-heading { display: flex; align-items: center; justify-content: space-between;") || !watchlistCss2.includes(".price-card-quote .price-card-number { margin-top: 0;") || !styles.includes(".price-card-change { display: flex; flex-direction: column; align-items: flex-end;")) {
-  throw new Error("Price card must keep the two-row layout: coin+star heading row, then price left with stacked change right");
+const quote = readFileSync(fileURLToPath(new URL("../src/ContractQuote.tsx", import.meta.url)), "utf8");
+const equities = readFileSync(fileURLToPath(new URL("../src/EquityPerpsPage.tsx", import.meta.url)), "utf8");
+if (![app, equities].every(page => page.includes("<ContractQuote ") && page.includes("ticker={selected}"))
+    || !["24h 最低", "最高", "24h 成交额", "contract-range", "priceScaleFormatter"].every(key => quote.includes(key))) {
+  throw new Error("Both market pages must use the same perpetual price, daily range and turnover card");
 }
 if (!source.includes("candlesSymbolRef.current !== symbol") || !source.includes("candlesSymbolRef.current = null")) {
   throw new Error("New-symbol ticks must never merge into the previous symbol's candles");

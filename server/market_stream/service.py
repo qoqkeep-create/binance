@@ -94,6 +94,8 @@ def symbols(refresh=False, *, cached_only=False):
 def ticker_payload(raw, now=None):
     return {"symbol": raw["s"] if "s" in raw else raw["symbol"],
             "lastPrice": float(raw.get("c", raw.get("lastPrice", 0))),
+            "highPrice": float(raw.get("h", raw.get("highPrice")) or 0),
+            "lowPrice": float(raw.get("l", raw.get("lowPrice")) or 0),
             "quoteVolume24h": float(raw.get("q", raw.get("quoteVolume", 0))),
             "priceChangePercent24h": float(raw.get("P", raw.get("priceChangePercent", 0))),
             "eventTime": int(raw.get("E", now or time.time() * 1000))}

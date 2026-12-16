@@ -43,9 +43,7 @@ def directory(*, cached_only=False):
 
 
 def quote(raw):
-    return {**service.ticker_payload(raw, raw.get("closeTime")),
-            "highPrice": float(raw.get("h", raw.get("highPrice", 0))),
-            "lowPrice": float(raw.get("l", raw.get("lowPrice", 0)))}
+    return service.ticker_payload(raw, raw.get("closeTime"))
 
 
 def update_tickers(rows):

@@ -6,8 +6,6 @@ import {
   ChevronDown,
   ChevronUp,
   CircleHelp,
-  Cpu,
-  LayoutDashboard,
   Moon,
   PanelRightClose,
   PanelRightOpen,
@@ -16,7 +14,6 @@ import {
   Sun,
   Wifi,
   X,
-  Zap,
 } from "lucide-react";
 import {
   getMarketGroups,
@@ -25,6 +22,7 @@ import {
 } from "./lib/binance";
 import { marketRealtime } from "./lib/realtime";
 import KlineChart from "./KlineChart";
+import ContractQuote from "./ContractQuote";
 import ChartNote from "./ChartNote";
 import TradePanel from "./TradePanel";
 import { IndicatorCandles } from "./IndicatorCandles";
@@ -58,7 +56,7 @@ import { signalCandleKey } from "./lib/chartSignals";
 import { SIGNAL_TYPES, signalRule, signalRowToMarker, type SignalRow } from "./lib/signals";
 import { isBitgetSite } from "./lib/siteBrand";
 
-type NavItem = "行情" | "美股" | "历史" | "账户" | "信号" | "引擎" | "记事";
+type NavItem = "行情" | "美股" | "历史" | "账户" | "信号" | "记事";
 
 const money = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 });
@@ -74,15 +72,8 @@ function formatDelta(value: number) {
   return `${value >= 0 ? "+" : ""}${value.toFixed(2)}%`;
 }
 
-function formatPointChange(value?: number) {
-  if (value === undefined || !Number.isFinite(value)) return "—";
-  const absolute = Math.abs(value);
-  const digits = absolute >= 100 ? 2 : absolute >= 1 ? 4 : 6;
-  return `${value >= 0 ? "+" : "−"}${absolute.toFixed(digits)}`;
-}
-
 const isTheme = (value: unknown): value is "dark" | "light" => value === "dark" || value === "light";
-const isNav = (value: unknown): value is NavItem => value === "行情" || (value === "美股" && !isBitgetSite()) || value === "历史" || value === "账户" || value === "信号" || value === "引擎" || value === "记事";
+const isNav = (value: unknown): value is NavItem => value === "行情" || (value === "美股" && !isBitgetSite()) || value === "历史" || value === "账户" || value === "信号" || value === "记事";
 const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
 
 function TerminalApp() {
@@ -153,7 +144,7 @@ function TerminalApp() {
   const [showAssistant, setShowAssistant] = useState(false);
   const [accountFocus, setAccountFocus] = useState<{ kind: "stop-loss" | "strategy"; at: number } | null>(null);
   const [stopPriceRequest, setStopPriceRequest] = useState<{ value: string; at: number } | null>(null);
-  const pendingTickersRef = useRef(new Map<string, { price: number; change: number }>());
+  const pendingTickersRef = useRef(new Map<string, Extract<StreamEvent, { type: "ticker" }>>());
   const tickerSymbolsRef = useRef<readonly string[]>([]);
   const selectedSymbolRef = useRef(selectedSymbol);
   const tickerSymbolsKey = useMemo(() => marketCatalog.all.map((row) => row.symbol).join(","), [marketCatalog.all]);
@@ -278,8 +269,6 @@ function TerminalApp() {
     <span className="kline-price">{priceText}</span>
     <span className="kline-change"><small>24h</small><span className={changeTone}>{changeText}</span></span>
   </>;
-  const selectedPointChange = selectedPrice !== undefined && selectedPercent !== undefined && selectedPercent > -100
-    ? selectedPrice * selectedPercent / (100 + selectedPercent) : undefined;
   const panelVisible = !!selectedSymbol && (showInsightPanel || showAssistant);
   useEffect(() => { if (!selectedSymbol) setShowAssistant(false); }, [selectedSymbol]);
   const connectionLabel = { connecting: "连接中", live: "实时连接", disconnected: "连接中断" }[connection];
@@ -355,7 +344,7 @@ function TerminalApp() {
       if (event.type === "ticker") {
         setConnection("live");
         setTickerOk(true);
-        pendingTickersRef.current.set(event.symbol, { price: event.price, change: event.changePercent });
+        pendingTickersRef.current.set(event.symbol, event);
       }
     } });
     // 后端单条 !ticker@arr 已采集全合约，此处订阅不新增币安负载；UI 500ms 聚合避免逐消息渲染。
@@ -367,7 +356,10 @@ function TerminalApp() {
       setMarketCatalog((current) => {
         const update = (rows: MarketRow[]) => rows.map((row) => {
           const tick = batch.get(row.symbol);
-          return tick ? { ...row, lastPrice: tick.price, priceChangePercent: tick.change } : row;
+          if (!tick || (tick.eventTime ?? 0) < (row.eventTime ?? 0)) return row;
+          return { ...row, lastPrice: tick.price, priceChangePercent: tick.changePercent, eventTime: tick.eventTime,
+            highPrice: tick.highPrice ?? row.highPrice, lowPrice: tick.lowPrice ?? row.lowPrice,
+            quoteVolume: tick.quoteVolume ?? row.quoteVolume };
         });
         return { top20: update(current.top20), all: update(current.all) };
       });
@@ -393,7 +385,7 @@ function TerminalApp() {
       <header className="topbar">
         <div className="brand-lockup"><img className="brand-logo" src={`${import.meta.env.BASE_URL}favicon.png`} alt={isBitgetSite() ? "Bitget" : "ORBITAL"} /><div><div className="brand-name">ORBITAL</div><div className="brand-sub">MARKET INTELLIGENCE</div></div></div>
         <nav className="main-nav" aria-label="主导航">
-          {(["行情", ...(isBitgetSite() ? [] : ["美股"]), "信号", "引擎", "历史", "账户", "记事"] as NavItem[]).map((item) => <button key={item} className={`nav-item ${activeNav === item ? "active" : ""}`} onClick={() => setActiveNav(item)}>{item === "行情" ? "数字" : item}{item === "信号" && (activeNav !== "信号" || signalView === "types") && <span className="nav-badge">LIVE</span>}</button>)}
+          {(["行情", ...(isBitgetSite() ? [] : ["美股"]), "信号", "历史", "账户", "记事"] as NavItem[]).map((item) => <button key={item} className={`nav-item ${activeNav === item ? "active" : ""}`} onClick={() => setActiveNav(item)}>{item === "行情" ? "数字" : item}{item === "信号" && (activeNav !== "信号" || signalView === "types") && <span className="nav-badge">LIVE</span>}</button>)}
         </nav>
         <div className="top-actions">
           <div className={`connection-status is-${latencyInfo.tone}`} role="button" tabIndex={0} title="点击查看连接分层诊断" onClick={() => setDiagOpen((open) => !open)} onKeyDown={(event) => { if (event.key === "Enter") setDiagOpen((open) => !open); }}><span className={`status-light ${connection === "live" ? "is-live" : ""}`} /> {connectionLabel}<span className="conn-latency">{latencyInfo.text}</span></div>
@@ -495,46 +487,15 @@ function TerminalApp() {
             markers={chartSignals.markers} focusTime={signalTime} focusKey={chartSignal?.key} tradeToggle={tradeToggle} tradeDrawer={tradeDrawer} planLines={planLines} chartOverlay={<AnalysisChartOverlay symbol={selectedSymbol} defaultInterval={chartPreference.interval} storageScope={user?.id} priceMap={priceMap} onPlanLinesChange={setPlanLines} />} insightToggle={!showAssistant && <button className="insight-toggle" type="button" aria-label={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} title={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} aria-pressed={showInsightPanel} onClick={() => setShowInsightPanel((show) => !show)}>{showInsightPanel ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}</button>} theme={theme} onStopPrice={handleStopPrice} onEditManualTakeProfit={handleEditManualTakeProfit} markPrice={priceMap[selectedSymbol]} /></ErrorBoundary></div>
           {selectedSymbol && showAssistant && <ErrorBoundary label="合约分析助手"><ContractAnalysisAssistant key={selectedSymbol} symbol={selectedSymbol} baseAsset={selected?.baseAsset ?? selectedSymbol.replace(/USDT$/, "")} structuresContainer={structuresContainer} returnFocusTo={assistantOpener.current} onClose={() => setShowAssistant(false)} /></ErrorBoundary>}
         </main>
-        {panelVisible && <aside className="insight-panel" ref={setStructuresContainer} aria-label={showAssistant ? undefined : "盘面面板"} aria-labelledby={showAssistant ? "assistant-structures-title" : undefined}>
+        {panelVisible && <aside className="insight-panel digital-insight" ref={setStructuresContainer} aria-label={showAssistant ? undefined : "盘面面板"} aria-labelledby={showAssistant ? "assistant-structures-title" : undefined}>
           <div hidden={showAssistant}>
-          <div className="price-card" aria-label="当前价格与涨跌">
-            <div className="price-card-heading">
-              <div className="price-card-coin">{selected?.baseAsset ?? selectedSymbol.replace(/USDT$/, "")}</div>
+            <ContractQuote symbol={selectedSymbol} ticker={selected} />
+            <div className="trade-controls">
+              <div className="insight-card trade-card"><ErrorBoundary label="下单面板"><TradePanel symbol={selectedSymbol} price={selectedPrice} visible={activeNav === "行情"} stopPriceRequest={stopPriceRequest} onOpenSuccess={handleOpenSuccess} onViewPosition={handleViewPosition} onLimitSubmitted={refreshChartTrading} onNavigate={handleTradeNavigate} /></ErrorBoundary></div>
+              <button className="assistant-entry panel-more" type="button" onClick={openAssistant} aria-expanded={showAssistant} aria-controls="contract-analysis-assistant">
+                合约分析助手 <ArrowUpRight size={16} aria-hidden="true" />
+              </button>
             </div>
-            <div className="price-card-top">
-              <div className="price-card-quote">
-                <strong className="price-card-number" aria-label="当前价格">{priceText}</strong>
-              </div>
-              <div className={`price-card-change ${changeTone}`}>
-                <span>{formatPointChange(selectedPointChange)}</span>
-                <span>{changeText}</span>
-              </div>
-            </div>
-          </div>
-          <div className="insight-card trade-card"><ErrorBoundary label="下单面板"><TradePanel symbol={selectedSymbol} price={selectedPrice} visible={activeNav === "行情"} stopPriceRequest={stopPriceRequest} onOpenSuccess={handleOpenSuccess} onViewPosition={handleViewPosition} onLimitSubmitted={refreshChartTrading} onNavigate={handleTradeNavigate} /></ErrorBoundary></div>
-          <div className="insight-card pulse-card">
-          <div className="sentiment-card">
-            <div className="sentiment-top"><span>短线情绪</span><span className="sentiment-status">偏多</span></div>
-            <div className="sentiment-meter"><div className="meter-fill" /><div className="meter-notch" /></div>
-            <div className="meter-labels"><span>恐惧</span><strong>68 / 100</strong><span>贪婪</span></div>
-          </div>
-          <div className="insight-block">
-            <div className="insight-label"><Zap size={14} /> 动能状态</div>
-            <div className="insight-value">上涨动能 <span>强</span></div>
-            <div className="mini-bars">
-              {[24, 40, 38, 58, 46, 65, 72, 61, 84, 76, 91, 87].map((height, i) => <i key={i} style={{ height: `${height}%` }} className={i > 7 ? "hot" : ""} />)}
-            </div>
-          </div>
-          <div className="insight-block">
-            <div className="insight-label"><Activity size={14} /> 关键位置</div>
-            <div className="key-level"><span>阻力</span><strong>{formatPrice(selectedPrice === undefined ? undefined : selectedPrice * 1.021)}</strong><span className="negative">+2.1%</span></div>
-            <div className="key-level"><span>现价</span><strong className="gold-text">{formatPrice(selectedPrice)}</strong><span className="positive">—</span></div>
-            <div className="key-level"><span>支撑</span><strong>{formatPrice(selectedPrice === undefined ? undefined : selectedPrice * .976)}</strong><span className="positive">−2.4%</span></div>
-          </div>
-          </div>
-          <button className="assistant-entry panel-more" type="button" onClick={openAssistant} aria-expanded={showAssistant} aria-controls="contract-analysis-assistant">
-            合约分析助手 <ArrowUpRight size={16} aria-hidden="true" />
-          </button>
           </div>
         </aside>}
       </div>
@@ -543,7 +504,6 @@ function TerminalApp() {
       {activeNav === "账户" && <div className="pg-scroll"><ErrorBoundary label="账户设置"><AccountPage focus={accountFocus} /></ErrorBoundary></div>}
       {activeNav === "记事" && <div className="pg-scroll"><ErrorBoundary label="记事"><NotesPage storageScope={user?.id} /></ErrorBoundary></div>}
       {activeNav === "信号" && <ErrorBoundary label="信号"><SignalPage initialType={signalKind} theme={theme} view={signalView} onViewChange={setSignalView} onOpenSymbol={(symbol, interval) => { setSelectedSymbol(symbol); setChartPreference((previous) => ({ ...previous, interval })); setActiveNav("行情"); }} /></ErrorBoundary>}
-      {activeNav === "引擎" && <section className="empty-state"><div className="empty-orbit"><Cpu size={34} /></div><h1>引擎模块即将上线</h1><p>信号引擎将在这里管理扫描规则与自定义配置。切换回行情查看实时盘面。</p><button onClick={() => setActiveNav("行情")}><LayoutDashboard size={15} /> 返回行情</button></section>}
       {watchlistDialogOpen && <MarketWatchlistDialog markets={markets.all} symbols={watchlist.symbols} loading={watchlist.loading || marketStatus === "loading"} saving={watchlist.saving} error={watchlist.error} onToggle={(symbol) => { void watchlist.toggle(symbol); }} onSelect={(symbol) => { setSelectedSymbol(symbol); setWatchlistDialogOpen(false); }} onRetry={watchlist.retry} onReload={reloadWatchlist} onClose={() => setWatchlistDialogOpen(false)} />}
       <footer className="statusbar"><span><Wifi size={13} /> {isBitgetSite() ? "Bitget API" : "币安 API"} <strong>{catalogStatus === "ready" ? "已同步" : catalogStatus === "loading" ? "同步中" : "同步失败"}</strong></span><span><Activity size={13} /> WebSocket <strong className={connection === "live" ? "positive" : ""}>{connectionLabel}</strong></span><span className="statusbar-right">ORBITAL TERMINAL <b>v0.1.0</b></span></footer>
     </div>

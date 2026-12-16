@@ -35,12 +35,4 @@ button.watchlist-result-symbol:hover strong { color: var(--green); }
 .market-favorites-dialog .watchlist-result-symbol strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .market-favorites-dialog .watchlist-result-symbol > span { flex: none; white-space: nowrap; }
 .market-favorites-dialog footer { padding-block: 9px; }
-.price-card { padding: 10px 14px 12px; }
-.price-card-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.price-card-heading .price-card-coin { min-width: 0; overflow-wrap: anywhere; }
-.price-card-top { align-items: center; margin-top: 3px; }
-.price-card-change { align-items: flex-end; gap: 3px; }
-.price-card-quote { min-width: 0; text-align: left; }
-.price-card-quote .price-card-number { margin-top: 0; font-size: clamp(18px, 1.8vw, 26px); }
-.price-card .watchlist-error { margin-top: 10px; }
-@media (max-width: 700px) { .market-watchlist-dialog { max-height: calc(100dvh - 32px); }.price-card-quote .price-card-number { font-size: 24px; } }
+@media (max-width: 700px) { .market-watchlist-dialog { max-height: calc(100dvh - 32px); } }

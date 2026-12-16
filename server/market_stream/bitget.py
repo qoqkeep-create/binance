@@ -187,6 +187,7 @@ def filters(item):
 
 def ticker(row):
     return {"symbol": row.get("symbol") or row["instId"], "lastPrice": row["lastPr"],
+            "highPrice": row.get("high24h"), "lowPrice": row.get("low24h"),
             "price": row["lastPr"], "markPrice": row.get("markPrice"), "quoteVolume": row["quoteVolume"],
             "bidPrice": row.get("bidPr"), "askPrice": row.get("askPr"), "bidQty": row.get("bidSz"),
             "askQty": row.get("askSz"), "priceChangePercent": str(Decimal(row["change24h"]) * 100),

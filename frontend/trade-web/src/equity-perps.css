@@ -12,18 +12,8 @@
 .equity-workspace :is(.market-rail,.equity-insight) button:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
 .equity-empty { grid-column: 1 / -1; text-align: center; align-self: center; padding: 25px 0; color: var(--muted); font-size: 12px; }
 .equity-error { position: absolute; inset: 12px 0 auto; margin: auto; width: fit-content; display: flex; gap: 8px; align-items: center; padding: 8px 14px; border-radius: 6px; border: 1px solid var(--red); color: var(--red); background: var(--panel); z-index: 6; }
-.equity-stats header span { padding: 2px 6px; border-radius: 4px; background: var(--panel-hover); color: var(--muted); font-size: 10px; }
 .equity-workspace .equity-insight { padding: 0; min-height: 0; display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--line); overflow: auto; }
-.equity-stats { padding: 15px 14px; border-bottom: 1px solid var(--line); }
 .equity-insight header { justify-content: space-between; }
-.equity-stats h2 { font-size: 16px; }
-.equity-price { display: flex; align-items: baseline; gap: 9px; margin: 5px 0 14px; font-size: 13px; }
-.equity-price strong { font-size: 26px; letter-spacing: -.5px; font-weight: 600; }
-.equity-label { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; }
-.equity-label b { color: var(--text); font-size: 12px; font-weight: 500; }
-.equity-range { position: relative; height: 4px; margin: 7px 0 6px; border-radius: 3px; background: linear-gradient(90deg, var(--red), var(--line-bright) 50%, var(--green)); }
-.equity-range i { position: absolute; top: 50%; transform: translate(-50%, -50%); height: 11px; width: 6px; border: 1px solid var(--panel); border-radius: 3px; background: var(--text); }
-.equity-turnover { margin-top: 12px; }
 .equity-signal-scope { display: flex; justify-content: space-between; align-items: center; padding: 0 14px 12px; color: var(--muted); font-size: 11px; }
 .equity-signal-scope b { color: var(--text); font-size: 12px; }
 .equity-insight .equity-preview { margin: 12px; padding: 14px 12px; }

@@ -310,6 +310,7 @@ async function run(browser) {
   const equityRequests = [];
   let version = 1, settings = { selectedSymbol: symbols[0], theme: process.env.THEME || "dark" };
   if (process.env.EQUITIES) settings.activeNav = "美股";
+  else settings.activeNav = "引擎"; // Retired navigation preference falls back to the digital market.
   page.on("pageerror", error => errors.push(error.message));
   await page.addInitScript(user => {
     localStorage.setItem("trade-web.saved-account.1", JSON.stringify(user));
@@ -377,7 +378,10 @@ async function run(browser) {
     }
     if (path === "/api/market/symbols") return reply({ symbols });
     if (path === "/api/market/watchlist/defaults") return reply({ symbols, availableSymbols: symbols });
-    if (path === "/api/market/tickers") return reply({ tickers: symbols.map(symbol => ({ symbol, lastPrice: 100 })) });
+    if (path === "/api/market/tickers") return reply({ tickers: [
+      { symbol: "BTCUSDT", lastPrice: 100, lowPrice: 90, highPrice: 110, quoteVolume24h: 2150000, priceChangePercent24h: 1.25 },
+      { symbol: "ETHUSDT", lastPrice: 100, quoteVolume24h: 1200, priceChangePercent24h: 0 },
+    ] });
     if (path === "/v1/position/list") return reply(positions);
     if (path === "/v1/strategy/list") return reply([{ id: "active", is_active: true, name: "模拟策略", levels: [] }]);
     if (path === "/api/commands" && req.method() === "POST") {
@@ -473,6 +477,8 @@ async function run(browser) {
           highPrice: 202, lowPrice: 180, quoteVolume24h: 182500000 }] } }) });
     });
     await page.locator(".kline-price").filter({ hasText: "186.72" }).waitFor();
+    assert.equal(await page.locator(".contract-quote .contract-price strong").innerText(), "186.72");
+    assert.equal(await page.locator(".contract-quote .contract-turnover b").innerText(), "182.5M USDT");
     const history = equityRequests.filter(r => r.path === "/api/equity-perps/klines");
     assert.deepEqual(history.map(r => r.interval).sort(), ["15m", "1d", "1h", "3m", "4h", "5m"]);
     if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/equities.png" });
@@ -606,6 +612,35 @@ async function run(browser) {
     assert.deepEqual(commands, []);
     return;
   }
+  const card = page.locator(".digital-insight .contract-quote");
+  assert.equal(await page.locator(".nav-item.active").innerText(), "数字");
+  assert.equal(await page.locator(".nav-item").filter({ hasText: "引擎" }).count(), 0);
+  assert.equal(await page.locator(".digital-insight .pulse-card, .digital-insight .sentiment-card").count(), 0);
+  assert.equal(await card.locator("h2").innerText(), "BTC / USDT");
+  assert.equal(await card.locator(".positive").innerText(), "+1.25%");
+  assert.deepEqual(await card.locator(".contract-stat b").allTextContents(), ["90.000", "110.00", "2.15M USDT"]);
+  assert.equal(await card.locator(".contract-range i").evaluate(el => el.style.left), "50%");
+  await page.waitForFunction(() => window.testSockets.some(s => s.subscription?.channel === "market.ticker.batch"));
+  await page.evaluate(() => {
+    const s = window.testSockets.find(s => s.subscription?.channel === "market.ticker.batch");
+    s.onmessage({ data: JSON.stringify({ type: "event", channel: "market.ticker.batch", data: {
+      eventTime: Date.now(), items: [{ symbol: "BTCUSDT", lastPrice: 100, priceChangePercent24h: -2.34,
+        highPrice: 130, lowPrice: 90, quoteVolume24h: 5150000 }] } }) });
+  });
+  await card.locator(".negative").filter({ hasText: "-2.34%" }).waitFor({timeout: 3500});
+  assert.deepEqual(await card.locator(".contract-stat b").allTextContents(), ["90.000", "130.00", "5.15M USDT"]);
+  assert.equal(await card.locator(".contract-range i").evaluate(el => el.style.left), "25%");
+  assert.ok(await page.locator(".digital-insight .panel-more").evaluate(el =>
+    el.getBoundingClientRect().bottom <= el.closest(".insight-panel").getBoundingClientRect().bottom),
+    "assistant entry fits below the order controls at desktop height");
+  if (process.env.SHOTS) await page.screenshot({path: process.env.SHOTS + "/digital-quote.png"});
+  await page.getByRole("button", { name: "合约分析助手", exact: true }).click();
+  await page.locator(".assistant-structures").waitFor({timeout: 4000});
+  assert.ok(await card.isHidden());
+  await page.getByRole("button", { name: "关闭合约分析助手" }).click();
+  await page.locator(".digital-insight .trade-card").waitFor();
+  assert.ok(await card.isVisible());
+  console.log("Digital quote snapshot, ticker update, retired nav fallback, assistant and trade controls passed");
   const rect = await panel.boundingBox();
   const legend = page.getByRole("group", { name: "主图信号" });
   const checkLayout = async () => {
@@ -940,6 +975,9 @@ async function run(browser) {
   console.log("Switching timeframes filters the main chart without losing recent rows");
   await page.locator(".market-row").filter({ hasText: "ETH" }).first().click();
   await page.locator(".market-row.selected").filter({ hasText: "ETH" }).waitFor();
+  assert.equal(await card.locator("h2").innerText(), "ETH / USDT");
+  assert.equal(await card.locator(".contract-range i").count(), 0);
+  assert.deepEqual(await card.locator(".contract-stat b").allTextContents(), ["—", "—", "1.2K USDT"]);
   assert.equal(await toggle.getAttribute("aria-expanded"), "false");
   await toggle.press("Enter");
   await panel.locator(".macd-overview").waitFor();

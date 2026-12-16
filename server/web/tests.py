@@ -262,9 +262,16 @@ class WebSettingsTests(TestCase):
         invalid = self.client.patch("/api/web/settings", {"patch": {"role": "admin"}, "baseVersion": 0}, format="json")
         self.assertEqual(invalid.status_code, 400)
 
+    def test_retired_engine_returns_to_market_without_blocking_settings(self):
+        from web.validation import merge_settings
+
+        self.assertEqual(merge_settings({"activeNav": "引擎"}, {"theme": "dark"}),
+                         {"activeNav": "行情", "theme": "dark"})
+        self.assertEqual(merge_settings({}, {"activeNav": "引擎"}), {"activeNav": "行情"})
+
     def test_all_web_navigation_pages_persist_and_allow_later_settings_updates(self):
         version = 0
-        for page in ("行情", "信号", "引擎", "历史", "账户", "记事"):
+        for page in ("行情", "美股", "信号", "历史", "账户", "记事"):
             with self.subTest(page=page):
                 saved = self.client.patch("/api/web/settings", {
                     "patch": {"activeNav": page}, "baseVersion": version,

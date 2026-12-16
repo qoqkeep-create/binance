@@ -78,8 +78,14 @@ if (!panel.includes("确认继续？") || !panel.includes("pg-confirm-backdrop")
 if (!api.includes("idempotencyKey?: string") || !api.includes('"/strategy/list"')) {
   throw new Error("tradeApi must support stable idempotency keys and the strategy list");
 }
-if (app.includes("pulse-mode-toggle") || app.includes('useState<"trade" | "pulse">') || !app.includes("<TradePanel symbol={selectedSymbol}") || !app.includes('visible={activeNav === "行情"}') || app.indexOf('className="price-card"') > app.indexOf("insight-card trade-card") || app.indexOf("insight-card trade-card") > app.indexOf("insight-card pulse-card") || !styles.includes(".insight-card { margin: 0 0 18px;") || !styles.includes(".price-card { margin: 0 0 22px;") || !styles.includes("grid-template-columns: var(--market-rail-width) minmax(450px, 1fr) 280px")) {
-  throw new Error("Insight panel must be one stacked page: standalone price card, then trade card, then pulse card, with a wider column and no mode toggle");
+const priceCard = app.indexOf("<ContractQuote ");
+const tradeCard = app.indexOf("insight-card trade-card");
+const assistant = app.indexOf("assistant-entry panel-more");
+if (app.includes("pulse-card") || app.includes("短线情绪") || app.includes("动能状态") || app.includes("关键位置")
+    || !app.includes("<TradePanel symbol={selectedSymbol}") || !app.includes('visible={activeNav === "行情"}')
+    || !(priceCard >= 0 && priceCard < tradeCard && tradeCard < assistant)
+    || !styles.includes("grid-template-columns: var(--market-rail-width) minmax(450px, 1fr) 280px")) {
+  throw new Error("Right rail must contain the shared quote, trade panel and assistant entry in order");
 }
 
 for (const marker of ["makerPending", "maker-status", 'maker-fallback', 'cancel_only: true', "等待成交中", "只做 Maker", "runMakerAction(\"cancel\")", "runMakerAction(\"chase\")", 'state === "PENDING_MAKER"', "makerPending && (() => {", "市价", "开仓价"]) {
