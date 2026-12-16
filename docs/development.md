@@ -6,7 +6,7 @@
 
 在 `frontend/trade-web` 执行 `npm run build`、`npm test`、`node tests/staticAssets.test.mjs` 和 `SIGNAL_ALERTS=1 TOUCH_ALERTS=1 node tests/overview.browser.cjs`。另设 `EQUITIES=1` 覆盖美股，`THEME=light` 覆盖浅色。3m 连续出现 EMA55、EMA55、双线时，应只在第一根记录 55 和第三根记录 144，列表和弹卡对应，刷新后不重报。常规主图及提醒测试覆盖悬浮、跳转、去重、补发和其他三个规则。
 
-隔离数据库运行 `signal_engine`、`mobile.test_signal_notifications` 及 Web 等关联测试，阻断外部网络。覆盖第 10 和第 11 根、同根双线、方向隔离、重启、行情修正、预热、候选推送、APNs 和 Echobell 模拟投递。BTCUSDT 1h 的 2,026 根固定样本在版本 2 有 66 条，按新规则独立筛选后有 35 条。每 120 根恢复一次 Python 检查点后结果一致。Web 全序列及 6 个带预热的窗口与后台逐条比对时间、方向、均线、价格和版本。
+隔离数据库运行 `signal_engine`、`mobile.test_signal_notifications` 及 Web 等关联测试，阻断外部网络。覆盖第 10 和第 11 根、同根双线、方向隔离、重启、行情修正、预热、候选推送、APNs 和 Echobell 模拟投递。BTCUSDT 1h 的 2,026 根固定样本在版本 2 有 66 条，按新规则独立筛选后有 35 条。每 120 根恢复一次 Python 检查点后结果一致。Web 全序列及 6 个带预热的窗口与后台逐条比对时间、方向、均线、价格和版本。另用 BTCUSDT、ETHUSDT 的 3m 和 5m 本地样本回放 14,784 根，Web 与 Python 检测器的 299 条结果一致，其中 41 次在同向 10 根内先后触发不同均线。短周期只做离线比对，没有扩展后台监控周期。
 
 ## Web 个人文字轮播和提醒跳转（2026-12-16）
 
