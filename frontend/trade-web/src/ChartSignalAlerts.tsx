@@ -1,7 +1,8 @@
 import { createContext, useContext, useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { useAccount } from "./AccountProvider";
 import { useMarketData } from "./MarketData";
 import { BellRing, ChevronDown, Volume2, VolumeX, X } from "lucide-react";
-import { signalCandleKey } from "./lib/chartSignals";
+import { mergeSignalRows, signalCandleKey } from "./lib/chartSignals";
 import { priceScaleFormatter } from "./lib/priceFormat";
 import type { SignalRow } from "./lib/signals";
 import { useSignalChime } from "./useSignalChime";
@@ -11,7 +12,23 @@ const time = new Intl.DateTimeFormat("zh-CN", {
   timeZone: "Asia/Shanghai", hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit",
 });
 const EMPTY: SignalRow[] = [];
-const MAX_AGE = 5 * 60_000;
+const MAX_AGE = 30 * 60_000;
+
+// Persist one trigger timestamp per Web account and market. Never persist the cards themselves.
+const sessionRead = new Map<string, number>();
+function readThrough(key: string) {
+  const now = Date.now();
+  const valid = (value: number) => Number.isSafeInteger(value) && value > 0 && value <= now ? value : 0;
+  const fallback = valid(sessionRead.get(key) ?? 0);
+  try { return Math.max(fallback, valid(Number(localStorage.getItem(key)))); }
+  catch { return fallback; }
+}
+
+function markRead(key: string, time: number) {
+  if (time <= readThrough(key)) return;
+  sessionRead.set(key, time);
+  try { localStorage.setItem(key, String(time)); } catch { /* Memory only when storage is disabled. */ }
+}
 
 // Separate market inboxes live with this signed-in terminal, across chart and page switches.
 type Inboxes = Record<string, SignalRow[]>;
@@ -32,19 +49,24 @@ type Props = {
 
 export default function ChartSignalAlerts({ source, detected, onOpen, monitored = EMPTY, excluded }: Props) {
   const { ring, blocked } = useSignalChime();
-  const [started] = useState(Date.now);
-  const local = useRef({ source, since: started });
-  const seen = useRef(new Map<string, number>());
+  const { user } = useAccount();
   const { chartKey } = useMarketData();
+  const readKey = `trade-web.chartAlerts.readThrough.${user!.id}.${chartKey}`;
+  // The current chart and the monitored intervals arrive independently. Both must see the
+  // same entry boundary, even when a newer local hit precedes the first network response.
+  const [entryRead] = useState(() => readThrough(readKey));
+  const local = useRef({ source, since: 0 });
+  const seen = useRef(new Map<string, number>());
   const [inboxes, setInboxes] = useContext(AlertContext)!;
   const alerts = inboxes[chartKey] ?? EMPTY;
   const [expanded, setExpanded] = useState(false);
   const stack = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    if (document.hidden) return;
     const now = Date.now();
-    // Switching symbols/periods and loading history must not replay past candles.
+    // An explicit chart change is not another foreground entry.
     if (local.current.source !== source) local.current = { source, since: now };
-    const cutoff = Math.max(started, now - MAX_AGE);
+    const cutoff = Math.max(entryRead + 1, now - MAX_AGE);
     for (const [key, stamp] of seen.current) if (stamp < cutoff) seen.current.delete(key);
     const fresh: SignalRow[] = [];
     function collect(rows: SignalRow[], since: number) {
@@ -59,13 +81,18 @@ export default function ChartSignalAlerts({ source, detected, onOpen, monitored 
     collect(detected, Math.max(cutoff, local.current.since));
     collect(monitored, cutoff);
     if (!fresh.length) return;
-    fresh.sort((a, b) => b.trigger_time - a.trigger_time);
-    setInboxes(previous => ({ ...previous, [chartKey]: [...fresh, ...(previous[chartKey] ?? EMPTY)] }));
+    setInboxes(previous => ({ ...previous, [chartKey]: mergeSignalRows(fresh, previous[chartKey] ?? EMPTY) }));
     if (stack.current) stack.current.scrollTop = 0;
     void ring();
-  }, [source, detected, monitored, excluded, started, ring, chartKey, setInboxes]);
+  }, [source, detected, monitored, excluded, entryRead, ring, chartKey, setInboxes]);
 
   const visible = alerts.filter(row => !excluded?.includes(row.symbol));
+  // Only a foreground render can acknowledge delivery. Never advance on an empty poll.
+  const newest = visible[0]?.trigger_time;
+  useEffect(() => {
+    if (!document.hidden && newest !== undefined) markRead(readKey, newest);
+  }, [readKey, newest]);
+
   const count = visible.length;
   const showList = expanded && count > 1;
   function dismiss(key: string) {

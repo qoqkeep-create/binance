@@ -1,4 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+
+function subscribeVisibility(changed: () => void) {
+  document.addEventListener("visibilitychange", changed);
+  return () => document.removeEventListener("visibilitychange", changed);
+}
+
+const pageVisible = () => document.visibilityState === "visible";
+
+export function useSignalPageVisible() {
+  return useSyncExternalStore(subscribeVisibility, pageVisible);
+}
 
 export function useSignalClock(active = true) {
   const [now, setNow] = useState(Date.now);

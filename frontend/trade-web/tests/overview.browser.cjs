@@ -276,7 +276,7 @@ async function checkCurrentColumn(panel, interval) {
     assert(style[3] === 6 && style[4] !== "rgba(0, 0, 0, 0)");
     const box = await fill.boundingBox();
     assert(group.every(cell => Math.abs(cell.x + cell.width / 2 - box.x - box.width / 2) <= 1 &&
-      Math.abs(cell.width - box.width - 2 * inset) < 1), "current period centered on " + interval);
+      Math.abs(cell.width - box.width - 2 * inset) < 1), "current period centered on " + interval + JSON.stringify({cell: group[0], box, inset}));
     assert.equal(box.y, group[0].top);
     assert.equal(box.y + box.height, group.at(-1).bottom);
     assert(index === 0 ? box.y + box.height < heading.y : box.y > heading.y + heading.height,
@@ -816,7 +816,11 @@ async function run(browser) {
     await checkCurrentColumn(panel, interval);
     const table = await panel.boundingBox();
     const alignedRight = box => Math.abs(pane.x + pane.width - box.x - box.width - 10) < 3;
-    assert(alignedRight(table) && Math.abs(table.y - pane.y - 8) < 2 &&
+    const stacked = await panel.evaluate(el => {
+      const stage = el.closest(".kline-stage");
+      return stage.clientWidth <= 884 && !!stage.querySelector(".chart-alert-stack");
+    });
+    assert(alignedRight(table) && Math.abs(table.y - pane.y - (stacked ? 111 : 8)) < 2 &&
       [quote, a, b].every(box => box.x + box.width <= table.x), "indicator table at the top right at " + width);
     const zones = await page.locator(".price-zones").boundingBox();
     assert(zones.x + zones.width <= table.x && zones.y >= b.y + b.height, "zones fit below signals at " + width);
@@ -1250,8 +1254,19 @@ async function run(browser) {
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
   await checkCurrentColumn(panel, "1d");
   assert(await panel.evaluate(el => el.scrollWidth <= el.clientWidth), "daily indicators fit a narrow chart");
-  assert(await panel.locator(".macd-values td").evaluateAll(cells => cells.every(cell =>
-    cell.offsetHeight === 18 && cell.scrollWidth <= cell.clientWidth)), "histograms stay on one line");
+  const histogramFits = height => panel.locator(".macd-values td").evaluateAll((cells, expected) =>
+    cells.every(cell => cell.offsetHeight === expected && cell.scrollWidth <= cell.clientWidth), height);
+  const pendingAlerts = page.locator(".chart-alert-stack");
+  if (await pendingAlerts.count()) {
+    assert(await histogramFits(15), "compact histograms stay on one line under catch-up alerts");
+    const clear = pendingAlerts.locator(".chart-alert-clear");
+    if (await clear.count()) await clear.click();
+    else await pendingAlerts.getByRole("button", { name: /关闭/ }).click();
+    await pendingAlerts.waitFor({ state: "hidden" });
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await checkCurrentColumn(panel, "1d");
+  }
+  assert(await histogramFits(18), "histograms stay on one line");
   if (process.env.SHOTS) await panel.screenshot({ path: process.env.SHOTS + "/column-narrow.png" });
   await page.setViewportSize({ width: 1920, height: 850 });
   console.log("All six chart intervals and their next higher periods show three zones per side with separate opacity and counts");

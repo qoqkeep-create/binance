@@ -4,7 +4,8 @@ const quarter = 900_000;
 
 exports.setup = async function setup(page, settings, equity) {
   const boundary = Math.floor(Date.now() / quarter) * quarter + (equity ? 300_000 : quarter);
-  let now = boundary - 10_000;
+  const catchUp = !!process.env.ALERT_CATCH_UP;
+  let now = boundary - (catchUp ? 1 : 10_000);
   const symbol = equity ? "TSLAUSDT" : "BTCUSDT";
   const width = equity ? 300_000 : quarter;
   const feed = [];
@@ -53,7 +54,16 @@ exports.setup = async function setup(page, settings, equity) {
       ohlc: { open: 195, close: 210, high: 211, low: 194 },
     };
   }
-  feed.push(hit("ETHUSDT", boundary - quarter));
+  feed.push(hit("ETHUSDT", boundary - 3 * quarter));
+  if (catchUp) {
+    feed.push(hit("ETHUSDT", boundary - 2 * quarter), hit("ETHUSDT", boundary - quarter),
+      hit("BTCUSDT", boundary - quarter), hit("OTHERUSDT", boundary), hit("ETHUSDT", boundary + quarter));
+    await page.addInitScript(() => {
+      localStorage.setItem("trade-web.chartAlerts.readThrough.2.chart", String(Date.now()));
+      Object.defineProperty(document, "hidden", { get: () => !!window.testHidden });
+      Object.defineProperty(document, "visibilityState", { get: () => window.testHidden ? "hidden" : "visible" });
+    });
+  }
   return {
     get now() { return now; },
     items(interval) {
@@ -79,7 +89,94 @@ exports.setup = async function setup(page, settings, equity) {
         (equity ? "equity" : "market") + ".kline");
       if (!process.env.NO_GESTURE) await page.locator(".brand-lockup").click();
       await page.waitForTimeout(500);
-      assert.equal(await cards.count(), 0, "no alert on startup");
+      if (catchUp) {
+        const key = "trade-web.chartAlerts.readThrough.1." + (equity ? "equityChart" : "chart");
+        const read = () => page.evaluate(key => Number(localStorage.getItem(key)), key);
+        const hide = hidden => page.evaluate(hidden => {
+          window.testHidden = hidden;
+          document.dispatchEvent(new Event("visibilitychange"));
+        }, hidden);
+        if (equity) {
+          await hide(true);
+          await closeBar(boundary);
+          await closeBar(boundary + width);
+          await page.waitForTimeout(500);
+          assert.equal(await read(), 0);
+          assert.equal(await page.evaluate(() => window.peaks.length), 0);
+          await hide(false);
+          await total.filter({ hasText: "3 次通知" }).waitFor();
+          await total.click();
+          const hits = await cards.allInnerTexts();
+          assert(hits.every(text => text.includes(symbol)) && hits.some(text => text.includes("3m"))
+            && hits.some(text => text.includes("5m")), "equity catch-up covers multiple intervals");
+          assert.equal(await read(), boundary + width - 1);
+          assert.equal(await page.evaluate(() => localStorage.getItem("trade-web.chartAlerts.readThrough.1.chart")), null);
+          await clear.click();
+          await hide(true);
+          await page.waitForTimeout(100);
+          await hide(false);
+          await page.waitForTimeout(500);
+          assert.equal(await cards.count(), 0, "equity read signals do not repeat");
+          console.log("Equity background, multi-period catch-up and independent read time passed");
+          return;
+        }
+        await total.filter({ hasText: "3 次通知" }).waitFor();
+        await total.click();
+        assert.deepEqual(await cards.locator("time").evaluateAll(nodes => nodes.map(n => Date.parse(n.dateTime))),
+          [boundary - quarter - 1, boundary - quarter - 1, boundary - 2 * quarter - 1],
+          "include the exact half-hour boundary and simultaneous signals, exclude stale, future and unmonitored hits");
+        assert.equal(await read(), boundary - quarter - 1, "visible delivery acknowledges the latest trigger before dismissal");
+        await page.reload();
+        await stage.locator(".kline-symbol").waitFor();
+        await page.waitForTimeout(600);
+        assert.equal(await cards.count(), 0, "refresh does not replay read signals");
+        await page.locator(".brand-lockup").click();
+        await hide(true);
+        await page.waitForTimeout(100);
+        feed.push(hit("ETHUSDT", boundary));
+        await closeBar(boundary);
+        await page.waitForTimeout(550);
+        assert.equal(await read(), boundary - quarter - 1, "background activity does not mark read");
+        assert.equal(await page.evaluate(() => window.peaks.length), 0);
+        await hide(false);
+        await total.filter({ hasText: "2 次通知" }).waitFor();
+        await total.click();
+        assert.deepEqual((await cards.locator("strong").allInnerTexts()).sort(), ["BTCUSDT", "ETHUSDT"]);
+        assert.equal(await read(), boundary - 1, "same-time chart and monitored hits both reach the user");
+        await clear.click();
+        const nav = page.getByRole("navigation", { name: "主导航" });
+        await nav.getByRole("button", { name: "美股", exact: true }).click();
+        await page.locator(".equity-workspace .kline-stage").waitFor();
+        now = boundary + quarter + 250;
+        await page.evaluate(stamp => { window.marketNow = stamp; }, now);
+        await page.waitForTimeout(450);
+        assert.equal(await read(), boundary - 1, "viewing equities does not update digital read time");
+        await nav.getByRole("button", { name: "数字", exact: true }).click();
+        await cards.first().filter({ hasText: "ETHUSDT" }).waitFor();
+        await verifySingle();
+        assert.equal(await read(), boundary + quarter - 1);
+        await hide(true);
+        await stack.waitFor({ state: "hidden" });
+        await hide(false);
+        await stack.waitFor();
+        await page.waitForTimeout(600);
+        await verifySingle();
+        assert.equal(await page.evaluate(() => window.peaks.length), 2, "returning restores an open card silently");
+        await cards.first().getByRole("button", { name: /关闭/ }).click();
+        await closeBar(boundary + 2 * quarter);
+        await cards.first().filter({ hasText: "BTCUSDT" }).waitFor();
+        await closeBar(boundary + 3 * quarter);
+        await total.filter({ hasText: "2 次通知" }).waitFor();
+        const latest = boundary + 3 * quarter - 1;
+        assert.equal(await read(), latest);
+        feed.push(hit("ETHUSDT", boundary + 2 * quarter), hit("BTCUSDT", boundary + 3 * quarter));
+        await total.filter({ hasText: "3 次通知" }).waitFor();
+        assert.equal(await read(), latest, "a late poll cannot move the read time backward");
+        assert.equal(await cards.first().locator("time").getAttribute("datetime"), new Date(latest).toISOString());
+        console.log("Thirty-minute catch-up, read time, simultaneous and delayed arrivals, tab visibility, market and account isolation passed");
+        return;
+      }
+      assert.equal(await cards.count(), 0, "no alert outside the catch-up window");
       assert(!equity ? polls > 0 : polls === 0, "market-scoped polling");
       async function closeBar(end, forEquity = equity) {
         now = end + 250;

@@ -5,7 +5,7 @@ import { SignalChartToggle, SignalLayerButton, type ChartSignalControls } from "
 import { mergeSignalRows, signalCandleKey } from "./lib/chartSignals";
 import SignalNotificationButtons, { type SignalNotificationActions } from "./SignalNotificationButtons";
 import SignalContractLabel from "./SignalContractLabel";
-import { useSignalClock } from "./useSignalClock";
+import { useSignalClock, useSignalPageVisible } from "./useSignalClock";
 import { useSignalConfigurations, useSignalSymbolGroups } from "./useSignalDetection";
 import { getSignalDetectionConfig, selectConfiguredSignalTargets } from "./lib/signalConfig";
 import { usePreference } from "./AccountProvider";
@@ -37,7 +37,7 @@ export default function SignalMarketRail({ notificationActions, active, selected
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
-  const [visible, setVisible] = useState(!document.hidden);
+  const visible = useSignalPageVisible();
   const clock = useSignalClock(active && visible);
   // The chart can confirm a candle between the rail's clock ticks.
   const now = useMemo(() => Math.max(clock, updatedAt ?? 0, Date.now()), [clock, updatedAt, chartRows]);
@@ -52,12 +52,6 @@ export default function SignalMarketRail({ notificationActions, active, selected
   }), [configs, markets, watchlistSymbols, symbolGroups]);
   const intervalKey = [...new Set(scopes.filter((scope) => scope.config.targetGroups.length > 0).flatMap((scope) => scope.periods))].join(",");
   const targetGroupsKey = scopes.map((scope) => `${scope.type}:${scope.config.targetGroups.join(",")}`).join("|");
-  useEffect(() => {
-    const changed = () => setVisible(!document.hidden);
-    document.addEventListener("visibilitychange", changed);
-    return () => document.removeEventListener("visibilitychange", changed);
-  }, []);
-
   useEffect(() => {
     if (!active || !visible) return;
     if (!intervalKey) {

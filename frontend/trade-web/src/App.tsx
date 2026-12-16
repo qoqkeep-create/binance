@@ -45,6 +45,7 @@ import SignalPage, { type SignalView } from "./SignalPage";
 import SignalMarketRail from "./SignalMarketRail";
 import { useSignalConfigurations, useSignalSymbolGroups } from "./useSignalDetection";
 import { useSignalNotifier } from "./useSignalNotifier";
+import { useSignalPageVisible } from "./useSignalClock";
 import { readNotifyEnabled, subscribeNotifyEnabled, writeNotifyEnabled } from "./lib/signalNotifications";
 import { MarketRailSwitch } from "./MarketRailSwitch";
 import MarketWatchlistDialog from "./MarketWatchlistDialog";
@@ -170,7 +171,9 @@ function TerminalApp() {
   const [notifySymbolGroups] = useSignalSymbolGroups();
   const [excluded] = usePreference<string[]>("excludedSymbols", EMPTY_EXCLUSIONS, (value): value is string[] =>
     Array.isArray(value) && value.every(symbol => typeof symbol === "string"));
-  const chartActive = activeNav === "行情" && !showAssistant;
+  // Remount the collector and poll immediately on foreground entry, independently of OS permissions.
+  const pageVisible = useSignalPageVisible();
+  const chartActive = pageVisible && activeNav === "行情" && !showAssistant;
   const { error: notifyError, monitored } = useSignalNotifier({ enabled: notifyEnabled, chartActive, markets, watchlistSymbols: watchlist.symbols, configs: notifyConfigs, symbolGroups: notifySymbolGroups, onOpen: (row) => {
     setActiveNav("行情");
     setRailMode("signals");

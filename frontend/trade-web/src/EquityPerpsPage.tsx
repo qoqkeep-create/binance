@@ -6,7 +6,7 @@ import { IndicatorCandles, useIndicatorCandles } from "./IndicatorCandles";
 import { MarketRailSwitch, type RailMode } from "./MarketRailSwitch";
 import MarketWatchlistDialog from "./MarketWatchlistDialog";
 import { SignalRailList } from "./SignalMarketRail";
-import { useSignalClock } from "./useSignalClock";
+import { useSignalClock, useSignalPageVisible } from "./useSignalClock";
 import KlineChart from "./KlineChart";
 import ChartSignalAlerts from "./ChartSignalAlerts";
 import ContractQuote from "./ContractQuote";
@@ -157,6 +157,7 @@ function EquityWorkspace({ selected, theme, onRule, markets, expanded, onToggle,
   const signals = useChartSignals(symbol, chart.interval);
   const { rows, loading, incomplete } = useEquitySignals(symbol);
   const [mode, setMode] = useState<RailMode>("markets");
+  const pageVisible = useSignalPageVisible();
   const now = useSignalClock(mode === "signals");
   const [starred, saveStars] = usePreference<string[]>("equitySignalWatchlist", [], validStars);
   const watched = useMemo(() => new Set(starred), [starred]);
@@ -183,7 +184,7 @@ function EquityWorkspace({ selected, theme, onRule, markets, expanded, onToggle,
     <main className="chart-workspace">
       <KlineChart symbol={symbol} theme={theme} showStochOverview showTradeLevels={false} tradeContextVisible={false}
         symbolQuote={<><span className="kline-price">{price(lastPrice)}</span><span className="kline-change"><small>24h</small><span className={tone(selected)}>{change(selected)}</span></span></>}
-        signalAlerts={<ChartSignalAlerts source={symbol} detected={rows} onOpen={open} />}
+        signalAlerts={pageVisible && <ChartSignalAlerts source={symbol} detected={rows} onOpen={open} />}
         signalControls={{ ...signals.controls, onShowRule: onRule }} markers={signals.markers}
         focusKey={focus?.key} onSignalFocused={focus?.onFocused} focusTime={focus ? signalRowToMarker(focus.row).time : undefined}
         insightToggle={<button className="insight-toggle" aria-label={expanded ? "收起合约速览" : "显示合约速览"} aria-expanded={expanded}

@@ -12,6 +12,8 @@
 
 在 `frontend/trade-web` 执行 `npm run build`、`npm test`、`node tests/staticAssets.test.mjs`。使用原有 Chrome 测试，在 `node tests/overview.browser.cjs` 前加 `SIGNAL_ALERTS=1`。另设 `EQUITIES=1` 测试美股，`NO_GESTURE=1` 模拟首次打开没有交互的声音开启流程，`THEME=light` 使用浅色。
 
+执行 `SIGNAL_ALERTS=1 ALERT_CATCH_UP=1 node tests/overview.browser.cjs`，分别在深、浅主题模拟打开及刷新网页、标签页隐藏和恢复、数字与美股页面切换。另加 `EQUITIES=1` 模拟美股 3m 和 5m 在后台触发，返回后一起补发。检查半小时边界、未读筛选、前台自动已读、后台不更新、刷新去重、未关闭卡片静默恢复、同刻多条、监控迟到、账号与市场隔离。常规 `node tests/overview.browser.cjs` 还检查窄屏补发卡片关闭前后的指标列对齐和柱值单行显示。
+
 `tests/chartAlerts.browser.cjs` 使用模拟账号、监控分组、收盘行情及浏览器时钟。连续验证数字主图四次命中、另一个合约的监控空单、轮询与重发去重和市场切换。核对多绿空红、5 次通知、两层露边、展开与收起、滚动、逐条关闭、全部关闭、跨市场隔离和窄窗口避开指标。单条时确认没有右侧操作区，分别验证跳转和手动关闭使两条变为一条。模拟延迟返回 ETHUSDT 行情，检查加载期间保留提醒，定位后关闭。展开列表用回车打开旧提醒时核对最新一条的时间戳未变。美股在 15m 主图下检测 3m 和 5m 同批触发。用 AnalyserNode 测量浏览器音频输出峰值，验证 Heaven 每次播放约 2.01 秒、自然结束、播放期间重复试听不叠音，页面内仅下载一次。静态资源测试还核对带哈希的 MP3、许可文件、线上音频类型与缓存策略。此测试不判断设备扬声器实际音量，不发送系统推送或真实订单。
 
 ## Web 数字合约开仓校验（2026-12-16）

@@ -34,6 +34,7 @@
     --reading-gap: 1px;
     --macd-heading-height: 24px;
   }
+  .chart-alert-stack + .kline-main-overlays .stoch-overview table { line-height: var(--reading-height); }
   .chart-alert-stack + .kline-main-overlays .stoch-heading { min-height: 27px; }
   .chart-alert-stack + .kline-main-overlays .overview-toggle { top: 0; }
   .chart-alert-stack + .kline-main-overlays .kline-summary { max-width: calc(100% - 330px); }
