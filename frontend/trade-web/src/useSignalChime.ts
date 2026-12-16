@@ -1,25 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import chimeUrl from "./assets/heaven.mp3";
 
-// A short two-note chime. Fade both ends to avoid clicks at the output.
-function playChime(audio: AudioContext) {
-  const start = audio.currentTime + 0.01;
-  for (const [delay, frequency] of [[0, 740], [0.15, 988]]) {
-    const tone = audio.createOscillator();
-    const volume = audio.createGain();
-    const at = start + delay;
-    tone.frequency.value = frequency;
-    volume.gain.setValueAtTime(0, at);
-    volume.gain.linearRampToValueAtTime(0.13, at + 0.012);
-    volume.gain.exponentialRampToValueAtTime(0.0001, at + 0.30);
-    tone.connect(volume).connect(audio.destination);
-    tone.start(at);
-    tone.stop(at + 0.32);
-  }
+// AOSP Heaven, packaged with the app. See public/Heaven-LICENSE.txt.
+let clip: Promise<AudioBuffer> | undefined;
+function loadChime(audio: AudioContext) {
+  clip ??= fetch(chimeUrl, { signal: AbortSignal.timeout(8000) })
+    .then(response => {
+      if (!response.ok) throw new Error("提示音加载失败");
+      return response.arrayBuffer();
+    })
+    .then(data => audio.decodeAudioData(data))
+    .catch(error => {
+      clip = undefined;
+      throw error;
+    });
+  return clip;
 }
 
 export function useSignalChime() {
   const context = useRef<AudioContext | null>(null);
-  const lastPlayed = useRef(0);
+  const playing = useRef<AudioBufferSourceNode | null>(null);
   const [blocked, setBlocked] = useState(false);
   const getAudio = useCallback(() => {
     try {
@@ -31,7 +31,9 @@ export function useSignalChime() {
     // Unlock inside a gesture. Never queue old sounds to burst on the first click.
     const prepare = () => {
       const audio = getAudio();
-      if (audio && audio.state !== "running") void audio.resume().catch(() => {});
+      if (!audio) return;
+      if (audio.state !== "running") void audio.resume().catch(() => {});
+      if (!clip) void loadChime(audio).catch(() => {});
     };
     window.addEventListener("pointerdown", prepare, true);
     window.addEventListener("keydown", prepare, true);
@@ -41,6 +43,7 @@ export function useSignalChime() {
       window.removeEventListener("keydown", prepare, true);
       const audio = context.current;
       context.current = null;
+      playing.current = null;
       if (audio) void audio.close().catch(() => {});
     };
   }, [getAudio]);
@@ -54,13 +57,22 @@ export function useSignalChime() {
       try { await audio.resume(); } catch { return; }
       if (audio !== context.current) return;
     }
-    const now = Date.now();
-    if (!preview && now - lastPlayed.current < 900) return;
     try {
-      playChime(audio);
-      lastPlayed.current = now;
+      const buffer = await loadChime(audio);
+      // Recheck after decoding, since simultaneous signals share the same load.
+      if (audio !== context.current || playing.current) return;
+      const source = audio.createBufferSource();
+      source.buffer = buffer;
+      source.connect(audio.destination);
+      source.onended = () => {
+        if (playing.current === source) playing.current = null;
+      };
+      source.start();
+      playing.current = source;
       setBlocked(false);
-    } catch { setBlocked(true); }
+    } catch {
+      if (audio === context.current) setBlocked(true);
+    }
   }, [getAudio]);
   return { ring, blocked };
 }

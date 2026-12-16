@@ -9,6 +9,20 @@ const base = process.argv[2];
 const assets = readdirSync(new URL("assets/", dist)).filter(file => /\.(js|css)$/.test(file));
 assert(assets.some(file => file.endsWith(".js")) && assets.some(file => file.endsWith(".css")));
 
+const chimes = readdirSync(new URL("assets/", dist)).filter(file => /^heaven-[\w-]+\.mp3$/.test(file));
+assert.equal(chimes.length, 1, "one versioned notification sound");
+const chimePath = "assets/" + chimes[0];
+const chime = read(chimePath);
+assert(chime.equals(readFileSync(new URL("../src/assets/heaven.mp3", import.meta.url))));
+assert.match(read("Heaven-LICENSE.txt").toString(), /Apache License/);
+if (base) {
+  const response = await fetch(new URL(chimePath, base), { signal: AbortSignal.timeout(20000) });
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type") ?? "", /^audio\/mpeg/);
+  assert.match(response.headers.get("cache-control") ?? "", /immutable/);
+  assert(Buffer.from(await response.arrayBuffer()).equals(chime));
+}
+
 const icon = read("favicon.png");
 assert.equal(icon.toString("ascii", 1, 4), "PNG");
 assert.equal(icon.readUInt32BE(16), 180);

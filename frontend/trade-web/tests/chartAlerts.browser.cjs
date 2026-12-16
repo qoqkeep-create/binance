@@ -17,8 +17,9 @@ exports.setup = async function setup(page, settings, equity) {
     Date.now = () => window.marketNow;
     const timeout = window.setTimeout;
     window.setTimeout = (fn, ms, ...args) => timeout(fn, ms === 30000 ? 350 : ms, ...args);
-    // Measure each note at the destination, including its gain envelope.
+    // Observe the decoded clip, its output, and its natural end before the next signal.
     window.peaks = [];
+    window.clips = [];
     const connect = AudioNode.prototype.connect;
     AudioNode.prototype.connect = function(target, ...args) {
       if (!(target instanceof AudioDestinationNode)) return connect.call(this, target, ...args);
@@ -27,6 +28,9 @@ exports.setup = async function setup(page, settings, equity) {
       connect.call(this, probe);
       const result = connect.call(probe, target, ...args);
       const index = window.peaks.push(0) - 1;
+      const clip = { duration: this.buffer?.duration, ended: false };
+      window.clips.push(clip);
+      this.addEventListener("ended", () => { clip.ended = true; });
       const samples = new Float32Array(probe.fftSize);
       const stop = performance.now() + 700;
       function sample() {
@@ -80,20 +84,25 @@ exports.setup = async function setup(page, settings, equity) {
           } }) });
         }, { end, symbol, channel: (equity ? "equity" : "market") + ".kline" });
       }
-      async function verify(count, notes) {
+      async function verify(count, sounds) {
         await page.waitForFunction(n => document.querySelectorAll(".chart-alert").length === n, count).catch(async cause => {
           console.log(await cards.allInnerTexts());
           throw cause;
         });
-        await page.waitForFunction(n => window.peaks.length === n && window.peaks.every(v => v > 0.03), notes).catch(async cause => {
+        await page.waitForFunction(n => window.peaks.length === n && window.peaks.every(v => v > 0.03), sounds).catch(async cause => {
           console.log(await page.evaluate(() => ({ peaks: window.peaks, active: navigator.userActivation?.hasBeenActive,
             action: document.querySelector(".chart-alert button")?.title })));
           throw cause;
         });
-        await page.waitForTimeout(320);
-        const peaks = await page.evaluate(() => window.peaks.map(peak => peak.toFixed(3)));
-        console.log(symbol, "cards", count, "measured note peaks", peaks.join(","));
-        assert.equal(peaks.length, notes);
+        if (sounds === 1) {
+          assert.equal(await page.evaluate(() => window.clips[0].ended), false);
+          await cards.first().getByRole("button", { name: "试听信号提示音" }).click();
+        }
+        await page.waitForFunction(() => window.clips.every(clip => clip.ended));
+        const { peaks, clips } = await page.evaluate(() => ({ peaks: window.peaks, clips: window.clips }));
+        assert.equal(peaks.length, sounds, "an active clip cannot be layered or restarted");
+        assert(clips.every(clip => clip.duration >= 1.95 && clip.duration <= 2.08));
+        console.log(symbol, "cards", count, "clips", sounds, "seconds", clips.at(-1).duration.toFixed(3), "peak", peaks.at(-1).toFixed(3));
         assert.equal(await cards.count(), count);
       }
       const count = equity ? 2 : 3;
@@ -108,7 +117,7 @@ exports.setup = async function setup(page, settings, equity) {
         }
         // The second five-minute equity update closes a pending 3m match in the same batch.
         const expected = equity && round === 1 ? 3 : round + 1;
-        await verify(expected, (round + 1) * 2);
+        await verify(expected, round + 1);
         if (expected === 3 && equity) assert.match(await cards.nth(1).innerText(), /3m/);
         const card = await cards.first().innerText();
         assert(card.includes(symbol) && card.includes(equity ? "5m" : "15m") && card.includes("做多")
@@ -117,13 +126,13 @@ exports.setup = async function setup(page, settings, equity) {
         await closeBar(end);
         await page.waitForTimeout(420);
         assert.equal(await cards.count(), expected, "repeated candle or scan");
-        assert.equal(await page.evaluate(() => window.peaks.length), (round + 1) * 2);
+        assert.equal(await page.evaluate(() => window.peaks.length), round + 1);
       }
       if (!equity) {
         await page.evaluate(end => { window.marketNow = end + 250; }, boundary + 3 * width);
         feed.push({ ...hit("ETHUSDT", boundary + 3 * width), direction: "short", ema21: 199, ema144: 201,
           price: 195, ohlc: { open: 210, close: 195, high: 211, low: 194 } });
-        await verify(4, 8);
+        await verify(4, 4);
         assert.match(await cards.first().innerText(), /ETHUSDT[\s\S]*做空[\s\S]*195.00/);
       }
       assert(await stack.evaluate(el => Math.abs(el.getBoundingClientRect().y - el.closest(".kline-stage").getBoundingClientRect().y) < 1));
@@ -138,12 +147,12 @@ exports.setup = async function setup(page, settings, equity) {
         await nav.getByRole("button", { name: "数字", exact: true }).click();
         await stack.waitFor();
         assert.equal(await cards.count(), 4, "pending alerts survive navigation");
-        assert.equal(await page.evaluate(() => window.peaks.length), 8, "restoring the stack is silent");
+        assert.equal(await page.evaluate(() => window.peaks.length), 4, "restoring the stack is silent");
       }
       await page.setViewportSize({ width: 1050, height: 660 });
       if (!equity) assert(await stack.evaluate(el => el.scrollHeight > el.clientHeight));
       const initial = await cards.count();
-      const withPreview = (equity ? count : initial) * 2 + 2;
+      const withPreview = (equity ? count : initial) + 1;
       await cards.last().getByRole("button", { name: /关闭/ }).click();
       assert.equal(await cards.count(), initial - 1);
       await cards.first().getByRole("button", { name: "试听信号提示音" }).click();
@@ -152,7 +161,10 @@ exports.setup = async function setup(page, settings, equity) {
       await page.waitForTimeout(800);
       assert.equal(await stack.count(), 0, "dismissed alerts stay dismissed");
       assert.equal(await page.evaluate(() => window.peaks.length), withPreview);
-      console.log("Signal alert stack, source scope, audio, deduplication, scroll and dismissal passed");
+      const downloads = await page.evaluate(() => performance.getEntriesByType("resource")
+        .filter(entry => /\/heaven-[\w-]+\.mp3$/.test(entry.name)).length);
+      assert.equal(downloads, 1, "one cached audio asset for all alerts and previews");
+      console.log("Signal alert stack, scope, Heaven audio, no overlap, caching, scroll and dismissal passed");
     },
   };
 };
