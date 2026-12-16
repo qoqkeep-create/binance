@@ -394,6 +394,7 @@ async function run(browser) {
   let version = 1, settings = { selectedSymbol: symbols[0], theme: process.env.THEME || "dark" };
   if (process.env.EQUITIES) settings.activeNav = "美股";
   else settings.activeNav = "引擎"; // Retired navigation preference falls back to the digital market.
+  const notes = process.env.CHART_NOTES ? await require("./chartNote.browser.cjs").setup(page, settings) : null;
   const alerts = process.env.SIGNAL_ALERTS ? await require("./chartAlerts.browser.cjs").setup(page, settings, !!process.env.EQUITIES) : null;
   page.on("pageerror", error => errors.push(error.message));
   await page.addInitScript(user => {
@@ -554,8 +555,9 @@ async function run(browser) {
     return reply(path.endsWith("/list") ? [] : {});
   });
   await page.goto(base.href);
-  if (alerts) {
-    await alerts.run();
+  if (notes || alerts) {
+    if (notes) await notes();
+    if (alerts) await alerts.run();
     assert.deepEqual(errors, []);
     assert.deepEqual(commands, []);
     return;

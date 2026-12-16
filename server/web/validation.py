@@ -84,13 +84,19 @@ _HEX_COLOR = re.compile(r"#[0-9a-fA-F]{6}")
 
 
 def _validate_chart_note(value: object) -> dict:
-    if not isinstance(value, dict) or set(value) != {"text", "color", "weight"}:
+    # Existing accounts and older clients store only the first line.
+    if not isinstance(value, dict) or set(value) - {"additional"} != {"text", "color", "weight"}:
         raise SettingsValidationError("图表文字字段不正确。")
-    text = value["text"]
-    if not isinstance(text, str) or len(text) > 256 or any(
-        unicodedata.category(ch) in {"Cc", "Cs", "Zl", "Zp"} for ch in text
-    ):
-        raise SettingsValidationError("请输入不超过 256 个字符的单行文字。")
+    additional = value.get("additional", [])
+    if not isinstance(additional, list):
+        raise SettingsValidationError("图表文字记录格式不正确。")
+    for text in [value["text"], *additional]:
+        if not isinstance(text, str) or len(text) > 256 or any(
+            unicodedata.category(ch) in {"Cc", "Cs", "Zl", "Zp"} for ch in text
+        ):
+            raise SettingsValidationError("每条记录须为不超过 256 个字符的单行文字。")
+        if additional and not text.strip():
+            raise SettingsValidationError("轮播内容不能为空。")
     color = value["color"]
     if color is not None and (not isinstance(color, str) or not _HEX_COLOR.fullmatch(color)):
         raise SettingsValidationError("文字颜色须为六位十六进制色值。")

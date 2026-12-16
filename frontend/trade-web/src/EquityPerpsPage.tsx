@@ -147,11 +147,13 @@ function EquityTradePreview({ lastPrice }: { lastPrice: number }) {
   </section>;
 }
 
-function EquityWorkspace({ selected, theme, onRule, markets, expanded, onToggle }: Omit<Props, "onStatus"> & { selected: MarketRow; markets: React.ReactNode }) {
+function EquityWorkspace({ selected, theme, onRule, markets, expanded, onToggle, onSelect }: Omit<Props, "onStatus"> & {
+  selected: MarketRow; markets: React.ReactNode; onSelect: (symbol: string) => void;
+}) {
   const { symbol, lastPrice } = selected;
   const [chart, setChart] = usePreference<{ interval: string }>("equityChart", { interval: "15m" });
   const [target, setTarget] = useState<{ row: SignalRow; key: number }>();
-  useEffect(() => setTarget(undefined), [symbol]);
+  useEffect(() => setTarget(previous => previous?.row.symbol === symbol ? previous : undefined), [symbol]);
   const signals = useChartSignals(symbol, chart.interval);
   const { rows, loading, incomplete } = useEquitySignals(symbol);
   const [mode, setMode] = useState<RailMode>("markets");
@@ -162,8 +164,9 @@ function EquityWorkspace({ selected, theme, onRule, markets, expanded, onToggle 
     const key = signalIdentity(row);
     saveStars(previous => previous.includes(key) ? previous.filter(s => s !== key) : [...previous, key].slice(-300));
   };
-  const focus = target && target.row.interval === chart.interval && signals.visible.has(signalCandleKey(target.row)) ? target : null;
+  const focus = target?.row.symbol === symbol && target.row.interval === chart.interval && signals.visible.has(signalCandleKey(target.row)) ? target : null;
   const open = (row: SignalRow) => {
+    if (row.symbol !== symbol) onSelect(row.symbol);
     signals.setRowVisible(row, true);
     setChart(previous => ({ ...previous, interval: row.interval }));
     setTarget(previous => ({ row, key: (previous?.key ?? 0) + 1 }));
@@ -180,7 +183,7 @@ function EquityWorkspace({ selected, theme, onRule, markets, expanded, onToggle 
     <main className="chart-workspace">
       <KlineChart symbol={symbol} theme={theme} showStochOverview showTradeLevels={false} tradeContextVisible={false}
         symbolQuote={<><span className="kline-price">{price(lastPrice)}</span><span className="kline-change"><small>24h</small><span className={tone(selected)}>{change(selected)}</span></span></>}
-        signalAlerts={<ChartSignalAlerts source={symbol} detected={rows} />}
+        signalAlerts={<ChartSignalAlerts source={symbol} detected={rows} onOpen={open} />}
         signalControls={{ ...signals.controls, onShowRule: onRule }} markers={signals.markers}
         focusKey={focus?.key} focusTime={focus ? signalRowToMarker(focus.row).time : undefined}
         insightToggle={<button className="insight-toggle" aria-label={expanded ? "收起合约速览" : "显示合约速览"} aria-expanded={expanded}
@@ -191,7 +194,7 @@ function EquityWorkspace({ selected, theme, onRule, markets, expanded, onToggle 
 
 export default function EquityPerpsPage({ onStatus, ...props }: Props) {
   const { quotes, error, reload } = useEquityCatalog(onStatus);
-  const [symbol, select] = usePreference("equitySymbol", "TSLAUSDT", isUsdtMarketSymbol);
+  const [symbol, saveSymbol] = usePreference("equitySymbol", "TSLAUSDT", isUsdtMarketSymbol);
   const [watchlist, saveList] = usePreference<string[] | null>("equityWatchlist", null, validSymbols);
   const [dialog, setDialog] = useState(false);
   const { flushPreferences } = useAccount();
@@ -206,7 +209,13 @@ export default function EquityPerpsPage({ onStatus, ...props }: Props) {
     if (watchlist === null && defaults.length === 20) saveList(current => current ?? defaults);
   }, [defaults, watchlist, saveList]);
   const rows = quotes.filter(row => saved.includes(row.symbol));
-  const selected = rows.find(row => row.symbol === symbol) ?? rows[0];
+  // A retained alert can outlive its watchlist entry. Preview it without adding it back.
+  const [preview, setPreview] = useState<string>();
+  const selected = quotes.find(row => row.symbol === preview) ?? rows.find(row => row.symbol === symbol) ?? rows[0];
+  const select = (s: string) => {
+    setPreview(undefined);
+    saveSymbol(s);
+  };
   const toggle = (s: string) => {
     const eligible = new Set(quotes.map(row => row.symbol));
     if (!eligible.has(s)) return;
@@ -222,7 +231,8 @@ export default function EquityPerpsPage({ onStatus, ...props }: Props) {
     <div className={`workspace equity-workspace${showPanel ? "" : " without-insight"}`}>
       {error && <button className="equity-error" onClick={reload}><RefreshCw size={14} /> 行情同步失败，点击重试</button>}
       {selected ? <IndicatorCandles symbol={selected.symbol} active>
-        <EquityWorkspace selected={selected} markets={markets} {...props} />
+        <EquityWorkspace selected={selected} markets={markets} {...props}
+          onSelect={s => saved.includes(s) ? select(s) : setPreview(s)} />
       </IndicatorCandles> : quotes.length ? <>
         <aside className="market-rail"><EmptyEquityRail markets={markets} /></aside>
         <button className="equity-empty" onClick={() => setDialog(true)}>从美股永续池添加自选</button>

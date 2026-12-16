@@ -25,11 +25,12 @@ export function SignalAlertProvider({ children }: { children: ReactNode }) {
 type Props = {
   source: string;
   detected: SignalRow[];
+  onOpen: (row: SignalRow) => void;
   monitored?: SignalRow[];
   excluded?: readonly string[];
 };
 
-export default function ChartSignalAlerts({ source, detected, monitored = EMPTY, excluded }: Props) {
+export default function ChartSignalAlerts({ source, detected, onOpen, monitored = EMPTY, excluded }: Props) {
   const { ring, blocked } = useSignalChime();
   const [started] = useState(Date.now);
   const local = useRef({ source, since: started });
@@ -75,22 +76,25 @@ export default function ChartSignalAlerts({ source, detected, monitored = EMPTY,
       const side = row.direction === "long" ? "做多" : "做空";
       const sound = blocked ? "点击开启并试听提示音" : "试听信号提示音";
       return <article className="chart-alert" key={key}>
-        <div className="chart-alert-top">
-          <BellRing size={15} aria-hidden />
-          <strong>{row.symbol}</strong><span>{row.interval}</span><b>{side}</b>
-          <div className="chart-alert-actions">
-            {index === 0 && <button type="button" title={sound} aria-label={sound} onClick={() => void ring(true)}
-              className={blocked ? "enable-chime" : undefined}>
-              {blocked ? <><VolumeX size={14} />开启声音</> : <Volume2 size={16} />}
-            </button>}
-            <button type="button" title="关闭" aria-label={`关闭 ${row.symbol} ${row.interval} ${row.name} 提醒`}
-              onClick={() => dismiss(key)}><X size={17} /></button>
-          </div>
-        </div>
-        <div className="chart-alert-rule">{row.name}</div>
-        <div className="chart-alert-data">
-          <span>触发价 {priceScaleFormatter(row.price)}</span>
-          <time title="北京时间" dateTime={new Date(row.trigger_time).toISOString()}>{time.format(row.trigger_time)}</time>
+        <button type="button" className="chart-alert-open" title="定位到信号 K 线"
+          aria-label={`查看 ${row.symbol} ${row.interval} ${row.name} ${side} 信号 K 线`} onClick={() => onOpen(row)}>
+          <span className="chart-alert-top">
+            <BellRing size={15} aria-hidden />
+            <strong>{row.symbol}</strong><span>{row.interval}</span><b>{side}</b>
+          </span>
+          <span className="chart-alert-rule">{row.name}</span>
+          <span className="chart-alert-data">
+            <span>触发价 {priceScaleFormatter(row.price)}</span>
+            <time title="北京时间" dateTime={new Date(row.trigger_time).toISOString()}>{time.format(row.trigger_time)}</time>
+          </span>
+        </button>
+        <div className="chart-alert-actions">
+          {index === 0 && <button type="button" title={sound} aria-label={sound} onClick={() => void ring(true)}
+            className={blocked ? "enable-chime" : undefined}>
+            {blocked ? <><VolumeX size={14} />开启声音</> : <Volume2 size={16} />}
+          </button>}
+          <button type="button" title="关闭" aria-label={`关闭 ${row.symbol} ${row.interval} ${row.name} 提醒`}
+            onClick={() => dismiss(key)}><X size={17} /></button>
         </div>
       </article>;
     })}

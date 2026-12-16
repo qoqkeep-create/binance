@@ -20,17 +20,29 @@
   background: #d02039;
   color: #fff;
   border-radius: 9px;
-  padding: 7px 11px 10px;
+  position: relative;
   font: 12px/1.4 var(--font-ui);
   font-variant-numeric: tabular-nums;
   animation: chart-alert-drop 240ms cubic-bezier(.2,.75,.32,1);
 }
 .chart-alert + .chart-alert { margin-top: 6px; }
 .chart-alert-top, .chart-alert-actions, .chart-alert-data { display: flex; align-items: center; }
-.chart-alert-top { gap: 6px; }
+.chart-alert-open {
+  display: block;
+  width: 100%;
+  padding: 7px 11px 10px;
+  border-radius: inherit;
+  background: transparent;
+  text-align: left;
+}
+.chart-alert-open:hover { background: rgb(255 255 255 / 9%); }
+.chart-alert-open:focus-visible { outline: 2px solid white; outline-offset: -3px; }
+.chart-alert-top { gap: 6px; min-height: 25px; padding-right: 26px; }
+.chart-alert:first-child .chart-alert-top { padding-right: 51px; }
+.chart-alert:has(.enable-chime) .chart-alert-top { padding-right: 100px; }
 .chart-alert-top strong { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chart-alert-top b { font-size: 11px; padding: 1px 5px; border-radius: 4px; background: #fff; color: #af1228; white-space: nowrap; }
-.chart-alert-actions { margin-left: auto; margin-right: -5px; }
+.chart-alert-actions { position: absolute; top: 7px; right: 6px; }
 .chart-alert-actions button {
   display: grid;
   place-items: center;
@@ -45,7 +57,7 @@
 .chart-alert-actions .enable-chime { display: flex; gap: 3px; width: auto; padding: 0 5px; background: rgb(0 0 0 / 15%); font-size: 11px; white-space: nowrap; }
 .chart-alert-actions button:hover { background: rgb(255 255 255 / 18%); }
 .chart-alert-actions button:focus-visible { outline: 2px solid #fff; }
-.chart-alert-rule { margin: 3px 0; font-size: 13px; font-weight: 600; }
+.chart-alert-rule { display: block; margin: 3px 0; font-size: 13px; font-weight: 600; }
 .chart-alert-data { justify-content: space-between; gap: 8px; }
 @keyframes chart-alert-drop {
   from { transform: translateY(calc(-100% - 10px)); opacity: 0; }

@@ -21,65 +21,135 @@
 }
 .chart-note:focus-within { border-color: var(--action-bg); }
 .chart-note > svg { flex: none; }
-.chart-note-text {
+.chart-note-text, .chart-note-placeholder {
   flex: 1;
   min-width: 0;
-  height: 100%;
   padding: 0 2px;
-  background: none;
-  border: 0;
-  outline: none;
-  font: 14px var(--font-ui);
-  text-overflow: ellipsis;
+  overflow: hidden;
 }
-.chart-note-text:focus { text-overflow: clip; }
-.chart-note-text::placeholder { font: 400 12px var(--font-ui); color: var(--muted-dark); }
+.chart-note-text { height: 24px; font: 14px/24px var(--font-ui); }
+.chart-note-track, .chart-note-track > span { display: block; }
+.chart-note-track > span, .chart-note-placeholder { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.chart-note-track:has([aria-hidden]) { transform: translateY(-50%); }
+@media (prefers-reduced-motion: no-preference) {
+  .chart-note-track:has([aria-hidden]) { animation: note-roll 400ms cubic-bezier(.22,.7,.3,1); }
+}
+@keyframes note-roll {
+  from { transform: translateY(0); }
+  to { transform: translateY(-50%); }
+}
+.chart-note-count { font-variant-numeric: tabular-nums; white-space: nowrap; margin-right: 3px; }
 .chart-note button {
   display: inline-flex;
   justify-content: center;
   align-items: center;
-  gap: 3px;
-  height: 26px;
-  padding: 0 6px;
-  border-radius: 4px;
-  border: 0;
+  gap: 4px;
+  padding: 0 7px;
+  min-height: 26px;
+  border-radius: 5px;
   white-space: nowrap;
   color: var(--muted);
   background: transparent;
-  font: 12px var(--font-ui);
+  font-size: 12px;
 }
 .chart-note button:focus-visible { outline: 2px solid var(--green); }
-.chart-note button:hover:not(:disabled), .chart-note button[aria-expanded="true"] { color: var(--text); background: var(--panel-hover); }
-.chart-note .chart-note-save { min-width: 62px; font-weight: 600; }
-.chart-note .chart-note-save:enabled, .chart-note-footer button:enabled { color: var(--action-text); background: var(--action-bg); }
-.chart-note .chart-note-save:enabled:hover, .chart-note-footer button:enabled:hover { color: var(--action-text); background: var(--action-bg); filter: brightness(1.1); }
-.chart-note .chart-note-save[data-failed="true"] { color: var(--red); background: var(--panel-hover); }
-.chart-note button:disabled { cursor: default; color: var(--muted-dark); }
-.chart-note-options {
-  position: absolute;
-  z-index: 30;
-  right: 0;
-  top: calc(100% + 6px);
-  width: 278px;
-  display: grid;
-  gap: 9px;
-  padding: 12px 14px;
+.chart-note button:hover:not(:disabled) { color: var(--text); background: var(--panel-hover); }
+.chart-note button:disabled { cursor: default; opacity: .55; }
+.chart-note .chart-note-add { flex: none; width: 26px; padding: 0; background: var(--panel-hover); color: var(--text); }
+.chart-note .chart-note-add:hover:not(:disabled) { color: var(--action-text); background: var(--action-bg); }
+.chart-note .chart-note-retry, .chart-note-add-row [role="alert"] { color: var(--red); }
+
+.chart-note-dialog {
+  width: min(520px, calc(100vw - 32px));
+  max-height: calc(100dvh - 36px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: 12px;
   background: var(--bg-elevated);
-  box-shadow: 0 8px 26px #0003;
   color: var(--muted);
+  box-shadow: 0 18px 60px #0004;
+  font: 12px/1.5 var(--font-ui);
 }
-.chart-note-options > div { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.chart-note-dialog::backdrop { background: rgb(5 9 15 / 52%); }
+.chart-note-dialog :is(header, footer), .chart-note-heading, .chart-note-add-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.chart-note-dialog header { padding: 15px 14px 15px 20px; border-bottom: 1px solid var(--line); }
+.chart-note-dialog h2 { color: var(--text); margin: 0; font-size: 16px; }
+.chart-note-dialog header button { margin-left: auto; }
+.chart-note-dialog header span, .chart-note-heading span { display: flex; align-items: center; gap: 5px; }
+.chart-note-dialog section { padding: 18px 20px; }
 .chart-note-heading strong { font-size: 14px; color: var(--text); }
-.chart-note-options button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--action-bg); color: var(--action-bg); }
-.chart-note-colors .chart-note-swatch {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
+.chart-note-list {
+  display: grid;
+  margin-top: 10px;
+  gap: 8px;
+  max-height: clamp(88px, 24dvh, 224px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
+.chart-note-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 0 4px 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg-deep);
+  color: var(--muted-dark);
+  font-variant-numeric: tabular-nums;
+}
+.chart-note-row:focus-within { border-color: var(--action-bg); }
+.chart-note-row:has([aria-invalid="true"]) { border-color: var(--red); }
+.chart-note-row input {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+}
+.chart-note-row input::placeholder { font-size: 13px; color: var(--muted-dark); }
+.chart-note .chart-note-row button:hover:not(:disabled) { color: var(--red); }
+.chart-note-add-row { margin: 6px 0 12px; }
+.chart-note-add-row button { margin-left: -5px; color: var(--green); font-weight: 600; }
+.chart-note-options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.chart-note-preview {
+  padding: 10px 12px;
+  max-height: 86px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  border-radius: 6px;
+  background: var(--bg-deep);
+  font: 14px/22px var(--font-ui);
+}
+.chart-note-option { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 16px; }
+.chart-note-colors, .chart-note-weights { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.chart-note-options button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--action-bg); color: var(--green); }
+.chart-note-colors .chart-note-swatch { width: 20px; min-height: 20px; border-radius: 50%; }
 .chart-note-colors .chart-note-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--bg-elevated), 0 0 0 3px var(--text); }
 .chart-note-colors input { width: 26px; height: 26px; border: 1px solid var(--line-bright); border-radius: 4px; background: none; padding: 0; cursor: pointer; }
 .chart-note-weights button { flex: 1; background: var(--panel-hover); color: var(--text); }
-.chart-note-footer { margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--line); }
-.chart-note-footer button { padding-inline: 12px; }
+.chart-note-dialog footer { justify-content: flex-end; padding: 14px 20px; border-top: 1px solid var(--line); }
+.chart-note-dialog footer span { margin-right: auto; }
+.chart-note-dialog footer button { min-width: 72px; min-height: 32px; font-size: 13px; background: var(--panel-hover); }
+.chart-note-dialog footer button:last-child { color: var(--action-text); background: var(--action-bg); font-weight: 600; }
+.chart-note-dialog footer button:last-child:hover:not(:disabled) { color: var(--action-text); background: var(--action-bg); filter: brightness(1.1); }

@@ -41,6 +41,18 @@ class WebSettingsTests(TestCase):
         self.assertEqual(self.client.get(path).status_code, 401)
         self.assertEqual(self.client.patch(path, {"patch": {"chartNote": note}, "baseVersion": 0}, format="json").status_code, 401)
 
+    def test_chart_note_rotation_is_private_and_replaces_the_whole_list(self):
+        path = "/api/web/settings"
+        single = {"text": "第一条", "color": "#00A88F", "weight": 500}
+        multiple = {**single, "additional": ["第二条", "第三条 🌙", "字" * 256]}
+        for version, note in enumerate([single, multiple, single, {**single, "text": ""}]):
+            response = self.client.patch(path, {"patch": {"chartNote": note}, "baseVersion": version}, format="json")
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(self.client.get(path).data["data"]["settings"]["chartNote"], note)
+            self.client.force_authenticate(self.second)
+            self.assertNotIn("chartNote", self.client.get(path).data["data"]["settings"])
+            self.client.force_authenticate(self.first)
+
     def test_settings_reject_stale_tab_after_session_switch(self):
         path = "/api/web/settings"
         headers = {"HTTP_X_WEB_SETTINGS_OWNER": str(self.first.pk)}
@@ -56,7 +68,10 @@ class WebSettingsTests(TestCase):
         note = {"text": "文字", "color": None, "weight": 400}
         for invalid in ({"text": "多行\n内容"}, {"text": "A\u2028B"}, {"text": "字" * 257}, {"text": 1},
                         {"color": "url(https://example.com)"}, {"color": "#12345"}, {"weight": True},
-                        {"weight": 800}, {"userId": self.second.pk}):
+                        {"weight": 800}, {"userId": self.second.pk}, {"additional": "第二条"},
+                        {"additional": None}, {"additional": [2]}, {"additional": [" ", "第三条"]},
+                        {"additional": ["第二条", "字" * 257]}, {"additional": ["多行\n内容"]},
+                        {"text": "", "additional": ["第二条"]}):
             with self.subTest(field=next(iter(invalid))):
                 response = self.client.patch("/api/web/settings", {
                     "patch": {"chartNote": {**note, **invalid}}, "baseVersion": 0,

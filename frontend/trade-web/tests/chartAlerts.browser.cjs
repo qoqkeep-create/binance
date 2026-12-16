@@ -4,7 +4,7 @@ const quarter = 900_000;
 
 exports.setup = async function setup(page, settings, equity) {
   const boundary = Math.floor(Date.now() / quarter) * quarter + (equity ? 300_000 : quarter);
-  const now = boundary - 10_000;
+  let now = boundary - 10_000;
   const symbol = equity ? "TSLAUSDT" : "BTCUSDT";
   const width = equity ? 300_000 : quarter;
   const feed = [];
@@ -55,7 +55,7 @@ exports.setup = async function setup(page, settings, equity) {
   }
   feed.push(hit("ETHUSDT", boundary - quarter));
   return {
-    now,
+    get now() { return now; },
     items(interval) {
       if (interval !== "15m") return [];
       polls++;
@@ -75,6 +75,7 @@ exports.setup = async function setup(page, settings, equity) {
       assert.equal(await cards.count(), 0, "no alert on startup");
       assert(!equity ? polls > 0 : polls === 0, "market-scoped polling");
       async function closeBar(end) {
+        now = end + 250;
         await page.evaluate(({ end, symbol, channel }) => {
           window.marketNow = end + 250;
           const socket = window.testSockets.find(s => s.readyState === 1 && s.subscription?.channel === channel);
@@ -129,7 +130,8 @@ exports.setup = async function setup(page, settings, equity) {
         assert.equal(await page.evaluate(() => window.peaks.length), round + 1);
       }
       if (!equity) {
-        await page.evaluate(end => { window.marketNow = end + 250; }, boundary + 3 * width);
+        now = boundary + 3 * width + 250;
+        await page.evaluate(time => { window.marketNow = time; }, now);
         feed.push({ ...hit("ETHUSDT", boundary + 3 * width), direction: "short", ema21: 199, ema144: 201,
           price: 195, ohlc: { open: 210, close: 195, high: 211, low: 194 } });
         await verify(4, 4);
@@ -149,6 +151,19 @@ exports.setup = async function setup(page, settings, equity) {
         assert.equal(await cards.count(), 4, "pending alerts survive navigation");
         assert.equal(await page.evaluate(() => window.peaks.length), 4, "restoring the stack is silent");
       }
+      const current = stage.locator(".kline-symbol");
+      const period = page.locator(".timeframe.active");
+      if (equity) {
+        await page.locator(".equity-workspace .market-row").filter({ hasText: "NVDA" }).click();
+        await current.filter({ hasText: "NVDA" }).waitFor();
+        if (settings.theme === "light") {
+          await page.locator(".equity-workspace .market-rail").getByText("添加自选").click();
+          await page.getByLabel("取消自选 TSLAUSDT").click();
+          await page.getByLabel("关闭添加自选").click();
+        }
+      }
+      await page.locator(".timeframe").filter({ hasText: /^1h$/i }).click();
+      await period.filter({ hasText: /^1h$/i }).waitFor();
       await page.setViewportSize({ width: 1050, height: 660 });
       if (!equity) assert(await stack.evaluate(el => el.scrollHeight > el.clientHeight));
       const initial = await cards.count();
@@ -157,6 +172,24 @@ exports.setup = async function setup(page, settings, equity) {
       assert.equal(await cards.count(), initial - 1);
       await cards.first().getByRole("button", { name: "试听信号提示音" }).click();
       await verify(initial - 1, withPreview);
+      assert.match(await current.innerText(), equity ? /NVDA/ : /BTC/, "close and preview preserve the current chart");
+      assert.match(await period.innerText(), /^1h$/i);
+      await page.evaluate(() => { window.triangles = []; });
+      await cards.first().locator(".chart-alert-rule").click();
+      await current.filter({ hasText: equity ? "TSLA" : "ETH" }).waitFor();
+      await period.filter({ hasText: equity ? /^5m$/i : /^15m$/i }).waitFor();
+      await page.waitForFunction(() => window.triangles.some(t => t.color === "#385bc6"));
+      await stage.locator(".chart-widget-notice").waitFor({ state: "hidden" });
+      assert.equal(await cards.count(), initial - 1, "opening a signal leaves it in the stack");
+      if (equity && settings.theme === "light") {
+        assert.equal(await page.locator(".equity-workspace .market-row").filter({ hasText: "TSLA" }).count(), 0,
+          "previewing an old alert does not add its symbol back to favorites");
+      }
+      await cards.nth(1).getByRole("button", { name: /信号 K 线/ }).press("Enter");
+      await current.filter({ hasText: equity ? "TSLA" : "BTC" }).waitFor();
+      await period.filter({ hasText: equity ? /^3m$/i : /^15m$/i }).waitFor();
+      await stage.locator(".chart-widget-notice").waitFor({ state: "hidden" });
+      assert.equal(await page.evaluate(() => window.peaks.length), withPreview, "navigation is silent");
       for (let i = 1; i < initial; i++) await cards.first().getByRole("button", { name: /关闭/ }).click();
       await page.waitForTimeout(800);
       assert.equal(await stack.count(), 0, "dismissed alerts stay dismissed");
@@ -164,7 +197,7 @@ exports.setup = async function setup(page, settings, equity) {
       const downloads = await page.evaluate(() => performance.getEntriesByType("resource")
         .filter(entry => /\/heaven-[\w-]+\.mp3$/.test(entry.name)).length);
       assert.equal(downloads, 1, "one cached audio asset for all alerts and previews");
-      console.log("Signal alert stack, scope, Heaven audio, no overlap, caching, scroll and dismissal passed");
+      console.log("Signal alert navigation, scope, Heaven audio, no overlap, caching, scroll and dismissal passed");
     },
   };
 };
