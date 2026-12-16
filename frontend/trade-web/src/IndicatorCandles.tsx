@@ -98,10 +98,12 @@ export function IndicatorCandles({ symbol, active, children }: {
       const missing = periods.filter((period) => {
         const rows = bars[period];
         if (!rows?.length || (periods !== EQUITY_PERIODS && rows.length < 34)) return true;
+        // Recover gaps across EMA144 without continually reloading newly listed contracts.
+        const required = periods === EQUITY_PERIODS ? 34 : 144;
         const width = intervalSeconds[period];
         const last = rows.length - 1;
         return rows[last].time + 2 * width <= now ||
-          rows.slice(-34).some((row, i, tail) => i > 0 && row.time - tail[i - 1].time !== width);
+          rows.slice(-required).some((row, i, tail) => i > 0 && row.time - tail[i - 1].time !== width);
       });
       if (missing.length) void load(missing);
       publish();

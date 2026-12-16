@@ -17,18 +17,28 @@ export function stochZone(value: number | null): Tone {
 
 export function macdOutlook({ dif, dea }: MacdPoint) {
   if (dif === null || dea === null || !Number.isFinite(dif) || !Number.isFinite(dea)) {
-    return { state: "—", focus: "—", tone: "flat" };
+    return { state: "—", focus: "—", tone: "flat" } as const;
   }
-  if (dif === dea) return { state: "持平", focus: "观察", tone: "flat" };
-  // Keep showing the current side of the cross on subsequent candles. Match
-  // the entry checklist's mean when the two lines straddle zero.
+  if (dif === dea) return { state: "持平", focus: "观察", tone: "flat" } as const;
+  // Both the overview and the entry check use the current state and the mean of DIF and DEA.
   const above = dif + dea >= 0;
   if (dif < dea) return above
-    ? { state: "水上死叉", focus: "优先找多", tone: "bull" }
-    : { state: "水下死叉", focus: "次选找多", tone: "secondary" };
+    ? { state: "水上死叉", focus: "优先找多", tone: "bull" } as const
+    : { state: "水下死叉", focus: "次选找多", tone: "secondary" } as const;
   return above
-    ? { state: "水上金叉", focus: "观察", tone: "flat" }
-    : { state: "水下金叉", focus: "优先找空", tone: "bear" };
+    ? { state: "水上金叉", focus: "观察", tone: "flat" } as const
+    : { state: "水下金叉", focus: "优先找空", tone: "bear" } as const;
+}
+
+export function formatStochRsi(value: number | null, digits: 1 | 2 = 2): string {
+  return value === null || !Number.isFinite(value) ? "—" : value.toFixed(digits);
+}
+
+export function formatMacdValue(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return "—";
+  const abs = Math.abs(value);
+  if (abs > 0 && abs < 0.0001) return value.toFixed(6);
+  return value.toFixed(4);
 }
 
 export function histogramText(value: number | null) {
@@ -38,19 +48,20 @@ export function histogramText(value: number | null) {
 }
 
 export function readOverview(period: StochPeriod, candles: readonly Candle[],
-  settings: Pick<IndicatorSettings, "stoch" | "macd">, now: number): StochReading & { macd: MacdPoint } {
+  settings: Pick<IndicatorSettings, "stoch" | "macd">, now: number): StochReading & { macd: MacdPoint; closes: number[] } {
   const width = intervalSeconds[period];
   const last = candles.length - 1;
-  const empty = { period, k: null, d: null, macd: { dif: null, dea: null, histogram: null } };
+  const empty = { period, closes: [], k: null, d: null, macd: { dif: null, dea: null, histogram: null } };
   // A fresh tick after a missing bucket must not bridge a gap in the RSI history.
-  if (last < 0 || candles[last].time + 2 * width <= now || candles[last].time > now + 60) return empty;
+  if (!Number.isFinite(now) || last < 0 || !Number.isFinite(candles[last].time) || candles[last].time + 2 * width <= now || candles[last].time > now + 60) return empty;
   let first = last;
   while (first > 0 && candles[first].time - candles[first - 1].time === width) first--;
   const closes = candles.slice(first).map((row) => row.close);
+  if (closes.some(price => !Number.isFinite(price) || price <= 0)) return empty;
   const { stoch, macd: params } = settings;
   const points = stochRsi(closes, stoch.rsi, stoch.stoch, stoch.k, stoch.d);
   const values = macd(closes, params.fast, params.slow, params.signal);
-  return { period, ...points[points.length - 1], previous: points[points.length - 2], macd: values[values.length - 1] };
+  return { period, closes, ...points[points.length - 1], previous: points[points.length - 2], macd: values[values.length - 1] };
 }
 
 type Direction = "bull" | "bear" | "flat";

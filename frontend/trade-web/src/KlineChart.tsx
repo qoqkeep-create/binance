@@ -3,9 +3,9 @@ import type { CSSProperties, ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ArrowLeftRight, Eye, Info, Minus, MoveVertical, SlidersHorizontal, TrendingDown, TrendingUp } from "lucide-react";
 import {
-  createChart, ColorType, CrosshairMode, LineStyle,
+  createChart, ColorType, CrosshairMode,
   CandlestickSeries, LineSeries,
-  type IChartApi, type IPriceLine, type ISeriesApi, type ISeriesPrimitive, type Logical, type Time as ChartTime,
+  type IChartApi, type ISeriesApi, type ISeriesPrimitive, type Logical, type Time as ChartTime,
   type AutoscaleInfoProvider, type CandlestickData, type LineData, type WhitespaceData,
 } from "lightweight-charts";
 import { useAccount, usePreference } from "./AccountProvider";
@@ -132,15 +132,13 @@ const formatCrosshairTime = (seconds: number) => {
   return `${crosshairWeekdays[d.getDay()]} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
-export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStochOverview = false, insightToggle, tradeToggle, tradeDrawer, chartOverlay, planLines = null, showTradeLevels = true, tradeContextVisible = true, tradeRevision = 0, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalControls, signalInterval, focusTime, focusKey }: {
+export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStochOverview = false, insightToggle, tradeToggle, tradeDrawer, showTradeLevels = true, tradeContextVisible = true, tradeRevision = 0, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalControls, signalInterval, focusTime, focusKey }: {
   symbol: string;
   symbolQuote?: ReactNode;
   toolbarNote?: ReactNode;
   insightToggle?: ReactNode;
   tradeToggle?: ReactNode;
   tradeDrawer?: ReactNode;
-  chartOverlay?: ReactNode;
-  planLines?: { entry: number | null; stopLoss: number | null; takeProfit: number | null } | null;
   showTradeLevels?: boolean;
   tradeContextVisible?: boolean;
   tradeRevision?: number;
@@ -181,7 +179,6 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   const bandRef = useRef<ISeriesApi<"Custom", Time, BandPoint | WhitespaceData<Time>> | null>(null);
   const bandConfigRef = useRef<BandFillConfig>({ fillUpColor: BRAND_GREEN, fillDownColor: "#F63C55", fillOpacity: 0.16 });
   const candleRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
-  const planLinesRef = useRef<IPriceLine[]>([]);
   const emaRefs = useRef<Array<ISeriesApi<"Line"> | null>>([null, null, null]);
   const bollUpRef = useRef<ISeriesApi<"Line"> | null>(null);
   const bollMidRef = useRef<ISeriesApi<"Line"> | null>(null);
@@ -1591,47 +1588,6 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     });
   }
 
-  // 计划入场位（紫色）与计划止损位 / 计划止盈位（当前风格绿）实线与右轴底框（由独立交易计划模块通过 planLines 驱动）。
-  useEffect(() => {
-    const series = candleRef.current;
-    if (!series) return;
-    for (const line of planLinesRef.current) {
-      series.removePriceLine(line);
-    }
-    planLinesRef.current = [];
-    if (planLines) {
-      const specs: Array<[number | null, string, string]> = [
-        [planLines.entry, "计划入场位", "#8B5CF6"],
-        [planLines.stopLoss, "计划止损位", BRAND_GREEN],
-        [planLines.takeProfit, "计划止盈位", BRAND_GREEN],
-      ];
-      for (const [price, title, color] of specs) {
-        if (price !== null && Number.isFinite(price) && price > 0) {
-          planLinesRef.current.push(
-            series.createPriceLine({
-              price,
-              color,
-              axisLabelColor: color,
-              axisLabelTextColor: tradeAxisTextColor(color),
-              lineWidth: 1,
-              lineStyle: LineStyle.Solid,
-              axisLabelVisible: true,
-              title,
-            }),
-          );
-        }
-      }
-    }
-    return () => {
-      if (candleRef.current === series && planLinesRef.current.length > 0) {
-        for (const line of planLinesRef.current) {
-          series.removePriceLine(line);
-        }
-        planLinesRef.current = [];
-      }
-    };
-  }, [planLines?.entry, planLines?.stopLoss, planLines?.takeProfit, symbol, status]);
-
   return (
     <>
       <div className="chart-toolbar">
@@ -1715,7 +1671,6 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
               dailyBars={selectedInterval === "1d" && intervalRef.current === "1d" && candlesSymbolRef.current === symbol
                 && !historicalWindowRef.current ? candlesRef.current : undefined} />}
           </div>
-          {chartOverlay}
         </div>
         {status === "loading" && <div className="kline-loading" role="status" aria-label="K 线加载中"><span className="kline-bars" aria-hidden="true"><i /><i /><i /><i /></span></div>}
         {status === "ready" && signalFocusStatus !== "idle" && <div className="chart-widget-notice" role="status">

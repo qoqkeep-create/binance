@@ -112,65 +112,104 @@ async function checkDrawingPriority(page) {
   console.log("All five drawing tools take precedence over earlier drawings and restore editing after placement or Escape");
 }
 
-async function checkOptionalPlan(page, commands, theme) {
-  const plan = page.locator(".analysis-records-overlay");
-  const bar = plan.locator(".analysis-records-overlay-bar");
-  const button = name => plan.getByRole("button", { name, exact: true });
+async function checkEntryIndicators(page, commands, theme) {
   const panel = page.locator(".trade-panel");
   const submit = panel.locator(".trade-submit");
-  const saved = plan.locator(".analysis-records-overlay-body");
+  const check = panel.getByRole("button", { name: "开仓信息校验" });
+  const checklist = page.getByRole("dialog", { name: "开仓信息校验" });
+  const next = checklist.getByRole("button", { name: "确定" });
+  const periods = checklist.getByRole("group", { name: "开单周期" });
+  const select = name => periods.getByRole("button", { name, exact: true }).click();
+  const table = checklist.getByRole("table", { name: "开仓条件评分" });
+  const compareOverview = async index => {
+    const top = page.locator(".overview-readings");
+    const k = await top.locator("tbody:first-of-type tr").first().locator("td").nth(index).innerText();
+    const d = await top.locator("tbody:first-of-type tr").last().locator("td").nth(index).innerText();
+    const state = await top.locator(".macd-overview tr").nth(2).locator("td").nth(index).innerText();
+    assert.equal(await table.locator("tbody tr").last().locator("small").textContent(), "%K " + k + "　%D " + d);
+    assert.equal(await table.locator("tbody tr").nth(3).locator("strong").textContent(), state);
+  };
+  assert.equal(await page.locator(".analysis-records-overlay").count(), 0);
+  assert(await submit.isDisabled(), "a stop is still required");
+  await check.click();
+  await table.getByText("实时 · 含未收盘 K 线").waitFor({ timeout: 4000 });
+  assert.deepEqual(await periods.getByRole("button").allTextContents(), ["3m", "5m", "15m", "1h", "4h"]);
+  assert.equal(await periods.locator('[aria-pressed="true"]').innerText(), "15m");
+  assert.equal(await checklist.locator("input").count(), 0);
+  assert.doesNotMatch(await checklist.innerText(), /反转|斐波那契|支撑|压力/);
+  assert.deepEqual(await table.locator("tfoot td").allTextContents(), ["15", "15"], "flat market");
+  for (const [index, period] of ["3m", "5m", "15m", "1h", "4h"].entries()) {
+    await select(period);
+    await compareOverview(index);
+  }
+  await checklist.getByRole("button", { name: "取消" }).click();
+  assert.match(await check.innerText(), /选择周期/);
+  await panel.getByPlaceholder("输入止损价").fill("95");
   const placeOrder = async action => {
     const count = commands.length;
     const limit = action === "limit-create";
     await panel.getByRole("button", { name: limit ? "限价挂单" : "市价开仓" }).click();
     if (limit) await panel.getByPlaceholder("输入挂单价格").fill("99");
     await submit.click();
-    const checklist = page.getByRole("dialog", { name: "开仓信息校验" });
-    const next = checklist.getByRole("button", { name: "确定" });
     await checklist.waitFor({ timeout: 3000 });
-    assert(await next.isDisabled());
-    for (const group of await checklist.locator(".trade-checklist-section").all()) {
-      await group.getByRole("checkbox").first().check();
-    }
+    assert(await next.isEnabled());
+    assert.equal(await table.getAttribute("data-direction"), "long");
+    await select(limit ? "4h" : "5m");
+    if (process.env.SHOTS && !limit) await checklist.screenshot({ path: process.env.SHOTS + "/checklist.png" });
     await next.click();
     const dialog = page.getByRole("dialog").filter({ hasText: limit ? "确认挂单" : "确认开仓" });
     await dialog.waitFor({ timeout: 3000 });
     assert.equal(commands.length, count, "no command before final confirmation");
+    assert((await dialog.innerText()).includes("校验周期 " + (limit ? "4h" : "5m")));
+    assert((await check.innerText()).includes(limit ? "4h" : "5m"));
     await dialog.getByRole("button", { name: "确认", exact: true }).click();
     await dialog.waitFor({ state: "detached", timeout: 3000 });
     assert.equal(commands.length, count + 1);
     assert.equal(commands[count].action, action);
+    assert(!("period" in commands[count].payload) && !("score" in commands[count].payload));
     const { symbol, stop_loss_price, strategy_id, limit_price } = commands[count].payload;
     assert.deepEqual([symbol, stop_loss_price, strategy_id, limit_price], ["ETHUSDT", "95", "active", limit ? "99" : undefined]);
     if (!limit) await page.locator(".open-success").getByRole("button", { name: "关闭" }).click();
   };
 
-  assert.match(await bar.innerText(), /选填/);
-  assert(await submit.isDisabled(), "a stop is still required");
-  await panel.getByPlaceholder("输入止损价").fill("95");
   await placeOrder("open");
   await placeOrder("limit-create");
-  assert.match(await bar.innerText(), /选填/);
-  const anchor = await bar.boundingBox();
-  await button("展开交易计划").click();
-  await button("立即填写").click();
-  const form = plan.locator("form");
-  assert.deepEqual(await bar.boundingBox(), anchor, "editing must keep the bottom toolbar in place");
-  const box = await form.boundingBox();
-  assert(box.y < anchor.y && box.y + box.height <= anchor.y + 1, "editor opens upwards");
-  const fields = form.getByRole("textbox");
-  for (const [i, value] of ["100", "98", "94", "112"].entries()) await fields.nth(i).fill(value);
-  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/plan-" + theme + ".png" });
-  await button("确定").click();
-  await saved.waitFor();
-  assert.deepEqual(await bar.boundingBox(), anchor);
-  assert.match(await saved.innerText(), /112/);
-  await button("收起交易计划").click();
-  await placeOrder("open");
-  await button("展开交易计划").click();
-  assert.match(await saved.innerText(), /112/);
-  await button("收起交易计划").click();
-  console.log("Empty plan market and limit entries, saved plan entry, checklist and final confirmation passed with simulated commands");
+  assert.match(await check.innerText(), /选择周期/);
+  await panel.getByPlaceholder("输入止损价").fill("220");
+  await check.click();
+  assert.equal(await table.getAttribute("data-direction"), "short");
+  await select("15m");
+  await page.evaluate(() => {
+    const s = window.testSockets.find(s => s.subscription?.channel === "market.ticker.batch");
+    s.onmessage({ data: JSON.stringify({ type: "event", channel: "market.ticker.batch", data: {
+      eventTime: Date.now(), items: [{ symbol: "ETHUSDT", lastPrice: 201, priceChangePercent24h: 1 }] } }) });
+  });
+  await table.getByText("多头排列").waitFor({ timeout: 3000 });
+  await compareOverview(2);
+  await next.click();
+  await check.click();
+  await select("3m");
+  await checklist.getByRole("button", { name: "关闭" }).click();
+  assert.match(await check.innerText(), /15m/);
+  await submit.click();
+  const confirm = page.getByRole("dialog").filter({ hasText: "确认挂单" });
+  await confirm.getByRole("button", { name: "取消" }).click();
+  assert.equal(commands.length, 2, "cancel does not submit an order");
+  await panel.getByRole("button", { name: "交易设置" }).click();
+  const settings = panel.getByRole("dialog", { name: "交易设置" });
+  await settings.getByRole("checkbox", { name: "市价开仓用 Maker" }).check();
+  await settings.getByRole("button", { name: "完成" }).click();
+  await panel.getByRole("button", { name: "市价开仓" }).click();
+  await submit.click();
+  const maker = page.getByRole("dialog").filter({ hasText: "确认开仓" });
+  assert.match(await maker.innerText(), /开空，校验周期 15m/);
+  assert.equal(commands.length, 2);
+  await maker.getByRole("button", { name: "确认", exact: true }).click();
+  const waiting = page.getByRole("dialog", { name: "Maker 委托等待成交" });
+  await waiting.getByRole("button", { name: "关闭" }).click({ timeout: 3000 });
+  assert.equal(commands[2].payload.execution_mode, "maker");
+  assert.match(await check.innerText(), /选择周期/);
+  console.log("Automatic entry readings, live parity, simulated market, limit, Maker and cancel passed");
 }
 
 async function checkCurrentColumn(panel, interval) {
@@ -395,6 +434,10 @@ async function run(browser) {
         if (commands.length === 1) return reply({ status: "FAILED", result: { message: "模拟拒单" } });
         Object.assign(positions[0], { strategy_status: 2, strategy_cleanup_pending: settings.theme === "light", manual_take_profit_price: "210", manual_take_profit_order_type: "limit" });
         return reply({ status: "SUCCEEDED", result: { message: "止盈已设置，自动止盈策略已取消，原止损保持不变" } });
+      }
+      if (commands.at(-1).action === "open" && commands.at(-1).payload.execution_mode === "maker") {
+        return reply({ status: "SUCCEEDED", result: { data: { state: "PENDING_MAKER", client_request_id: "demo",
+          maker_price: "202", market_price: "201", size: "2", filled_size: "0" } } });
       }
       const data = commands.at(-1).action === "open" ? { position_id: 1 } : {};
       return reply({ status: "SUCCEEDED", result: { data } });
@@ -695,9 +738,9 @@ async function run(browser) {
     await page.waitForFunction(() => {
       const pane = document.querySelector(".kline-container canvas")?.getBoundingClientRect();
       const stage = document.querySelector(".kline-stage").getBoundingClientRect();
-      const plan = document.querySelector(".analysis-records-overlay").getBoundingClientRect();
+      const overview = document.querySelector(".stoch-overview").getBoundingClientRect();
       if (!pane || (!document.querySelector(".pane-hide-indicator") && pane.height < stage.height - 48)) return false;
-      return Math.abs(pane.bottom - plan.bottom - 8) < 2 && Math.abs(pane.right - plan.right - 10) < 3;
+      return Math.abs(pane.right - overview.right - 10) < 3;
     }, undefined, { timeout: 3000 });
     const quote = await page.locator(".kline-symbol").boundingBox();
     const labels = legend.locator(".chart-signal-row");
@@ -725,9 +768,6 @@ async function run(browser) {
     assert(zones.x + zones.width <= table.x && zones.y >= b.y + b.height, "zones fit below signals at " + width);
     const stoch = await panel.locator(".stoch-heading").boundingBox(), macd = await panel.locator(".macd-heading").boundingBox();
     assert(macd.x === stoch.x && macd.y >= stoch.y + stoch.height, "MACD below StochRSI at " + width);
-    const plan = await page.locator(".analysis-records-overlay").boundingBox();
-    assert(alignedRight(plan) && Math.abs(pane.y + pane.height - plan.y - plan.height - 8) < 2 &&
-      plan.y >= table.y + table.height, "plan at bottom right above subpanes at " + width);
   };
   await checkLayout();
   await checkDrawingPriority(page);
@@ -1039,17 +1079,7 @@ async function run(browser) {
       await inspectRule("EMA55/144 触线", ["MACD 水上死叉", "MACD 水下金叉"], "narrow");
     }
   }
-  await page.setViewportSize({ width: 1024, height: 680 });
-  const plan = page.locator(".analysis-records-overlay");
-  await plan.getByRole("button", { name: "编辑交易计划" }).click();
-  await page.waitForFunction(() => {
-    const pane = document.querySelector(".kline-container canvas").getBoundingClientRect();
-    const editor = document.querySelector(".analysis-records-overlay-form");
-    return editor.scrollHeight > editor.clientHeight && editor.getBoundingClientRect().top >= pane.top;
-  }, undefined, { timeout: 3000 });
-  await plan.getByRole("button", { name: "取消" }).click();
-  await page.setViewportSize({ width: 1920, height: 850 });
-  await checkOptionalPlan(page, commands, settings.theme);
+  await checkEntryIndicators(page, commands, settings.theme);
   for (const name of ["MACD", "StochRSI", "KDJ"]) {
     const button = page.getByRole("button", { name, exact: true });
     if (await button.getAttribute("aria-pressed") === "true") await button.click();

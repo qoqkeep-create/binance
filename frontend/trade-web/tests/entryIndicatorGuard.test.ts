@@ -1,151 +1,63 @@
-import type { Candle } from "../src/lib/binance.js";
-import {
-  countEntryChecklistDone,
-  createEmptyEntryChecklist,
-  createEmptyEntryIndicatorMap,
-  ENTRY_INDICATOR_INTERVALS,
-  evaluateEntryChecklist,
-  extractEntryIndicators,
-  FIB_CHECKLIST_OPTIONS,
-  formatMacdValue,
-  formatStochRsi,
-  isEntryChecklistComplete,
-  macdBias,
-  stochRsiBias,
-} from "../src/lib/entryIndicatorGuard.js";
+import { evaluateEntry, readEntryIndicators } from "../src/lib/entryIndicatorGuard.js";
+import { DEFAULT_INDICATORS } from "../src/lib/indicatorSettings.js";
+import { buildChartIndicators } from "../src/lib/chartIndicators.js";
+import { formatMacdValue, formatStochRsi, macdOutlook, readOverview } from "../src/lib/stochOverview.js";
 
-function assert(condition: unknown, message: string): asserts condition {
-  if (!condition) throw new Error(message);
+function check(condition: unknown, reason: string) {
+  if (!condition) throw new Error(reason);
+}
+const snapshot = {
+  ema21: 3, ema55: 2, ema144: 1, macd: { dif: 1, dea: 2, histogram: -2 }, k: 19, d: 21,
+};
+const long = evaluateEntry(snapshot);
+check(long.alignment === "多头排列" && long.total?.long === 100 && long.total.short === 0, "complete long");
+const short = evaluateEntry({ ...snapshot, ema21: 1, ema144: 3, macd: { dif: -1, dea: -2, histogram: 2 }, k: 81 });
+check(short.alignment === "空头排列" && short.total?.short === 100 && short.total.long === 0, "complete short");
+for (const [ema21, ema55, ema144, bull, bear] of [
+  [2, 1, 3, 15, 15], [2, 3, 1, 15, 15], [3, 1, 2, 30, 0], [1, 3, 2, 0, 30],
+  [2, 2, 1, 15, 0], [2, 3, 2, 0, 15], [3, 2, 2, 30, 0], [2, 2, 2, 0, 0],
+]) {
+  const result = evaluateEntry({ ...snapshot, ema21, ema55, ema144 });
+  check(result.alignment === "未形成排列", "strict alignment");
+  check(result.total?.long === bull + 60 && result.total.short === bear, "two independent comparisons, no bonus");
+}
+for (const [dif, dea, bull, bear] of [
+  [1, 2, 30, 0], [-2, -1, 15, 0], [-1, -2, 0, 30], [2, 1, 0, 15],
+  [1, -1, 0, 15], [-3, 1, 15, 0], [0, 0, 0, 0],
+]) {
+  const macd = { dif, dea, histogram: 2 * (dif - dea) };
+  const result = evaluateEntry({ ...snapshot, macd });
+  check(result.scores.macd?.long === bull && result.scores.macd.short === bear, "cross and zero axis preference");
+  check(result.macdState === macdOutlook(macd).state, "same water line as overview");
+}
+for (const [k, bull, bear] of [[0, 30, 0], [19.999, 30, 0], [20, 15, 15], [80, 15, 15], [80.001, 0, 30]]) {
+  const result = evaluateEntry({ ...snapshot, k });
+  check(result.scores.stoch?.long === bull && result.scores.stoch.short === bear, "strict %K boundaries");
+}
+for (const missing of [{ k: NaN }, { d: null }, { ema144: null }, { macd: { ...snapshot.macd, dea: null } }]) {
+  check(evaluateEntry({ ...snapshot, ...missing }).total === null, "never give points for missing data");
 }
 
-function assertEqual<T>(actual: T, expected: T, message: string) {
-  if (actual !== expected) {
-    throw new Error(`${message}: expected ${String(expected)}, got ${String(actual)}`);
-  }
+const bars = Array.from({ length: 300 }, (_, i) => ({
+  time: 300 * (i + 1), close: 100 + Math.sin(i * 0.7), high: 102, low: 98, open: 100, volume: 5,
+}));
+const now = 300 * 300 + 25;
+const settings = { ...DEFAULT_INDICATORS, stoch: { ...DEFAULT_INDICATORS.stoch, rsi: 9 },
+  macd: { ...DEFAULT_INDICATORS.macd, fast: 7, slow: 19, signal: 8 } };
+const read = (rows: typeof bars, at = now) => readEntryIndicators("5m", rows, settings, at);
+const live = read(bars);
+const top = readOverview("5m", bars, settings, now);
+const full = buildChartIndicators(bars, settings);
+check(live.k === top.k && live.d === top.d && live.macd.dif === top.macd.dif && live.macd.dea === top.macd.dea,
+  "readings follow customized chart settings");
+check(live.ema21 === full.ema21[299] && live.ema55 === full.ema55[299] && live.ema144 === full.ema144[299],
+  "same EMA input");
+const tick = read(bars.map((c, i) => i === 299 ? { ...c, close: 99 } : c));
+check(tick.ema21 !== live.ema21 && tick.macd.dif !== live.macd.dif && tick.k !== live.k, "update before close");
+check(evaluateEntry(read(bars.slice(-144))).total !== null, "144 consecutive bars");
+for (const missing of [read([]), read(bars, now + 600), read(bars, now - 300), read(bars.slice(-143)),
+  read(bars.filter((_, i) => i !== 210)), read(bars.map((c, i) => i === 299 ? { ...c, close: NaN } : c))]) {
+  check(evaluateEntry(missing).total === null, "gaps and stale, invalid or insufficient candles suppress totals");
 }
-
-assertEqual(
-  ENTRY_INDICATOR_INTERVALS.map((item) => item.value).join(","),
-  "3m,15m,1h,4h",
-  "intervals",
-);
-const emptyMap = createEmptyEntryIndicatorMap();
-assertEqual(Object.keys(emptyMap).join(","), "3m,15m,1h,4h", "empty map keys");
-
-const empty = extractEntryIndicators([]);
-assertEqual(empty.stochRsi, null, "empty stochRsi");
-assertEqual(empty.macd, null, "empty macd");
-assertEqual(empty.macdCross, null, "empty macdCross");
-assertEqual(empty.macdZone, null, "empty macdZone");
-
-const candles: Candle[] = Array.from({ length: 80 }, (_, index) => {
-  const base = 100 + Math.sin(index / 5) * 4 + index * 0.1;
-  return {
-    time: 1_700_000_000 + index * 180,
-    open: base - 0.3,
-    high: base + 0.8,
-    low: base - 0.8,
-    close: base,
-    volume: 100 + index,
-  };
-});
-const snapshot = extractEntryIndicators(candles);
-assert(typeof snapshot.stochRsi === "number", "stochRsi should be computed");
-assert(typeof snapshot.macd === "number", "macd should be computed");
-assert(snapshot.macdCross === "金叉" || snapshot.macdCross === "死叉", "macdCross should be 金叉 or 死叉");
-assert(snapshot.macdZone === "0 轴上方" || snapshot.macdZone === "0 轴下方", "macdZone should be 0 轴上方 or 0 轴下方");
-
-assertEqual(stochRsiBias(null), "无偏向", "stoch null bias");
-assertEqual(stochRsiBias(18.5), "建议做多", "stoch < 20 bias");
-assertEqual(stochRsiBias(20), "无偏向", "stoch == 20 bias");
-assertEqual(stochRsiBias(56), "无偏向", "stoch middle bias");
-assertEqual(stochRsiBias(80), "无偏向", "stoch == 80 bias");
-assertEqual(stochRsiBias(82.1), "建议做空", "stoch > 80 bias");
-
-assertEqual(macdBias("死叉", "0 轴上方"), "建议做多", "macd above zero + death cross = long");
-assertEqual(macdBias("金叉", "0 轴下方"), "建议做空", "macd below zero + golden cross = short");
-assertEqual(macdBias("金叉", "0 轴上方"), "持续观察", "macd above zero + golden cross = watch");
-assertEqual(macdBias("死叉", "0 轴下方"), "持续观察", "macd below zero + death cross = watch");
-assertEqual(macdBias(null, null), "持续观察", "macd null = watch");
-
-const checklist = createEmptyEntryChecklist();
-assertEqual(countEntryChecklistDone(checklist), 0, "empty checklist count");
-assertEqual(isEntryChecklistComplete(checklist), false, "empty checklist incomplete");
-
-checklist.orderInterval = "15m";
-checklist.stochIntervals = ["3m"]; // missing orderInterval 15m
-checklist.macdIntervals = ["15m"];
-checklist.keyLevelIntervals = ["15m", "1h"];
-checklist.keyLevels = ["ema144"];
-checklist.reversalCandle = "yes";
-checklist.fibLevels = ["0.618"];
-assertEqual(isEntryChecklistComplete(checklist), false, "must require selected orderInterval in stochIntervals");
-
-checklist.stochIntervals = ["3m", "15m"];
-assertEqual(isEntryChecklistComplete(checklist), true, "complete when orderInterval is checked across stoch, macd, and keyLevels");
-
-checklist.keyLevelIntervals = ["1h"]; // missing orderInterval 15m
-assertEqual(isEntryChecklistComplete(checklist), false, "must require selected orderInterval in keyLevelIntervals");
-
-checklist.keyLevelIntervals = ["15m"];
-assertEqual(countEntryChecklistDone(checklist), 5, "5/5 checklist count");
-assertEqual(isEntryChecklistComplete(checklist), true, "5/5 checklist complete");
-
-assertEqual(formatStochRsi(null), "—", "format stoch null");
-assertEqual(formatStochRsi(56), "56.00", "format stoch 56");
-assertEqual(formatStochRsi(56.78, 1), "56.8", "chart overview rounds to one decimal");
-assertEqual(formatStochRsi(0, 1), "0.0", "zero is a valid reading");
-assertEqual(formatStochRsi(100, 1), "100.0", "maximum keeps its decimal");
-assertEqual(formatStochRsi(null, 1), "—", "missing reading has no decimal");
-assertEqual(formatMacdValue(null), "—", "format macd null");
-assertEqual(formatMacdValue(0.000045), "0.000045", "format macd small");
-
-assertEqual(
-  FIB_CHECKLIST_OPTIONS.join(","),
-  "小于 0.5,0.5,0.618,0.786,大于 0.786",
-  "fib options include <0.5 and >0.786",
-);
-
-const scoreIndicators = createEmptyEntryIndicatorMap();
-scoreIndicators["15m"] = { stochRsi: 12.5, macd: -0.02, macdCross: "死叉", macdZone: "0 轴上方" };
-
-// S-grade full long confluence: 20 + 20 + 25 + 15 + 20 = 100
-const perfectLong = createEmptyEntryChecklist();
-perfectLong.orderInterval = "15m";
-perfectLong.stochIntervals = ["15m"];
-perfectLong.macdIntervals = ["15m"];
-perfectLong.keyLevelIntervals = ["15m"];
-perfectLong.keyLevels = ["ema144", "manual"];
-perfectLong.reversalCandle = "yes";
-perfectLong.fibLevels = ["0.618"];
-const perfectEval = evaluateEntryChecklist(perfectLong, scoreIndicators, "long");
-assertEqual(perfectEval.complete, true, "perfect eval complete");
-assertEqual(perfectEval.score, 100, "perfect long score");
-assertEqual(perfectEval.grade, "S", "perfect long grade");
-assertEqual(perfectEval.level, "strong", "perfect long level");
-assertEqual(perfectEval.warnings.length, 0, "perfect long has no warnings");
-
-// Direction conflict caps grade at caution even with strong structure
-const conflictShort = evaluateEntryChecklist(perfectLong, scoreIndicators, "short");
-assertEqual(conflictShort.score, 60, "conflicting short loses stoch and macd points");
-assertEqual(conflictShort.level, "caution", "conflicting short capped at caution");
-assert(conflictShort.warnings.length >= 2, "conflicting short emits warnings");
-
-// Weak setup (<0.5 + >0.786 + no reversal + ema21)
-const weakLong = createEmptyEntryChecklist();
-weakLong.orderInterval = "15m";
-weakLong.stochIntervals = ["15m"];
-weakLong.macdIntervals = ["15m"];
-weakLong.keyLevelIntervals = ["15m"];
-weakLong.keyLevels = ["ema21"];
-weakLong.reversalCandle = "no";
-weakLong.fibLevels = ["小于 0.5", "大于 0.786"];
-scoreIndicators["15m"] = { stochRsi: 52, macd: 0.01, macdCross: "死叉", macdZone: "0 轴下方" };
-const weakEval = evaluateEntryChecklist(weakLong, scoreIndicators, "long");
-assertEqual(weakEval.complete, true, "weak eval complete");
-assert(weakEval.score < 55, `weak setup should score below 55, got ${weakEval.score}`);
-assertEqual(weakEval.level, "avoid", "weak setup should be avoid");
-assert(weakEval.warnings.some((w) => w.includes("小于 0.5")), "warns on < 0.5");
-assert(weakEval.warnings.some((w) => w.includes("大于 0.786")), "warns on > 0.786");
-
-console.log("entryIndicatorGuard: multi-interval StochRSI/MACD extraction, bias, fib options and scoring checks passed");
+check(formatMacdValue(null) === "—" && formatStochRsi(null) === "—" && formatStochRsi(50, 1) === "50.0", "format");
+console.log("Live entry scoring, comparisons, direction, customized indicators, freshness and gaps passed");

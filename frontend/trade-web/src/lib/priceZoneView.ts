@@ -62,7 +62,6 @@ export function priceZoneView(chart: IChartApi, series: ISeriesApi<"Candlestick"
   const scale = chart.timeScale();
   const stage = chart.chartElement().closest(".kline-stage");
   const overview = stage?.querySelector<HTMLElement>(".stoch-overview");
-  const plan = stage?.querySelector<HTMLElement>(".analysis-records-overlay");
   const renderer: IPrimitivePaneRenderer = {
     draw(target) {
       const layers = read();
@@ -115,7 +114,7 @@ export function priceZoneView(chart: IChartApi, series: ISeriesApi<"Candlestick"
         }
         ctx.restore();
         const top = (overview?.offsetHeight ?? 0) + 22;
-        const bottom = mediaSize.height - (plan?.offsetHeight ?? 0) - 22;
+        const bottom = mediaSize.height - 22;
         if (last !== null && (tags.length - 1) * gap > bottom - top) {
           // If one column would drop visible levels, give each period its own column.
           const local = tags.filter(t => t.type === "current");

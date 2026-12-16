@@ -1,11 +1,10 @@
 import { memo, useMemo, useState, type Ref } from "react";
 import { ChevronDown, ChevronUp, Info } from "lucide-react";
 import { useIndicatorCandles } from "./IndicatorCandles";
-import { formatMacdValue, formatStochRsi } from "./lib/entryIndicatorGuard";
 import type { ChartInterval } from "./lib/analysisIndicators";
 import type { Candle } from "./lib/binance";
 import type { IndicatorSettings } from "./lib/indicatorSettings";
-import { histogramText, macdOutlook, readOverview, STOCH_PERIODS, stochZone, summarizeStoch } from "./lib/stochOverview";
+import { formatMacdValue, formatStochRsi, histogramText, macdOutlook, readOverview, STOCH_PERIODS, stochZone, summarizeStoch } from "./lib/stochOverview";
 import "./stoch-overview.css";
 
 type OverviewProps = {
