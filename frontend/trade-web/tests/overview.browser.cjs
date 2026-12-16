@@ -115,9 +115,12 @@ async function checkDrawingPriority(page) {
 async function checkEntryIndicators(page, commands, theme) {
   const panel = page.locator(".trade-panel");
   const submit = panel.locator(".trade-submit");
-  const check = panel.getByRole("button", { name: "开仓信息校验" });
+  const check = panel.getByRole("button", { name: /开仓信息得分/ });
+  const score = check.locator("strong");
   const checklist = page.getByRole("dialog", { name: "开仓信息校验" });
   const next = checklist.getByRole("button", { name: "确定" });
+  const sides = checklist.getByRole("group", { name: "评分方向" });
+  const choose = name => sides.getByRole("button", { name, exact: true }).click();
   const periods = checklist.getByRole("group", { name: "开单周期" });
   const select = name => periods.getByRole("button", { name, exact: true }).click();
   const table = checklist.getByRole("table", { name: "开仓条件评分" });
@@ -127,7 +130,7 @@ async function checkEntryIndicators(page, commands, theme) {
     const d = await top.locator("tbody:first-of-type tr").last().locator("td").nth(index).innerText();
     const state = await top.locator(".macd-overview tr").nth(2).locator("td").nth(index).innerText();
     assert.equal(await table.locator("tbody tr").last().locator("small").textContent(), "%K " + k + "　%D " + d);
-    assert.equal(await table.locator("tbody tr").nth(3).locator("strong").textContent(), state);
+    assert.equal(await table.locator("tbody tr").nth(1).locator("strong").textContent(), state);
   };
   assert.equal(await page.locator(".analysis-records-overlay").count(), 0);
   assert(await submit.isDisabled(), "a stop is still required");
@@ -137,13 +140,26 @@ async function checkEntryIndicators(page, commands, theme) {
   assert.equal(await periods.locator('[aria-pressed="true"]').innerText(), "15m");
   assert.equal(await checklist.locator("input").count(), 0);
   assert.doesNotMatch(await checklist.innerText(), /反转|斐波那契|支撑|压力/);
-  assert.deepEqual(await table.locator("tfoot td").allTextContents(), ["15", "15"], "flat market");
+  assert.deepEqual(await table.locator("tfoot td").allTextContents(), ["15"], "one column, flat market");
+  assert.equal(await table.locator("tbody tr").count(), 3);
+  assert.equal(await table.locator("tbody td").count(), 3);
+  assert.equal(await sides.locator('[aria-pressed="true"]').innerText(), "做多");
+  assert.equal(await score.innerText(), "15");
+  const emaCondition = table.locator("tbody tr").first().locator("strong");
+  assert.equal(await emaCondition.innerText(), "未满足条件");
+  await select("5m");
+  assert.equal(await emaCondition.innerText(), "仅 EMA21 > EMA55");
+  assert.deepEqual(await table.locator("tbody td").allTextContents(), ["15", "0", "0"]);
+  await choose("做空");
+  assert.equal(await emaCondition.innerText(), "仅 EMA21 < EMA144");
+  assert.deepEqual(await table.locator("tbody td").allTextContents(), ["15", "15", "30"]);
+  assert.equal(await table.locator("tfoot td").innerText(), "60");
   for (const [index, period] of ["3m", "5m", "15m", "1h", "4h"].entries()) {
     await select(period);
     await compareOverview(index);
   }
   await checklist.getByRole("button", { name: "取消" }).click();
-  assert.match(await check.innerText(), /选择周期/);
+  assert.match(await check.innerText(), /做多 · 15m/);
   await panel.getByPlaceholder("输入止损价").fill("95");
   const placeOrder = async action => {
     const count = commands.length;
@@ -153,7 +169,7 @@ async function checkEntryIndicators(page, commands, theme) {
     await submit.click();
     await checklist.waitFor({ timeout: 3000 });
     assert(await next.isEnabled());
-    assert.equal(await table.getAttribute("data-direction"), "long");
+    assert.equal(await checklist.getAttribute("data-direction"), "long");
     await select(limit ? "4h" : "5m");
     if (process.env.SHOTS && !limit) await checklist.screenshot({ path: process.env.SHOTS + "/checklist.png" });
     await next.click();
@@ -166,7 +182,8 @@ async function checkEntryIndicators(page, commands, theme) {
     await dialog.waitFor({ state: "detached", timeout: 3000 });
     assert.equal(commands.length, count + 1);
     assert.equal(commands[count].action, action);
-    assert(!("period" in commands[count].payload) && !("score" in commands[count].payload));
+    assert(!("period" in commands[count].payload) && !("score" in commands[count].payload)
+      && !("direction" in commands[count].payload));
     const { symbol, stop_loss_price, strategy_id, limit_price } = commands[count].payload;
     assert.deepEqual([symbol, stop_loss_price, strategy_id, limit_price], ["ETHUSDT", "95", "active", limit ? "99" : undefined]);
     if (!limit) await page.locator(".open-success").getByRole("button", { name: "关闭" }).click();
@@ -174,26 +191,51 @@ async function checkEntryIndicators(page, commands, theme) {
 
   await placeOrder("open");
   await placeOrder("limit-create");
-  assert.match(await check.innerText(), /选择周期/);
+  assert.match(await check.innerText(), /做多 · 15m/);
   await panel.getByPlaceholder("输入止损价").fill("220");
   await check.click();
-  assert.equal(await table.getAttribute("data-direction"), "short");
+  assert.equal(await checklist.getAttribute("data-direction"), "short");
+  await select("5m");
+  if (process.env.SHOTS) await checklist.screenshot({ path: process.env.SHOTS + "/check-short.png" });
+  await next.click();
+  assert.equal(await score.innerText(), "60");
+  assert.match(await check.innerText(), /做空 · 5m/);
+  assert(await check.evaluate(el => el.scrollWidth <= el.clientWidth));
+  if (process.env.SHOTS) await check.screenshot({ path: process.env.SHOTS + "/outer.png" });
+  await check.locator("svg").click();
+  assert.equal(await table.locator("tfoot td").innerText(), "60");
   await select("15m");
+  await next.click();
+  assert.equal(await score.innerText(), "15");
   await page.evaluate(() => {
     const s = window.testSockets.find(s => s.subscription?.channel === "market.ticker.batch");
     s.onmessage({ data: JSON.stringify({ type: "event", channel: "market.ticker.batch", data: {
       eventTime: Date.now(), items: [{ symbol: "ETHUSDT", lastPrice: 201, priceChangePercent24h: 1 }] } }) });
   });
-  await table.getByText("多头排列").waitFor({ timeout: 3000 });
-  await compareOverview(2);
-  await next.click();
+  await score.filter({ hasText: "30" }).waitFor({ timeout: 3000 });
   await check.click();
+  await compareOverview(2);
+  assert.equal(await table.locator("tfoot td").innerText(), await score.innerText());
+  await choose("做多");
+  assert.equal(await emaCondition.innerText(), "EMA21 > EMA55 且 EMA21 > EMA144");
+  assert.equal(await table.locator("tbody td").first().innerText(), "40");
+  assert.match(await checklist.innerText(), /当前止损价对应开空/);
+  if (process.env.SHOTS) await checklist.screenshot({ path: process.env.SHOTS + "/check-both.png" });
   await select("3m");
   await checklist.getByRole("button", { name: "关闭" }).click();
-  assert.match(await check.innerText(), /15m/);
+  assert.match(await check.innerText(), /做空 · 15m/);
+  assert.equal(await score.innerText(), "30");
+  await check.click();
+  await choose("做多");
+  await next.click();
+  assert.match(await check.innerText(), /做多 · 15m/);
   await submit.click();
   const confirm = page.getByRole("dialog").filter({ hasText: "确认挂单" });
+  assert.match(await confirm.innerText(), /评分选择了做多，当前止损价对应开空/);
   await confirm.getByRole("button", { name: "取消" }).click();
+  await check.click();
+  await choose("做空");
+  await next.click();
   assert.equal(commands.length, 2, "cancel does not submit an order");
   await panel.getByRole("button", { name: "交易设置" }).click();
   const settings = panel.getByRole("dialog", { name: "交易设置" });
@@ -208,7 +250,7 @@ async function checkEntryIndicators(page, commands, theme) {
   const waiting = page.getByRole("dialog", { name: "Maker 委托等待成交" });
   await waiting.getByRole("button", { name: "关闭" }).click({ timeout: 3000 });
   assert.equal(commands[2].payload.execution_mode, "maker");
-  assert.match(await check.innerText(), /选择周期/);
+  assert.match(await check.innerText(), /做空 · 15m/);
   console.log("Automatic entry readings, live parity, simulated market, limit, Maker and cancel passed");
 }
 

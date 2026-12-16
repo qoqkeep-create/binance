@@ -4,6 +4,11 @@ import type { IndicatorSettings } from "./indicatorSettings.js";
 import { macdOutlook, readOverview, STOCH_PERIODS, stochZone } from "./stochOverview.js";
 
 export type EntryPeriod = typeof STOCH_PERIODS[number];
+export type EntryDirection = "long" | "short";
+export interface EntrySelection {
+  period: EntryPeriod;
+  direction: EntryDirection;
+}
 interface EntryReading extends StochPoint {
   ema21: number | null;
   ema55: number | null;
@@ -40,29 +45,24 @@ const macdScores: Record<ReturnType<typeof macdOutlook>["state"], Points | null>
   "—": null,
 };
 
-export function evaluateEntry({ ema21, ema55, ema144, macd, k, d }: EntryReading) {
+export function evaluateEntry({ ema21, ema55, ema144, macd, k, d }: EntryReading, direction: EntryDirection) {
   const vs55 = compare(ema21, ema55);
   const vs144 = compare(ema21, ema144);
-  const slow = compare(ema55, ema144);
-  const aligned = vs55 === ">" && slow === ">" ? "多头排列"
-    : vs55 === "<" && slow === "<" ? "空头排列" : "未形成排列";
+  const relation = direction === "long" ? ">" : "<";
+  // Choose one condition. The order of the two slower EMAs is immaterial.
+  const emaMatch = vs55 === null || vs144 === null ? null
+    : vs55 === relation && vs144 === relation ? "both"
+    : vs55 === relation ? "55"
+    : vs144 === relation ? "144" : "none";
   const macdState = macdOutlook(macd).state;
   const zone = finite(k) && finite(d) ? stochZone(k) : null;
-  const pair = (relation: typeof vs55) => relation && ({
-    long: relation === ">" ? 15 : 0, short: relation === "<" ? 15 : 0,
-  });
+  const extreme = direction === "long" ? "low" : "high";
   const scores = {
-    vs55: pair(vs55),
-    vs144: pair(vs144),
-    alignment: vs55 && vs144 && slow ? {
-      long: aligned === "多头排列" ? 10 : 0, short: aligned === "空头排列" ? 10 : 0,
-    } : null,
-    macd: macdScores[macdState],
-    stoch: zone && { long: zone === "low" ? 30 : zone === "high" ? 0 : 15,
-      short: zone === "high" ? 30 : zone === "low" ? 0 : 15 },
+    ema: emaMatch === null ? null : emaMatch === "both" ? 40 : emaMatch === "none" ? 0 : 15,
+    macd: macdScores[macdState]?.[direction] ?? null,
+    stoch: zone === null ? null : zone === "neutral" ? 15 : zone === extreme ? 30 : 0,
   };
-  // Never present an incomplete sum as a score out of 100.
-  const total = Object.values(scores).reduce<Points | null>((sum, points) =>
-    sum && points && { long: sum.long + points.long, short: sum.short + points.short }, { long: 0, short: 0 });
-  return { vs55, vs144, alignment: scores.alignment ? aligned : "—", macdState, zone, scores, total };
+  const total = scores.ema === null || scores.macd === null || scores.stoch === null
+    ? null : scores.ema + scores.macd + scores.stoch;
+  return { emaMatch, relation, macdState, zone, scores, total };
 }

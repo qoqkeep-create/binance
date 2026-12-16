@@ -112,11 +112,11 @@ if (!styles.includes(".maker-pending-prices") || !styles.includes(".maker-waitin
 if (!panel.includes('className="maker-only-badge">只做 Maker</em>') || panel.includes('<strong>{makerPending.makerPrice ? priceScaleFormatter(Number(makerPending.makerPrice)) : "—"}<em>只做 Maker</em></strong>')) {
   throw new Error("Maker-only badge must sit beside the order summary, not the entry price");
 }
-const checkDialog = readFileSync(fileURLToPath(new URL("../src/EntryCheckDialog.tsx", import.meta.url)), "utf8");
-if (!panel.includes("trade-checklist-row") || panel.indexOf("trade-checklist-row") > panel.indexOf("trade-submit")
-    || !panel.includes("<EntryCheckDialog") || !checkDialog.includes('aria-modal="false"')
+const checkDialog = readFileSync(fileURLToPath(new URL("../src/EntryScore.tsx", import.meta.url)), "utf8");
+if (!checkDialog.includes("trade-checklist-row") || panel.indexOf("<EntryScore") > panel.indexOf("trade-submit")
+    || !panel.includes("<EntryScore") || !checkDialog.includes('aria-modal="false"')
     || !checkDialog.includes("开仓信息校验") || !cssSrc.includes(".trade-checklist-row")) {
-  throw new Error("The period selector must open above the submit action");
+  throw new Error("The live score must appear above the submit action");
 }
 if (!cssSrc.includes(".pg-confirm-backdrop.trade-checklist-backdrop { justify-content: flex-end; align-items: center; background: transparent; pointer-events: none; }") || !cssSrc.includes("pointer-events: auto;") || !cssSrc.includes("border-right: 0;")) {
   throw new Error("开仓信息校验 dialog must dock flush to the right edge and allow pointer passthrough to the chart behind it");

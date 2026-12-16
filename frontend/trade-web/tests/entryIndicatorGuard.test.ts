@@ -9,33 +9,39 @@ function check(condition: unknown, reason: string) {
 const snapshot = {
   ema21: 3, ema55: 2, ema144: 1, macd: { dif: 1, dea: 2, histogram: -2 }, k: 19, d: 21,
 };
-const long = evaluateEntry(snapshot);
-check(long.alignment === "多头排列" && long.total?.long === 100 && long.total.short === 0, "complete long");
-const short = evaluateEntry({ ...snapshot, ema21: 1, ema144: 3, macd: { dif: -1, dea: -2, histogram: 2 }, k: 81 });
-check(short.alignment === "空头排列" && short.total?.short === 100 && short.total.long === 0, "complete short");
+const long = evaluateEntry(snapshot, "long");
+check(long.emaMatch === "both" && long.total === 100 && evaluateEntry(snapshot, "short").total === 0, "complete long");
+const bearish = { ...snapshot, ema21: 1, ema144: 3, macd: { dif: -1, dea: -2, histogram: 2 }, k: 81 };
+const short = evaluateEntry(bearish, "short");
+check(short.emaMatch === "both" && short.total === 100 && evaluateEntry(bearish, "long").total === 0, "complete short");
 for (const [ema21, ema55, ema144, bull, bear] of [
-  [2, 1, 3, 15, 15], [2, 3, 1, 15, 15], [3, 1, 2, 30, 0], [1, 3, 2, 0, 30],
-  [2, 2, 1, 15, 0], [2, 3, 2, 0, 15], [3, 2, 2, 30, 0], [2, 2, 2, 0, 0],
-]) {
-  const result = evaluateEntry({ ...snapshot, ema21, ema55, ema144 });
-  check(result.alignment === "未形成排列", "strict alignment");
-  check(result.total?.long === bull + 60 && result.total.short === bear, "two independent comparisons, no bonus");
+  [2, 1, 3, "55", "144"], [2, 3, 1, "144", "55"],
+  [3, 1, 2, "both", "none"], [1, 3, 2, "none", "both"],
+  [2, 2, 1, "144", "none"], [2, 3, 2, "none", "55"],
+  [3, 2, 2, "both", "none"], [1, 2, 2, "none", "both"], [2, 2, 2, "none", "none"],
+] as const) {
+  const current = { ...snapshot, ema21, ema55, ema144 };
+  const points = { both: 40, "55": 15, "144": 15, none: 0 };
+  const up = evaluateEntry(current, "long");
+  const down = evaluateEntry(current, "short");
+  check(up.emaMatch === bull && down.emaMatch === bear, "one EMA condition per direction");
+  check(up.total === points[bull] + 60 && down.total === points[bear], "no slower EMA ordering requirement or stacking");
 }
 for (const [dif, dea, bull, bear] of [
   [1, 2, 30, 0], [-2, -1, 15, 0], [-1, -2, 0, 30], [2, 1, 0, 15],
   [1, -1, 0, 15], [-3, 1, 15, 0], [0, 0, 0, 0],
 ]) {
   const macd = { dif, dea, histogram: 2 * (dif - dea) };
-  const result = evaluateEntry({ ...snapshot, macd });
-  check(result.scores.macd?.long === bull && result.scores.macd.short === bear, "cross and zero axis preference");
+  const result = evaluateEntry({ ...snapshot, macd }, "long");
+  check(result.scores.macd === bull && evaluateEntry({ ...snapshot, macd }, "short").scores.macd === bear, "cross and zero axis preference");
   check(result.macdState === macdOutlook(macd).state, "same water line as overview");
 }
 for (const [k, bull, bear] of [[0, 30, 0], [19.999, 30, 0], [20, 15, 15], [80, 15, 15], [80.001, 0, 30]]) {
-  const result = evaluateEntry({ ...snapshot, k });
-  check(result.scores.stoch?.long === bull && result.scores.stoch.short === bear, "strict %K boundaries");
+  check(evaluateEntry({ ...snapshot, k }, "long").scores.stoch === bull &&
+    evaluateEntry({ ...snapshot, k }, "short").scores.stoch === bear, "strict %K boundaries");
 }
 for (const missing of [{ k: NaN }, { d: null }, { ema144: null }, { macd: { ...snapshot.macd, dea: null } }]) {
-  check(evaluateEntry({ ...snapshot, ...missing }).total === null, "never give points for missing data");
+  check(evaluateEntry({ ...snapshot, ...missing }, "long").total === null, "never give points for missing data");
 }
 
 const bars = Array.from({ length: 300 }, (_, i) => ({
@@ -54,10 +60,10 @@ check(live.ema21 === full.ema21[299] && live.ema55 === full.ema55[299] && live.e
   "same EMA input");
 const tick = read(bars.map((c, i) => i === 299 ? { ...c, close: 99 } : c));
 check(tick.ema21 !== live.ema21 && tick.macd.dif !== live.macd.dif && tick.k !== live.k, "update before close");
-check(evaluateEntry(read(bars.slice(-144))).total !== null, "144 consecutive bars");
+check(evaluateEntry(read(bars.slice(-144)), "short").total !== null, "144 consecutive bars");
 for (const missing of [read([]), read(bars, now + 600), read(bars, now - 300), read(bars.slice(-143)),
   read(bars.filter((_, i) => i !== 210)), read(bars.map((c, i) => i === 299 ? { ...c, close: NaN } : c))]) {
-  check(evaluateEntry(missing).total === null, "gaps and stale, invalid or insufficient candles suppress totals");
+  check(evaluateEntry(missing, "short").total === null, "gaps and stale, invalid or insufficient candles suppress totals");
 }
 check(formatMacdValue(null) === "—" && formatStochRsi(null) === "—" && formatStochRsi(50, 1) === "50.0", "format");
 console.log("Live entry scoring, comparisons, direction, customized indicators, freshness and gaps passed");

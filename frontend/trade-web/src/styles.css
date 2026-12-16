@@ -686,33 +686,37 @@ html[data-theme="light"] .pg-close-btn { color: var(--green); }
 .trade-static { flex-direction: row; align-items: center; justify-content: space-between; }.trade-static strong { color: var(--text); font: 600 14px var(--font-ui); font-variant-numeric: tabular-nums; }.trade-fee-row { padding: 2px 0; }.trade-info { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }.trade-info > div { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }.trade-info span { color: var(--muted-dark); font: 10px var(--font-ui); }.trade-info strong { color: var(--text); font: 500 12px var(--font-ui); font-variant-numeric: tabular-nums; }
 .trade-checklist-row { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font: 13px var(--font-ui); transition: border-color .15s, background .15s; }
 .trade-checklist-row:hover { border-color: var(--line-bright); background: var(--panel-hover); }
-.trade-checklist-row.is-complete { border-color: color-mix(in srgb, var(--green) 55%, var(--line)); }
+:is(.trade-checklist-row, .trade-checklist-dialog)[data-direction="long"] { --entry-color: var(--action-bg); }
+:is(.trade-checklist-row, .trade-checklist-dialog)[data-direction="short"] { --entry-color: var(--red); }
+.trade-checklist-row strong { font-size: 15px; font-variant-numeric: tabular-nums; color: var(--entry-color); }
 .trade-checklist-status { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
-.trade-checklist-row.is-complete .trade-checklist-status { color: var(--green); }
+.trade-checklist-row:hover .trade-checklist-status { color: var(--text); }
 .pg-confirm-backdrop.trade-checklist-backdrop { justify-content: flex-end; align-items: center; background: transparent; pointer-events: none; }
 .trade-checklist-dialog { width: min(500px, 94vw); margin: 0; border-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; pointer-events: auto; box-shadow: -8px 0 32px rgba(0, 0, 0, .42); }
 .trade-checklist-body { display: flex; flex-direction: column; gap: 12px; max-height: min(68vh, 600px); overflow-y: auto; padding-right: 2px; scrollbar-width: thin; }
-.trade-checklist-tf-group { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
-.trade-checklist-tf-group button { height: 28px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--muted); font: 600 12px var(--font-ui); }
-.trade-checklist-tf-group button:hover { border-color: var(--line-bright); color: var(--text); }
-.trade-checklist-tf-group button[aria-pressed="true"] { border-color: var(--green); background: color-mix(in srgb, var(--green) 16%, transparent); color: var(--green); }
+.entry-direction, .trade-checklist-tf-group { display: grid; grid-auto-columns: 1fr; grid-auto-flow: column; gap: 6px; }
+:is(.entry-direction, .trade-checklist-tf-group) button { height: 28px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--muted); font: 600 12px var(--font-ui); }
+.entry-direction button { height: 34px; font-size: 13px; }
+:is(.entry-direction, .trade-checklist-tf-group) button:hover { border-color: var(--line-bright); color: var(--text); }
+:is(.entry-direction, .trade-checklist-tf-group) button[aria-pressed="true"] { border-color: var(--entry-color); background: color-mix(in srgb, var(--entry-color) 10%, transparent); color: var(--entry-color); }
+.entry-direction button[aria-pressed="true"] { background: var(--entry-color); color: var(--action-text); }
+.trade-checklist-dialog[data-direction="short"] .entry-direction button[aria-pressed="true"] { color: white; }
+.pg-confirm .entry-direction-warning { color: #f0b90b; font-weight: 500; }
+:root[data-theme="light"] .pg-confirm .entry-direction-warning { color: #9a6b00; }
 .trade-checklist-dialog small { margin-left: 6px; color: var(--muted); font: 12px var(--font-ui); }
 .entry-scores { width: 100%; table-layout: fixed; border-spacing: 0; color: var(--text); font: 13px var(--font-ui); font-variant-numeric: tabular-nums; }
 .entry-scores :is(th, td) { padding: 10px 4px; border-bottom: 1px solid var(--line); text-align: center; font-weight: 500; }
 .entry-scores th:first-child { text-align: left; }
 .entry-scores thead th { padding-top: 2px; color: var(--muted); font-size: 12px; }
-.entry-scores thead th:not(:first-child) { width: 64px; }
+.entry-scores thead th:last-child { width: 80px; }
 .entry-scores tbody th strong { margin-left: 10px; font-weight: 600; }
 .entry-scores tbody small { display: block; margin: 4px 0 0; font-variant-numeric: tabular-nums; }
-.entry-scores tbody tr:nth-child(2) th, .entry-scores tbody tr:nth-child(3) th { padding: 7px 4px 7px 16px; color: var(--muted); font-size: 12px; }
 .entry-scores tfoot :is(th, td) { background: var(--bg); border: 0; font-weight: 600; }
 .entry-scores tfoot th { border-radius: 0 0 0 6px; padding-left: 10px; }
 .entry-scores tfoot td { font-size: 17px; }
 .entry-scores tfoot td:last-child { border-bottom-right-radius: 6px; }
-.entry-scores :is(thead, tfoot) :is(th, td):nth-child(2) { color: var(--green); }
-.entry-scores :is(thead, tfoot) :is(th, td):nth-child(3) { color: var(--red); }
-.entry-scores[data-direction="long"] tr > :nth-child(2) { background: color-mix(in srgb, var(--green) 10%, transparent); }
-.entry-scores[data-direction="short"] tr > :nth-child(3) { background: color-mix(in srgb, var(--red) 10%, transparent); }
+.entry-scores :is(thead, tfoot) tr > :last-child { color: var(--entry-color); }
+.entry-scores tr > :last-child { background: color-mix(in srgb, var(--entry-color) 8%, transparent); }
 .entry-score-note { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; color: var(--muted); font: 12px/1.6 var(--font-ui); }
 .entry-score-note dt { font-weight: 600; }
 .entry-score-note dd { margin: 0; }

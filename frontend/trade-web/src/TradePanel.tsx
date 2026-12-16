@@ -4,10 +4,11 @@ import { orderPreferenceKey } from "./lib/savedAccounts";
 import { tradeApi, type AccountInfo } from "./lib/tradeApi";
 import { getCopiedPrice } from "./lib/priceClipboard";
 import { priceScaleFormatter } from "./lib/priceFormat";
-import EntryCheckDialog from "./EntryCheckDialog";
-import type { EntryPeriod } from "./lib/entryIndicatorGuard";
+import EntryScore from "./EntryScore";
+import type { EntrySelection } from "./lib/entryIndicatorGuard";
+import { STOCH_PERIODS } from "./lib/stochOverview";
 import { StopLossDialog, StrategyDialog } from "./AccountDialogs";
-import { useAccount } from "./AccountProvider";
+import { useAccount, usePreference } from "./AccountProvider";
 
 const FEE_RATE = 0.001;
 const MAKER_KEYS = {
@@ -76,8 +77,9 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
   const settingsBtnRef = useRef<HTMLButtonElement>(null);
   const settingsPopoverRef = useRef<HTMLDivElement>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [checkedPeriod, setCheckedPeriod] = useState<EntryPeriod | null>(null);
-  const [checkMode, setCheckMode] = useState<"review" | "continue" | null>(null);
+  const [chart] = usePreference("chart", { interval: "15m" });
+  const [checkedEntry, setCheckedEntry] = useState<EntrySelection | null>(null);
+  const [checkDraft, setCheckDraft] = useState<{ selection: EntrySelection; continueOpen: boolean } | null>(null);
   const [stopDialogOpen, setStopDialogOpen] = useState(false);
   const [strategyDialogOpen, setStrategyDialogOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -159,6 +161,11 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
   const limitValid = orderType === "limit" ? Number.isFinite(limit) && limit > 0 && limit !== entry : true;
   const valid = baseValid && limitValid;
   const isLong = stop < entry;
+  const orderDirection = baseValid ? (isLong ? "long" : "short") : null;
+  const selection: EntrySelection = checkedEntry ?? {
+    period: STOCH_PERIODS.find(period => period === chart.interval) ?? "15m",
+    direction: orderDirection ?? "long",
+  };
   const ratio = valid ? Math.abs(entry - stop) / entry : 0;
   const notional = valid ? risk / (ratio + (includeFee ? FEE_RATE : 0)) : 0;
   const fee = notional * FEE_RATE;
@@ -174,9 +181,9 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
   }), [symbol, stopInput, risk, strategy, orderType, limitInput, maker.market, includeFee]);
 
   async function submitOpen() {
-    if (!checkedPeriod) {
+    if (!checkedEntry) {
       setConfirmOpen(false);
-      setCheckMode("continue");
+      setCheckDraft({ selection, continueOpen: true });
       return;
     }
     setSubmitting(true);
@@ -188,7 +195,7 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
       const result = await tradeApi.pollCommand(id);
       if (result.status === "SUCCEEDED") {
         const data = resultData(result);
-        setCheckedPeriod(null);
+        setCheckedEntry(null);
         if (data?.state === "PENDING_MAKER") {
           // Maker 挂单已到交易所，弹出等待弹窗；后续状态由 maker-status 轮询驱动。
           setConfirmOpen(false);
@@ -350,8 +357,8 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
     setMakerNotice("");
     setSubmitError("");
     setMakerBusy(null);
-    setCheckedPeriod(null);
-    setCheckMode(null);
+    setCheckedEntry(null);
+    setCheckDraft(null);
     setConfirmOpen(false);
   }, [symbol]);
 
@@ -398,17 +405,21 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
       <div><span>预估手续费</span><strong>{valid ? `${fmt(fee)} U` : "—"}</strong></div>
       <div><span>止损回撤</span><strong>{valid ? `${fmt(ratio * 100)}%` : "—"}</strong></div>
     </div>
-    <button
-      type="button"
-      className={`trade-checklist-row${checkedPeriod ? " is-complete" : ""}`}
-      onClick={() => setCheckMode("review")}
-      aria-label="开仓信息校验"
-    >
-      <span>开仓信息校验</span>
-      <span className="trade-checklist-status">
-        {checkedPeriod ?? "选择周期"} <ChevronRight size={13} aria-hidden />
-      </span>
-    </button>
+    <EntryScore
+      symbol={symbol}
+      selection={checkDraft?.selection ?? selection}
+      orderDirection={orderDirection}
+      open={checkDraft !== null}
+      onOpen={() => setCheckDraft({ selection, continueOpen: false })}
+      onChange={next => setCheckDraft(current => current && { ...current, selection: next })}
+      onCancel={() => setCheckDraft(null)}
+      onConfirm={() => {
+        if (!checkDraft) return;
+        setCheckedEntry(checkDraft.selection);
+        setCheckDraft(null);
+        if (checkDraft.continueOpen && valid && strategy && !submitting) setConfirmOpen(true);
+      }}
+    />
     {submitError && <p className="trade-submit-error" role="alert">{submitError}</p>}
     <button
       type="button"
@@ -416,8 +427,8 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
       disabled={!valid || !strategy || submitting}
       onClick={() => {
         setSubmitError("");
-        if (!checkedPeriod) {
-          setCheckMode("continue");
+        if (!checkedEntry) {
+          setCheckDraft({ selection, continueOpen: true });
           return;
         }
         setConfirmOpen(true);
@@ -447,21 +458,12 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
     </div>
     <StopLossDialog open={stopDialogOpen} onClose={() => setStopDialogOpen(false)} onSaved={() => void load()} />
     <StrategyDialog open={strategyDialogOpen} onClose={() => setStrategyDialogOpen(false)} />
-    {checkMode && <EntryCheckDialog
-      symbol={symbol}
-      checkedPeriod={checkedPeriod}
-      direction={baseValid ? (isLong ? "long" : "short") : null}
-      onCancel={() => setCheckMode(null)}
-      onConfirm={period => {
-        setCheckedPeriod(period);
-        setCheckMode(null);
-        if (checkMode === "continue" && valid && strategy && !submitting) setConfirmOpen(true);
-      }}
-    />}
     {confirmOpen && <div className="pg-confirm-backdrop">
       <div className="pg-confirm" role="dialog" aria-modal="true">
         <header><strong>确认{orderType === "market" ? "开仓" : "挂单"}</strong><button type="button" aria-label="关闭" onClick={() => setConfirmOpen(false)}><X size={15} /></button></header>
-        <p>{symbol.replace(/USDT$/, "")}/USDT {isLong ? "开多" : "开空"}，校验周期 {checkedPeriod}{orderType === "limit" && limitInput.trim() !== "" ? `，限价 ${priceScaleFormatter(Number(limitInput))}` : ""}，预估仓位 {fmt(notional)} U，手续费约 {fmt(fee)} U（止损{includeFee ? "含" : "不含"}手续费）；止损价 {stopInput.trim() !== "" ? priceScaleFormatter(Number(stopInput)) : stopInput}，止损金额 {risk} U（回撤 {fmt(ratio * 100)}%），止盈策略「{strategy?.name}」。实际成交与数量以交易所为准，确认继续？</p>
+        {checkedEntry && orderDirection && checkedEntry.direction !== orderDirection &&
+          <p className="entry-direction-warning">评分选择了{checkedEntry.direction === "long" ? "做多" : "做空"}，当前止损价对应{isLong ? "开多" : "开空"}。</p>}
+        <p>{symbol.replace(/USDT$/, "")}/USDT {isLong ? "开多" : "开空"}，校验周期 {checkedEntry?.period}{orderType === "limit" && limitInput.trim() !== "" ? `，限价 ${priceScaleFormatter(Number(limitInput))}` : ""}，预估仓位 {fmt(notional)} U，手续费约 {fmt(fee)} U（止损{includeFee ? "含" : "不含"}手续费）；止损价 {stopInput.trim() !== "" ? priceScaleFormatter(Number(stopInput)) : stopInput}，止损金额 {risk} U（回撤 {fmt(ratio * 100)}%），止盈策略「{strategy?.name}」。实际成交与数量以交易所为准，确认继续？</p>
         <footer>
           <button type="button" onClick={() => setConfirmOpen(false)}>取消</button>
           <button type="button" className={isLong ? "is-long" : "is-danger"} disabled={!valid || !strategy || submitting} onClick={() => void submitOpen()}>{submitting ? "提交中…" : "确认"}</button>
