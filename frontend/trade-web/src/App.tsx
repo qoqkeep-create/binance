@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   Activity,
   ArrowLeftRight,
@@ -159,7 +159,6 @@ function TerminalApp() {
   const tickerSymbolsKey = useMemo(() => marketCatalog.all.map((row) => row.symbol).join(","), [marketCatalog.all]);
   useEffect(() => { tickerSymbolsRef.current = tickerSymbolsKey ? tickerSymbolsKey.split(",") : []; }, [tickerSymbolsKey]);
   useEffect(() => { selectedSymbolRef.current = selectedSymbol; }, [selectedSymbol]);
-  const navRef = useRef<HTMLElement | null>(null);
   const [structuresContainer, setStructuresContainer] = useState<HTMLElement | null>(null);
   const assistantOpener = useRef<HTMLElement | null>(null);
 
@@ -376,26 +375,6 @@ function TerminalApp() {
     return () => { window.clearInterval(flush); unsubscribe(); pendingTickersRef.current.clear(); };
   }, [user, equities]);
 
-  // 主导航首项与 K 线区左缘竖直对齐：按实测差值补 margin，随布局变化重算。
-  useLayoutEffect(() => {
-    const align = () => {
-      const nav = navRef.current;
-      const chart = document.querySelector(".chart-workspace");
-      if (!nav || !chart || window.innerWidth < 920) { if (nav) nav.style.marginLeft = "0px"; return; }
-      const chartRect = chart.getBoundingClientRect();
-      if (!chartRect.width) return;
-      nav.style.marginLeft = "0px";
-      const delta = chartRect.left - nav.getBoundingClientRect().left;
-      nav.style.marginLeft = `${Math.round(delta)}px`;
-    };
-    align();
-    const chart = document.querySelector(".chart-workspace");
-    const observer = new ResizeObserver(align);
-    if (chart) observer.observe(chart);
-    window.addEventListener("resize", align);
-    return () => { observer.disconnect(); window.removeEventListener("resize", align); };
-  }, [activeNav, panelVisible, showAssistant, equityStatus]);
-
   const handleToggleDock = useCallback(() => setDockOpen((open) => !open), []);
   const handleCloseManualTpEdit = useCallback(() => setManualTpEdit(null), []);
   const handleStopPrice = useCallback((p: number) => setStopPriceRequest({ value: priceScaleFormatter(p), at: Date.now() }), []);
@@ -413,7 +392,7 @@ function TerminalApp() {
     <div className="terminal-shell">
       <header className="topbar">
         <div className="brand-lockup"><img className="brand-logo" src={`${import.meta.env.BASE_URL}favicon.png`} alt={isBitgetSite() ? "Bitget" : "ORBITAL"} /><div><div className="brand-name">ORBITAL</div><div className="brand-sub">MARKET INTELLIGENCE</div></div></div>
-        <nav className="main-nav" aria-label="主导航" ref={navRef}>
+        <nav className="main-nav" aria-label="主导航">
           {(["行情", ...(isBitgetSite() ? [] : ["美股"]), "信号", "引擎", "历史", "账户", "记事"] as NavItem[]).map((item) => <button key={item} className={`nav-item ${activeNav === item ? "active" : ""}`} onClick={() => setActiveNav(item)}>{item === "行情" ? "数字" : item}{item === "信号" && (activeNav !== "信号" || signalView === "types") && <span className="nav-badge">LIVE</span>}</button>)}
         </nav>
         <div className="top-actions">

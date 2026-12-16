@@ -306,7 +306,7 @@ if (!source.includes("pos-label is-manual-tp") || !klineCss.includes(".pos-label
 if (!(app.includes("const tradeDrawer = <PositionsDock") && app.includes("tradeDrawer={tradeDrawer}")) || !app.includes("chart-trade-toggle") || app.includes("chartCenterX") || app.includes("statusbar-dock-toggle") || dockSource.includes("positions-dock-closed") || !styles.includes(".positions-dock { position: relative; flex: none;") || !styles.includes(".positions-dock-tabs") || !styles.includes(".positions-dock-tab.active") || styles.includes(".positions-dock-close") || !styles.includes(".positions-dock-card") || !dockSource.includes("role=\"tablist\"") || !dockSource.includes('value === "orders" ? `委托') || !dockSource.includes("limit-cancel") || !dockSource.includes("limit-chase") || !dockSource.includes("positions-dock-head")) {
   throw new Error("Positions dock must be a top transaction drawer with positions/orders/history tabs and order actions");
 }
-if (!app.includes("navRef") || !app.includes("chartRect.left - nav.getBoundingClientRect().left")) {
+if (app.includes("nav.style.marginLeft") || !styles.includes("calc(var(--market-rail-width) - var(--header-inset) - var(--header-gap))")) {
   throw new Error("Main nav first item must align vertically with the chart left edge");
 }
 if (!styles.includes(".main-nav .nav-item { flex: 1; min-width: 0; justify-content: center; }") || !styles.includes("width: clamp(320px, calc((100vw - 480px) / 2), 860px)")) {

@@ -306,6 +306,7 @@ async function run(browser) {
     strategy_status: 1, strategy_name: "模拟策略", market_stop_price: "90",
   });
   let manyZones = false, flipFixture = !!process.env.EQUITIES;
+  let delayPool = false;
   const equityRequests = [];
   let version = 1, settings = { selectedSymbol: symbols[0], theme: process.env.THEME || "dark" };
   if (process.env.EQUITIES) settings.activeNav = "美股";
@@ -400,9 +401,13 @@ async function run(browser) {
     if (path === "/api/equity-perps/quotes") {
       const symbols = ["TSLA", "NVDA", "AAPL", "MSTR", "JPM", "MSFT", "AMZN", "GOOGL", "META", "COIN", "AMD", "PLTR", "TSM", "AVGO",
         ...Array.from({ length: 87 }, (_, i) => "TEST" + (i + 15))];
-      return reply({ items: symbols.map((s, index) => ({ symbol: s + "USDT", rank: index + 1, lastPrice: 186.5 + index * 3,
+      if (delayPool) return new Promise(resolve => setTimeout(resolve, 280)).then(() => sendQuotes());
+      return sendQuotes();
+      function sendQuotes() {
+        return reply({ items: symbols.map((s, index) => ({ symbol: s + "USDT", rank: index + 1, lastPrice: 186.5 + index * 3,
         highPrice: 202 + index * 3, lowPrice: 180 + index * 3, quoteVolume24h: 182500000 / (index + 1),
         priceChangePercent24h: (index % 3 - 1) * 2.15 + index * 0.11 })) });
+      }
     }
     if (path === "/api/market/klines" || path === "/api/equity-perps/klines") {
       const tf = url.searchParams.get("interval");
@@ -496,17 +501,17 @@ async function run(browser) {
     await mode.getByText("行情").click();
     await left.getByText("添加自选").click();
     const dialog = page.locator(".market-watchlist-dialog");
-    assert.equal(await dialog.locator(".watchlist-result").count(), 100);
+    assert.equal(await dialog.locator(".watchlist-result").count(), 30);
     assert.equal(await dialog.locator(".is-added").count(), 20);
-    await page.getByLabel("搜索美股永续合约").fill("test98");
+    await page.getByLabel("搜索美股永续合约").fill("test28");
     assert.equal(await dialog.locator(".watchlist-result").count(), 1);
     const savedList = page.waitForResponse(response => {
       const req = response.request();
       if (!req.url().endsWith("/api/web/settings") || req.method() !== "PATCH") return false;
       const list = req.postDataJSON().patch.equityWatchlist;
-      return list?.includes("TEST98USDT") && !list.includes("AAPLUSDT");
+      return list?.includes("TEST28USDT") && !list.includes("AAPLUSDT");
     });
-    await dialog.getByLabel("加自选 TEST98USDT").click();
+    await dialog.getByLabel("加自选 TEST28USDT").click();
     await page.getByLabel("搜索美股永续合约").fill("aapl");
     await dialog.getByLabel("取消自选 AAPLUSDT").click();
     await page.getByLabel("搜索美股永续合约").fill("nvda");
@@ -514,7 +519,7 @@ async function run(browser) {
     await savedList;
     await page.locator(".kline-symbol").filter({ hasText: "NVDA" }).waitFor();
     assert.equal(await left.locator(".market-row").count(), 20);
-    await left.getByText("TEST98").waitFor();
+    await left.getByText("TEST28").waitFor();
     assert.equal(await left.getByText("AAPL").count(), 0);
     await mode.getByText("信号").click();
     await events.first().waitFor();
@@ -529,20 +534,50 @@ async function run(browser) {
     if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/equity-narrow.png" });
     assert.ok(equityRequests.filter(r => r.path === "/api/equity-perps/klines").every(r => ["TSLAUSDT", "NVDAUSDT"].includes(r.symbol)));
     assert.deepEqual(equityRequests.filter(r => !r.path.startsWith("/api/equity-perps/") && !r.path.startsWith("/api/web/")), []);
-    await page.locator(".nav-item").filter({ hasText: "数字" }).click();
-    await page.locator(".kline-symbol").filter({ hasText: "BTC" }).waitFor();
-    await page.locator(".trade-card").waitFor();
-    await page.locator(".nav-item").filter({ hasText: "美股" }).click();
-    await page.locator(".kline-symbol").filter({ hasText: "NVDA" }).waitFor();
+    delayPool = true;
+    for (const width of [960, 1120, 1190, 1440]) {
+      await page.setViewportSize({width, height: 820});
+      await page.locator(".nav-item").filter({ hasText: "数字" }).click();
+      await page.locator(".kline-symbol").filter({ hasText: "BTC" }).waitFor();
+      await page.locator(".trade-card").waitFor();
+      await page.evaluate(() => {
+        const bounds = () => [...document.querySelectorAll(".nav-item")].flatMap(node => {
+          const box = node.getBoundingClientRect();
+          return [box.x, box.y, box.width, box.height];
+        });
+        const initial = bounds();
+        const result = window.navMovement = {max: 0, frames: 0, pending: 0};
+        const sample = () => {
+          const current = bounds();
+          result.frames++;
+          if (document.querySelector(".equity-workspace .equity-empty")) result.pending++;
+          result.max = Math.max(result.max, ...current.map((n, i) => Math.abs(n - initial[i])));
+          const chart = document.querySelector(".chart-workspace");
+          if (chart) result.max = Math.max(result.max, Math.abs(chart.getBoundingClientRect().left - initial[0]));
+          result.id = requestAnimationFrame(sample);
+        };
+        sample();
+      });
+      await page.locator(".nav-item").filter({ hasText: "美股" }).click();
+      await page.locator(".kline-symbol").filter({ hasText: "NVDA" }).waitFor();
+      const movement = await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => {
+        cancelAnimationFrame(window.navMovement.id);
+        resolve(window.navMovement);
+      })));
+      assert.ok(movement.pending > 0 && movement.max < 0.5, width + "px nav geometry " + JSON.stringify(movement));
+      console.log(width + "px max navigation shift", movement.max, "px across", movement.frames, "frames");
+    }
+    delayPool = false;
+    await page.waitForTimeout(650);
     await page.locator(".timeframe.active").filter({ hasText: "5m" }).waitFor();
     assert.deepEqual(errors, []);
-    await left.getByText("TEST98").waitFor();
+    await left.getByText("TEST28").waitFor();
     assert.equal(settings.equityWatchlist.length, 20);
     assert.ok(!settings.equityWatchlist.includes("AAPLUSDT"));
     assert.equal(settings.equitySignalWatchlist.length, 1);
     assert.equal(settings.signalWatchlist, undefined);
     await page.reload();
-    await left.getByText("TEST98").waitFor();
+    await left.getByText("TEST28").waitFor();
     assert.equal(await left.getByText("AAPL").count(), 0);
     assert.equal(await left.locator(".market-row").count(), 20);
     settings.activeNav = "美股";
@@ -552,7 +587,7 @@ async function run(browser) {
     await left.getByText("添加自选").click();
     assert.equal(await dialog.locator(".is-added").count(), 0);
     assert.deepEqual(errors, []);
-    console.log("100 pool, 20 defaults, explicit empty list, signal/watchlist isolation passed");
+    console.log("30 pool, 20 defaults, explicit empty list, signal/watchlist isolation passed");
     console.log("Equity-only REST and sockets, quote, four signals, rule dialog, period navigation, favorites and isolated trading passed");
     return;
   }

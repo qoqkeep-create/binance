@@ -214,7 +214,12 @@ export default function EquityPerpsPage({ onStatus, ...props }: Props) {
   const saved = watchlist ?? defaults;
   // null means first use. An intentionally cleared account list stays empty.
   useEffect(() => {
-    if (watchlist === null && quotes.length) saveList(current => current ?? quotes.slice(0, 20).map(row => row.symbol));
+    if (!quotes.length) return;
+    if (watchlist === null) saveList(current => current ?? quotes.slice(0, 20).map(row => row.symbol));
+    else if (quotes.length === 30) {
+      const pool = new Set(quotes.map(row => row.symbol));
+      if (watchlist.some(s => !pool.has(s))) saveList(current => (current ?? []).filter(s => pool.has(s)));
+    }
   }, [quotes, watchlist, saveList]);
   const rows = quotes.filter(row => saved.includes(row.symbol));
   const selected = rows.find(row => row.symbol === symbol) ?? rows[0];
@@ -234,7 +239,7 @@ export default function EquityPerpsPage({ onStatus, ...props }: Props) {
         <EquityWorkspace selected={selected} markets={markets} {...props} />
       </IndicatorCandles> : quotes.length ? <>
         <aside className="market-rail"><EmptyEquityRail markets={markets} /></aside>
-        <button className="equity-empty" onClick={() => setDialog(true)}>从市值前 100 中添加自选</button>
+        <button className="equity-empty" onClick={() => setDialog(true)}>从市值前 30 中添加自选</button>
       </> : !error && <div className="equity-empty" role="status">正在加载美股永续行情…</div>}
       {dialog && <MarketWatchlistDialog equity markets={quotes} symbols={saved} loading={false} saving={false} error={null}
         onToggle={toggle} onSelect={s => { select(s); closeDialog(); }} onRetry={reload} onClose={closeDialog} />}

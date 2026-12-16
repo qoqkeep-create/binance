@@ -52,7 +52,7 @@ def update_tickers(rows):
     allowed = set(directory(cached_only=True))
     if not allowed:
         return
-    current = cache.get(LIVE_QUOTES, {})
+    current = {s: q for s, q in cache.get(LIVE_QUOTES, {}).items() if s in allowed}
     updates = []
     for raw in rows:
         symbol = raw.get("s")
@@ -76,10 +76,11 @@ def quotes():
     # snapshot so a slow HTTP response can never overwrite a newer WS tick.
     seed_key = "equity-perps:seed"
     seed = cache.get(seed_key)
-    if seed is None:
-        allowed = set(pairs)
+    allowed = set(pairs)
+    if seed is None or seed.keys() != allowed:
         rows = service.public_request("/fapi/v1/ticker/24hr", timeout=8)
-        seed = {r["symbol"]: quote(r) for r in rows if r["symbol"] in allowed}
+        seed = dict.fromkeys(allowed, {})
+        seed.update({r["symbol"]: quote(r) for r in rows if r["symbol"] in allowed})
         cache.set(seed_key, seed, 120)
     live = cache.get(LIVE_QUOTES, {})
     result = []

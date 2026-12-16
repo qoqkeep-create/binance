@@ -74,7 +74,7 @@ export async function getMarketGroups(): Promise<{ top20: MarketRow[]; all: Mark
 }
 export async function getEquityQuotes(signal: AbortSignal): Promise<MarketRow[]> {
   const data = await request<{ items: (TickerPayload & { rank: number })[] }>("/api/equity-perps/quotes", { signal });
-  return data.items.filter(row => Number.isInteger(row.rank) && row.rank > 0 && row.rank <= 100)
+  return data.items.filter(row => Number.isInteger(row.rank) && row.rank > 0 && row.rank <= 30)
     .map(row => ({ ...mapTicker(row), baseAsset: row.symbol.replace(/USDT$/, ""), rank: row.rank }))
     .sort((a, b) => a.rank - b.rank);
 }

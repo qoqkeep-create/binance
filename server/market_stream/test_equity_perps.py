@@ -90,6 +90,17 @@ class EquityPerpsTests(SimpleTestCase):
         publish.assert_called_once_with("equity.ticker.batch", [("all", {"items": [row], "eventTime": 61000})])
         self.assertIsNone(cache.get("market:tickers"))
 
+    def test_previous_larger_ranking_and_ticker_cache_are_trimmed(self):
+        pairs = [f"T{i}USDT" for i in range(100)]
+        cache.set(ranking.RANKING, {"symbols": pairs, "asOf": int(time.time())})
+        equity.cache_directory({"symbols": [contract(s) for s in pairs]})
+        cache.set(equity.LIVE_QUOTES, {pairs[30]: {"eventTime": 0}})
+        ranking.refresh(pairs)
+        self.assertEqual(cache.get(ranking.RANKING)["symbols"], pairs[:30])
+        with patch.object(bus, "publish_batch"):
+            equity.update_tickers([{"s": s, "c": 10, "E": 5} for s in pairs])
+        self.assertEqual(set(cache.get(equity.LIVE_QUOTES)), set(pairs[:30]))
+
     def test_listing_flags_aliases_and_company_order(self):
         def listing(ticker, etf="N"):
             return {"Symbol": ticker, "ETF": etf, "Test Issue": "N", "Nasdaq Traded": "Y"}
@@ -104,17 +115,18 @@ class EquityPerpsTests(SimpleTestCase):
 
     @patch.object(ranking.requests, "get")
     def test_ranking_refresh_is_bounded_and_keeps_last_complete_pool(self, get):
-        pairs = [f"T{i}USDT" for i in range(103)]
+        pairs = [f"T{i}USDT" for i in range(33)]
         directory = SimpleNamespace(raise_for_status=lambda: None, content=(
-            "Nasdaq Traded|Symbol|Test Issue|ETF\n" + "".join(f"Y|T{i}|N|N\n" for i in range(103))).encode())
-        rows = [{"symbol": f"T{i}", "marketCap": str(Decimal(i) + 1)} for i in range(103)]
+            "Nasdaq Traded|Symbol|Test Issue|ETF\n" + "".join(f"Y|T{i}|N|N\n" for i in range(33))).encode())
+        rows = [{"symbol": f"T{i}", "marketCap": str(Decimal(i) + 1)} for i in range(33)]
         screener = SimpleNamespace(raise_for_status=lambda: None, json=lambda: {"data": {"rows": rows}})
         get.side_effect = [directory, screener, directory, screener]
         cache.delete(ranking.RANKING)
         ranking.refresh(pairs)
-        expected = pairs[::-1][:100]
+        expected = pairs[::-1][:30]
+        self.assertEqual(cache.get(ranking.RANKING)["symbols"], expected)
         self.assertEqual(ranking.pool(pairs), expected)
-        self.assertEqual(ranking.pool(pairs[:-1]), pairs[-2::-1][:100])
+        self.assertEqual(ranking.pool(pairs[:-1]), expected[1:])
         ranking.refresh(pairs)
         self.assertEqual(get.call_count, 2)
         rows.clear()
@@ -138,7 +150,7 @@ class EquityPerpsTests(SimpleTestCase):
         previous = {"signalWatchlist": ["crypto"], "equityWatchlist": ["TSLAUSDT"]}
         patch = {"equitySignalWatchlist": ["stock"], "equityWatchlist": []}
         self.assertEqual(merge_settings(previous, patch), {**previous, **patch})
-        for invalid in (["TSLA"], [None], ["TSLAUSDT"] * 101):
+        for invalid in (["TSLA"], [None], ["TSLAUSDT"] * 31):
             with self.assertRaises(SettingsValidationError):
                 merge_settings(previous, {"equityWatchlist": invalid})
 

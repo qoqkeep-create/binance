@@ -10,7 +10,7 @@ from django.core.cache import cache
 SCREENER = "https://api.nasdaq.com/api/screener/stocks?tableonly=true&limit=10000&offset=0&download=true"
 SECURITIES = "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt"
 RANKING = "equity-perps:company-rank:v1"
-LIMIT = 100
+LIMIT = 30
 REFRESH_SECONDS = 6 * 3600
 # Binance / Nasdaq Trader / Nasdaq Screener use different class-share punctuation.
 LISTING_ALIASES = {"BRKB": "BRK.B"}
@@ -45,8 +45,12 @@ def refresh(pairs):
         return
     previous = cache.get(RANKING)
     now = int(time.time())
-    if previous and now - previous["asOf"] < REFRESH_SECONDS:
-        return
+    if previous:
+        if len(previous["symbols"]) > LIMIT:
+            previous = {**previous, "symbols": previous["symbols"][:LIMIT]}
+            cache.set(RANKING, previous, max(1, 7 * 86400 - (now - previous["asOf"])))
+        if now - previous["asOf"] < REFRESH_SECONDS and set(previous["symbols"]).issubset(pairs):
+            return
     if not cache.add(RANKING + ":attempt", True, 240):
         return
     headers = {"User-Agent": "TradeTools-market-catalog/1.0", "Accept": "application/json,text/csv,*/*"}
@@ -62,7 +66,7 @@ def refresh(pairs):
     ordered = rank_companies(pairs, listings, rows)
     if len(ordered) < LIMIT:
         raise ValueError("Incomplete issuer ranking")
-    cache.set(RANKING, {"asOf": now, "symbols": ordered}, 7 * 86400)
+    cache.set(RANKING, {"asOf": now, "symbols": ordered[:LIMIT]}, 7 * 86400)
 
 
 def pool(pairs):

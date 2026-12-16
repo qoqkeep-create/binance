@@ -318,8 +318,8 @@ def validate_patch(value: object) -> dict:
         elif key == "signalSymbolGroups":
             item = _validate_signal_symbol_groups(item)
         elif key == "equityWatchlist":
-            if not isinstance(item, list) or len(item) > 100 or any(not _is_valid_usdt_contract(s) for s in item):
-                raise SettingsValidationError("美股自选须为最多 100 个 USDT 合约。")
+            if not isinstance(item, list) or len(item) > 30 or any(not _is_valid_usdt_contract(s) for s in item):
+                raise SettingsValidationError("美股自选须为最多 30 个 USDT 合约。")
             item = list(dict.fromkeys(item))
         elif key in {"signalWatchlist", "equitySignalWatchlist"}:
             item = _validate_signal_watchlist(item)

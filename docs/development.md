@@ -4,9 +4,9 @@
 
 ## Web 美股自选池与双标签（2026-12-16）
 
-隔离数据库、Redis 和交易所替身下，共享环境 `web mobile.test_signal_notifications market_stream users mobile.tests api_bindings` 运行 356 项，355 项通过、1 项跳过。独立 `signal_engine` 161 项中 159 项通过、2 项跳过。跳过项需要数据库行锁或计数器能力。验证 ETF 与测试证券排除、BRKB 代码对应、无效市值、前 100 边界和递补、不完整快照保护、行情池外请求与推送隔离、显式清空自选。没有新增迁移。
+隔离数据库、Redis 和交易所替身下，共享环境 `web mobile.test_signal_notifications market_stream users mobile.tests api_bindings` 运行 357 项，356 项通过、1 项跳过。独立 `signal_engine` 161 项中 159 项通过、2 项跳过。跳过项需要数据库行锁或计数器能力。验证 ETF 与测试证券排除、BRKB 代码对应、无效市值、前 30 边界、旧排名缓存收缩和下架过滤、不完整快照保护、行情池外请求与推送隔离、显式清空自选。没有新增迁移。
 
-在 `frontend/trade-web` 执行 `npm test`、`npm run build`、`node tests/staticAssets.test.mjs` 和 Chrome 深浅主题回归。原数字合约场景和 `EQUITIES=1` 使用模拟账户与拦截接口，覆盖导航、左侧双标签、100 个候选及默认 20 个自选、快速增删后刷新、空列表、四种信号、独立星标与禁用的交易区。未对真实交易账户发起操作。
+在 `frontend/trade-web` 执行 `npm test`、`npm run build`、`node tests/staticAssets.test.mjs` 和 Chrome 深浅主题回归。原数字合约场景和 `EQUITIES=1` 使用模拟账户与拦截接口，覆盖导航、左侧双标签、30 个候选及默认 20 个自选、快速增删后刷新、空列表、四种信号、独立星标与禁用的交易区。在 960、1120、1190、1440 像素宽度下延迟美股行情响应 280 毫秒，从「数字」点击「美股」到图表加载完成逐帧检查所有导航按钮，两种主题各次最大位移和尺寸变化均为 0 像素。未对真实交易账户发起操作。
 
 ## Web 美股永续（2026-12-16）
 

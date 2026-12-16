@@ -78,7 +78,7 @@ if (!panel.includes("确认继续？") || !panel.includes("pg-confirm-backdrop")
 if (!api.includes("idempotencyKey?: string") || !api.includes('"/strategy/list"')) {
   throw new Error("tradeApi must support stable idempotency keys and the strategy list");
 }
-if (app.includes("pulse-mode-toggle") || app.includes('useState<"trade" | "pulse">') || !app.includes("<TradePanel symbol={selectedSymbol}") || !app.includes('visible={activeNav === "行情"}') || app.indexOf('className="price-card"') > app.indexOf("insight-card trade-card") || app.indexOf("insight-card trade-card") > app.indexOf("insight-card pulse-card") || !styles.includes(".insight-card { margin: 0 0 18px;") || !styles.includes(".price-card { margin: 0 0 22px;") || !styles.includes("grid-template-columns: 256px minmax(450px, 1fr) 280px")) {
+if (app.includes("pulse-mode-toggle") || app.includes('useState<"trade" | "pulse">') || !app.includes("<TradePanel symbol={selectedSymbol}") || !app.includes('visible={activeNav === "行情"}') || app.indexOf('className="price-card"') > app.indexOf("insight-card trade-card") || app.indexOf("insight-card trade-card") > app.indexOf("insight-card pulse-card") || !styles.includes(".insight-card { margin: 0 0 18px;") || !styles.includes(".price-card { margin: 0 0 22px;") || !styles.includes("grid-template-columns: var(--market-rail-width) minmax(450px, 1fr) 280px")) {
   throw new Error("Insight panel must be one stacked page: standalone price card, then trade card, then pulse card, with a wider column and no mode toggle");
 }
 

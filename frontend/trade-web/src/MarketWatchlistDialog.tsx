@@ -56,6 +56,6 @@ export default function MarketWatchlistDialog({ equity = false, markets, symbols
         </div>;
       })}
     </div>
-    <footer><span>{results.length} 个合约</span><span>{saving ? "正在保存…" : equity ? "公司市值前 100 · 不含 ETF" : "自选与 iOS 账号同步"}</span></footer>
+    <footer><span>{results.length} 个合约</span><span>{saving ? "正在保存…" : equity ? "公司市值前 30 · 不含 ETF" : "自选与 iOS 账号同步"}</span></footer>
   </dialog>, document.body);
 }
