@@ -9,7 +9,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
 from common.response import fail, ok
-from market_stream import bus, service
+from market_stream import bus, equity_ranking, service
 from market_stream.core import INTERVAL_MS, bucket_open_time, is_market_symbol, normalize_kline, rest_candle, wire_candle
 
 log = logging.getLogger(__name__)
@@ -30,13 +30,16 @@ def cache_directory(info):
     return pairs
 
 
-def directory():
+def directory(*, cached_only=False):
     if settings.MARKET_PROVIDER != "binance":
         return []
     pairs = cache.get(DIRECTORY)
-    if pairs is None:
+    if pairs is None and not cached_only:
         pairs = cache_directory(service.public_request("/fapi/v1/exchangeInfo", timeout=8))
-    return pairs
+    if pairs and not settings.USE_REDIS_CACHE and not cached_only:
+        # In local development the collector and HTTP server have separate caches.
+        equity_ranking.refresh(pairs)
+    return equity_ranking.pool(pairs or [])
 
 
 def quote(raw):
@@ -46,7 +49,7 @@ def quote(raw):
 
 
 def update_tickers(rows):
-    allowed = set(cache.get(DIRECTORY, []))
+    allowed = set(directory(cached_only=True))
     if not allowed:
         return
     current = cache.get(LIVE_QUOTES, {})
@@ -79,13 +82,16 @@ def quotes():
         seed = {r["symbol"]: quote(r) for r in rows if r["symbol"] in allowed}
         cache.set(seed_key, seed, 120)
     live = cache.get(LIVE_QUOTES, {})
-    return [max((seed.get(s, {"symbol": s}), live.get(s, {"symbol": s})),
-                key=lambda r: r.get("eventTime", 0)) for s in pairs]
+    result = []
+    for rank, symbol in enumerate(pairs, 1):
+        latest = max((seed.get(symbol, {}), live.get(symbol, {})), key=lambda r: r.get("eventTime", 0))
+        result.append({**latest, "symbol": symbol, "rank": rank})
+    return result
 
 
 def klines(symbol, interval, limit, beforeOpenTime=None):
     if symbol not in directory():
-        raise serializers.ValidationError("仅支持在交易的 USDT 美股永续合约")
+        raise serializers.ValidationError("仅支持当前美股永续自选池中的合约")
     key = f"equity-perps:bars:{symbol}:{interval}:{limit}:{beforeOpenTime or 0}"
     rows = cache.get(key)
     if rows is not None:
@@ -152,7 +158,7 @@ class HistoryView(APIView):
         try:
             return ok({"symbol": params["symbol"], "interval": params["interval"], "items": klines(**params)})
         except serializers.ValidationError:
-            return fail("仅支持在交易的 USDT 美股永续合约")
+            return fail("仅支持当前美股永续自选池中的合约")
         except Exception as exc:
             log.warning("Equity perpetual history unavailable (%s)", type(exc).__name__)
             return fail("美股永续 K 线暂不可用，请稍后重试", code=503, status=503)

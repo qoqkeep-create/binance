@@ -12,7 +12,6 @@ import {
   PanelRightClose,
   PanelRightOpen,
   RefreshCw,
-  Radio,
   Search,
   Sun,
   Wifi,
@@ -48,6 +47,7 @@ import SignalMarketRail from "./SignalMarketRail";
 import { useSignalConfigurations, useSignalSymbolGroups } from "./useSignalDetection";
 import { useSignalNotifier } from "./useSignalNotifier";
 import { readNotifyEnabled, subscribeNotifyEnabled, writeNotifyEnabled } from "./lib/signalNotifications";
+import { MarketRailSwitch } from "./MarketRailSwitch";
 import MarketWatchlistDialog from "./MarketWatchlistDialog";
 import AnalysisChartOverlay, { type PlanChartLines } from "./analysisNotes/AnalysisChartOverlay";
 import { useMarketWatchlist } from "./useMarketWatchlist";
@@ -414,7 +414,7 @@ function TerminalApp() {
       <header className="topbar">
         <div className="brand-lockup"><img className="brand-logo" src={`${import.meta.env.BASE_URL}favicon.png`} alt={isBitgetSite() ? "Bitget" : "ORBITAL"} /><div><div className="brand-name">ORBITAL</div><div className="brand-sub">MARKET INTELLIGENCE</div></div></div>
         <nav className="main-nav" aria-label="主导航" ref={navRef}>
-          {(["行情", ...(isBitgetSite() ? [] : ["美股"]), "信号", "引擎", "历史", "账户", "记事"] as NavItem[]).map((item) => <button key={item} className={`nav-item ${activeNav === item ? "active" : ""}`} onClick={() => setActiveNav(item)}>{item}{item === "信号" && (activeNav !== "信号" || signalView === "types") && <span className="nav-badge">LIVE</span>}</button>)}
+          {(["行情", ...(isBitgetSite() ? [] : ["美股"]), "信号", "引擎", "历史", "账户", "记事"] as NavItem[]).map((item) => <button key={item} className={`nav-item ${activeNav === item ? "active" : ""}`} onClick={() => setActiveNav(item)}>{item === "行情" ? "数字" : item}{item === "信号" && (activeNav !== "信号" || signalView === "types") && <span className="nav-badge">LIVE</span>}</button>)}
         </nav>
         <div className="top-actions">
           <div className={`connection-status is-${latencyInfo.tone}`} role="button" tabIndex={0} title="点击查看连接分层诊断" onClick={() => setDiagOpen((open) => !open)} onKeyDown={(event) => { if (event.key === "Enter") setDiagOpen((open) => !open); }}><span className={`status-light ${connection === "live" ? "is-live" : ""}`} /> {connectionLabel}<span className="conn-latency">{latencyInfo.text}</span></div>
@@ -475,16 +475,11 @@ function TerminalApp() {
       )}
 
       {equities ? <ErrorBoundary label="美股永续">
-        <EquityPerpsPage theme={theme} onStatus={setEquityStatus} onRule={id => setExplainedRules([signalRule(id)])} />
+        <EquityPerpsPage theme={theme} onStatus={setEquityStatus} onRule={id => setExplainedRules(id ? [signalRule(id)] : SIGNAL_TYPES)} />
       </ErrorBoundary> : <IndicatorCandles symbol={selectedSymbol} active={activeNav === "行情"}>
       <div className={`workspace${panelVisible ? "" : " without-insight"}`} hidden={activeNav !== "行情"}>
         <aside className="market-rail">
-          <div className="market-rail-top">
-            <div className="market-rail-switch" data-mode={railMode} role="group" aria-label="左侧列表">
-              <button type="button" aria-pressed={railMode === "markets"} onClick={() => setRailMode("markets")}><Activity size={14} aria-hidden="true" />行情</button>
-              <button type="button" aria-pressed={railMode === "signals"} onClick={() => setRailMode("signals")}><Radio size={14} aria-hidden="true" />信号</button>
-            </div>
-          </div>
+          <MarketRailSwitch railMode={railMode} setRailMode={setRailMode} />
           {railMode === "signals" ? <SignalMarketRail notificationActions={notificationActions} markets={markets} watchlistSymbols={watchlist.symbols} active={activeNav === "行情"} selectedSymbol={selectedSymbol} selectedInterval={chartPreference.interval} chartRows={chartSignals.recent} visibleSignals={chartSignals.visible} signalControls={chartSignals.controls}
             onOpenSignal={openSignal} onCancelSignal={row => chartSignals.setRowVisible(row, false)} onOpenArchive={(kind) => { setSignalKind(signalRule(kind).id); setSignalView("archive"); setActiveNav("信号"); }} /> : <>
           <button type="button" className="search-box search-trigger" aria-haspopup="dialog" onClick={() => setWatchlistDialogOpen(true)}><Search size={15} aria-hidden="true" /><span>添加自选</span></button>

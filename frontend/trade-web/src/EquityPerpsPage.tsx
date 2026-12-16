@@ -1,29 +1,32 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, ChartCandlestick, Info, PanelRightClose, PanelRightOpen, RefreshCw, Search, Star, X } from "lucide-react";
+import { LockKeyhole, PanelRightClose, PanelRightOpen, RefreshCw, Search } from "lucide-react";
 import { useAccount, usePreference } from "./AccountProvider";
-import { SignalLayerButton, SignalLayerNotice, useChartSignals } from "./ChartSignals";
+import { SignalLayerNotice, useChartSignals } from "./ChartSignals";
 import { IndicatorCandles, useIndicatorCandles } from "./IndicatorCandles";
+import { MarketRailSwitch, type RailMode } from "./MarketRailSwitch";
+import MarketWatchlistDialog from "./MarketWatchlistDialog";
+import { SignalRailList } from "./SignalMarketRail";
+import { useSignalClock } from "./useSignalClock";
 import KlineChart from "./KlineChart";
 import { MarketData, equityMarket } from "./MarketData";
 import { intervalSeconds, type ChartInterval } from "./lib/analysisIndicators";
-import { getEquityQuotes, type Ticker24h } from "./lib/binance";
+import { getEquityQuotes, type MarketRow, type Ticker24h } from "./lib/binance";
 import { detectChartSignals, mergeSignalRows, signalCandleKey } from "./lib/chartSignals";
 import { isUsdtMarketSymbol } from "./lib/marketSymbol";
 import { priceScaleFormatter } from "./lib/priceFormat";
-import { DAILY_TOUCH_TYPE, SIGNAL_TYPES, ST_FLIP_TYPE, signalRowToMarker, signalRule, type SignalRow } from "./lib/signals";
+import { signalIdentity, signalRowToMarker, type SignalRow } from "./lib/signals";
 import "./equity-perps.css";
 
 type Status = "loading" | "ready" | "error";
-type Props = { theme: "dark" | "light"; onStatus: (state: Status) => void; onRule: (id: string) => void };
+type Props = { theme: "dark" | "light"; onStatus: (state: Status) => void; onRule: (id?: string) => void };
 const amount = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 });
-const date = new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Shanghai" });
 const base = (symbol: string) => symbol.slice(0, -4);
 const price = (value: number) => value > 0 ? priceScaleFormatter(value) : "—";
 const change = (row: Ticker24h) => row.lastPrice ? (row.priceChangePercent > 0 ? "+" : "") + row.priceChangePercent.toFixed(2) + "%" : "—";
 const tone = (row: Ticker24h) => row.priceChangePercent > 0 ? "positive" : row.priceChangePercent < 0 ? "negative" : "";
 
 function useEquityCatalog(onStatus: Props["onStatus"]) {
-  const [quotes, setQuotes] = useState<Ticker24h[]>([]);
+  const [quotes, setQuotes] = useState<MarketRow[]>([]);
   const [error, setError] = useState(false);
   const [attempt, retry] = useState(0);
   useEffect(() => {
@@ -42,7 +45,7 @@ function useEquityCatalog(onStatus: Props["onStatus"]) {
           const latest = new Map(previous.map(row => [row.symbol, row]));
           return rows.map(row => {
             const old = latest.get(row.symbol);
-            return old && (old.eventTime ?? 0) > (row.eventTime ?? 0) ? old : row;
+            return old && (old.eventTime ?? 0) > (row.eventTime ?? 0) ? { ...old, rank: row.rank } : row;
           });
         });
         setError(false);
@@ -68,7 +71,7 @@ function useEquityCatalog(onStatus: Props["onStatus"]) {
       pending.clear();
       setQuotes(rows => rows.map(row => {
         const next = ticks.get(row.symbol);
-        return next && (next.eventTime ?? 0) >= (row.eventTime ?? 0) ? next : row;
+        return next && (next.eventTime ?? 0) >= (row.eventTime ?? 0) ? { ...row, ...next } : row;
       }));
     }, 500);
     return () => { controller.abort(); unsubscribe(); window.clearTimeout(refresh); window.clearInterval(timer); };
@@ -76,63 +79,13 @@ function useEquityCatalog(onStatus: Props["onStatus"]) {
   return { quotes, error, reload: () => retry(n => n + 1) };
 }
 
-function EquityRail({ quotes, selected, onSelect }: {
-  quotes: Ticker24h[]; selected: string; onSelect: (symbol: string) => void;
-}) {
-  const { user } = useAccount();
-  const storage = "trade-web.equity-favorites." + user?.id;
-  const [stars, setStars] = useState(() => {
-    try {
-      const rows = JSON.parse(localStorage.getItem(storage) || "[]");
-      return new Set<string>(Array.isArray(rows) ? rows.filter(isUsdtMarketSymbol) : []);
-    } catch { return new Set<string>(); }
-  });
-  const toggle = (s: string) => {
-    const next = new Set(stars);
-    if (stars.has(s)) next.delete(s); else next.add(s);
-    setStars(next);
-    try { localStorage.setItem(storage, JSON.stringify([...next])); } catch { /* Session only. */ }
-  };
-  const [query, setQuery] = useState("");
-  const [favorites, setFavorites] = useState(false);
-  const [sort, setSort] = useState<"quoteVolume" | "priceChangePercent">("quoteVolume");
-  const [reverse, setReverse] = useState(false);
-  const list = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (list.current) list.current.scrollTop = 0; }, [favorites, query, sort, reverse]);
-  const filtered = quotes.filter(row => (!favorites || stars.has(row.symbol)) && row.symbol.includes(query.trim().toUpperCase()))
-    .sort((a, b) => (reverse ? -1 : 1) * (b[sort] - a[sort]) || a.symbol.localeCompare(b.symbol));
-  const Arrow = reverse ? ArrowUp : ArrowDown;
-  const order = (key: typeof sort, label: string) => <button aria-pressed={sort === key} onClick={() => {
-    setReverse(sort === key && !reverse); setSort(key);
-  }}>{label}{sort === key && <Arrow size={11} />}</button>;
-  return <aside className="market-rail equity-rail" aria-label="美股永续行情">
-    <header><ChartCandlestick size={17} /><h2>美股永续</h2><span>USDT</span></header>
-    <div className="search-box"><Search size={14} /><input value={query} aria-label="搜索美股永续合约" placeholder="搜索合约代码" onChange={e => setQuery(e.target.value)} />
-      {query && <button className="clear-search" aria-label="清空搜索" onClick={() => setQuery("")}><X size={14} /></button>}</div>
-    <div className="equity-tabs"><button aria-pressed={!favorites} onClick={() => setFavorites(false)}>全部</button>
-      <button aria-pressed={favorites} onClick={() => setFavorites(true)}>自选</button><small>{filtered.length} 个合约</small></div>
-    <div className="equity-columns">{order("quoteVolume", "成交额")}<span>最新价</span>{order("priceChangePercent", "24h 涨跌")}</div>
-    <div className="market-list" ref={list}>
-      {filtered.map(row => <div className="equity-item" key={row.symbol} data-selected={row.symbol === selected}>
-        <button className="equity-star" aria-pressed={stars.has(row.symbol)} aria-label={base(row.symbol) + (stars.has(row.symbol) ? "移出自选" : "加入自选")}
-          onClick={() => toggle(row.symbol)}><Star size={13} fill={stars.has(row.symbol) ? "currentColor" : "none"} /></button>
-        <button className="equity-contract" aria-current={row.symbol === selected} title={row.symbol + " 永续"} onClick={() => onSelect(row.symbol)}>
-          <span><strong>{base(row.symbol)}</strong><small>{row.quoteVolume ? amount.format(row.quoteVolume) : "—"}</small></span>
-          <span>{price(row.lastPrice)}</span><span className={tone(row)}>{change(row)}</span>
-        </button>
-      </div>)}
-      {!filtered.length && <p className="equity-empty">{query ? "没有匹配的合约" : "点击星标添加自选"}</p>}
-    </div>
-    <div className="rail-footer"><span>Binance Futures</span><span>仅行情</span></div>
-  </aside>;
-}
-
 // The chart and multi-interval list use the same 720-bar warmup plus 300 visible bars.
 // Live ticks update the forming bar frequently. Rescan only when closed bars change.
 function useEquitySignals(symbol: string) {
   const { bars, now, loading } = useIndicatorCandles();
   const scans = useRef(new Map<string, { last: unknown; rows: SignalRow[] }>());
-  const [rows, setRows] = useState<SignalRow[]>([]);
+  const [snapshot, setSnapshot] = useState<{ symbol: string; rows: SignalRow[] }>();
+  useEffect(() => { scans.current.clear(); setSnapshot(undefined); }, [symbol]);
   useEffect(() => {
     let changed = false;
     for (const [key, candles] of Object.entries(bars)) {
@@ -145,20 +98,69 @@ function useEquitySignals(symbol: string) {
       scans.current.set(interval, { last, rows: detectChartSignals(candles, symbol, interval, first, cutoff) });
       changed = true;
     }
-    if (changed) setRows(mergeSignalRows([], [...scans.current.values()].flatMap(item => item.rows)));
+    if (changed) setSnapshot({ symbol, rows: mergeSignalRows([], [...scans.current.values()].flatMap(item => item.rows)) });
   }, [symbol, bars, now]);
-  return { rows, loading, incomplete: Object.keys(bars).length < 6 };
+  return { rows: snapshot?.symbol === symbol ? snapshot.rows : [], loading, incomplete: Object.keys(bars).length < 6 };
 }
 
-function EquityWorkspace({ selected, theme, onRule }: Pick<Props, "theme" | "onRule"> & { selected: Ticker24h }) {
+const validSymbols = (value: unknown): value is string[] => Array.isArray(value) && value.every(isUsdtMarketSymbol);
+const validStars = (value: unknown): value is string[] => Array.isArray(value) && value.every(v => typeof v === "string");
+
+function EquityMarkets({ rows, symbol, onSelect, onAdd }: {
+  rows: MarketRow[]; symbol?: string; onSelect: (s: string) => void; onAdd: () => void;
+}) {
+  return <>
+    <button type="button" className="search-box search-trigger" aria-haspopup="dialog" onClick={onAdd}><Search size={15} /><span>添加自选</span></button>
+    <div className="rail-label-row"><span>交易对</span><span>最新价 / 24H</span></div>
+    <div className="market-list">
+      {!rows.length && <div className="watchlist-empty" role="status">暂无自选</div>}
+      {rows.map(row => <button key={row.symbol} className={`market-row ${row.symbol === symbol ? "selected" : ""}`}
+        onClick={() => onSelect(row.symbol)} aria-current={row.symbol === symbol}>
+        <div className="market-name"><strong>{row.baseAsset}<span>/USDT</span></strong>
+          <small>市值 #{row.rank} · {row.quoteVolume ? amount.format(row.quoteVolume) : "—"} vol</small></div>
+        <div className="market-quote"><strong>{price(row.lastPrice)}</strong><small className={tone(row)}>{change(row)}</small></div>
+      </button>)}
+    </div>
+    <div className="rail-footer"><span>Binance 美股永续</span><span>{rows.length} 个合约</span></div>
+  </>;
+}
+
+// Deliberately has no account reads, order callbacks or imports from the execution path.
+function EquityTradePreview({ lastPrice }: { lastPrice: number }) {
+  return <section className="insight-card trade-card equity-preview" aria-label="美股交易区" aria-disabled="true">
+    <header><h2>合约交易</h2><span><LockKeyhole size={12} />暂未开放</span></header>
+    <fieldset className="trade-panel" disabled>
+      <div className="trade-type-row"><button className="active" type="button">市价开仓</button><button type="button">限价挂单</button></div>
+      <div className="trade-field trade-static"><span>当前价格</span><strong>{price(lastPrice)}</strong></div>
+      <label className="trade-field"><span>止损价</span><input placeholder="—" /></label>
+      <div className="trade-field trade-static"><span>止盈策略</span><strong>—</strong></div>
+      <div className="trade-field trade-static"><span>止损金额</span><strong>—</strong></div>
+      <div className="trade-info">
+        <div><span>预估仓位</span><strong>—</strong></div>
+        <div><span>预估手续费</span><strong>—</strong></div>
+        <div><span>止损回撤</span><strong>—</strong></div>
+      </div>
+      <button type="button" className="trade-submit">暂未开放下单</button>
+    </fieldset>
+  </section>;
+}
+
+function EquityWorkspace({ selected, theme, onRule, markets }: Pick<Props, "theme" | "onRule"> & { selected: MarketRow; markets: React.ReactNode }) {
   const { symbol, lastPrice, highPrice, lowPrice, quoteVolume } = selected;
   const [chart, setChart] = usePreference<{ interval: string }>("equityChart", { interval: "15m" });
   const [expanded, setExpanded] = useState(() => window.innerWidth > 1020);
   const [target, setTarget] = useState<{ row: SignalRow; key: number }>();
+  useEffect(() => setTarget(undefined), [symbol]);
   const signals = useChartSignals(symbol, chart.interval);
   const { rows, loading, incomplete } = useEquitySignals(symbol);
-  const [filter, setFilter] = useState("");
-  const recent = useMemo(() => rows.filter(row => !filter || row.signal_type === filter), [rows, filter]);
+  const [mode, setMode] = useState<RailMode>("markets");
+  const now = useSignalClock(mode === "signals");
+  const [starred, saveStars] = usePreference<string[]>("equitySignalWatchlist", [], validStars);
+  const watched = useMemo(() => new Set(starred), [starred]);
+  const toggleWatch = (row: SignalRow) => {
+    const key = signalIdentity(row);
+    saveStars(previous => previous.includes(key) ? previous.filter(s => s !== key) : [...previous, key].slice(-300));
+  };
   const focus = target && target.row.interval === chart.interval && signals.visible.has(signalCandleKey(target.row)) ? target : null;
   const open = (row: SignalRow) => {
     signals.setRowVisible(row, true);
@@ -169,6 +171,13 @@ function EquityWorkspace({ selected, theme, onRule }: Pick<Props, "theme" | "onR
   const at = range > 0 ? Math.min(100, Math.max(0, 100 * (lastPrice - lowPrice) / range)) : 50;
   return <>
     {signals.notice && <SignalLayerNotice added={signals.notice.added} />}
+    <aside className="market-rail" aria-label="美股永续">
+      <MarketRailSwitch railMode={mode} setRailMode={setMode} />
+      {mode === "markets" ? markets : <SignalRailList recent={rows} watchRows={rows} watched={watched} now={now}
+        loaded={!loading && !incomplete} refreshing={loading} scanActive selectedSymbol={symbol} selectedInterval={chart.interval}
+        visibleSignals={signals.visible} signalControls={signals.controls} onOpenSignal={open} onCancelSignal={row => signals.setRowVisible(row, false)}
+        toggleWatch={toggleWatch} onShowRules={() => onRule()} />}
+    </aside>
     <main className="chart-workspace">
       <KlineChart symbol={symbol} theme={theme} showStochOverview showTradeLevels={false} tradeContextVisible={false}
         symbolQuote={<><span className="kline-price">{price(lastPrice)}</span><span className="kline-change"><small>24h</small><span className={tone(selected)}>{change(selected)}</span></span></>}
@@ -177,7 +186,7 @@ function EquityWorkspace({ selected, theme, onRule }: Pick<Props, "theme" | "onR
         insightToggle={<button className="insight-toggle" aria-label={expanded ? "收起合约速览" : "显示合约速览"} aria-expanded={expanded}
           onClick={() => setExpanded(value => !value)}>{expanded ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}</button>} />
     </main>
-    {expanded && <aside className="equity-insight" aria-label="合约速览">
+    {expanded && <aside className="insight-panel equity-insight" aria-label="合约速览">
       <section className="equity-stats">
         <header><h2>{base(symbol)}<small> / USDT</small></h2><span>永续</span></header>
         <div className="equity-price"><strong>{price(lastPrice)}</strong><span className={tone(selected)}>{change(selected)}</span></div>
@@ -186,30 +195,7 @@ function EquityWorkspace({ selected, theme, onRule }: Pick<Props, "theme" | "onR
         <div className="equity-label"><b>{price(lowPrice)}</b><b>{price(highPrice)}</b></div>
         <div className="equity-label equity-turnover">24h 成交额<b>{quoteVolume ? amount.format(quoteVolume) + " USDT" : "—"}</b></div>
       </section>
-      <section className="equity-rules">
-        <header><h2>信号图层</h2><small>收盘确认</small></header>
-        {SIGNAL_TYPES.map(rule => <div className="equity-rule" key={rule.id}>
-          <SignalLayerButton {...signals.controls} id={rule.id} name={rule.name} />
-          <button title="信号规则说明" aria-label={rule.name + "说明"} onClick={() => onRule(rule.id)}>
-            <i style={{ background: rule.color }} />{rule.name}<Info size={12} /></button>
-          <small>{rule.id === DAILY_TOUCH_TYPE ? "1D" : rule.id === ST_FLIP_TYPE ? "3m · 5m" : "全周期"}</small>
-        </div>)}
-      </section>
-      <section className="equity-recent">
-        <header><h2>最近信号</h2><select aria-label="筛选信号" value={filter} onChange={e => setFilter(e.target.value)}>
-          <option value="">全部规则</option>{SIGNAL_TYPES.map(rule => <option key={rule.id} value={rule.id}>{rule.name}</option>)}
-        </select></header>
-        <small>{loading ? "同步中" : incomplete ? "部分周期加载中" : "各周期近 300 根"} · 北京时间</small>
-        <div className="equity-events">
-          {recent.map(row => <button key={signalCandleKey(row)} onClick={() => open(row)} title="定位到 K 线"
-            aria-current={!!focus && signalCandleKey(focus.row) === signalCandleKey(row)}>
-            <span className={row.direction === "long" ? "positive" : "negative"}>{row.direction === "long" ? "多" : "空"}</span>
-            <span><strong><i style={{ background: signalRule(row.signal_type).color }} />{row.name}</strong><small>{date.format(row.trigger_time + 1)} · {price(row.price)}</small></span>
-            <b>{row.interval}</b>
-          </button>)}
-          {!recent.length && <p className="equity-empty">{loading ? "正在计算信号…" : "暂无符合条件的信号"}</p>}
-        </div>
-      </section>
+      <EquityTradePreview lastPrice={lastPrice} />
     </aside>}
   </>;
 }
@@ -217,16 +203,47 @@ function EquityWorkspace({ selected, theme, onRule }: Pick<Props, "theme" | "onR
 export default function EquityPerpsPage({ onStatus, ...props }: Props) {
   const { quotes, error, reload } = useEquityCatalog(onStatus);
   const [symbol, select] = usePreference("equitySymbol", "TSLAUSDT", isUsdtMarketSymbol);
-  const selected = quotes.find(row => row.symbol === symbol) ?? quotes[0];
+  const [watchlist, saveList] = usePreference<string[] | null>("equityWatchlist", null, validSymbols);
+  const [dialog, setDialog] = useState(false);
+  const { flushPreferences } = useAccount();
+  const closeDialog = () => {
+    flushPreferences();
+    setDialog(false);
+  };
+  const defaults = quotes.slice(0, 20).map(row => row.symbol);
+  const saved = watchlist ?? defaults;
+  // null means first use. An intentionally cleared account list stays empty.
+  useEffect(() => {
+    if (watchlist === null && quotes.length) saveList(current => current ?? quotes.slice(0, 20).map(row => row.symbol));
+  }, [quotes, watchlist, saveList]);
+  const rows = quotes.filter(row => saved.includes(row.symbol));
+  const selected = rows.find(row => row.symbol === symbol) ?? rows[0];
+  const toggle = (s: string) => {
+    const eligible = new Set(quotes.map(row => row.symbol));
+    if (!eligible.has(s)) return;
+    saveList(previous => {
+      const active = (previous ?? defaults).filter(value => eligible.has(value));
+      return active.includes(s) ? active.filter(value => value !== s) : [...active, s];
+    });
+  };
+  const markets = <EquityMarkets rows={rows} symbol={selected?.symbol} onSelect={select} onAdd={() => setDialog(true)} />;
   return <MarketData.Provider value={equityMarket}>
     <div className="workspace equity-workspace">
       {error && <button className="equity-error" onClick={reload}><RefreshCw size={14} /> 行情同步失败，点击重试</button>}
-      {selected ? <>
-        <EquityRail quotes={quotes} selected={selected.symbol} onSelect={select} />
-        <IndicatorCandles key={selected.symbol} symbol={selected.symbol} active>
-          <EquityWorkspace selected={selected} {...props} />
-        </IndicatorCandles>
+      {selected ? <IndicatorCandles symbol={selected.symbol} active>
+        <EquityWorkspace selected={selected} markets={markets} {...props} />
+      </IndicatorCandles> : quotes.length ? <>
+        <aside className="market-rail"><EmptyEquityRail markets={markets} /></aside>
+        <button className="equity-empty" onClick={() => setDialog(true)}>从市值前 100 中添加自选</button>
       </> : !error && <div className="equity-empty" role="status">正在加载美股永续行情…</div>}
+      {dialog && <MarketWatchlistDialog equity markets={quotes} symbols={saved} loading={false} saving={false} error={null}
+        onToggle={toggle} onSelect={s => { select(s); closeDialog(); }} onRetry={reload} onClose={closeDialog} />}
     </div>
   </MarketData.Provider>;
+}
+
+function EmptyEquityRail({ markets }: { markets: React.ReactNode }) {
+  const [mode, setMode] = useState<RailMode>("markets");
+  return <><MarketRailSwitch railMode={mode} setRailMode={setMode} />
+    {mode === "markets" ? markets : <p className="signal-market-empty">添加自选后查看信号</p>}</>;
 }

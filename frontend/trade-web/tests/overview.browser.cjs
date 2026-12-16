@@ -398,8 +398,9 @@ async function run(browser) {
       return reply({ interval: url.searchParams.get("interval"), items: [] });
     }
     if (path === "/api/equity-perps/quotes") {
-      const symbols = ["TSLA", "NVDA", "AAPL", "MSTR", "QQQ", "MSFT", "AMZN", "GOOGL", "META", "COIN", "AMD", "PLTR", "TSM", "AVGO"];
-      return reply({ items: symbols.map((s, index) => ({ symbol: s + "USDT", lastPrice: 186.5 + index * 3,
+      const symbols = ["TSLA", "NVDA", "AAPL", "MSTR", "JPM", "MSFT", "AMZN", "GOOGL", "META", "COIN", "AMD", "PLTR", "TSM", "AVGO",
+        ...Array.from({ length: 87 }, (_, i) => "TEST" + (i + 15))];
+      return reply({ items: symbols.map((s, index) => ({ symbol: s + "USDT", rank: index + 1, lastPrice: 186.5 + index * 3,
         highPrice: 202 + index * 3, lowPrice: 180 + index * 3, quoteVolume24h: 182500000 / (index + 1),
         priceChangePercent24h: (index % 3 - 1) * 2.15 + index * 0.11 })) });
     }
@@ -449,13 +450,14 @@ async function run(browser) {
     page.setDefaultTimeout(7000);
     await page.locator(".equity-insight").waitFor();
     await page.locator(".stoch-overview .macd-overview").waitFor();
-    const events = page.locator(".equity-events button");
-    const daily = events.filter({ hasText: "日线双触" }).first();
-    const flip = events.filter({ hasText: "ST6 翻转首触" }).filter({ hasText: "5m" }).first();
-    await daily.waitFor();
-    await flip.waitFor();
-    assert.equal(await page.locator(".equity-rule").count(), 4);
-    assert.equal(await page.locator(".trade-card, .positions-dock, .chart-trade-toggle").count(), 0);
+    const left = page.locator(".equity-workspace .market-rail");
+    const mode = left.locator(".market-rail-switch");
+    assert.deepEqual(await mode.locator("button").allTextContents(), ["行情", "信号"]);
+    assert.equal(await page.locator(".nav-item").first().innerText(), "数字");
+    assert.equal(await left.locator(".market-row").count(), 20);
+    assert.equal(await left.getByText("全部", {exact:true}).count(), 0);
+    assert.ok(await page.locator(".equity-preview .trade-submit").isDisabled());
+    assert.equal(await page.locator(".positions-dock, .chart-trade-toggle").count(), 0);
     await page.waitForFunction(() => window.testSockets.some(s => s.subscription?.channel === "equity.kline"
       && s.subscription.filters.symbols[0] === "TSLAUSDT"));
     assert.equal(await page.evaluate(() => window.testSockets.some(s => s.subscription?.channel.startsWith("market."))), false);
@@ -469,24 +471,56 @@ async function run(browser) {
     const history = equityRequests.filter(r => r.path === "/api/equity-perps/klines");
     assert.deepEqual(history.map(r => r.interval).sort(), ["15m", "1d", "1h", "3m", "4h", "5m"]);
     if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/equities.png" });
+    await mode.getByText("信号").click();
+    const events = left.locator(".signal-market-item");
+    const daily = events.filter({ hasText: "日线双触" }).first();
+    const flip = events.filter({ hasText: "ST6 首触" }).filter({ hasText: "5m" }).first();
+    await daily.waitFor();
+    await flip.waitFor();
+    assert.equal(await left.locator(".signal-layer-toggle").count(), 4);
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/equity-signals.png" });
+    await left.locator(".signal-market-watch").first().click();
+    await left.getByText("仅看星标").click();
+    assert.equal(await events.count(), 1);
+    await left.getByText("仅看星标").click();
     await daily.click();
     await page.waitForFunction(() => window.triangles.some(t => t.color === "#e47b19"));
     await flip.click();
     await page.waitForFunction(() => window.triangles.some(t => t.color === "#089db5"));
     for (const color of ["#385bc6", "#a855f7"]) assert.ok(await page.evaluate(c => window.triangles.some(t => t.color === c), color));
-    await page.locator(".equity-rule .signal-layer-toggle").last().click();
+    await left.locator(".signal-layer-toggle").last().click();
     await page.getByText("信号已从 K 线移除").waitFor();
-    await page.locator(".equity-rule .signal-layer-toggle").last().click();
-    await page.getByRole("button", { name: "日线双触说明", exact: true }).click();
+    await left.locator(".signal-layer-toggle").last().click();
+    await left.getByRole("button", { name: "信号规则说明", exact: true }).click();
     await page.getByRole("button", { name: "关闭规则说明" }).click();
+    await mode.getByText("行情").click();
+    await left.getByText("添加自选").click();
+    const dialog = page.locator(".market-watchlist-dialog");
+    assert.equal(await dialog.locator(".watchlist-result").count(), 100);
+    assert.equal(await dialog.locator(".is-added").count(), 20);
+    await page.getByLabel("搜索美股永续合约").fill("test98");
+    assert.equal(await dialog.locator(".watchlist-result").count(), 1);
+    const savedList = page.waitForResponse(response => {
+      const req = response.request();
+      if (!req.url().endsWith("/api/web/settings") || req.method() !== "PATCH") return false;
+      const list = req.postDataJSON().patch.equityWatchlist;
+      return list?.includes("TEST98USDT") && !list.includes("AAPLUSDT");
+    });
+    await dialog.getByLabel("加自选 TEST98USDT").click();
+    await page.getByLabel("搜索美股永续合约").fill("aapl");
+    await dialog.getByLabel("取消自选 AAPLUSDT").click();
     await page.getByLabel("搜索美股永续合约").fill("nvda");
-    assert.equal(await page.locator(".equity-contract").count(), 1);
-    await page.locator(".equity-star").click();
-    await page.locator(".equity-contract").click();
+    await dialog.getByLabel("查看 NVDAUSDT K 线").click();
+    await savedList;
     await page.locator(".kline-symbol").filter({ hasText: "NVDA" }).waitFor();
-    await page.getByRole("button", { name: "清空搜索" }).click();
-    await page.getByRole("button", { name: "自选", exact: true }).click();
-    assert.equal(await page.locator(".equity-contract").count(), 1);
+    assert.equal(await left.locator(".market-row").count(), 20);
+    await left.getByText("TEST98").waitFor();
+    assert.equal(await left.getByText("AAPL").count(), 0);
+    await mode.getByText("信号").click();
+    await events.first().waitFor();
+    assert.equal(await events.filter({ hasText: "TSLA" }).count(), 0);
+    assert.ok(await events.filter({ hasText: "NVDA" }).count() > 0);
+    await mode.getByText("行情").click();
     await page.waitForFunction(() => window.testSockets.some(s => s.subscription?.channel === "equity.kline"
       && s.subscription.filters.symbols[0] === "NVDAUSDT"));
     await page.getByLabel("收起合约速览").click();
@@ -495,13 +529,30 @@ async function run(browser) {
     if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/equity-narrow.png" });
     assert.ok(equityRequests.filter(r => r.path === "/api/equity-perps/klines").every(r => ["TSLAUSDT", "NVDAUSDT"].includes(r.symbol)));
     assert.deepEqual(equityRequests.filter(r => !r.path.startsWith("/api/equity-perps/") && !r.path.startsWith("/api/web/")), []);
-    await page.locator(".nav-item").filter({ hasText: "行情" }).click();
+    await page.locator(".nav-item").filter({ hasText: "数字" }).click();
     await page.locator(".kline-symbol").filter({ hasText: "BTC" }).waitFor();
     await page.locator(".trade-card").waitFor();
     await page.locator(".nav-item").filter({ hasText: "美股" }).click();
     await page.locator(".kline-symbol").filter({ hasText: "NVDA" }).waitFor();
     await page.locator(".timeframe.active").filter({ hasText: "5m" }).waitFor();
     assert.deepEqual(errors, []);
+    await left.getByText("TEST98").waitFor();
+    assert.equal(settings.equityWatchlist.length, 20);
+    assert.ok(!settings.equityWatchlist.includes("AAPLUSDT"));
+    assert.equal(settings.equitySignalWatchlist.length, 1);
+    assert.equal(settings.signalWatchlist, undefined);
+    await page.reload();
+    await left.getByText("TEST98").waitFor();
+    assert.equal(await left.getByText("AAPL").count(), 0);
+    assert.equal(await left.locator(".market-row").count(), 20);
+    settings.activeNav = "美股";
+    settings.equityWatchlist = [];
+    await page.reload();
+    await left.getByText("暂无自选").waitFor();
+    await left.getByText("添加自选").click();
+    assert.equal(await dialog.locator(".is-added").count(), 0);
+    assert.deepEqual(errors, []);
+    console.log("100 pool, 20 defaults, explicit empty list, signal/watchlist isolation passed");
     console.log("Equity-only REST and sockets, quote, four signals, rule dialog, period navigation, favorites and isolated trading passed");
     return;
   }

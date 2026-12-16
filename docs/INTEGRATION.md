@@ -6,9 +6,9 @@
 
 ## Web 美股永续行情（2026-12-16）
 
-币安站主导航「行情」之后增加独立的「美股」页。该页只展示币安 USDT 美股永续，不接入正股、股票经纪商、交易指令、资金或持仓。切入时卸载交易面板和持仓抽屉，暂停持仓轮询。退出后原来的加密合约选择与设置仍独立保留。Bitget 站和原生客户端没有新增入口。
+币安站顶部「数字」后是独立的「美股」页，原来的「行情」导航偏好继续有效。两个市场左侧使用相同的「行情 / 信号」标签。美股页只展示币安 USDT 美股永续，外部资料仅用于公司市值排序和识别证券类别。切入时卸载实际交易组件和持仓抽屉，暂停持仓轮询。右侧交易区为禁用预览，不读取账户或发送指令。退出后原来的加密合约选择与设置仍独立保留。Bitget 站和原生客户端没有新增入口。
 
-`MarketData` 为主图、信号预热、指标概览与上级支撑压力注入同一行情源。两个市场共用绘制和检测算法，独立使用 REST 路径、WebSocket 频道、图表缓存与选中合约。登录设置中 `equitySymbol`、`equityChart` 与 `selectedSymbol`、`chart` 分开合并。美股星标自选按账户保存在当前浏览器。详见[行情说明](market-data.md)及[信号范围](signals-and-notifications.md)。
+`MarketData` 为主图、信号预热、指标概览与上级支撑压力注入同一行情源。两个市场共用绘制和检测算法，独立使用 REST 路径、WebSocket 频道、图表缓存与选中合约。登录设置中 `equitySymbol`、`equityChart` 与 `selectedSymbol`、`chart` 分开合并。美股合约自选和信号观察列表通过 Web 账号设置中的 `equityWatchlist` 和 `equitySignalWatchlist` 单独保存。详见[行情说明](market-data.md)及[信号范围](signals-and-notifications.md)。
 
 ## Web 账户页 API 绑定（2026-12-14）
 

@@ -10,7 +10,7 @@ from django.core.cache import cache
 from redis.exceptions import RedisError
 from websockets.asyncio.client import connect
 
-from market_stream import equity_live, equity_perps, repair, service, upstream
+from market_stream import equity_live, equity_perps, equity_ranking, repair, service, upstream
 from market_stream.catalog import published_universe, refresh_market_caps
 from market_stream.collection import collection_symbols, publish_collection
 from market_stream.core import INTERVAL_MS, PREWARM_INTERVALS, normalize_kline
@@ -246,6 +246,17 @@ class MarketCollector:
                 log.warning("Daily market ranges refresh deferred (%s)", type(exc).__name__)
             await asyncio.sleep(POLL_SECONDS)
 
+    async def refresh_equity_ranking(self):
+        while True:
+            pairs = None
+            try:
+                pairs = await asyncio.to_thread(cache.get, equity_perps.DIRECTORY)
+                if pairs:
+                    await asyncio.to_thread(equity_ranking.refresh, pairs)
+            except Exception as exc:
+                log.warning("Equity issuer ranking refresh deferred (%s)", type(exc).__name__)
+            await asyncio.sleep(300 if pairs else 5)
+
     async def refresh_universe(self):
         while True:
             try:
@@ -298,6 +309,7 @@ class MarketCollector:
             if settings.MARKET_PROVIDER == "binance":
                 tasks.append(asyncio.create_task(self.consume(["!ticker@arr"])))
                 tasks.append(asyncio.create_task(equity_live.watch(self)))
+                tasks.append(asyncio.create_task(self.refresh_equity_ranking()))
             tasks.extend([asyncio.create_task(self.flush()), asyncio.create_task(self.flush_tickers())])
             workers = 1 if settings.MARKET_PROVIDER == "bitget" else 6
             tasks.extend(asyncio.create_task(self.backfill("statistics")) for _ in range(workers))

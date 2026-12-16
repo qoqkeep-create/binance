@@ -2,6 +2,12 @@
 
 > 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
 
+## Web 美股自选池与双标签（2026-12-16）
+
+隔离数据库、Redis 和交易所替身下，共享环境 `web mobile.test_signal_notifications market_stream users mobile.tests api_bindings` 运行 356 项，355 项通过、1 项跳过。独立 `signal_engine` 161 项中 159 项通过、2 项跳过。跳过项需要数据库行锁或计数器能力。验证 ETF 与测试证券排除、BRKB 代码对应、无效市值、前 100 边界和递补、不完整快照保护、行情池外请求与推送隔离、显式清空自选。没有新增迁移。
+
+在 `frontend/trade-web` 执行 `npm test`、`npm run build`、`node tests/staticAssets.test.mjs` 和 Chrome 深浅主题回归。原数字合约场景和 `EQUITIES=1` 使用模拟账户与拦截接口，覆盖导航、左侧双标签、100 个候选及默认 20 个自选、快速增删后刷新、空列表、四种信号、独立星标与禁用的交易区。未对真实交易账户发起操作。
+
 ## Web 美股永续（2026-12-16）
 
 隔离 SQLite、临时 Redis、禁用外部网络，检查迁移并在共享模式运行 `web mobile.test_signal_notifications market_stream users mobile.tests api_bindings`，352 项中 351 项通过、1 项跳过。独立信号模式的 `signal_engine` 共 161 项，159 项通过、2 项跳过。跳过项需要数据库计数器或行锁能力。新用例覆盖目录隔离、只读鉴权、时间边界、缓存、过时报价过滤、偏好合并、Redis 动态订阅与收盘序号。

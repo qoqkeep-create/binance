@@ -2,7 +2,9 @@
 import asyncio
 import json
 import os
+import time
 from types import SimpleNamespace
+from decimal import Decimal
 from unittest import skipUnless
 from unittest.mock import AsyncMock, patch
 
@@ -10,7 +12,7 @@ from django.core.cache import cache
 from django.test import SimpleTestCase, override_settings
 from rest_framework.test import APIClient
 
-from market_stream import bus, equity_live, equity_perps as equity, fanout, service
+from market_stream import bus, equity_live, equity_perps as equity, equity_ranking as ranking, fanout, service
 from market_stream.test_fast_path import IsolatedMarketRedisMixin
 from market_stream.websocket import matches, validate_subscription
 from web.validation import merge_settings
@@ -33,6 +35,7 @@ class EquityPerpsTests(SimpleTestCase):
         cache.clear()
         self.addCleanup(cache.clear)
         equity.cache_directory({"symbols": [contract()]})
+        cache.set(ranking.RANKING, {"asOf": int(time.time()), "symbols": ["TSLAUSDT"]})
         self.client = APIClient()
         self.client.force_authenticate(SimpleNamespace(is_authenticated=True, pk=101, id=101))
 
@@ -83,8 +86,61 @@ class EquityPerpsTests(SimpleTestCase):
         row, = self.client.get("/api/equity-perps/quotes").json()["data"]["items"]
         self.assertEqual((row["symbol"], row["lastPrice"], row["lowPrice"], row["quoteVolume24h"]),
                          ("TSLAUSDT", 111, 90, 242))
+        self.assertEqual(row.pop("rank"), 1)
         publish.assert_called_once_with("equity.ticker.batch", [("all", {"items": [row], "eventTime": 61000})])
         self.assertIsNone(cache.get("market:tickers"))
+
+    def test_listing_flags_aliases_and_company_order(self):
+        def listing(ticker, etf="N"):
+            return {"Symbol": ticker, "ETF": etf, "Test Issue": "N", "Nasdaq Traded": "Y"}
+        listings = [listing("BRK.B"), listing("TSLA"), listing("IBIT", "Y"), listing("MSTR"),
+                    listing("STRC"), listing("NVDA")]
+        stocks = [{"symbol": s, "marketCap": x} for s, x in [
+            ("BRK/B", "1100"), ("IBIT", "4300"), ("TSLA", "1200"), ("MSTR", 0),
+            ("NVDA", "NaN"), ("SPY", 50000)]]
+        stocks.append({"symbol": "STRC", "marketCap": 5000, "name": "Preferred Stock"})
+        pairs = [s + "USDT" for s in ("BRKB", "TSLA", "IBIT", "NVDA", "MSTR", "STRC", "SPY")]
+        self.assertEqual(ranking.rank_companies(pairs, listings, stocks), ["TSLAUSDT", "BRKBUSDT"])
+
+    @patch.object(ranking.requests, "get")
+    def test_ranking_refresh_is_bounded_and_keeps_last_complete_pool(self, get):
+        pairs = [f"T{i}USDT" for i in range(103)]
+        directory = SimpleNamespace(raise_for_status=lambda: None, content=(
+            "Nasdaq Traded|Symbol|Test Issue|ETF\n" + "".join(f"Y|T{i}|N|N\n" for i in range(103))).encode())
+        rows = [{"symbol": f"T{i}", "marketCap": str(Decimal(i) + 1)} for i in range(103)]
+        screener = SimpleNamespace(raise_for_status=lambda: None, json=lambda: {"data": {"rows": rows}})
+        get.side_effect = [directory, screener, directory, screener]
+        cache.delete(ranking.RANKING)
+        ranking.refresh(pairs)
+        expected = pairs[::-1][:100]
+        self.assertEqual(ranking.pool(pairs), expected)
+        self.assertEqual(ranking.pool(pairs[:-1]), pairs[-2::-1][:100])
+        ranking.refresh(pairs)
+        self.assertEqual(get.call_count, 2)
+        rows.clear()
+        cache.delete(ranking.RANKING + ":attempt")
+        with patch.object(ranking, "REFRESH_SECONDS", 0), self.assertRaises(ValueError):
+            ranking.refresh(pairs)
+        self.assertEqual(ranking.pool(pairs), expected)
+
+    @patch.object(service, "public_request")
+    def test_out_of_pool_perpetual_cannot_receive_history_or_streams(self, public):
+        equity.cache_directory({"symbols": [contract(), contract("IBITUSDT")]})
+        with patch.object(bus, "publish_batch") as publish:
+            equity.update_tickers([{"s": "IBITUSDT", "c": 100, "E": 100}])
+            publish.assert_not_called()
+        self.assertEqual(self.client.get("/api/equity-perps/klines", {
+            "symbol": "IBITUSDT", "interval": "1h"}).status_code, 400)
+        public.assert_not_called()
+
+    def test_equity_preferences_keep_an_explicitly_empty_list(self):
+        from web.validation import SettingsValidationError
+        previous = {"signalWatchlist": ["crypto"], "equityWatchlist": ["TSLAUSDT"]}
+        patch = {"equitySignalWatchlist": ["stock"], "equityWatchlist": []}
+        self.assertEqual(merge_settings(previous, patch), {**previous, **patch})
+        for invalid in (["TSLA"], [None], ["TSLAUSDT"] * 101):
+            with self.assertRaises(SettingsValidationError):
+                merge_settings(previous, {"equityWatchlist": invalid})
 
     def test_topic_scope_and_preferences(self):
         channel, filters = validate_subscription({"channel": "equity.kline",
@@ -106,6 +162,7 @@ class EquityPerpsTests(SimpleTestCase):
 class EquityStreamTests(IsolatedMarketRedisMixin, SimpleTestCase):
     async def test_viewer_lease_subscription_change_and_closed_sequence(self):
         await asyncio.to_thread(equity.cache_directory, {"symbols": [contract()]})
+        await asyncio.to_thread(cache.set, ranking.RANKING, {"asOf": int(time.time()), "symbols": ["TSLAUSDT"]})
         queue = asyncio.Queue()
         member = await fanout.get_fanout().attach(queue, lambda _: True)
         try:

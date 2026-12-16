@@ -4,9 +4,10 @@ import { Check, LoaderCircle, Search, Star, X } from "lucide-react";
 import type { MarketRow } from "./lib/binance";
 import "./market-watchlist.css";
 
-type Contract = Pick<MarketRow, "symbol" | "baseAsset">;
+type Contract = Pick<MarketRow, "symbol" | "baseAsset" | "rank">;
 
-export default function MarketWatchlistDialog({ markets, symbols, loading, saving, error, onToggle, onSelect, onRetry, onReload, onClose }: {
+export default function MarketWatchlistDialog({ equity = false, markets, symbols, loading, saving, error, onToggle, onSelect, onRetry, onReload, onClose }: {
+  equity?: boolean;
   markets: Contract[];
   symbols: readonly string[];
   loading: boolean;
@@ -38,16 +39,16 @@ export default function MarketWatchlistDialog({ markets, symbols, loading, savin
     if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose();
   }}>
     <header><h2 id="market-watchlist-title"><Star size={17} aria-hidden="true" />添加自选</h2><button type="button" className="icon-btn" aria-label="关闭添加自选" onClick={onClose}><X size={18} /></button></header>
-    <div className="watchlist-search"><Search size={17} aria-hidden="true" /><input ref={searchRef} value={query} maxLength={80} placeholder="搜索币种，例如 BTC" aria-label="搜索自选币种" autoComplete="off" spellCheck={false} onChange={(event) => setQuery(event.target.value.replace(/\p{C}/gu, ""))} />{query && <button type="button" className="icon-btn" aria-label="清除币种搜索" onClick={() => { setQuery(""); searchRef.current?.focus(); }}><X size={15} /></button>}</div>
+    <div className="watchlist-search"><Search size={17} aria-hidden="true" /><input ref={searchRef} value={query} maxLength={80} placeholder={equity ? "搜索合约，例如 TSLA" : "搜索币种，例如 BTC"} aria-label={equity ? "搜索美股永续合约" : "搜索自选币种"} autoComplete="off" spellCheck={false} onChange={(event) => setQuery(event.target.value.replace(/\p{C}/gu, ""))} />{query && <button type="button" className="icon-btn" aria-label={equity ? "清除合约搜索" : "清除币种搜索"} onClick={() => { setQuery(""); searchRef.current?.focus(); }}><X size={15} /></button>}</div>
     {error && <div className="watchlist-error" role="alert"><span>{error}</span><button type="button" disabled={saving || loading} onClick={onRetry}>重试</button>{onReload && <button type="button" disabled={saving || loading} onClick={onReload}>重新读取</button>}</div>}
-    <div className="watchlist-results" aria-label="币种搜索结果" aria-busy={loading}>
-      {loading && <p className="watchlist-empty" role="status"><LoaderCircle size={16} className="spin" />正在读取币种…</p>}
-      {!loading && results.length === 0 && <p className="watchlist-empty">{markets.length ? "未找到相关币种" : "行情目录暂时不可用，请关闭后重试行情加载"}</p>}
+    <div className="watchlist-results" aria-label={equity ? "合约搜索结果" : "币种搜索结果"} aria-busy={loading}>
+      {loading && <p className="watchlist-empty" role="status"><LoaderCircle size={16} className="spin" />{equity ? "正在读取合约…" : "正在读取币种…"}</p>}
+      {!loading && results.length === 0 && <p className="watchlist-empty">{markets.length ? (equity ? "未找到相关合约" : "未找到相关币种") : "行情目录暂时不可用，请关闭后重试行情加载"}</p>}
       {!loading && results.map((row) => {
         const added = saved.has(row.symbol);
         const action = added ? "取消自选" : "加自选";
         const ActionIcon = added ? Check : Star;
-        const contract = <><strong>{row.baseAsset}<small>/USDT</small></strong><span>永续合约</span></>;
+        const contract = <><strong>{row.baseAsset}<small>/USDT</small></strong><span>{equity ? `市值 #${row.rank} · 永续` : "永续合约"}</span></>;
         return <div className="watchlist-result" key={row.symbol}>
           {onSelect && added ? <button type="button" className="watchlist-result-symbol" aria-label={`查看 ${row.symbol} K 线`} onClick={() => onSelect(row.symbol)}>{contract}</button>
             : <div className="watchlist-result-symbol">{contract}</div>}
@@ -55,6 +56,6 @@ export default function MarketWatchlistDialog({ markets, symbols, loading, savin
         </div>;
       })}
     </div>
-    <footer><span>{results.length} 个合约</span><span>{saving ? "正在保存…" : "自选与 iOS 账号同步"}</span></footer>
+    <footer><span>{results.length} 个合约</span><span>{saving ? "正在保存…" : equity ? "公司市值前 100 · 不含 ETF" : "自选与 iOS 账号同步"}</span></footer>
   </dialog>, document.body);
 }

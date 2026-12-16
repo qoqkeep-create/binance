@@ -3,6 +3,9 @@
 ## Web 美股永续（2026-12-16）
 
 - 复用币安合约 `exchangeInfo` 目录更新，严格筛选 `TRADING`、`TRADIFI_PERPETUAL`、`EQUITY`、报价和保证金均为 USDT 且 pair 与 symbol 一致的合约。合约数随上架和下架变化。单独缓存，不写入币种池、交易白名单或 `MarketCandle`。
+- 在上述目录中，按[纳斯达克公司市值](https://www.nasdaq.com/market-activity/stocks/screener)倒序取前 100 个合约。使用[证券目录](https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt)核对代码和 ETF 标记，排除 ETF、测试证券、优先股、无法匹配或无有效市值的条目。BRKB 对应 BRK.B 和 BRK/B。相同市值按合约代码排序。仅缓存排序，外部行情不会进入币安价格、涨幅、K 线或信号。
+- 币安主行情采集器每 6 小时刷新排序，失败后约 5 分钟重试。有效映射不足 100 条时保留最近成功的名次，最长保留 7 天。未取得有效排序时不降级为成交额或全量目录。报价、K 线和实时流都限制在当前排名池内。已经停止交易的合约直接从池中移除，按排序递补。
+- 「行情」仅展示自选。「添加自选」按市值排名检索当前池。首次进入初始化前 20 并保存到账户。已自定义的列表不随重排补入新标的，主动清空后保持为空。池外自选不会出现在行情列表。
 - 登录后只读访问 `GET /api/equity-perps/quotes` 和 `GET /api/equity-perps/klines`。行情快照结合期货 24h ticker 与现有全市场推送，按事件时间合并。历史使用币安连续合约原生 K 线，参数为 `symbol`、`interval`、`limit`（1 到 1500）、可选的毫秒排他上界 `beforeOpenTime`。沿用共享请求预算，拒绝目录外标的。最新页最多缓存 4 秒且不跨收盘，已收盘历史页缓存 10 分钟。
 - 登录 WSS 使用 `equity.ticker.batch` 与 `equity.kline`。客户端订阅一个合约的 1m，按当前周期更新尾根。查看记录由订阅与心跳续期，90 秒过期。采集进程每 2 秒核对目录与查看记录，按需在共享连接上增减 `<pair>_tradifi_perpetual@continuousKline_1m`，无人查看时释放该连接。行情与原币种独立分发和计序。
 - Web 支持 3m、5m、15m、1h、4h 和 1d，日线上级支撑压力另用 1w。首屏主图、指标和信号共享每周期最多 1020 根的快照，向左滚动按需获取更早历史。接口没有报价时显示空值，不使用其他市场的价格填补。

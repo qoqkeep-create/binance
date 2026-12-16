@@ -294,7 +294,7 @@ def validate_patch(value: object) -> dict:
         "marketGroup": {"top20", "watchlist", "alts", "gainers", "losers", "nearHigh", "nearLow"},
         "assistantTopInterval": {"2m", "5m", "10m"},
     }
-    allowed = set(enums) | {"selectedSymbol", "equitySymbol", "equityChart", "marketQuery", "showInsightPanel", "skipCloseConfirmation", "chart", "chartNote", "signalConfigs", "signalSymbolGroups", "signalWatchlist", "excludedSymbols"}
+    allowed = set(enums) | {"selectedSymbol", "equitySymbol", "equityChart", "equityWatchlist", "equitySignalWatchlist", "marketQuery", "showInsightPanel", "skipCloseConfirmation", "chart", "chartNote", "signalConfigs", "signalSymbolGroups", "signalWatchlist", "excludedSymbols"}
     if set(value) - allowed:
         raise SettingsValidationError("包含不支持的个人设置。")
     result = {}
@@ -317,7 +317,11 @@ def validate_patch(value: object) -> dict:
             item = _validate_signal_configs(item)
         elif key == "signalSymbolGroups":
             item = _validate_signal_symbol_groups(item)
-        elif key == "signalWatchlist":
+        elif key == "equityWatchlist":
+            if not isinstance(item, list) or len(item) > 100 or any(not _is_valid_usdt_contract(s) for s in item):
+                raise SettingsValidationError("美股自选须为最多 100 个 USDT 合约。")
+            item = list(dict.fromkeys(item))
+        elif key in {"signalWatchlist", "equitySignalWatchlist"}:
             item = _validate_signal_watchlist(item)
         elif key == "excludedSymbols":
             item = _validate_excluded_symbols(item)
@@ -326,7 +330,7 @@ def validate_patch(value: object) -> dict:
 
 
 def merge_settings(existing: object, patch: object) -> dict:
-    allowed = {"theme", "activeNav", "marketGroup", "selectedSymbol", "equitySymbol", "equityChart", "marketQuery", "showInsightPanel", "skipCloseConfirmation", "assistantTopInterval", "chart", "chartNote", "signalConfigs", "signalSymbolGroups", "signalWatchlist", "excludedSymbols"}
+    allowed = {"theme", "activeNav", "marketGroup", "selectedSymbol", "equitySymbol", "equityChart", "equityWatchlist", "equitySignalWatchlist", "marketQuery", "showInsightPanel", "skipCloseConfirmation", "assistantTopInterval", "chart", "chartNote", "signalConfigs", "signalSymbolGroups", "signalWatchlist", "excludedSymbols"}
     current = {key: value for key, value in existing.items() if key in allowed} if isinstance(existing, dict) else {}
     checked = validate_patch(patch)
     merged = {**current, **checked}

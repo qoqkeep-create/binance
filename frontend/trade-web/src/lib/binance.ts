@@ -72,9 +72,11 @@ export async function getMarketGroups(): Promise<{ top20: MarketRow[]; all: Mark
   const top20 = rankMarketCap(all);
   return { top20, all };
 }
-export async function getEquityQuotes(signal: AbortSignal): Promise<Ticker24h[]> {
-  const data = await request<{ items: TickerPayload[] }>("/api/equity-perps/quotes", { signal });
-  return data.items.map(mapTicker);
+export async function getEquityQuotes(signal: AbortSignal): Promise<MarketRow[]> {
+  const data = await request<{ items: (TickerPayload & { rank: number })[] }>("/api/equity-perps/quotes", { signal });
+  return data.items.filter(row => Number.isInteger(row.rank) && row.rank > 0 && row.rank <= 100)
+    .map(row => ({ ...mapTicker(row), baseAsset: row.symbol.replace(/USDT$/, ""), rank: row.rank }))
+    .sort((a, b) => a.rank - b.rank);
 }
 
 async function loadKlines(market: "market" | "equity-perps", symbol: string, interval = "15m", limit = 500, signal?: AbortSignal, beforeOpenTime?: number): Promise<Candle[]> {

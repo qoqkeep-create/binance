@@ -4,8 +4,6 @@ import json
 import logging
 import time
 
-from django.core.cache import cache
-
 from market_stream import bus, equity_perps
 
 log = logging.getLogger(__name__)
@@ -19,7 +17,7 @@ def viewed():
         _, symbols = pipe.execute()
     if not symbols:
         return set()
-    return set(cache.get(equity_perps.DIRECTORY, [])) & {s.decode() for s in symbols}
+    return set(equity_perps.directory(cached_only=True)) & {s.decode() for s in symbols}
 
 
 def stream_name(symbol):
