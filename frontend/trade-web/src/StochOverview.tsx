@@ -51,14 +51,18 @@ function OverviewReadings({ settings, interval, dailyBars }: OverviewProps) {
       </div>
       <span data-tone={loading ? "flat" : summary.direction}>{loading ? "正在同步…" : summary.label}</span>
     </div>
+    <div className="macd-heading">
+      <strong>MACD</strong>
+      <button type="button" aria-label="查看 MACD 规则和数值" aria-describedby="macd-rules">
+        <Info size={13} aria-hidden="true" />
+      </button>
+      <span>{macd.fast} / {macd.slow} / {macd.signal}</span>
+    </div>
     <div className="overview-readings" style={{ gridTemplateColumns: `var(--label-width) repeat(${readings.length}, minmax(0, 1fr))` }}>
-      {current >= 0 && <>
-        <div aria-hidden="true" className="overview-current" style={{ gridColumn: current + 2, gridRow: 1 }} />
-        <div aria-hidden="true" className="overview-current" style={{ gridColumn: current + 2, gridRow: 3 }} />
-      </>}
+      {current >= 0 && <div aria-hidden="true" className="overview-current" style={{ gridColumn: current + 2 }} />}
       <table aria-label="多周期 StochRSI 和 MACD">
         <thead><tr>
-          <th scope="col">周期</th>
+          <th scope="col" aria-label="周期" />
           {readings.map(({ period }) =>
             <th scope="col" key={period} aria-current={period === interval ? "true" : undefined}>{period}</th>)}
         </tr></thead>
@@ -69,15 +73,6 @@ function OverviewReadings({ settings, interval, dailyBars }: OverviewProps) {
           </td>)}
         </tr>)}</tbody>
         <tbody className="macd-overview" aria-label="MACD 入场观察">
-          <tr><th colSpan={readings.length + 1}>
-            <div className="macd-heading">
-              <strong>MACD</strong>
-              <button type="button" aria-label="查看 MACD 规则和数值" aria-describedby="macd-rules">
-                <Info size={13} aria-hidden="true" />
-              </button>
-              <span>{macd.fast} / {macd.slow} / {macd.signal}</span>
-            </div>
-          </th></tr>
           <tr className="macd-values"><th scope="row">柱值</th>{readings.map((row) =>
             <td key={row.period}>{histogramText(row.macd.histogram)}</td>)}</tr>
           <tr><th scope="row">状态</th>{outlooks.map((item, index) =>

@@ -2,10 +2,13 @@
   --label-width: 34px;
   --reading-height: 18px;
   --reading-gap: 3px;
-  --macd-heading-height: 29px;
+  --legend-width: 114px;
+  display: grid;
+  grid-template-columns: var(--legend-width) minmax(0, 1fr);
+  grid-template-rows: calc(3 * var(--reading-height) + 3.5 * var(--reading-gap)) auto;
   position: relative;
   flex: none;
-  width: var(--chart-card-width);
+  width: clamp(260px, 100% - 176px, 408px);
   pointer-events: none;
   border: 1px solid color-mix(in srgb, var(--line-bright) 40%, var(--line));
   border-radius: 7px;
@@ -14,34 +17,39 @@
   font: 12px var(--font-ui);
 }
 .stoch-heading, .macd-heading {
-  display: flex;
+  grid-column: 1;
+  display: grid;
+  grid-template-columns: max-content 1fr;
   align-items: center;
+  align-content: center;
   gap: 3px;
-  min-height: 33px;
-  padding-inline: 8px;
-  border-bottom: 1px solid var(--line);
-  white-space: nowrap;
+  padding: 3px 7px;
+  border-right: 1px solid var(--line);
 }
+.stoch-heading { grid-row: 1; }
+.macd-heading { grid-row: 2; border-top: 1px solid var(--line); }
 :is(.stoch-heading, .macd-heading) > strong { font-weight: 650; }
 :is(.stoch-heading, .macd-heading) > button {
   display: grid;
   place-items: center;
+  justify-self: start;
   padding: 2px;
   background: transparent;
   color: var(--muted-dark);
   pointer-events: auto;
   cursor: help;
 }
-:is(.stoch-heading, .macd-heading) > span { margin-left: auto; color: var(--muted); font-weight: 600; }
+:is(.stoch-heading, .macd-heading) > span { grid-column: 1 / -1; min-width: 0; color: var(--muted); font-size: 11px; line-height: 1.3; font-weight: 550; text-wrap: balance; }
 .stoch-overview [data-tone="bull"], .stoch-overview td[data-zone="high"] { color: var(--action-bg); }
 .stoch-overview [data-tone="bear"], .stoch-overview td[data-zone="low"] { color: var(--red); }
-.stoch-overview[data-period="1d"][data-collapsed="false"] { width: clamp(226px, 100% - 192px, 340px); }
+.stoch-overview[data-period="1d"][data-collapsed="false"] { width: clamp(260px, 100% - 176px, 450px); }
 .overview-readings {
   display: grid;
-  /* Period, %K and %D above the heading. MACD rows can wrap on narrow charts. */
-  grid-template-rows: calc(3 * var(--reading-height) + 4 * var(--reading-gap)) var(--macd-heading-height) auto;
+  grid-area: 1 / 2 / 3 / 3;
+  grid-template-rows: auto;
 }
 .overview-current {
+  grid-row: 1;
   margin: var(--reading-gap) 4px;
   border-radius: 6px;
   background: rgb(133 179 255 / 16%);
@@ -65,10 +73,10 @@
 .stoch-overview [role="tooltip"] {
   display: none;
   position: absolute;
-  right: 0;
-  top: 31px;
+  left: 0;
+  top: 40px;
   z-index: 12;
-  width: 264px;
+  width: min(264px, 100%);
   padding: 12px;
   white-space: normal;
   line-height: 1.6;
@@ -79,23 +87,23 @@
 }
 .stoch-overview [role="tooltip"] p { margin: 5px 0 0; color: var(--muted); }
 .stoch-heading button:is(:hover, :focus) + [role="tooltip"] { display: block; }
-.stoch-heading { padding-right: 36px; }
+
 .overview-toggle {
   position: absolute;
-  top: 3px;
-  right: 3px;
+  top: var(--reading-gap);
+  left: var(--legend-width);
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: var(--label-width);
+  height: var(--reading-height);
   background: transparent;
   color: var(--muted);
   border-radius: 5px;
   pointer-events: auto;
 }
 .overview-toggle:hover, .overview-toggle:focus-visible { background: var(--panel-hover); color: var(--text); }
-.stoch-overview[data-collapsed="true"] { width: max-content; }
+.stoch-overview[data-collapsed="true"] { display: block; width: max-content; }
 .stoch-overview[data-collapsed="true"] .overview-toggle {
   position: static;
   width: auto;
@@ -108,30 +116,37 @@
 }
 .kline-stage.is-drawing :is(.stoch-heading, .macd-heading) > button { pointer-events: none; }
 
-.macd-heading { min-height: var(--macd-heading-height); border-top: 1px solid var(--line); color: var(--text); }
+
 .macd-overview td { font-size: 11px; white-space: nowrap; }
 .macd-overview [data-tone="flat"] { color: var(--muted); }
 .macd-overview [data-tone="secondary"] { color: var(--action-bg); font-weight: 400; }
-.stoch-overview #macd-rules { top: 126px; width: 314px; }
+.stoch-overview #macd-rules { top: calc(75% + 8px); width: min(314px, 100%); }
 .stoch-overview:has(.macd-heading button:is(:hover, :focus)) #macd-rules { display: block; }
 #macd-rules table { margin-top: 5px; font-size: 11px; text-align: right; }
 #macd-rules th:first-child { text-align: left; }
 
-@container market-chart (max-width: 480px) {
+@container market-chart (max-width: 596px) {
+  .stoch-overview { --legend-width: 84px; --label-width: 28px; }
+  .stoch-heading, .macd-heading { gap: 2px; padding-inline: 5px; }
   .stoch-overview, .stoch-overview table { font-size: 11px; }
   .stoch-overview .macd-overview td { font-size: 10px; }
-  .stoch-overview { --label-width: 26px; }
-  .stoch-heading > span { white-space: normal; text-align: right; }
+  .stoch-heading > span, .macd-heading > span { font-size: 10px; }
 }
-
 @container market-chart (max-width: 530px) {
   .overview-current { margin-inline: 2px; }
-  .stoch-overview[data-period="1d"] .macd-overview td { font-size: 10px; }
-}
-@container market-chart (max-width: 468px) {
-  .stoch-overview[data-period="1d"] .macd-overview tr:not(.macd-values) td {
+  .stoch-overview[data-collapsed="false"] { width: max(240px, 100% - 176px); }
+  .stoch-overview[data-period="1d"][data-collapsed="false"] { width: max(292px, 100% - 152px); }
+  .stoch-overview .macd-overview tr:not(.macd-values) td {
     text-wrap: balance;
     white-space: normal;
   }
-  .stoch-overview[data-period="1d"] .macd-values td { font-size: 9px; letter-spacing: -0.5px; }
+  .stoch-overview .macd-values td { font-size: 9px; letter-spacing: -0.5px; }
+}
+@container market-chart (max-width: 425px) {
+  .stoch-overview[data-collapsed="false"] { width: max(234px, 100% - 120px); }
+  .stoch-overview { --label-width: 23px; --legend-width: 73px; }
+  .stoch-heading, .macd-heading { padding-inline: 3px; gap: 1px; }
+  .stoch-overview, .stoch-overview table { font-size: 10px; }
+  .overview-readings td { letter-spacing: -.4px; }
+  .overview-readings .macd-values td { overflow: hidden; text-overflow: ellipsis; }
 }

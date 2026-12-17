@@ -130,7 +130,7 @@ async function checkEntryIndicators(page, commands, theme) {
     const top = page.locator(".overview-readings");
     const k = await top.locator("tbody:first-of-type tr").first().locator("td").nth(index).innerText();
     const d = await top.locator("tbody:first-of-type tr").last().locator("td").nth(index).innerText();
-    const state = await top.locator(".macd-overview tr").nth(2).locator("td").nth(index).innerText();
+    const state = await top.locator(".macd-overview tr").nth(1).locator("td").nth(index).innerText();
     assert.equal(await table.locator("tbody tr").last().locator("small").textContent(), "%K " + k + "　%D " + d);
     assert.equal(await table.locator("tbody tr").nth(1).locator("strong").textContent(), state);
   };
@@ -295,28 +295,27 @@ async function checkCurrentColumn(panel, interval) {
   assert.equal(await active.innerText(), interval);
   assert.equal(await table.locator("thead th").count(), interval === "1d" ? 7 : 6);
   const fills = panel.locator(".overview-current");
-  assert.equal(await fills.count(), 2);
+  assert.equal(await fills.count(), 1);
   const cells = await active.evaluate(th => [...th.closest("table").rows]
     .map(row => row.cells[th.cellIndex]).filter(Boolean).map(cell => cell.getBoundingClientRect()));
   assert.equal(cells.length, 6);
   const inset = await panel.evaluate(el => el.closest(".kline-studies").clientWidth <= 530 ? 2 : 4);
-  const heading = await panel.locator(".macd-heading").boundingBox();
-  for (const [index, group] of [cells.slice(0, 3), cells.slice(3)].entries()) {
-    const fill = fills.nth(index);
-    const style = await fill.evaluate(el => {
-      const css = getComputedStyle(el);
-      return [css.borderWidth, css.boxShadow, css.pointerEvents, parseFloat(css.borderRadius), css.backgroundColor];
-    });
-    assert.deepEqual(style.slice(0, 3), ["0px", "none", "none"]);
-    assert(style[3] === 6 && style[4] !== "rgba(0, 0, 0, 0)");
-    const box = await fill.boundingBox();
-    assert(group.every(cell => Math.abs(cell.x + cell.width / 2 - box.x - box.width / 2) <= 1 &&
-      Math.abs(cell.width - box.width - 2 * inset) < 1), "current period centered on " + interval + JSON.stringify({cell: group[0], box, inset}));
-    assert.equal(box.y, group[0].top);
-    assert.equal(box.y + box.height, group.at(-1).bottom);
-    assert(index === 0 ? box.y + box.height < heading.y : box.y > heading.y + heading.height,
-      "MACD heading, info icon and parameters stay clear of the highlight");
-  }
+  const headings = await panel.locator(".stoch-heading, .macd-heading").evaluateAll(nodes =>
+    nodes.map(n => n.getBoundingClientRect()));
+  assert.equal(headings.length, 2);
+  assert(headings.every(box => box.right <= cells[0].left), "both titles and descriptions precede the period columns");
+  const fill = fills.first();
+  const style = await fill.evaluate(el => {
+    const css = getComputedStyle(el);
+    return [css.borderWidth, css.boxShadow, css.pointerEvents, parseFloat(css.borderRadius), css.backgroundColor];
+  });
+  assert.deepEqual(style.slice(0, 3), ["0px", "none", "none"]);
+  assert(style[3] === 6 && style[4] !== "rgba(0, 0, 0, 0)");
+  const box = await fill.boundingBox();
+  assert(cells.every(cell => Math.abs(cell.x + cell.width / 2 - box.x - box.width / 2) <= 1 &&
+    Math.abs(cell.width - box.width - 2 * inset) < 1), "current period centered on " + interval + JSON.stringify({cell: cells[0], box, inset}));
+  assert.equal(box.y, cells[0].top);
+  assert.equal(box.y + box.height, cells.at(-1).bottom);
 }
 
 async function checkManualProfit(page, commands, theme) {
@@ -1200,6 +1199,7 @@ async function run(browser) {
   await page.setViewportSize({ width: 930, height: 850 });
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
   await checkLayout();
+  if (process.env.SHOTS) await page.locator(".kline-stage").screenshot({ path: process.env.SHOTS + "/narrow-zones.png" });
   assert(await zones.evaluate(el => el.scrollWidth <= el.clientWidth), "both zone prices fit at 930px");
   await page.setViewportSize({ width: 1920, height: 850 });
   await info.hover();
@@ -1270,15 +1270,17 @@ async function run(browser) {
       await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
       // Earliest test in the fixture confirms on candle 205. Pan past it
       // on the short chart while the parent has moved back only ~35 bars.
-      // Re-measure after resizing the panes. Start above the bottom-left notification.
+      // Re-measure after resizing the panes. Start above the bottom-right notification.
       const pane = await page.locator(".kline-container canvas").first().boundingBox();
       const panY = pane.y + pane.height * .45;
       assert(!await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest(".chart-alert-stack") != null,
-        [pane.x + 40, panY]));
-      await page.mouse.move(pane.x + 40, panY);
-      await page.mouse.down();
-      await page.mouse.move(pane.x + pane.width - 40, panY, { steps: 16 });
-      await page.mouse.up();
+        [pane.x + 20, panY]));
+      for (const end of [pane.x + pane.width - 20, pane.x + 220]) {
+        await page.mouse.move(pane.x + 20, panY);
+        await page.mouse.down();
+        await page.mouse.move(end, panY, { steps: 16 });
+        await page.mouse.up();
+      }
       await zones.locator('[data-layer="current"]').getByText(/待确认/).waitFor({ timeout: 3000 });
       assert.match(await zones.locator('[data-layer="upper"]').innerText(), /支撑/);
       if (await auto.getAttribute("aria-pressed") === "true") await auto.click();

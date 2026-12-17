@@ -6,7 +6,7 @@
   --stack-width: min(382px, 100% - var(--kline-axis-width) - 20px);
   position: absolute;
   z-index: 7;
-  left: 10px;
+  right: calc(var(--kline-axis-width) + 10px + var(--removed-width));
   /* Reserve both 6px peeks above the lower indicator panes. */
   bottom: calc(100% - var(--position-tool-main-height) + 22px);
   width: calc(var(--stack-width) - var(--removed-width));
@@ -32,11 +32,8 @@
   .chart-alert-stack + .kline-main-overlays .stoch-overview {
     --reading-height: 15px;
     --reading-gap: 1px;
-    --macd-heading-height: 24px;
   }
   .chart-alert-stack + .kline-main-overlays .stoch-overview table { line-height: var(--reading-height); }
-  .chart-alert-stack + .kline-main-overlays .stoch-heading { min-height: 27px; }
-  .chart-alert-stack + .kline-main-overlays .overview-toggle { top: 0; }
 }
 .chart-alert-list {
   position: relative;

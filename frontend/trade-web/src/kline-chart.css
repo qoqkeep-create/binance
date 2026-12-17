@@ -125,8 +125,6 @@
 @container market-chart (max-width: 425px) {
   .chart-signal-name { gap: 4px; margin-right: 2px; font-size: 10px; }
   .chart-signal-row button { width: 20px; }
-}
-@container market-chart (max-width: 385px) {
   /* Three labels can each wrap above their controls on short and daily charts. */
   .chart-signals { max-height: 148px; }
   .chart-signal-row { flex-wrap: wrap; width: 100%; }

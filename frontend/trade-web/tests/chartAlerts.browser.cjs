@@ -301,8 +301,10 @@ exports.setup = async function setup(page, settings, equity) {
       async function checkAnchor() {
         const box = await stack.boundingBox();
         const pane = await stage.locator(".kline-container canvas").first().boundingBox();
-        assert(Math.abs(box.x - pane.x - 10) < 2 && Math.abs(pane.y + pane.height - box.y - box.height - 22) < 2,
-          "alerts stay in the lower left of the price pane, clear of the lower indicators");
+        const removed = await stack.getAttribute("data-promoted") === "true" && !await total.count() ? 94 : 0;
+        assert(Math.abs(pane.x + pane.width - box.x - box.width - 10 - removed) <= 2 &&
+          Math.abs(pane.y + pane.height - box.y - box.height - 22) < 2,
+          "alerts stay in the lower right of the price pane, clear of the lower indicators");
         assert(box.y >= pane.y && box.x + box.width <= pane.x + pane.width);
       }
       const initial = await notificationCount();
@@ -336,7 +338,7 @@ exports.setup = async function setup(page, settings, equity) {
       assert.equal(await cards.count(), 1);
       await checkAnchor();
       const rect = await stack.boundingBox(), overview = await stage.locator(".stoch-overview").boundingBox();
-      assert(rect.x + rect.width <= overview.x, "cards leave overview visible at desktop width");
+      assert(rect.y >= overview.y + overview.height, "cards leave overview visible at desktop width");
       let sounds = equity ? count : initial;
       if (!equity) {
         const nav = page.getByRole("navigation", { name: "主导航" });

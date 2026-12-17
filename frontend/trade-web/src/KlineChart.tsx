@@ -336,14 +336,16 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     return Math.min(AUTO_MAX_BARS, Math.max(AUTO_MIN_BARS, Math.round(plot / AUTO_BAR_SPACING)));
   };
 
-  // 自动视图保留右侧 1/5 留白。展开指标时按实测宽度补足留白，避免盖住最新 K 线和信号。
+  // 自动视图为右上指标和右下通知留出空间，避免盖住最新 K 线和信号。
   const autoRange = (length: number) => {
     const bars = autoVisibleBars();
     const last = length - 1;
     const overview = overviewRef.current;
     const plot = chartRef.current?.timeScale().width() ?? 0;
-    const inset = overview?.dataset.collapsed === "false" && plot > 0
-      ? Math.min(2 / 3, (overview.offsetWidth + 22) / plot) : 0;
+    const alerts = containerRef.current?.parentElement?.querySelector<HTMLElement>(".chart-alert-stack");
+    const reserved = Math.max(overview?.dataset.collapsed === "false" ? overview.offsetWidth + 10 : 0,
+      alerts ? plot - alerts.offsetLeft : 0);
+    const inset = plot > 0 ? Math.min(2 / 3, (reserved + 12) / plot) : 0;
     const shift = bars * Math.max(0, inset - 0.2);
     return { from: Math.max(0, last - bars * 0.8 + 0.5 + shift), to: last + bars * 0.2 - 0.5 + shift };
   };
