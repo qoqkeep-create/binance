@@ -44,7 +44,8 @@ async function run(browser) {
     await page.getByRole("button", { name: "管理币种分组", exact: true }).click();
     await rows.last().waitFor();
     assert.equal(await rows.count(), symbols.length);
-    assert.equal(await dialog.locator(".signal-group-chip").count(), selected.length);
+    assert.equal(await dialog.locator(".signal-groups-chips").count(), 0);
+    assert.equal(await dialog.locator(".signal-groups-added-row").count(), selected.length);
     if (process.env.SHOTS) await dialog.screenshot({ path: process.env.SHOTS + "/groups-" + width + ".png" });
     const original = await confirm.boundingBox();
     const initialSearch = await search.boundingBox();
@@ -60,27 +61,33 @@ async function run(browser) {
     const box = await dialog.boundingBox();
     const footer = await dialog.locator("footer").boundingBox();
     const body = await dialog.locator(".signal-groups-body").boundingBox();
-    const chips = await dialog.locator(".signal-groups-chips").boundingBox();
+    const addedPane = await dialog.locator(".signal-groups-added").boundingBox();
     const field = await dialog.locator(".signal-groups-search").boundingBox();
     const sidebar = await dialog.locator(".signal-groups-sidebar").boundingBox();
     const picker = await dialog.locator(".signal-groups-picker").boundingBox();
-    assert.ok(sidebar.x + sidebar.width <= picker.x || sidebar.y + sidebar.height <= picker.y);
+    assert.ok(
+      (sidebar.x + sidebar.width <= addedPane.x + 1 && addedPane.x + addedPane.width <= picker.x + 1)
+      || (sidebar.y + sidebar.height <= addedPane.y + 1 && addedPane.y + addedPane.height <= picker.y + 1),
+      "three columns must not overlap at " + width,
+    );
     assert.ok(box.y >= 0 && box.y + box.height <= height);
     assert.ok(Math.abs(footer.y + footer.height - box.y - box.height) <= 2 && body.y + body.height <= footer.y);
     assert.ok(original.x + original.width > footer.x + footer.width - 24);
-    assert.ok(chips.height >= 84 && field.y - chips.y - chips.height >= 12, "three full rows and space above search");
+    assert.ok(field.y >= picker.y && field.y - picker.y <= 16, "search sits at top of picker without chips");
     await rows.last().scrollIntoViewIfNeeded();
     const last = await rows.last().boundingBox();
     assert.ok(last.y + last.height <= footer.y, "last row obscured by footer");
     await stable();
     await dialog.getByRole("button", { name: /^空分组/ }).click();
-    assert.equal(await dialog.locator(".signal-group-chip").count(), 0);
+    assert.equal(await dialog.locator(".signal-groups-added-row").count(), 0);
+    await dialog.getByText("暂未添加币种").waitFor();
     await stable();
     await rows.last().getByRole("button").click();
-    const added = dialog.locator(".signal-group-chip");
+    const added = dialog.locator(".signal-groups-added-row");
     assert.equal(await added.count(), 1);
     await stable();
-    await added.click();
+    await added.getByRole("button").click();
+    assert.equal(await added.count(), 0);
     await stable();
     await dialog.getByRole("button", { name: "创建", exact: true }).click();
     await dialog.getByText("请输入分组名称").waitFor();

@@ -71,11 +71,11 @@
 .signal-selection-dialog footer .signal-selection-confirm { border-color: var(--action-bg); color: var(--action-text); background: var(--action-bg); }
 .signal-selection-confirm:disabled { opacity: .45; cursor: default; }
 .signal-target-dialog { width: min(400px, calc(100vw - 32px)); }
-.signal-groups-dialog { width: min(680px, calc(100vw - 32px)); height: min(590px, calc(100dvh - 32px)); overflow: hidden; }
+.signal-groups-dialog { width: min(860px, calc(100vw - 32px)); height: min(590px, calc(100dvh - 32px)); overflow: hidden; }
 .signal-groups-dialog[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
 .signal-groups-dialog header h2 { display: flex; align-items: center; gap: 7px; }
 .signal-groups-dialog footer { background: var(--panel); }
-.signal-groups-body { display: grid; grid-template-columns: 230px minmax(0, 1fr); grid-template-rows: minmax(230px, 1fr); overflow-y: auto; border-top: 1px solid var(--line); }
+.signal-groups-body { display: grid; grid-template-columns: minmax(175px, 215px) minmax(170px, 215px) minmax(0, 1fr); grid-template-rows: minmax(230px, 1fr); overflow-y: auto; border-top: 1px solid var(--line); }
 .signal-groups-sidebar { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); background: var(--bg); }
 .signal-groups-create { display: flex; gap: 6px; padding: 10px; border-bottom: 1px solid var(--line); }
 .signal-groups-create input { flex: 1; min-width: 0; height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: 5px; color: var(--text); background: var(--bg-elevated); font: 12px var(--font-ui); }
@@ -94,13 +94,18 @@
 .signal-group-rename { display: flex; align-items: center; gap: 4px; width: 100%; padding: 4px 6px; }
 .signal-group-rename input { flex: 1; min-width: 0; height: 26px; padding: 0 6px; border: 1px solid var(--green); border-radius: 4px; color: var(--text); background: var(--bg-elevated); font: 12px var(--font-ui); }
 .signal-group-rename button { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--muted); }
-.signal-groups-picker { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.signal-groups-picker-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px 12px; font-size: 12px; }
-.signal-groups-picker-head span { color: var(--muted-dark); font-size: 11px; }
-.signal-groups-chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 84px; overflow-y: auto; padding: 0 14px; margin-bottom: 12px; }
-.signal-group-chip { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border: 1px solid color-mix(in srgb, var(--green) 40%, var(--line)); border-radius: 999px; background: color-mix(in srgb, var(--green) 10%, var(--bg-elevated)); color: var(--text); font: 500 11px var(--font-ui); }
-.signal-group-chip:hover { border-color: var(--red); color: var(--red); }
-.signal-groups-search { display: flex; flex: none; align-items: center; gap: 8px; margin: 0 14px 8px; padding: 0 10px; height: 34px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg-elevated); color: var(--muted); }
+.signal-groups-added { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--line); background: var(--panel); }
+.signal-groups-added-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; padding: 10px 12px; border-bottom: 1px solid var(--line); font-size: 12px; }
+.signal-groups-added-head strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.signal-groups-added-head span { flex: none; color: var(--muted-dark); font-size: 11px; font-variant-numeric: tabular-nums; }
+.signal-groups-added-list { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 6px 8px; }
+.signal-groups-added-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
+.signal-groups-added-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 600; }
+.signal-groups-added-name small { margin-left: 2px; color: var(--muted); font-size: 10px; font-weight: 500; }
+.signal-groups-remove-symbol { display: grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--muted); }
+.signal-groups-remove-symbol:hover { border-color: color-mix(in srgb, var(--red) 40%, var(--line)); color: var(--red); background: color-mix(in srgb, var(--red) 10%, var(--bg-elevated)); }
+.signal-groups-picker { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding-top: 10px; }
+.signal-groups-search { display: flex; flex: none; align-items: center; gap: 8px; margin: 0 12px 8px; padding: 0 10px; height: 34px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg-elevated); color: var(--muted); }
 .signal-groups-search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font: 12px var(--font-ui); outline: none; }
 .signal-groups-contracts { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 8px; }
 .signal-groups-contract-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 8px; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
@@ -119,6 +124,7 @@
   .signal-config-description { flex-basis: 100%; padding-left: 0; border-left: 0; }
 }
 @media (max-width: 560px), (max-width: 700px) and (min-height: 500px) {
-  .signal-groups-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: max-content minmax(260px, 1fr); }
-  .signal-groups-sidebar { max-height: clamp(100px, 22dvh, 180px); border-right: 0; border-bottom: 1px solid var(--line); }
+  .signal-groups-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: max-content max-content minmax(200px, 1fr); }
+  .signal-groups-sidebar { max-height: clamp(96px, 20dvh, 160px); border-right: 0; border-bottom: 1px solid var(--line); }
+  .signal-groups-added { max-height: clamp(96px, 22dvh, 170px); border-right: 0; border-bottom: 1px solid var(--line); }
 }

@@ -226,27 +226,36 @@ export default function SignalSymbolGroupsDialog({
             })}
           </div>
         </aside>
-        <section className="signal-groups-picker" aria-label="分组币种编辑">
-          <div className="signal-groups-picker-head">
+        <section className="signal-groups-added" aria-label="已添加币种">
+          <div className="signal-groups-added-head">
             <strong>{activeGroup?.name ?? "默认分组"}</strong>
             <span>{activeGroup?.symbols.length ?? 0} 个币种</span>
           </div>
-          {activeGroup && activeGroup.symbols.length > 0 && (
-            <div className="signal-groups-chips" aria-label="已添加币种">
-              {activeGroup.symbols.map((symbol) => (
-                <button
-                  type="button"
-                  key={symbol}
-                  className="signal-group-chip"
-                  aria-label={`移出 ${symbol}`}
-                  onClick={() => toggleSymbol(symbol)}
-                >
-                  <span>{symbol.replace(/USDT$/, "")}</span>
-                  <X size={11} aria-hidden="true" />
-                </button>
-              ))}
-            </div>
-          )}
+          <div className="signal-groups-added-list">
+            {(!activeGroup || activeGroup.symbols.length === 0) ? (
+              <p className="signal-config-status">暂未添加币种</p>
+            ) : (
+              activeGroup.symbols.map((symbol) => (
+                <div className="signal-groups-added-row" key={symbol}>
+                  <span className="signal-groups-added-name">
+                    {symbol.replace(/USDT$/, "")}
+                    <small>/USDT</small>
+                  </span>
+                  <button
+                    type="button"
+                    className="signal-groups-remove-symbol"
+                    aria-label={`移出 ${symbol}`}
+                    title="移出"
+                    onClick={() => toggleSymbol(symbol)}
+                  >
+                    <X size={13} aria-hidden="true" />
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        </section>
+        <section className="signal-groups-picker" aria-label="分组币种编辑">
           <div className="signal-groups-search">
             <Search size={15} aria-hidden="true" />
             <input

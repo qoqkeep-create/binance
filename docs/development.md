@@ -2,6 +2,10 @@
 
 > 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
 
+## Web 币种分组管理三列布局（2026-12-17）
+
+在 `frontend/trade-web` 执行 `npm test`、`npm run build` 和 `node tests/staticAssets.test.mjs` 全部通过。同步更新 `tests/signalGroups.browser.cjs` 断言三列结构、已添加币种列表移出、空状态及顶部标签区移除（本机未安装 `playwright`，未在本机执行浏览器脚本）。
+
 ## 紫色三角逐线间隔 10 根 K 线（2026-12-17）
 
 在 `frontend/trade-web` 执行 `npm run build`、`npm test`、`node tests/staticAssets.test.mjs` 和 `SIGNAL_ALERTS=1 TOUCH_ALERTS=1 node tests/overview.browser.cjs`。另设 `EQUITIES=1` 覆盖美股，`THEME=light` 覆盖浅色。3m 连续出现 EMA55、EMA55、双线时，应只在第一根记录 55 和第三根记录 144，列表和弹卡对应，刷新后不重报。常规主图及提醒测试覆盖悬浮、跳转、去重、补发和其他三个规则。
