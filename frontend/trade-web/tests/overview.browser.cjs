@@ -123,6 +123,8 @@ async function checkEntryIndicators(page, commands, theme) {
   const choose = name => sides.getByRole("button", { name, exact: true }).click();
   const periods = checklist.getByRole("group", { name: "开单周期" });
   const select = name => periods.getByRole("button", { name, exact: true }).click();
+  const chartPeriod = name => page.locator(".timeframe").filter({ hasText: new RegExp("^" + name + "$", "i") }).click();
+  const selectedPeriod = periods.locator('[aria-pressed="true"]');
   const table = checklist.getByRole("table", { name: "开仓条件评分" });
   const compareOverview = async index => {
     const top = page.locator(".overview-readings");
@@ -136,8 +138,7 @@ async function checkEntryIndicators(page, commands, theme) {
   assert(await submit.isDisabled(), "a stop is still required");
   await check.click();
   await table.getByText("实时 · 含未收盘 K 线").waitFor({ timeout: 4000 });
-  assert.deepEqual(await periods.getByRole("button").allTextContents(), ["3m", "5m", "15m", "1h", "4h"]);
-  assert.equal(await periods.locator('[aria-pressed="true"]').innerText(), "15m");
+  assert.equal(await selectedPeriod.innerText(), "15m");
   assert.equal(await checklist.locator("input").count(), 0);
   assert.doesNotMatch(await checklist.innerText(), /反转|斐波那契|支撑|压力/);
   assert.deepEqual(await table.locator("tfoot td").allTextContents(), ["15"], "one column, flat market");
@@ -154,10 +155,31 @@ async function checkEntryIndicators(page, commands, theme) {
   assert.equal(await emaCondition.innerText(), "仅 EMA21 < EMA144");
   assert.deepEqual(await table.locator("tbody td").allTextContents(), ["15", "15", "30"]);
   assert.equal(await table.locator("tfoot td").innerText(), "60");
-  for (const [index, period] of ["3m", "5m", "15m", "1h", "4h"].entries()) {
+  assert.equal(await page.locator(".timeframe.active").innerText(), "15M", "manual checks leave the chart alone");
+  const intervals = ["3m", "5m", "15m", "1h", "4h", "1d"];
+  for (const [index, period] of intervals.slice(0, 5).entries()) {
     await select(period);
     await compareOverview(index);
   }
+  for (const [index, period] of intervals.entries()) {
+    await chartPeriod(period);
+    assert.equal(await selectedPeriod.innerText(), period, "open entry check follows chart " + period);
+    assert.equal(await checklist.getAttribute("data-direction"), "short");
+    await table.getByText("实时 · 含未收盘 K 线").waitFor({ timeout: 4000 });
+    if (period === "1d") await page.waitForFunction(() => /[0-9]/.test(
+      document.querySelector(".overview-readings tbody tr td:last-child")?.textContent ?? ""), undefined, { timeout: 4000 });
+    await compareOverview(index);
+    const points = await table.locator("tfoot td").innerText();
+    assert.equal(await score.innerText(), points);
+    assert.equal(points, period === "5m" ? "60" : "15", "recompute using the selected period");
+  }
+  assert.deepEqual(await periods.getByRole("button").allTextContents(), intervals);
+  assert.equal(commands.length, 0);
+  await chartPeriod("15m");
+  await select("1d");
+  await table.getByText("实时 · 含未收盘 K 线").waitFor({ timeout: 4000 });
+  assert.equal(await selectedPeriod.innerText(), "1d");
+  assert.equal(await page.locator(".timeframe.active").innerText(), "15M");
   await checklist.getByRole("button", { name: "取消" }).click();
   assert.match(await check.innerText(), /做多 · 15m/);
   await panel.getByPlaceholder("输入止损价").fill("95");
@@ -170,7 +192,8 @@ async function checkEntryIndicators(page, commands, theme) {
     await checklist.waitFor({ timeout: 3000 });
     assert(await next.isEnabled());
     assert.equal(await checklist.getAttribute("data-direction"), "long");
-    await select(limit ? "4h" : "5m");
+    await chartPeriod(limit ? "4h" : "5m");
+    assert.equal(await selectedPeriod.innerText(), limit ? "4h" : "5m");
     if (process.env.SHOTS && !limit) await checklist.screenshot({ path: process.env.SHOTS + "/checklist.png" });
     await next.click();
     const dialog = page.getByRole("dialog").filter({ hasText: limit ? "确认挂单" : "确认开仓" });
@@ -187,6 +210,7 @@ async function checkEntryIndicators(page, commands, theme) {
     const { symbol, stop_loss_price, strategy_id, limit_price } = commands[count].payload;
     assert.deepEqual([symbol, stop_loss_price, strategy_id, limit_price], ["ETHUSDT", "95", "active", limit ? "99" : undefined]);
     if (!limit) await page.locator(".open-success").getByRole("button", { name: "关闭" }).click();
+    await chartPeriod("15m");
   };
 
   await placeOrder("open");
@@ -204,8 +228,19 @@ async function checkEntryIndicators(page, commands, theme) {
   if (process.env.SHOTS) await check.screenshot({ path: process.env.SHOTS + "/outer.png" });
   await check.locator("svg").click();
   assert.equal(await table.locator("tfoot td").innerText(), "60");
-  await select("15m");
+  await chartPeriod("4h");
+  assert.equal(await selectedPeriod.innerText(), "4h");
+  await checklist.getByRole("button", { name: "取消" }).click();
+  assert.match(await check.innerText(), /做空 · 5m/, "cancel discards the synced draft");
+  await chartPeriod("1d");
+  assert.match(await check.innerText(), /做空 · 5m/, "closed checks retain the confirmed period");
+  await check.click();
+  assert.equal(await selectedPeriod.innerText(), "5m");
+  await chartPeriod("3m");
+  await chartPeriod("1d");
+  await chartPeriod("15m");
   await next.click();
+  assert.match(await check.innerText(), /做空 · 15m/, "the final chart period wins after quick changes");
   assert.equal(await score.innerText(), "15");
   await page.evaluate(() => {
     const s = window.testSockets.find(s => s.subscription?.channel === "market.ticker.batch");
@@ -251,7 +286,7 @@ async function checkEntryIndicators(page, commands, theme) {
   await waiting.getByRole("button", { name: "关闭" }).click({ timeout: 3000 });
   assert.equal(commands[2].payload.execution_mode, "maker");
   assert.match(await check.innerText(), /做空 · 15m/);
-  console.log("Automatic entry readings, live parity, simulated market, limit, Maker and cancel passed");
+  console.log("Six chart periods sync open entry scores, manual selection, live parity, simulated market, limit, Maker and cancel passed");
 }
 
 async function checkCurrentColumn(panel, interval) {

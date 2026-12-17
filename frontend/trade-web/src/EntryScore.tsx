@@ -1,11 +1,11 @@
 import { useMemo } from "react";
 import { ChevronRight, X } from "lucide-react";
 import { usePreference } from "./AccountProvider";
-import { useIndicatorCandles } from "./IndicatorCandles";
+import { useDailyEntryCandles, useIndicatorCandles } from "./IndicatorCandles";
 import { evaluateEntry, readEntryIndicators, type EntryDirection, type EntrySelection } from "./lib/entryIndicatorGuard";
 import { mergeIndicatorSettings } from "./lib/indicatorSettings";
 import { priceScaleFormatter } from "./lib/priceFormat";
-import { formatMacdValue, formatStochRsi, STOCH_PERIODS } from "./lib/stochOverview";
+import { formatMacdValue, formatStochRsi, INDICATOR_PERIODS } from "./lib/stochOverview";
 
 type Props = {
   symbol: string;
@@ -26,7 +26,9 @@ function price(value: number | null) {
 export default function EntryScore({ symbol, selection, orderDirection, open, onOpen, onChange, onCancel, onConfirm }: Props) {
   const { period, direction } = selection;
   const [chart] = usePreference<{ indicators?: unknown }>("chart", {});
-  const { symbol: source, bars, now, loading } = useIndicatorCandles();
+  const intraday = useIndicatorCandles();
+  const daily = useDailyEntryCandles(symbol, period === "1d" && intraday.symbol === symbol);
+  const { symbol: source, bars, now, loading } = period === "1d" ? daily : intraday;
   const pending = loading || source !== symbol;
   const candles = pending ? undefined : bars[period];
   const values = useMemo(() => readEntryIndicators(period, candles ?? [], mergeIndicatorSettings(chart.indicators), now),
@@ -68,7 +70,7 @@ export default function EntryScore({ symbol, selection, orderDirection, open, on
               onClick={() => onChange({ period, direction: side })}>{labels[side]}</button>)}
           </div>
           <div className="trade-checklist-tf-group" role="group" aria-label="开单周期">
-            {STOCH_PERIODS.map(value => <button type="button" key={value} aria-pressed={period === value}
+            {INDICATOR_PERIODS.map(value => <button type="button" key={value} aria-pressed={period === value}
               onClick={() => onChange({ period: value, direction })}>{value}</button>)}
           </div>
           <table className="entry-scores" aria-label="开仓条件评分">

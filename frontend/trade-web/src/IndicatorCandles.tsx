@@ -3,9 +3,9 @@ import { intervalSeconds } from "./lib/analysisIndicators";
 import type { Candle } from "./lib/binance";
 import { useMarketData } from "./MarketData";
 import { mergeBucketKline, mergeTicker, sourceClosesBucket } from "./lib/candleMerge";
-import { STOCH_PERIODS, type StochPeriod } from "./lib/stochOverview";
+import { INDICATOR_PERIODS, STOCH_PERIODS, type StochPeriod } from "./lib/stochOverview";
 
-const EQUITY_PERIODS = [...STOCH_PERIODS, "1d"] as const;
+const DAILY = ["1d"] as const;
 export type Bars = Partial<Record<StochPeriod, Candle[]>>;
 type Snapshot = { symbol: string; bars: Bars; loading: boolean; now: number };
 const empty: Snapshot = { symbol: "", bars: {}, loading: true, now: 0 };
@@ -17,8 +17,19 @@ export const useIndicatorCandles = () => useContext(IndicatorContext);
 export function IndicatorCandles({ symbol, active, children }: {
   symbol: string; active: boolean; children: ReactNode;
 }) {
+  const { chartKey } = useMarketData();
+  const snapshot = useIndicatorFeed(symbol, active, chartKey === "equityChart" ? INDICATOR_PERIODS : STOCH_PERIODS);
+  return <IndicatorContext.Provider value={snapshot}>{children}</IndicatorContext.Provider>;
+}
+
+// Daily scores can stay selected after the chart moves away from 1d. Load that
+// history on demand without restarting the five shared intraday feeds.
+export function useDailyEntryCandles(symbol: string, active: boolean) {
+  return useIndicatorFeed(symbol, active, DAILY);
+}
+
+function useIndicatorFeed(symbol: string, active: boolean, periods: readonly StochPeriod[]) {
   const { getKlines, marketRealtime, chartKey } = useMarketData();
-  const periods = chartKey === "equityChart" ? EQUITY_PERIODS : STOCH_PERIODS;
   const [snapshot, setSnapshot] = useState(empty);
   useEffect(() => {
     if (!active || !symbol) { setSnapshot(empty); return; }
@@ -82,7 +93,8 @@ export function IndicatorCandles({ symbol, active, children }: {
         if (closed) closedThrough.set(period, Math.max(closedThrough.get(period) ?? 0, bucket));
         else if (bucket <= (closedThrough.get(period) ?? 0)) continue;
         const previous = bars[period] ?? [];
-        if (!previous.length && periods === EQUITY_PERIODS) continue;
+        // A lone tick must not make a failed daily history request look complete.
+        if (!previous.length && (chartKey === "equityChart" || period === "1d")) continue;
         const next = event.type === "kline" ? mergeBucketKline(previous, event.candle, bucket, closed)
           : mergeTicker(previous, event.price, bucket);
         if (next !== previous) {
@@ -97,9 +109,9 @@ export function IndicatorCandles({ symbol, active, children }: {
       const now = Date.now() / 1000;
       const missing = periods.filter((period) => {
         const rows = bars[period];
-        if (!rows?.length || (periods !== EQUITY_PERIODS && rows.length < 34)) return true;
+        if (!rows?.length || (chartKey !== "equityChart" && period !== "1d" && rows.length < 34)) return true;
         // Recover gaps across EMA144 without continually reloading newly listed contracts.
-        const required = periods === EQUITY_PERIODS ? 34 : 144;
+        const required = chartKey === "equityChart" ? 34 : 144;
         const width = intervalSeconds[period];
         const last = rows.length - 1;
         return rows[last].time + 2 * width <= now ||
@@ -115,7 +127,5 @@ export function IndicatorCandles({ symbol, active, children }: {
       window.clearInterval(check);
     };
   }, [symbol, active, periods, chartKey, getKlines, marketRealtime]);
-  return <IndicatorContext.Provider value={active && snapshot.symbol === symbol ? snapshot : empty}>
-    {children}
-  </IndicatorContext.Provider>;
+  return active && snapshot.symbol === symbol ? snapshot : empty;
 }

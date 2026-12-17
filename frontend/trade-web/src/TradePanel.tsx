@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, ClipboardPaste, Settings2, X } from "lucide-react";
 import { orderPreferenceKey } from "./lib/savedAccounts";
 import { tradeApi, type AccountInfo } from "./lib/tradeApi";
@@ -6,7 +6,7 @@ import { getCopiedPrice } from "./lib/priceClipboard";
 import { priceScaleFormatter } from "./lib/priceFormat";
 import EntryScore from "./EntryScore";
 import type { EntrySelection } from "./lib/entryIndicatorGuard";
-import { STOCH_PERIODS } from "./lib/stochOverview";
+import { INDICATOR_PERIODS } from "./lib/stochOverview";
 import { StopLossDialog, StrategyDialog } from "./AccountDialogs";
 import { useAccount, usePreference } from "./AccountProvider";
 
@@ -162,8 +162,15 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
   const valid = baseValid && limitValid;
   const isLong = stop < entry;
   const orderDirection = baseValid ? (isLong ? "long" : "short") : null;
+  const chartPeriod = INDICATOR_PERIODS.find(period => period === chart.interval) ?? "15m";
+  // Only a change of chart period overrides the open draft's manual period.
+  useLayoutEffect(() => {
+    setCheckDraft(draft => draft && draft.selection.period !== chartPeriod
+      ? { ...draft, selection: { ...draft.selection, period: chartPeriod } }
+      : draft);
+  }, [chartPeriod]);
   const selection: EntrySelection = checkedEntry ?? {
-    period: STOCH_PERIODS.find(period => period === chart.interval) ?? "15m",
+    period: chartPeriod,
     direction: orderDirection ?? "long",
   };
   const ratio = valid ? Math.abs(entry - stop) / entry : 0;

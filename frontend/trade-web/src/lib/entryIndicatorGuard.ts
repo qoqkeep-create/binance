@@ -1,9 +1,9 @@
 import type { Candle } from "./binance.js";
 import { ema, type MacdPoint, type StochPoint } from "./chartIndicators.js";
 import type { IndicatorSettings } from "./indicatorSettings.js";
-import { macdOutlook, readOverview, STOCH_PERIODS, stochZone } from "./stochOverview.js";
+import { macdOutlook, readOverview, type StochPeriod, stochZone } from "./stochOverview.js";
 
-export type EntryPeriod = typeof STOCH_PERIODS[number];
+export type EntryPeriod = StochPeriod;
 export type EntryDirection = "long" | "short";
 export interface EntrySelection {
   period: EntryPeriod;
