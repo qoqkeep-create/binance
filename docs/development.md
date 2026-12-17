@@ -2,6 +2,10 @@
 
 > 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
 
+## Web K 线首屏拉取与提前预加载（2026-12-18）
+
+在 `frontend/trade-web` 执行 `npm test`、`npm run build` 和 `node tests/staticAssets.test.mjs` 全部通过（本机未安装 `playwright`，未在本机执行浏览器端实测）。
+
 ## Web 添加自选弹窗点击任意币种进入 K 线（2026-12-18）
 
 在 `frontend/trade-web` 执行 `npm test`、`npm run build` 和 `node tests/staticAssets.test.mjs` 全部通过（本机未安装 `playwright`，未在本机执行浏览器端点击测试）。

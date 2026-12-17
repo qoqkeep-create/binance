@@ -40,7 +40,9 @@ import type { PositionDirection } from "./lib/positionTools";
 import "./kline-chart.css";
 
 const INTERVALS: readonly ChartInterval[] = ["3m", "5m", "15m", "1h", "4h", "1d"];
-const HISTORY_LIMIT = 300;
+const HISTORY_LIMIT = 600;
+const OLDER_PAGE_LIMIT = 500;
+const PRELOAD_BARS_THRESHOLD = 200;
 const RIGHT_OFFSET = 5;
 const NO_SIGNAL_MARKERS: SignalMarker[] = [];
 const PANE_LABELS = { macd: "MACD", stoch: "StochRSI", kdj: "KDJ" } as const;
@@ -1190,11 +1192,11 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     const checkPageEdge = () => {
       pageCheckFrame = 0;
       const visible = chart.timeScale().getVisibleLogicalRange();
-      if (visible && visible.from < 24) void loadOlderRef.current();
+      if (visible && visible.from < PRELOAD_BARS_THRESHOLD) void loadOlderRef.current();
     };
     const onRange = (range: { from: number; to: number } | null) => {
       // setData 会先报告旧视口，定位和缩放在下一帧才生效。绘制后再按实际左边界决定是否翻页。
-      if (range && range.from < 24 && !pageCheckFrame) {
+      if (range && range.from < PRELOAD_BARS_THRESHOLD && !pageCheckFrame) {
         pageCheckFrame = requestAnimationFrame(() => {
           pageCheckFrame = requestAnimationFrame(checkPageEdge);
         });
@@ -1497,12 +1499,12 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     if (!current.length || current.length >= 3000) { hasMoreRef.current = false; return; }
     pagingGenerationRef.current = gen;
     try {
-      const older = await getKlines(symbol, intervalRef.current, 300, undefined, current[0].time * 1000);
+      const older = await getKlines(symbol, intervalRef.current, OLDER_PAGE_LIMIT, undefined, current[0].time * 1000);
       // 切币/切周期/刷新会推进世代：跨世代补载必须丢弃，否则旧币历史混入新币并污染缓存。
       if (gen !== loadGenRef.current || symbolRef.current !== symbol || chartRef.current !== chart
         || focusRequestRef.current.identity !== focusIdentity || candlesRef.current[0]?.time !== current[0].time) return;
       const fresh = older.filter((candle) => candle.time < current[0].time);
-      if (older.length < 300) hasMoreRef.current = false;
+      if (older.length < OLDER_PAGE_LIMIT) hasMoreRef.current = false;
       if (!fresh.length) return;
       const prev = chart.timeScale().getVisibleLogicalRange();
       const merged = [...fresh, ...candlesRef.current];

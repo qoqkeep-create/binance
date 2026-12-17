@@ -30,7 +30,7 @@ function snapshot(symbol: string, interval: string) {
 
 async function equityHistory(symbol: string, interval = "15m", limit = 500, signal?: AbortSignal, before?: number) {
   signal?.throwIfAborted();
-  if (!before && (limit === 300 || limit === 1020)) {
+  if (!before && (limit === 300 || limit === 600 || limit === 1020)) {
     const page = snapshot(symbol, interval);
     page.readers++;
     const leave = () => {

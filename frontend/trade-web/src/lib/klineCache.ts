@@ -17,7 +17,7 @@ export function putCachedKlines(symbol: string, interval: string, candles: Candl
   cache.set(key, candles);
 }
 
-export function prefetchKlines(symbol: string, interval: string, limit = 300) {
+export function prefetchKlines(symbol: string, interval: string, limit = 600) {
   const key = klineCacheKey(symbol, interval);
   if (cache.has(key) || inflight.has(key)) return;
   const promise = getKlines(symbol, interval, limit)
