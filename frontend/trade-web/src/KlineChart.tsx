@@ -25,7 +25,7 @@ import { getCachedKlines, putCachedKlines } from "./lib/klineCache";
 import { BRAND_GREEN, DEFAULT_INDICATORS, SUPERTREND_PROFILES, mergeIndicatorSettings, selectedSupertrend, supertrendKey, type IndicatorSettings, type SupertrendFactor } from "./lib/indicatorSettings";
 import { createSupertrendBandView, type BandPoint, type BandFillConfig } from "./lib/supertrendBand";
 import { createSupertrendLineView, type SupertrendLinePoint, type SupertrendLineConfig } from "./lib/supertrendLine";
-import { syncIndicatorPanes, type IndicatorPanes } from "./lib/indicatorPanes";
+import { attachPaneSeparatorResize, syncIndicatorPanes, type IndicatorPanes } from "./lib/indicatorPanes";
 import type { MacdBarPoint, MacdHistogramConfig } from "./lib/macdHistogram";
 import { createSignalMarkerView, signalMarkerPoint, type SignalHover, type SignalMarker, type SignalMarkerPoint } from "./lib/signalMarkerView";
 import { fetchSignalWindow, signalCandleIndex, signalCandleTime, signalFocusRange } from "./lib/signalFocus";
@@ -1310,10 +1310,15 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     };
     const onCrosshairLeave = () => clearCrosshair();
     const stopCrosshairInput = listenChartPointer("move", onCrosshairMove);
+    const stopSeparatorResize = attachPaneSeparatorResize(container, chart, () => {
+      setMainPaneHeight(chart.panes()[0]?.getHeight() ?? 0);
+      scheduleLayoutPosLabels();
+    });
     document.addEventListener("mouseleave", onCrosshairLeave);
     window.addEventListener("blur", onCrosshairLeave);
     return () => {
       stopCrosshairInput();
+      stopSeparatorResize();
       document.removeEventListener("mouseleave", onCrosshairLeave);
       window.removeEventListener("blur", onCrosshairLeave);
       container.removeEventListener("pointerdown", onPointerDown);
@@ -1331,7 +1336,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
       emaRefs.current = [null, null, null];
       bollUpRef.current = bollMidRef.current = bollLowRef.current = null;
       stLineRef.current = null;
-      paneLegendRefs.current = [null, null, null];
+      paneLegendRefs.current = [null, null, null, null];
       posLineRefs.current.clear();
       posAxisRefs.current.clear();
       posLabelRefs.current.clear();

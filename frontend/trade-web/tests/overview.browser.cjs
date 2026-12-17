@@ -1181,6 +1181,28 @@ async function run(browser) {
     return count;
   });
   assert(pivotPixels > 100, "pivots sub-pane draws visible pivots and structure on its canvas: " + pivotPixels);
+  const paneRowsBefore = await page.locator(".kline-container table > tbody > tr, .kline-container table > tr")
+    .evaluateAll(rows => rows.filter(r => r.querySelector("canvas")).map(r => r.getBoundingClientRect().height));
+  assert(paneRowsBefore.length >= 5, "main pane plus four sub-panes are visible");
+  const sepBox = await pivotLegend.evaluate(el => {
+    const tr = el.closest("tr");
+    const sep = tr?.previousElementSibling;
+    const rect = sep?.getBoundingClientRect();
+    return rect ? { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 } : null;
+  });
+  assert(sepBox, "sub-pane separator handle is present");
+  await page.mouse.move(sepBox.x, sepBox.y);
+  await page.mouse.down();
+  await page.mouse.move(sepBox.x, sepBox.y - 50, { steps: 6 });
+  await page.mouse.up();
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  const paneRowsAfter = await page.locator(".kline-container table > tbody > tr, .kline-container table > tr")
+    .evaluateAll(rows => rows.filter(r => r.querySelector("canvas")).map(r => r.getBoundingClientRect().height));
+  assert(paneRowsAfter[4] > paneRowsBefore[4] + 25, "dragged sub-pane grows taller");
+  assert(paneRowsAfter[0] < paneRowsBefore[0] - 25, "main K-line pane absorbs the height reduction");
+  for (const idx of [1, 2, 3]) {
+    assert(Math.abs(paneRowsAfter[idx] - paneRowsBefore[idx]) <= 2, "other sub-panes keep their height: " + idx);
+  }
   for (const name of ["MACD", "StochRSI", "KDJ", "拐点结构"]) {
     const button = page.getByRole("button", { name, exact: true });
     if (await button.getAttribute("aria-pressed") === "true") await button.click();

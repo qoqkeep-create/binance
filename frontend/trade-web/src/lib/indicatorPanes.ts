@@ -321,3 +321,101 @@ export function syncIndicatorPanes(chart: IChartApi, panes: IndicatorPanes, sett
   });
   return true;
 }
+
+/**
+ * Intercept sub-pane separator drags (k >= 2) so resizing a sub-pane adjusts the
+ * main K-line pane height rather than compressing neighboring sub-panes.
+ */
+export function attachPaneSeparatorResize(
+  container: HTMLElement,
+  chart: IChartApi,
+  onResize: () => void,
+): () => void {
+  let dragCleanup: (() => void) | null = null;
+
+  const startDrag = (startY: number, paneIndex: number) => {
+    dragCleanup?.();
+    const panes = chart.panes();
+    if (paneIndex < 2 || paneIndex >= panes.length) return;
+    const startHeights = panes.map((pane) => pane.getHeight());
+    const minSub = 30;
+    const minMain = 120;
+    const maxGrow = Math.max(0, startHeights[0] - minMain);
+    const maxShrink = Math.max(0, startHeights[paneIndex] - minSub);
+    const prevCursor = document.body.style.cursor;
+    document.body.style.cursor = "row-resize";
+
+    const applyY = (clientY: number) => {
+      const delta = Math.max(-maxShrink, Math.min(maxGrow, startY - clientY));
+      panes.forEach((pane, idx) => {
+        const next = idx === 0 ? startHeights[0] - delta
+          : idx === paneIndex ? startHeights[paneIndex] + delta
+          : startHeights[idx];
+        pane.setStretchFactor(Math.max(1, next));
+      });
+      chart.swapPanes(0, 0);
+      onResize();
+    };
+
+    const onMouseMove = (event: MouseEvent) => applyY(event.clientY);
+    const onTouchMove = (event: TouchEvent) => {
+      if (event.touches.length !== 1) return;
+      event.preventDefault();
+      applyY(event.touches[0].clientY);
+    };
+    const endDrag = () => {
+      document.body.style.cursor = prevCursor;
+      window.removeEventListener("mousemove", onMouseMove, true);
+      window.removeEventListener("mouseup", endDrag, true);
+      window.removeEventListener("touchmove", onTouchMove, true);
+      window.removeEventListener("touchend", endDrag, true);
+      window.removeEventListener("touchcancel", endDrag, true);
+      dragCleanup = null;
+    };
+
+    window.addEventListener("mousemove", onMouseMove, true);
+    window.addEventListener("mouseup", endDrag, true);
+    window.addEventListener("touchmove", onTouchMove, { capture: true, passive: false });
+    window.addEventListener("touchend", endDrag, true);
+    window.addEventListener("touchcancel", endDrag, true);
+    dragCleanup = endDrag;
+  };
+
+  const findSubPaneIndex = (target: EventTarget | null): number => {
+    if (!(target instanceof HTMLElement) || target.style.cursor !== "row-resize") return -1;
+    const row = target.closest("tr");
+    const nextRow = row?.nextElementSibling;
+    if (!nextRow) return -1;
+    const panes = chart.panes();
+    for (let i = 2; i < panes.length; i++) {
+      if (panes[i]?.getHTMLElement() === nextRow) return i;
+    }
+    return -1;
+  };
+
+  const onMouseDown = (event: MouseEvent) => {
+    const index = findSubPaneIndex(event.target);
+    if (index < 2) return;
+    event.stopPropagation();
+    event.preventDefault();
+    startDrag(event.clientY, index);
+  };
+
+  const onTouchStart = (event: TouchEvent) => {
+    if (event.touches.length !== 1) return;
+    const index = findSubPaneIndex(event.target);
+    if (index < 2) return;
+    event.stopPropagation();
+    event.preventDefault();
+    startDrag(event.touches[0].clientY, index);
+  };
+
+  container.addEventListener("mousedown", onMouseDown, true);
+  container.addEventListener("touchstart", onTouchStart, { capture: true, passive: false });
+
+  return () => {
+    dragCleanup?.();
+    container.removeEventListener("mousedown", onMouseDown, true);
+    container.removeEventListener("touchstart", onTouchStart, true);
+  };
+}
