@@ -1168,7 +1168,10 @@ async function run(browser) {
     }
   }
   await checkEntryIndicators(page, commands, settings.theme);
-  for (const name of ["MACD", "StochRSI", "KDJ"]) {
+  const pivotLegend = page.locator(".pane-legend").filter({ hasText: "拐点结构" });
+  await pivotLegend.waitFor();
+  assert.match(await pivotLegend.innerText(), /拐点结构\(15M\)/);
+  for (const name of ["MACD", "StochRSI", "KDJ", "拐点结构"]) {
     const button = page.getByRole("button", { name, exact: true });
     if (await button.getAttribute("aria-pressed") === "true") await button.click();
   }

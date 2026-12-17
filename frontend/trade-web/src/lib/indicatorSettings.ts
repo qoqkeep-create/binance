@@ -62,6 +62,9 @@ export interface KdjSettings {
   dColor: string;
   jColor: string;
 }
+export interface PivotPaneSettings {
+  enabled: boolean;
+}
 export interface IndicatorSettings {
   ema: EmaSettings;
   supertrend: SupertrendSettings;
@@ -70,6 +73,7 @@ export interface IndicatorSettings {
   macd: MacdSettings;
   stoch: StochSettings;
   kdj: KdjSettings;
+  pivots: PivotPaneSettings;
 }
 
 /** Shared green used by the verification CTA and all positive/active states. */
@@ -89,6 +93,7 @@ export const DEFAULT_INDICATORS: IndicatorSettings = {
   macd: { enabled: true, fast: 12, slow: 26, signal: 9, difColor: BRAND_GREEN, deaColor: "#71269C", upColor: BRAND_GREEN, downColor: "#F63C55" },
   stoch: { enabled: true, rsi: 14, stoch: 14, k: 3, d: 3, kColor: BRAND_GREEN, dColor: "#71269C" },
   kdj: { enabled: true, period: 9, k: 3, d: 3, kColor: BRAND_GREEN, dColor: "#3860F6", jColor: "#71269C" },
+  pivots: { enabled: true },
 };
 
 const isHex = (value: unknown): value is string => typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value);
@@ -182,6 +187,12 @@ function mergeKdj(raw: unknown): KdjSettings {
   };
 }
 
+function mergePivots(raw: unknown): PivotPaneSettings {
+  const base = DEFAULT_INDICATORS.pivots;
+  const value = (raw ?? {}) as Partial<PivotPaneSettings>;
+  return { enabled: isBool(value.enabled) ? value.enabled : base.enabled };
+}
+
 /** Lenient merge so partial or legacy stored values fall back to iOS defaults per field. */
 export function mergeIndicatorSettings(raw: unknown): IndicatorSettings {
   const value = (raw ?? {}) as Partial<IndicatorSettings>;
@@ -195,5 +206,6 @@ export function mergeIndicatorSettings(raw: unknown): IndicatorSettings {
     macd: mergeMacd(value.macd),
     stoch: mergeStoch(value.stoch),
     kdj: mergeKdj(value.kdj),
+    pivots: mergePivots(value.pivots),
   };
 }

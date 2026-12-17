@@ -1,16 +1,18 @@
 import { LineSeries, type IChartApi, type IPrimitivePaneRenderer, type IPrimitivePaneView, type ISeriesApi, type ISeriesPrimitive, type Time, type WhitespaceData } from "lightweight-charts";
 import { BRAND_GREEN, type IndicatorSettings } from "./indicatorSettings.js";
 import { createMacdHistogramView, type MacdBarPoint, type MacdHistogramConfig } from "./macdHistogram.js";
+import { attachPivotPane, type PivotPaneController } from "./pivotPane.js";
 
 type Line = ISeriesApi<"Line">;
 export interface IndicatorPanes {
   macd?: { hist: ISeriesApi<"Custom", Time, MacdBarPoint | WhitespaceData<Time>>; dea: Line; dif: Line };
   stoch?: { d: Line; k: Line };
   kdj?: { j: Line; d: Line; k: Line };
+  pivots?: { line: Line; controller: PivotPaneController };
 }
 
-const PANE_ORDER = ["macd", "stoch", "kdj"] as const;
-const SUB_PANE_STRETCH = 12;
+const PANE_ORDER = ["macd", "stoch", "kdj", "pivots"] as const;
+const SUB_PANE_STRETCH = 11;
 const seriesOptions = { priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false };
 const lineOptions = { ...seriesOptions, lineWidth: 1 } as const;
 const oscillatorOptions = { ...lineOptions, autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) };
@@ -263,7 +265,9 @@ export function syncIndicatorPanes(chart: IChartApi, panes: IndicatorPanes, sett
     const series = panes[key];
     if (series && !settings[key].enabled) {
       // Removing the last series also removes its pane and draggable separator.
-      for (const member of Object.values(series)) chart.removeSeries(member);
+      for (const member of Object.values(series)) {
+        if (member && typeof (member as Line).getPane === "function") chart.removeSeries(member as Line);
+      }
       delete panes[key];
     }
   }
@@ -291,7 +295,23 @@ export function syncIndicatorPanes(chart: IChartApi, panes: IndicatorPanes, sett
       k: chart.addSeries(LineSeries, oscillatorOptions, index),
     };
   }
-  const visible = [panes.macd?.hist, panes.stoch?.k, panes.kdj?.k].filter((series) => series !== undefined);
+  if (settings.pivots.enabled && !panes.pivots) {
+    const index = addIndicatorPane(chart);
+    let controller: PivotPaneController | null = null;
+    const line = chart.addSeries(LineSeries, {
+      ...seriesOptions,
+      color: "transparent",
+      lineVisible: false,
+      pointMarkersVisible: false,
+      autoscaleInfoProvider: () => {
+        const range = controller?.autoscaleRange();
+        return range ? { priceRange: range } : null;
+      },
+    }, index);
+    controller = attachPivotPane(chart, line);
+    panes.pivots = { line, controller };
+  }
+  const visible = [panes.macd?.hist, panes.stoch?.k, panes.kdj?.k, panes.pivots?.line].filter((series) => series !== undefined);
   chart.panes()[0].setStretchFactor(100 - SUB_PANE_STRETCH * visible.length);
   visible.forEach((series, index) => {
     const pane = series.getPane();

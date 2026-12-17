@@ -79,6 +79,7 @@ _INDICATOR_FIELDS = {
     "macd": {"enabled", "fast", "slow", "signal", "difColor", "deaColor", "upColor", "downColor"},
     "stoch": {"enabled", "rsi", "stoch", "k", "d", "kColor", "dColor"},
     "kdj": {"enabled", "period", "k", "d", "kColor", "dColor", "jColor"},
+    "pivots": {"enabled"},
 }
 _HEX_COLOR = re.compile(r"#[0-9a-fA-F]{6}")
 

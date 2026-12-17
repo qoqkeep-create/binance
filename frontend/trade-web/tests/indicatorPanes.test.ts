@@ -55,7 +55,7 @@ const api = chart as unknown as Parameters<typeof syncIndicatorPanes>[0];
 const groups: Parameters<typeof syncIndicatorPanes>[1] = {};
 const settings = structuredClone(DEFAULT_INDICATORS);
 const colors = { upColor: "green", downColor: "red", zeroColor: "gray" };
-const indicators = ["macd", "stoch", "kdj"] as const;
+const indicators = ["macd", "stoch", "kdj", "pivots"] as const;
 type Indicator = typeof indicators[number];
 
 function select(...enabled: Indicator[]) {
@@ -77,14 +77,16 @@ function select(...enabled: Indicator[]) {
       continue;
     }
     const pane = layout[expected.indexOf(id) + 1];
-    const series = Object.values(groups[id]!);
-    assert(pane.series.length === series.length && series.length === (id === "stoch" ? 2 : 3), "group must own a complete pane");
+    const series = Object.values(groups[id]!).filter(member => member && typeof (member as Series).getPane === "function");
+    assert(pane.series.length === series.length && series.length === (id === "stoch" ? 2 : id === "pivots" ? 1 : 3), "group must own a complete pane");
     const backToFront = id === "macd" ? [groups.macd!.hist, groups.macd!.dea, groups.macd!.dif]
-      : id === "kdj" ? [groups.kdj!.j, groups.kdj!.d, groups.kdj!.k] : [groups.stoch!.d, groups.stoch!.k];
+      : id === "kdj" ? [groups.kdj!.j, groups.kdj!.d, groups.kdj!.k]
+      : id === "pivots" ? [groups.pivots!.line]
+      : [groups.stoch!.d, groups.stoch!.k];
     for (const [index, member] of backToFront.entries()) {
       const actual = pane.series[index];
       assert(actual === (member as unknown as Series), "panes and their lines must retain their drawing order");
-      if (id !== "macd") {
+      if (id === "stoch" || id === "kdj") {
         const range = actual.options.autoscaleInfoProvider?.().priceRange;
         assert(range?.minValue === 0 && range.maxValue === 100, "each StochRSI and KDJ line must provide the fixed 0–100 price range");
       }
