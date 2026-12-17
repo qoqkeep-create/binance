@@ -851,11 +851,7 @@ async function run(browser) {
     await checkCurrentColumn(panel, interval);
     const table = await panel.boundingBox();
     const alignedRight = box => Math.abs(pane.x + pane.width - box.x - box.width - 10) < 3;
-    const stacked = await panel.evaluate(el => {
-      const stage = el.closest(".kline-stage");
-      return stage.clientWidth <= 884 && !!stage.querySelector(".chart-alert-stack");
-    });
-    assert(alignedRight(table) && Math.abs(table.y - pane.y - (stacked ? 111 : 8)) < 2 &&
+    assert(alignedRight(table) && Math.abs(table.y - pane.y - 8) < 2 &&
       [quote, a, b].every(box => box.x + box.width <= table.x), "indicator table at the top right at " + width);
     const zones = await page.locator(".price-zones").boundingBox();
     assert(zones.x + zones.width <= table.x && zones.y >= b.y + b.height, "zones fit below signals at " + width);
@@ -1274,9 +1270,14 @@ async function run(browser) {
       await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
       // Earliest test in the fixture confirms on candle 205. Pan past it
       // on the short chart while the parent has moved back only ~35 bars.
-      await page.mouse.move(box.x + 40, y);
+      // Re-measure after resizing the panes. Start above the bottom-left notification.
+      const pane = await page.locator(".kline-container canvas").first().boundingBox();
+      const panY = pane.y + pane.height * .45;
+      assert(!await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest(".chart-alert-stack") != null,
+        [pane.x + 40, panY]));
+      await page.mouse.move(pane.x + 40, panY);
       await page.mouse.down();
-      await page.mouse.move(box.x + box.width - 40, y, { steps: 16 });
+      await page.mouse.move(pane.x + pane.width - 40, panY, { steps: 16 });
       await page.mouse.up();
       await zones.locator('[data-layer="current"]').getByText(/待确认/).waitFor({ timeout: 3000 });
       assert.match(await zones.locator('[data-layer="upper"]').innerText(), /支撑/);

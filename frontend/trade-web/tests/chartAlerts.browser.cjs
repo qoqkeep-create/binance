@@ -298,9 +298,16 @@ exports.setup = async function setup(page, settings, equity) {
         await verify(5, 5);
         assert.match(await cards.first().innerText(), /ETHUSDT[\s\S]*做空[\s\S]*195.00/);
       }
+      async function checkAnchor() {
+        const box = await stack.boundingBox();
+        const pane = await stage.locator(".kline-container canvas").first().boundingBox();
+        assert(Math.abs(box.x - pane.x - 10) < 2 && Math.abs(pane.y + pane.height - box.y - box.height - 22) < 2,
+          "alerts stay in the lower left of the price pane, clear of the lower indicators");
+        assert(box.y >= pane.y && box.x + box.width <= pane.x + pane.width);
+      }
       const initial = await notificationCount();
-      assert((await page.evaluate(() => window.alertAnimations)).includes("chart-alert-drop"),
-        "a new signal enters from the top");
+      assert((await page.evaluate(() => window.alertAnimations)).includes("chart-alert-enter"),
+        "a new signal enters the stack");
       assert.equal((await total.innerText()).trim(), initial + " 次通知");
       const top = await cards.first().boundingBox();
       for (let i = 0; i < 2; i++) {
@@ -323,10 +330,11 @@ exports.setup = async function setup(page, settings, equity) {
         assert(label === "做多" ? green > red : red > green, "green for long and red for short");
         assert.equal(badge, background, "direction label matches the card");
       }
-      assert(await stack.evaluate(el => Math.abs(el.getBoundingClientRect().y - el.closest(".kline-stage").getBoundingClientRect().y) < 1));
+      await checkAnchor();
       if (process.env.SHOTS) await stage.screenshot({ path: process.env.SHOTS + "/signal-alerts.png" });
       await total.click();
       assert.equal(await cards.count(), 1);
+      await checkAnchor();
       const rect = await stack.boundingBox(), overview = await stage.locator(".stoch-overview").boundingBox();
       assert(rect.x + rect.width <= overview.x, "cards leave overview visible at desktop width");
       let sounds = equity ? count : initial;
@@ -361,8 +369,10 @@ exports.setup = async function setup(page, settings, equity) {
       await page.locator(".timeframe").filter({ hasText: /^1h$/i }).click();
       await period.filter({ hasText: /^1h$/i }).waitFor();
       await page.setViewportSize({ width: 1050, height: 660 });
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      await checkAnchor();
       const compact = await stack.boundingBox(), readings = await stage.locator(".stoch-overview").boundingBox();
-      assert(compact.y + compact.height + 12 <= readings.y, "the collapsed stack leaves compact indicator readings visible");
+      assert(compact.y >= readings.y + readings.height || compact.x + compact.width <= readings.x, "the collapsed stack leaves compact indicator readings visible");
       if (process.env.SHOTS) await stage.screenshot({ path: process.env.SHOTS + "/compact.png" });
       await total.click();
       assert(await stack.locator(".chart-alert-list").evaluate(el => el.scrollHeight > el.clientHeight));
@@ -399,9 +409,10 @@ exports.setup = async function setup(page, settings, equity) {
       await page.waitForFunction(() => window.alertAnimations.length > 0);
       await stack.evaluate(el => Promise.all(el.getAnimations({ subtree: true }).map(a => a.finished)));
       const animations = await page.evaluate(() => window.alertAnimations);
-      assert(!animations.includes("chart-alert-drop"), "promoting an existing notification must not replay the arrival animation");
+      assert(!animations.includes("chart-alert-enter"), "promoting an existing notification must not replay the arrival animation");
       assert(animations.includes("chart-alert-fade") && animations.includes("chart-alert-rise"), "fade in place and lift the next card");
       assert.equal(await notificationCount(), initial - 2, "focus dismisses only the selected alert");
+      await checkAnchor();
       const afterFocus = await cards.first().boundingBox();
       assert(Math.abs(afterFocus.x - beforeFocus.x) < 1 && Math.abs(afterFocus.y - beforeFocus.y) < 1
         && Math.abs(afterFocus.width - beforeFocus.width) < 1, "the next card occupies the same slot even from two to one");
@@ -436,7 +447,7 @@ exports.setup = async function setup(page, settings, equity) {
       await page.waitForTimeout(800);
       assert.equal(await stack.count(), 0, "dismissed alerts stay dismissed");
       const repeated = await page.evaluate(() => window.alertAnimations);
-      assert(!repeated.includes("chart-alert-drop"), "closing, expanding and keyboard selection do not replay arrival");
+      assert(!repeated.includes("chart-alert-enter"), "closing, expanding and keyboard selection do not replay arrival");
       if (equity) assert.deepEqual(repeated, ["chart-alert-fade"], "the final card only fades out");
       assert.equal(await page.evaluate(() => window.peaks.length), withPreview);
       const downloads = await page.evaluate(() => performance.getEntriesByType("resource")
