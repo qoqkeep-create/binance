@@ -57,7 +57,7 @@ export default function MarketWatchlistDialog({ equity = false, markets, symbols
           {equity && row.profile && <span className="watchlist-issuer" title={row.profile.name}>{row.profile.name}</span>}
           <span>{equity ? label : "永续合约"}</span></>;
         return <div className="watchlist-result" key={row.symbol}>
-          {onSelect && added ? <button type="button" className="watchlist-result-symbol" aria-label={`查看 ${row.symbol} K 线`} onClick={() => onSelect(row.symbol)}>{contract}</button>
+          {onSelect ? <button type="button" className="watchlist-result-symbol" aria-label={`查看 ${row.symbol} K 线`} onClick={() => onSelect(row.symbol)}>{contract}</button>
             : <div className="watchlist-result-symbol">{contract}</div>}
           <button type="button" className={`watchlist-add${added ? " is-added" : ""}`} disabled={saving || !!error} aria-label={`${action} ${row.symbol}`} aria-pressed={added} title={action} onClick={() => onToggle(row.symbol)}><ActionIcon size={13} aria-hidden="true" />{added ? "已自选" : action}</button>
         </div>;
