@@ -807,17 +807,11 @@ async function run(browser) {
   await card.locator(".negative").filter({ hasText: "-2.34%" }).waitFor({timeout: 3500});
   assert.deepEqual(await card.locator(".contract-stat b").allTextContents(), ["90.000", "130.00", "5.15M USDT"]);
   assert.equal(await card.locator(".contract-range i").evaluate(el => el.style.left), "25%");
-  assert.ok(await page.locator(".digital-insight .panel-more").evaluate(el =>
-    el.getBoundingClientRect().bottom <= el.closest(".insight-panel").getBoundingClientRect().bottom),
-    "assistant entry fits below the order controls at desktop height");
+  assert.ok(await page.locator(".digital-insight .panel-more").isHidden(),
+    "assistant entry stays hidden while assistant code is preserved");
   if (process.env.SHOTS) await page.screenshot({path: process.env.SHOTS + "/digital-quote.png"});
-  await page.getByRole("button", { name: "合约分析助手", exact: true }).click();
-  await page.locator(".assistant-structures").waitFor({timeout: 4000});
-  assert.ok(await card.isHidden());
-  await page.getByRole("button", { name: "关闭合约分析助手" }).click();
-  await page.locator(".digital-insight .trade-card").waitFor();
   assert.ok(await card.isVisible());
-  console.log("Digital quote snapshot, ticker update, retired nav fallback, assistant and trade controls passed");
+  console.log("Digital quote snapshot, ticker update, retired nav fallback and trade controls passed");
   const rect = await panel.boundingBox();
   const legend = page.getByRole("group", { name: "主图信号" });
   const checkLayout = async () => {
@@ -1168,23 +1162,12 @@ async function run(browser) {
     }
   }
   await checkEntryIndicators(page, commands, settings.theme);
-  const pivotLegend = page.locator(".pane-legend").filter({ hasText: "拐点结构" });
-  await pivotLegend.waitFor();
-  assert.match(await pivotLegend.innerText(), /拐点结构\(15M\)/);
-  const pivotPixels = await pivotLegend.evaluate(el => {
-    const canvas = el.parentElement?.querySelector("canvas");
-    if (!canvas) return 0;
-    const data = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
-    const [r0, g0, b0] = data;
-    let count = 0;
-    for (let i = 0; i < data.length; i += 4) if (data[i] !== r0 || data[i + 1] !== g0 || data[i + 2] !== b0) count++;
-    return count;
-  });
-  assert(pivotPixels > 100, "pivots sub-pane draws visible pivots and structure on its canvas: " + pivotPixels);
+  const kdjLegend = page.locator(".pane-legend").filter({ hasText: "KDJ(" });
+  await kdjLegend.waitFor();
   const paneRowsBefore = await page.locator(".kline-container table > tbody > tr, .kline-container table > tr")
     .evaluateAll(rows => rows.filter(r => r.querySelector("canvas")).map(r => r.getBoundingClientRect().height));
-  assert(paneRowsBefore.length >= 5, "main pane plus four sub-panes are visible");
-  const sepBox = await pivotLegend.evaluate(el => {
+  assert(paneRowsBefore.length >= 4, "main pane plus three sub-panes are visible");
+  const sepBox = await kdjLegend.evaluate(el => {
     const tr = el.closest("tr");
     const sep = tr?.previousElementSibling;
     const rect = sep?.getBoundingClientRect();
@@ -1198,12 +1181,12 @@ async function run(browser) {
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
   const paneRowsAfter = await page.locator(".kline-container table > tbody > tr, .kline-container table > tr")
     .evaluateAll(rows => rows.filter(r => r.querySelector("canvas")).map(r => r.getBoundingClientRect().height));
-  assert(paneRowsAfter[4] > paneRowsBefore[4] + 25, "dragged sub-pane grows taller");
+  assert(paneRowsAfter[3] > paneRowsBefore[3] + 25, "dragged sub-pane grows taller");
   assert(paneRowsAfter[0] < paneRowsBefore[0] - 25, "main K-line pane absorbs the height reduction");
-  for (const idx of [1, 2, 3]) {
+  for (const idx of [1, 2]) {
     assert(Math.abs(paneRowsAfter[idx] - paneRowsBefore[idx]) <= 2, "other sub-panes keep their height: " + idx);
   }
-  for (const name of ["MACD", "StochRSI", "KDJ", "拐点结构"]) {
+  for (const name of ["MACD", "StochRSI", "KDJ"]) {
     const button = page.getByRole("button", { name, exact: true });
     if (await button.getAttribute("aria-pressed") === "true") await button.click();
   }

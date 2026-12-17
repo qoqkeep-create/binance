@@ -502,9 +502,9 @@ function TerminalApp() {
             <ContractQuote symbol={selectedSymbol} ticker={selected} />
             <div className="trade-controls">
               <div className="insight-card trade-card"><ErrorBoundary label="下单面板"><TradePanel symbol={selectedSymbol} price={selectedPrice} visible={activeNav === "行情"} stopPriceRequest={stopPriceRequest} onOpenSuccess={handleOpenSuccess} onViewPosition={handleViewPosition} onLimitSubmitted={refreshChartTrading} onNavigate={handleTradeNavigate} /></ErrorBoundary></div>
-              <button className="assistant-entry panel-more" type="button" onClick={openAssistant} aria-expanded={showAssistant} aria-controls="contract-analysis-assistant">
+              {false && <button className="assistant-entry panel-more" type="button" onClick={openAssistant} aria-expanded={showAssistant} aria-controls="contract-analysis-assistant">
                 合约分析助手 <ArrowUpRight size={16} aria-hidden="true" />
-              </button>
+              </button>}
             </div>
           </div>
         </aside>}

@@ -1,13 +1,8 @@
 import type { Candle } from "./binance";
-import { intervalSeconds as allIntervalSeconds, type KnownInterval } from "./analysisIndicators.js";
 import type {
   AnalysisInterval, BollingerLevels, BoxRange, Pivot, PivotSeries,
   PriceStructure, SwingRange,
 } from "./analysisTypes";
-
-export interface ChartPivotSeries extends Omit<PivotSeries, "interval"> {
-  interval: KnownInterval;
-}
 
 export const intervalSeconds: Record<AnalysisInterval, number> = {
   "2m": 120, "5m": 300, "10m": 600, "15m": 900, "1h": 3600,
@@ -496,10 +491,8 @@ function buildCandidate(points: Pivot[], candles: Candle[], price: number | null
   return candidate;
 }
 
-function buildSeriesCore(
-  interval: KnownInterval, candles: Candle[], options: SeriesOptions, allowRange: boolean,
-): ChartPivotSeries {
-  const seconds = allIntervalSeconds[interval];
+export function buildPivotSeries(interval: AnalysisInterval, candles: Candle[], options: SeriesOptions): PivotSeries {
+  const seconds = intervalSeconds[interval];
   const continuous = continuousSuffix(normalizedCandles(candles).filter((c) => c.time <= options.now), seconds);
   // Cached forming OHLC is never promoted to final merely because the clock
   // crossed a boundary. The data source must first observe that closed period.
@@ -509,7 +502,7 @@ function buildSeriesCore(
     && options.now >= options.quoteTime - 5 && Number.isFinite(options.price) && options.price > 0 ? options.price : null;
   const confirmed = interval === "2m" ? fractalPivots(closed, seconds) : zigzagPivots(closed, seconds, options.tickSize);
   const contextPoints = markTrendReversals(confirmed, freshPrice);
-  const range = allowRange ? findSwingRange(contextPoints, freshPrice) : null;
+  const range = interval === "10m" || interval === "15m" ? findSwingRange(contextPoints, freshPrice) : null;
   const lastCandleClose = closed.length ? closed[closed.length - 1].time + seconds : null;
   const latest = continuous[continuous.length - 1];
   // Complete synthesized periods have no forming candle; the expected last close
@@ -524,13 +517,4 @@ function buildSeriesCore(
     boll: options.boll ?? null, updatedAt: options.now, lastCandleClose,
     status: !latest || contextPoints.length < 4 ? "waiting" : expired ? "stale" : "ready",
   };
-}
-
-/** Build pivot structure for any main-chart timeframe using the chart's loaded candles. */
-export function buildChartPivotSeries(interval: KnownInterval, candles: Candle[], options: SeriesOptions): ChartPivotSeries {
-  return buildSeriesCore(interval, candles, options, true);
-}
-
-export function buildPivotSeries(interval: AnalysisInterval, candles: Candle[], options: SeriesOptions): PivotSeries {
-  return buildSeriesCore(interval, candles, options, interval === "10m" || interval === "15m") as PivotSeries;
 }

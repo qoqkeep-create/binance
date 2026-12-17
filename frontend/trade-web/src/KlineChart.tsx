@@ -18,7 +18,6 @@ import { ENTRY_SIZE, entryCandle, entryTop, positionEntries, type EntryObstacle,
 import { setCopiedPrice } from "./lib/priceClipboard";
 import { priceScaleFormatter, minMoveFor } from "./lib/priceFormat";
 import { intervalSeconds, isChartInterval, type ChartInterval } from "./lib/analysisIndicators";
-import { buildChartPivotSeries, type ChartPivotSeries } from "./lib/contractAnalysis";
 import { buildChartIndicators, type ChartIndicatorSeries } from "./lib/chartIndicators";
 import { mergeCandle, mergeTicker, mergeBucketKline, sourceClosesBucket } from "./lib/candleMerge";
 import { getCachedKlines, putCachedKlines } from "./lib/klineCache";
@@ -44,7 +43,7 @@ const INTERVALS: readonly ChartInterval[] = ["3m", "5m", "15m", "1h", "4h", "1d"
 const HISTORY_LIMIT = 300;
 const RIGHT_OFFSET = 5;
 const NO_SIGNAL_MARKERS: SignalMarker[] = [];
-const PANE_LABELS = { macd: "MACD", stoch: "StochRSI", kdj: "KDJ", pivots: "拐点结构" } as const;
+const PANE_LABELS = { macd: "MACD", stoch: "StochRSI", kdj: "KDJ" } as const;
 type PaneControlHost = { key: keyof IndicatorPanes; element: HTMLElement };
 
 interface ChartPreference { interval: ChartInterval; indicators?: unknown }
@@ -190,7 +189,6 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   const stLineRef = useRef<ISeriesApi<"Custom", Time, StLineDataPoint> | null>(null);
   const stLineConfigRef = useRef<SupertrendLineConfig>({ upColor: BRAND_GREEN, downColor: "#F63C55", lineWidth: 1.3 });
   const indicatorPanesRef = useRef<IndicatorPanes>({});
-  const pivotSeriesRef = useRef<ChartPivotSeries | null>(null);
   const macdConfigRef = useRef<MacdHistogramConfig>({ upColor: BRAND_GREEN, downColor: "#F63C55", zeroColor: "#333B47" });
   const [signalHover, setSignalHover] = useState<SignalHover | null>(null);
   const signalViewRef = useRef<ReturnType<typeof createSignalMarkerView> | null>(null);
@@ -217,7 +215,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   const [signalFocusStatus, setSignalFocusStatus] = useState<"idle" | "loading" | "missing" | "error">("idle");
   const candlesLoadingRef = useRef(false);
   const candlesRef = useRef<Candle[]>([]);
-  const paneLegendRefs = useRef<Array<HTMLDivElement | null>>([null, null, null, null]);
+  const paneLegendRefs = useRef<Array<HTMLDivElement | null>>([null, null, null]);
   const [paneControls, setPaneControls] = useState<PaneControlHost[]>([]);
   const [paneInfo, setPaneInfo] = useState<{ key: InfoPaneKey; rect: DOMRect } | null>(null);
   const paneInfoTimerRef = useRef<number | null>(null);
@@ -285,7 +283,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   const settingsRef = useRef(settings);
   const trendRef = useRef(displayedTrend);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
-  const [crosshair, setCrosshair] = useState<{ x: number; y: number; price: number; pane: "main" | "macd" | "oscillator" | "pivots"; time: number } | null>(null);
+  const [crosshair, setCrosshair] = useState<{ x: number; y: number; price: number; pane: "main" | "macd" | "oscillator"; time: number } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [viewMode, setViewMode] = useState<"auto" | "manual">("auto");
@@ -813,20 +811,6 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
         + `<span style="color:${config.kdj.dColor}">D ${fmt2(point.d)}</span>`
         + `<span style="color:${config.kdj.jColor}">J ${fmt2(point.j)}</span>`;
     }
-    const pivotLegend = paneLegendRefs.current[3];
-    const pivotSeries = pivotSeriesRef.current;
-    if (pivotLegend && pivotSeries) {
-      const statusLabel = pivotSeries.status === "ready" ? "实时" : pivotSeries.status === "stale" ? "待刷新" : "等待确认";
-      const sup = pivotSeries.structure.supports.length ? pivotSeries.structure.supports.map(priceScaleFormatter).join(" / ") : "--";
-      const res = pivotSeries.structure.resistances.length ? pivotSeries.structure.resistances.map(priceScaleFormatter).join(" / ") : "--";
-      pivotLegend.replaceChildren(
-        document.createTextNode(pivotLegend.dataset.name ?? ""),
-        Object.assign(document.createElement("span"), { textContent: `${pivotSeries.structure.label} · ${pivotSeries.contextPoints.length} 拐点` }),
-        Object.assign(document.createElement("span"), { textContent: `支撑 ${sup}` }),
-        Object.assign(document.createElement("span"), { textContent: `压力 ${res}` }),
-        Object.assign(document.createElement("span"), { textContent: statusLabel }),
-      );
-    }
   };
   const clearCrosshair = () => {
     signalViewRef.current?.setPointer(null);
@@ -842,7 +826,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     const t = THEMES[themeRef.current];
     const config = settingsRef.current;
     const trend = trendRef.current;
-    const { macd, stoch, kdj, pivots } = indicatorPanesRef.current;
+    const { macd, stoch, kdj } = indicatorPanesRef.current;
     if (symbolRef.current) collect?.(symbolRef.current, intervalRef.current, candles, closedThroughRef.current, tail);
     const indicators = buildChartIndicators(candles, config, trend);
     indicatorsRef.current = indicators;
@@ -949,34 +933,6 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     kdj?.k.applyOptions({ color: config.kdj.kColor });
     kdj?.d.applyOptions({ color: config.kdj.dColor });
     kdj?.j.applyOptions({ color: config.kdj.jColor });
-    const lastBoll = indicators.boll[last];
-    const bollLevels = lastBoll.upper !== null && lastBoll.mid !== null && lastBoll.lower !== null
-      ? { upper: lastBoll.upper, middle: lastBoll.mid, lower: lastBoll.lower, label: intervalRef.current.toUpperCase() }
-      : null;
-    const nowSec = Date.now() / 1000;
-    const liveClose = candles[last].close;
-    const tick = minMoveFor(liveClose);
-    const pivotSeries = buildChartPivotSeries(intervalRef.current, candles, {
-      now: nowSec,
-      confirmedThrough: closedThroughRef.current || nowSec,
-      tickSize: tick,
-      price: liveClose,
-      quoteTime: nowSec,
-      boll: bollLevels,
-    });
-    pivotSeriesRef.current = pivotSeries;
-    if (pivots) {
-      if (!tail) pivots.line.applyOptions({ priceFormat: { ...MAIN_PRICE_FORMAT, minMove: tick } });
-      pivots.controller.update({
-        series: pivotSeries,
-        candles,
-        intervalSeconds: intervalSeconds[intervalRef.current],
-        livePrice: liveClose,
-        quoteStale: false,
-        theme: themeRef.current,
-      });
-      pivots.line.setData(candles.map((candle): LinePoint => ({ time: candle.time as Time, value: candle.close })));
-    }
     syncPositionLines(positionRef.current, candles[last].close);
     setAxisW(chart.priceScale("right", 0).width());
     refreshLegends(last);
@@ -1283,7 +1239,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
         }
       }
       const panes = api.panes();
-      let pane: "main" | "macd" | "oscillator" | "pivots" = "main";
+      let pane: "main" | "macd" | "oscillator" = "main";
       let price: number | null = null;
       for (let i = 0; i < panes.length; i += 1) {
         const paneApi = panes[i];
@@ -1292,10 +1248,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
         if (!paneEl) continue;
         const paneRect = paneEl.getBoundingClientRect();
         if (event.clientY >= paneRect.top && event.clientY <= paneRect.bottom) {
-          pane = i === 0 ? "main"
-            : paneApi === indicatorPanesRef.current.macd?.hist.getPane() ? "macd"
-            : paneApi === indicatorPanesRef.current.pivots?.line.getPane() ? "pivots"
-            : "oscillator";
+          pane = i === 0 ? "main" : paneApi === indicatorPanesRef.current.macd?.hist.getPane() ? "macd" : "oscillator";
           const series = i === 0 ? candle : paneApi.getSeries()[0];
           price = series ? series.coordinateToPrice(event.clientY - paneRect.top) : null;
           break;
@@ -1336,7 +1289,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
       emaRefs.current = [null, null, null];
       bollUpRef.current = bollMidRef.current = bollLowRef.current = null;
       stLineRef.current = null;
-      paneLegendRefs.current = [null, null, null, null];
+      paneLegendRefs.current = [null, null, null];
       posLineRefs.current.clear();
       posAxisRefs.current.clear();
       posLabelRefs.current.clear();
@@ -1373,12 +1326,11 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     if (candlesRef.current.length) renderData(candlesRef.current, false, false, true);
     // Chart widgets are reconciled on the next frame and may reuse an old pane's DOM row.
     const frame = requestAnimationFrame(() => {
-      const { macd, stoch, kdj, pivots } = indicatorPanesRef.current;
+      const { macd, stoch, kdj } = indicatorPanesRef.current;
       const legendSpecs = [
         { key: "macd", pane: macd?.hist.getPane(), text: `MACD(${settings.macd.fast},${settings.macd.slow},${settings.macd.signal})` },
         { key: "stoch", pane: stoch?.k.getPane(), text: `StochRSI(${settings.stoch.rsi},${settings.stoch.stoch},${settings.stoch.k},${settings.stoch.d})` },
         { key: "kdj", pane: kdj?.k.getPane(), text: `KDJ(${settings.kdj.period},${settings.kdj.k},${settings.kdj.d})` },
-        { key: "pivots", pane: pivots?.line.getPane(), text: `拐点结构(${intervalRef.current.toUpperCase()})` },
       ] as const;
       const controls: PaneControlHost[] = [];
       legendSpecs.forEach((spec, index) => {
@@ -1703,7 +1655,6 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
             <button type="button" className={`indicator-toggle ${settings.macd.enabled ? "active" : ""}`} aria-label="MACD" title="MACD 开关" aria-pressed={settings.macd.enabled} onMouseDown={(e) => e.preventDefault()} onClick={(e) => { e.currentTarget.blur(); toggleIndicator({ macd: { ...settings.macd, enabled: !settings.macd.enabled } }); }}>MACD</button>
             <button type="button" className={`indicator-toggle ${settings.stoch.enabled ? "active" : ""}`} aria-label="StochRSI" title="StochRSI 开关" aria-pressed={settings.stoch.enabled} onMouseDown={(e) => e.preventDefault()} onClick={(e) => { e.currentTarget.blur(); toggleIndicator({ stoch: { ...settings.stoch, enabled: !settings.stoch.enabled } }); }}>RSI</button>
             <button type="button" className={`indicator-toggle ${settings.kdj.enabled ? "active" : ""}`} aria-label="KDJ" title="KDJ 开关" aria-pressed={settings.kdj.enabled} onMouseDown={(e) => e.preventDefault()} onClick={(e) => { e.currentTarget.blur(); toggleIndicator({ kdj: { ...settings.kdj, enabled: !settings.kdj.enabled } }); }}>KDJ</button>
-            <button type="button" className={`indicator-toggle ${settings.pivots.enabled ? "active" : ""}`} aria-label="拐点结构" title="拐点结构副图开关" aria-pressed={settings.pivots.enabled} onMouseDown={(e) => e.preventDefault()} onClick={(e) => { e.currentTarget.blur(); toggleIndicator({ pivots: { ...settings.pivots, enabled: !settings.pivots.enabled } }); }}>拐点</button>
           </div>
           {insightToggle}
         </div>
@@ -1788,7 +1739,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
           const base = candlesRef.current[candlesRef.current.length - 1]?.close ?? price;
           const pct = base > 0 ? (price - base) / base * 100 : 0;
           const up = pct >= 0;
-          const priceText = crosshair.pane === "main" || crosshair.pane === "pivots" ? priceScaleFormatter(price) : crosshair.pane === "macd" ? price.toFixed(4) : price.toFixed(2);
+          const priceText = crosshair.pane === "main" ? priceScaleFormatter(price) : crosshair.pane === "macd" ? price.toFixed(4) : price.toFixed(2);
           const layout = chartRef.current?.options().layout;
           const fontSize = layout?.fontSize ?? 12;
           const fontFamily = layout?.fontFamily ?? "sans-serif";
@@ -1796,7 +1747,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
           if (context) context.font = `${fontSize}px ${fontFamily}`;
           // 与库的当前价签共用字体、5px tick、字号比例内外边距及1px边界。
           const padding = fontSize / 12 * 5;
-          const referenceText = crosshair.pane === "main" || crosshair.pane === "pivots" ? priceScaleFormatter(base) : priceText;
+          const referenceText = crosshair.pane === "main" ? priceScaleFormatter(base) : priceText;
           const width = Math.ceil(context?.measureText(referenceText).width ?? 48) + 1 + 5 + padding * 2;
           const labelStyle = { top: y, left: `calc(100% - ${axisW}px)`, width, paddingLeft: 5 + padding, paddingRight: padding + 1, fontSize, fontFamily };
           return <>
