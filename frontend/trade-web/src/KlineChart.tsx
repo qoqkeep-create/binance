@@ -975,7 +975,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
         quoteStale: false,
         theme: themeRef.current,
       });
-      pivots.line.setData(times.map((time): LinePoint => ({ time: time as Time })));
+      pivots.line.setData(candles.map((candle): LinePoint => ({ time: candle.time as Time, value: candle.close })));
     }
     syncPositionLines(positionRef.current, candles[last].close);
     setAxisW(chart.priceScale("right", 0).width());

@@ -1171,6 +1171,16 @@ async function run(browser) {
   const pivotLegend = page.locator(".pane-legend").filter({ hasText: "拐点结构" });
   await pivotLegend.waitFor();
   assert.match(await pivotLegend.innerText(), /拐点结构\(15M\)/);
+  const pivotPixels = await pivotLegend.evaluate(el => {
+    const canvas = el.parentElement?.querySelector("canvas");
+    if (!canvas) return 0;
+    const data = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+    const [r0, g0, b0] = data;
+    let count = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i] !== r0 || data[i + 1] !== g0 || data[i + 2] !== b0) count++;
+    return count;
+  });
+  assert(pivotPixels > 100, "pivots sub-pane draws visible pivots and structure on its canvas: " + pivotPixels);
   for (const name of ["MACD", "StochRSI", "KDJ", "拐点结构"]) {
     const button = page.getByRole("button", { name, exact: true });
     if (await button.getAttribute("aria-pressed") === "true") await button.click();
