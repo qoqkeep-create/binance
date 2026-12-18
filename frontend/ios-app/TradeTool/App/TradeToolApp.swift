@@ -847,17 +847,21 @@ private struct ChartCalibrationFixtureAPIClient: APIClient {
         let symbols = ProcessInfo.processInfo.arguments.contains("--fixture-trend-signals")
           ? (["3m": ["BTCUSDT"], "5m": ["BTCUSDT"], "15m": ["ETHUSDT", "SOLUSDT"], "4h": ["ETHUSDT"], "1d": ["ZECUSDT"]][period] ?? []) : []
         let items: [JSONValue] = symbols.enumerated().map { index, symbol in
-          let multipliers: [Double] = period == "1d" ? [6, 3] : period == "4h" ? [3] : [6]
           let duration = ChartCalibrationFixtureAPIClient.milliseconds(for: period)
           let open = ChartCalibrationFixtureAPIClient.signalOpenTime(interval: period) - Int64(index) * duration
+          let (signalType, name, ruleVersion): (String, String, String) = switch period {
+          case "3m", "5m": ("st-flip-ema55", "ST6 翻转首触 EMA55", "1")
+          case "4h": ("ema55-stoch-macd", "EMA55 水下金叉做空", "3")
+          case "1d": ("ema-daily-dual-touch", "日线双触做空", "1")
+          default: ("ema-dual-cross", "阴线下穿双均线", "1")
+          }
           return .object([
             "symbol": .string(symbol), "interval": .string(period), "direction": .string("short"),
-            "name": .string(period == "3m" ? "空头 · EMA55 首次回踩" : "翻空首触 EMA55"),
-            "signal_type": .string(period == "3m" ? "st-15m-3m-reversal" : "st-ema144-touch"),
-            "rule_version": .string(period == "3m" ? "2" : "12"),
+            "name": .string(name),
+            "signal_type": .string(signalType),
+            "rule_version": .string(ruleVersion),
             "trigger_open_time": .number(Double(open)),
             "trigger_time": .number(Double(open + duration - 1)),
-            "supertrend_matches": .array(multipliers.map { .object(["multiplier": .number($0)]) }),
           ])
         }
         value = .object(["interval": .string(period), "items": .array(items)])

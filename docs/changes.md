@@ -1,3 +1,7 @@
+## 2026-12-18 iOS 内部信号列表适配四项现行规则（本地）
+
+[USDTRecordsViews.swift](frontend/ios-app/TradeTool/Features/USDT/USDTRecordsViews.swift) 内部信号列表、类型筛选、周期联动、规则弹窗及 K 线跳转三角标记色由已停用的旧规则更新为后端现行的四项规则：`ema-dual-cross`、`ema55-stoch-macd`、`ema-daily-dual-touch` 与 `st-flip-ema55`，并使用含规则类型的去重标识。见[验证记录](development.md#ios-内部信号列表适配四项现行规则2026-12-18-本地)。
+
 ## 2026-12-18 Web K 线提高首屏拉取量与提前预加载
 
 将 `KlineChart` 首屏历史拉取与 `klineCache` 预取由 300 根提高至 600 根（美股 `MarketData` 复用既有 1020 根快照切取后 600 根，不增加请求），并将向左滚动触发历史补载的阈值由距左边缘 24 根提前至 200 根、单次补载提升至 500 根，避免在正常视口与常见左拖范围内看到 EMA144 前 143 根未起算区域。见[验证记录](development.md#web-k-线首屏拉取与提前预加载2026-12-18)。

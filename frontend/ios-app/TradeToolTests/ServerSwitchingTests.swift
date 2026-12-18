@@ -3648,6 +3648,57 @@ final class SignalUnreadBadgeTests: XCTestCase {
     }
 }
 
+final class TrendSignalFeedTests: XCTestCase {
+    func testAcceptsFourActiveRulesOnValidIntervalsAndRejectsLegacyOrMismatchedOnes() {
+        let nowMs = Double(Int64(Date.now.timeIntervalSince1970 * 1000))
+        let rows: [(String, [JSONValue])] = [
+            ("3m", [
+                row("BTCUSDT", "3m", "long", "st-flip-ema55", "ST6 翻转首触 EMA55", nowMs),
+                row("BTCUSDT", "3m", "short", "st-15m-3m-reversal", "旧双周期", nowMs),
+                row("BTCUSDT", "3m", "long", "ema-dual-cross", "误入3m穿越", nowMs),
+            ]),
+            ("5m", [
+                row("ETHUSDT", "5m", "short", "st-flip-ema55", "ST6 翻转首触 EMA55", nowMs),
+                row("ETHUSDT", "5m", "long", "st-ema144-touch", "旧首触", nowMs),
+            ]),
+            ("15m", [
+                row("SOLUSDT", "15m", "long", "ema-dual-cross", "阳线上穿双均线", nowMs),
+                row("SOLUSDT", "15m", "long", "ema55-stoch-macd", "EMA55 水上死叉做多", nowMs),
+                row("SOLUSDT", "15m", "long", "st-flip-ema55", "误入15m翻转", nowMs),
+            ]),
+            ("4h", [
+                row("XRPUSDT", "4h", "short", "ema55-stoch-macd", "EMA144 水下金叉做空", nowMs),
+                row("XRPUSDT", "4h", "long", "ema-daily-dual-touch", "误入4h日线", nowMs),
+            ]),
+            ("1d", [
+                row("ZECUSDT", "1d", "short", "ema-daily-dual-touch", "日线双触做空", nowMs),
+                row("ZECUSDT", "1d", "short", "ema-dual-cross", "阴线下穿双均线", nowMs),
+                row("ZECUSDT", "1d", "short", "ema55-stoch-macd", "EMA55/144 水下金叉做空", nowMs),
+            ]),
+        ]
+
+        let parsed = Dictionary(uniqueKeysWithValues: rows.map { ($0.0, USDTTrendSignalFeed.cards(from: $0.1, period: $0.0)) })
+        XCTAssertEqual(parsed["3m"]?.map { $0.value("signal_type") }, ["st-flip-ema55"])
+        XCTAssertEqual(parsed["3m"]?.first?.value("period_label"), "3m·ST6")
+        XCTAssertEqual(parsed["5m"]?.map { $0.value("signal_type") }, ["st-flip-ema55"])
+        XCTAssertEqual(parsed["5m"]?.first?.value("period_label"), "5m·ST6")
+        XCTAssertEqual(parsed["15m"]?.map { $0.value("signal_type") }, ["ema-dual-cross", "ema55-stoch-macd"])
+        XCTAssertEqual(parsed["15m"]?.map { $0.value("period_label") }, ["15m", "15m"])
+        XCTAssertEqual(parsed["4h"]?.map { $0.value("signal_type") }, ["ema55-stoch-macd"])
+        XCTAssertEqual(parsed["1d"]?.map { $0.value("signal_type") }, ["ema-daily-dual-touch", "ema-dual-cross", "ema55-stoch-macd"])
+        XCTAssertEqual(parsed["1d"]?.map { $0.value("period_label") }, ["1D", "1D", "1D"])
+        XCTAssertEqual(Set(parsed["1d"]?.map { $0.value("id") } ?? []).count, 3)
+    }
+
+    private func row(_ symbol: String, _ interval: String, _ direction: String, _ type: String, _ name: String, _ time: Double) -> JSONValue {
+        .object([
+            "symbol": .string(symbol), "interval": .string(interval), "direction": .string(direction),
+            "signal_type": .string(type), "name": .string(name), "rule_version": .string("1"),
+            "trigger_time": .number(time), "trigger_open_time": .number(time - 60_000),
+        ])
+    }
+}
+
 private actor SignalBadgeFixtureAPI: APIClient {
     private var id: Int
     private var request: (String, [URLQueryItem])?

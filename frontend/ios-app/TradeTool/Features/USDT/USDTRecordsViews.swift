@@ -2,22 +2,27 @@ import SwiftUI
 
 private enum InternalSignalFilter: String, CaseIterable {
   case all
-  case firstTouch = "st-ema144-touch"
-  case multiframe = "st-15m-3m-reversal"
+  case emaCross = "ema-dual-cross"
+  case ema55Touch = "ema55-stoch-macd"
+  case dailyTouch = "ema-daily-dual-touch"
+  case stFlip = "st-flip-ema55"
 
   var title: String {
     switch self {
     case .all: "全部类型"
-    case .firstTouch: "趋势翻转首次回踩"
-    case .multiframe: "双周期逆势回踩"
+    case .emaCross: "EMA 双线穿越"
+    case .ema55Touch: "EMA55/144 触线"
+    case .dailyTouch: "日线双触"
+    case .stFlip: "ST6 翻转首触 EMA55"
     }
   }
 
   var periods: [String] {
     switch self {
     case .all: USDTTrendSignalFeed.periods
-    case .firstTouch: USDTTrendSignalFeed.periods.filter { $0 != "3m" }
-    case .multiframe: ["3m"]
+    case .emaCross, .ema55Touch: ["15m", "1h", "4h", "1d"]
+    case .dailyTouch: ["1d"]
+    case .stFlip: ["3m", "5m"]
     }
   }
 }
@@ -326,9 +331,15 @@ private extension JSONValue {
   var signalMarker: ChartCandleMarker? {
     guard let openTime = Int64(value("trigger_open_time")), openTime > 0 else { return nil }
     let isLong = value("direction") == "long"
+    let color: ChartColor = switch value("signal_type") {
+    case "ema55-stoch-macd": .rgb(0xA855F7)
+    case "ema-daily-dual-touch": .rgb(0xE47B19)
+    case "st-flip-ema55": .rgb(0x089DB5)
+    default: .rgb(0x385BC6)
+    }
     return ChartCandleMarker(id: "chart-signal-trigger", symbol: value("symbol"), timestamp: openTime,
       text: isLong ? "▲" : "▼", placement: isLong ? .below : .above,
-      color: .rgb(0x385BC6), accessibilityLabel: isLong ? "多头信号触发 K 线" : "空头信号触发 K 线",
+      color: color, accessibilityLabel: isLong ? "多头信号触发 K 线" : "空头信号触发 K 线",
       style: .signalTriangle)
   }
 
@@ -400,7 +411,7 @@ final class USDTTrendSignalFeed: ObservableObject {
     hasError = results.contains { $0.1 == nil }
   }
 
-  private nonisolated static func cards(from rows: [JSONValue], period: String) -> [JSONValue] {
+  nonisolated static func cards(from rows: [JSONValue], period: String) -> [JSONValue] {
     var ids = Set<String>()
     return rows.compactMap { row in
       let symbol = row.value("symbol", fallback: "")
@@ -408,18 +419,15 @@ final class USDTTrendSignalFeed: ObservableObject {
       let name = row.value("name", fallback: "")
       let time = row.value("trigger_time")
       let type = row.value("signal_type")
-      let isMultiframe = period == "3m" && type == "st-15m-3m-reversal" && row.value("rule_version") == "2"
-      guard isMultiframe || (type == "st-ema144-touch" && period != "3m") else { return nil }
+      guard let rule = InternalSignalFilter(rawValue: type), rule != .all,
+        rule.periods.contains(period) else { return nil }
       guard row.value("interval") == period,
         symbol.hasSuffix("USDT"), symbol.count > 4, ["long", "short"].contains(direction),
         !name.isEmpty, let timestamp = Int64(time), timestamp > 0 else { return nil }
-      let id = "trend:\(symbol):\(period):\(direction):\(time)"
+      let id = "trend:\(symbol):\(period):\(direction):\(type):\(time)"
       guard ids.insert(id).inserted else { return nil }
-      let matches = row["supertrend_matches"]?.rows.map { $0.value("multiplier") } ?? []
-      let sources = matches.isEmpty ? [row["parameters"]?.value("supertrendMultiplier") ?? ""] : matches
-      let tags = ["6", "3"].filter { sources.contains($0) }.map { "ST" + $0 }
       let periodTitle = period == "1d" ? "1D" : period
-      let periodLabel = isMultiframe ? "3m·ST6" : tags.isEmpty ? periodTitle : periodTitle + "·" + tags.joined(separator: "/")
+      let periodLabel = rule == .stFlip ? "\(periodTitle)·ST6" : periodTitle
       return .object(["id": .string(id), "symbol": .string(symbol), "direction": .string(direction),
         "interval": .string(period), "signal_type": .string(type), "period_label": .string(periodLabel), "strategy": .string(name),
         "signal_time": .string(time), "trigger_open_time": row["trigger_open_time"] ?? .null])
@@ -640,31 +648,31 @@ struct USDTRecordsView: View {
 
 private let signalRuleGroups: [(String, [String])] = [
   (
-    "双周期逆势回踩",
+    "EMA 双线穿越（15m / 1h / 4h / 1D）",
     [
-      "15 分钟 ST6 为多时，3 分钟 ST6 翻空或 EMA21 < EMA55 < EMA144 首次成立后，等待后续第一根触及 3 分钟 EMA55 的已收盘 K 线。",
-      "15 分钟 ST6 为空时反向判断。影线触及有效，同根命中只显示一次。",
+      "收盘时确认实体同时穿过 EMA55 和 EMA144。做多要求 EMA21 > EMA144，阳线开盘价低于两线且收盘价高于两线。",
+      "做空要求 EMA21 < EMA144，阴线开盘价高于两线且收盘价低于两线。仅影线穿越、刚好碰线或只穿过一条线均不触发。",
     ]
   ),
   (
-    "监控范围",
+    "EMA55/144 触线（15m / 1h / 4h / 1D）",
     [
-      "趋势翻转首次回踩覆盖 5 分钟、15 分钟、1 小时、4 小时和日线，仅使用已收盘 K 线。",
-      "列表展示该规则最近 3 天的实时与回算信号。",
+      "K 线触及 EMA55 或 EMA144 任一条即可（影线碰线有效）。做多要求 EMA21 > EMA144、StochRSI %K < 20、MACD 水上死叉（0 < DIF < DEA）。",
+      "做空要求 EMA21 < EMA144、StochRSI %K > 80、MACD 水下金叉（DEA < DIF < 0）。同向各均线触发后需间隔 10 根 K 线才可再次触发。",
     ]
   ),
   (
-    "趋势翻转",
+    "日线双触（1D）",
     [
-      "5 分钟和 15 分钟只计算 Supertrend 周期 10、倍数 6（ST6）。1 小时、4 小时和日线同时计算 ST6 与倍数 3（ST3）。",
-      "翻转当根不计，市值前 10 名检查之后第 1～100 根已收盘 K 线，其余检查第 1～30 根。",
+      "同一根已收盘日 K 须同时触及 EMA55 和 EMA144，影线碰到有效，不限制阴阳。",
+      "EMA21 > EMA144 做多，EMA21 < EMA144 做空。",
     ]
   ),
   (
-    "EMA55 与 EMA144 首触",
+    "ST6 翻转首触 EMA55（3m / 5m）",
     [
-      "翻多要求 EMA21 高于 EMA55，翻空要求 EMA21 低于 EMA55。触及 EMA144 时，翻多还要求 EMA21 高于 EMA144，翻空还要求 EMA21 低于 EMA144。",
-      "实体或影线触及均有效，两条均线各取首次有效触及。同一根 K 线的信号合并显示。",
+      "3m 和 5m 独立检测 Supertrend（ATR 10，倍数 6）翻转，从翻转后的下一根已收盘 K 线起等待首次触及本周期 EMA55。",
+      "每次翻转只提示一次，再次翻转后重新等待。列表展示最近 3 天的已收盘触发记录。",
     ]
   ),
 ]

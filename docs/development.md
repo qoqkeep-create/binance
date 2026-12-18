@@ -2,6 +2,10 @@
 
 > 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
 
+## iOS 内部信号列表适配四项现行规则（2026-12-18，本地）
+
+更新 `USDTTrendSignalFeed`、`InternalSignalFilter`、`signalMarker`、`signalRuleGroups`、`--fixture-trend-signals` 夹具及 `ChartCalibrationUITests`，并在 `ServerSwitchingTests` 新增 `TrendSignalFeedTests`。本地验证：`TradeTool` 与 `TradeTool Chart Calibration` 两个 scheme 的 `xcodebuild build-for-testing`（generic iOS Simulator，`CODE_SIGNING_ALLOWED=NO`）及 `TradeTool Release`（generic iOS，`CODE_SIGNING_ALLOWED=NO`）均编译通过。由于本机 CoreSimulator 设备卡在启动阶段，未在模拟器上执行 `TrendSignalFeedTests` 与 UI 测试用例；真机实测与 TestFlight 分发仍待新包上传后确认。
+
 ## Web K 线首屏拉取与提前预加载（2026-12-18）
 
 在 `frontend/trade-web` 执行 `npm test`、`npm run build` 和 `node tests/staticAssets.test.mjs` 全部通过（本机未安装 `playwright`，未在本机执行浏览器端实测）。
