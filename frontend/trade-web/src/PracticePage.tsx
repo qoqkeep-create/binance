@@ -351,6 +351,61 @@ export default function PracticePage() {
     />
   );
 
+  const replayControls = (
+    <div
+      className="practice-playback-bar"
+      role="region"
+      aria-label="K 线回放控制"
+      onPointerDown={(event) => event.stopPropagation()}
+      onMouseDown={(event) => event.stopPropagation()}
+      onWheel={(event) => event.stopPropagation()}
+    >
+      <div className="practice-playback-controls">
+        <button
+          type="button"
+          className={`practice-play-btn${playing ? " is-playing" : ""}`}
+          disabled={replayLoading || !allCandles.length || atSegmentEnd}
+          onClick={() => setPlaying((p) => !p)}
+        >
+          {playing ? <><Pause size={13} aria-hidden="true" />暂停</> : <><Play size={13} aria-hidden="true" />自动播放</>}
+        </button>
+        <button
+          type="button"
+          className="practice-step-btn"
+          disabled={replayLoading || !allCandles.length || atSegmentEnd}
+          onClick={() => { setPlaying(false); stepForward(); }}
+        >
+          <SkipForward size={13} aria-hidden="true" />单根推进
+        </button>
+        <div className="practice-speed-group" role="group" aria-label="自动播放速度">
+          {REPLAY_SPEED_OPTIONS.map((opt) => (
+            <button
+              key={opt}
+              type="button"
+              className={`practice-speed-btn${speedSeconds === opt ? " active" : ""}`}
+              aria-pressed={speedSeconds === opt}
+              onClick={() => setSpeedSeconds(opt)}
+            >
+              {opt}s
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          className="practice-step-btn"
+          disabled={replayLoading}
+          onClick={rerollSegment}
+        >
+          <Shuffle size={13} aria-hidden="true" />随机一段
+        </button>
+      </div>
+      <div className="practice-playback-meta">
+        <span>{formatBarTime(currentCandle?.time)}</span>
+        <span>{atSegmentEnd ? "已到末尾" : `余 ${remainingBars} 根`}</span>
+      </div>
+    </div>
+  );
+
   return (
     <div className="terminal-shell">
       <header className="topbar practice-topbar">
@@ -446,95 +501,47 @@ export default function PracticePage() {
         </aside>
 
         <main className="chart-workspace">
-          <div className="practice-chart-col">
-            <div className="practice-chart-area">
-              <ErrorBoundary label="模拟 K 线图表">
-                <KlineChart
-                  symbol={selectedSymbol}
-                  symbolQuote={currentCandle ? <>
-                    <span className="kline-price">{priceScaleFormatter(currentCandle.close)}</span>
-                    {selectedTicker && (
-                      <span className="kline-change">
-                        <small>本段</small>
-                        <span className={selectedTicker.priceChangePercent >= 0 ? "positive" : "negative"}>
-                          {formatDelta(selectedTicker.priceChangePercent)}
-                        </span>
-                      </span>
-                    )}
-                  </> : undefined}
-                  showStochOverview
-                  tradeToggle={tradeToggle}
-                  tradeDrawer={tradeDrawer}
-                  tradeContextVisible={false}
-                  insightToggle={
-                    <button
-                      className="insight-toggle"
-                      type="button"
-                      aria-label={showInsightPanel ? "收起模拟交易面板" : "显示模拟交易面板"}
-                      aria-pressed={showInsightPanel}
-                      onClick={() => setShowInsightPanel((show) => !show)}
-                    >
-                      {showInsightPanel ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}
-                    </button>
-                  }
-                  theme={theme}
-                  onStopPrice={(p) => setStopPriceRequest({ value: priceScaleFormatter(p), at: Date.now() })}
-                  replayCandles={visibleCandles}
-                  replayKey={replayKey}
-                  replayLoading={replayLoading}
-                  replayError={replayError}
-                  onReplayRetry={() => void loadSegment(selectedSymbol, selectedInterval)}
-                  replayPosition={replayPosition}
-                  onIntervalChange={(interval) => setSelectedInterval(interval)}
-                />
-              </ErrorBoundary>
-            </div>
-            <div className="practice-playback-bar" role="region" aria-label="K 线回放控制">
-              <div className="practice-playback-controls">
+          <ErrorBoundary label="模拟 K 线图表">
+            <KlineChart
+              symbol={selectedSymbol}
+              symbolQuote={currentCandle ? <>
+                <span className="kline-price">{priceScaleFormatter(currentCandle.close)}</span>
+                {selectedTicker && (
+                  <span className="kline-change">
+                    <small>本段</small>
+                    <span className={selectedTicker.priceChangePercent >= 0 ? "positive" : "negative"}>
+                      {formatDelta(selectedTicker.priceChangePercent)}
+                    </span>
+                  </span>
+                )}
+              </> : undefined}
+              showStochOverview
+              tradeToggle={tradeToggle}
+              tradeDrawer={tradeDrawer}
+              tradeContextVisible={false}
+              insightToggle={
                 <button
+                  className="insight-toggle"
                   type="button"
-                  className={`practice-play-btn${playing ? " is-playing" : ""}`}
-                  disabled={replayLoading || !allCandles.length || atSegmentEnd}
-                  onClick={() => setPlaying((p) => !p)}
+                  aria-label={showInsightPanel ? "收起模拟交易面板" : "显示模拟交易面板"}
+                  aria-pressed={showInsightPanel}
+                  onClick={() => setShowInsightPanel((show) => !show)}
                 >
-                  {playing ? <><Pause size={14} aria-hidden="true" />暂停</> : <><Play size={14} aria-hidden="true" />自动播放</>}
+                  {showInsightPanel ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}
                 </button>
-                <button
-                  type="button"
-                  className="practice-step-btn"
-                  disabled={replayLoading || !allCandles.length || atSegmentEnd}
-                  onClick={() => { setPlaying(false); stepForward(); }}
-                >
-                  <SkipForward size={14} aria-hidden="true" />单根推进
-                </button>
-                <div className="practice-speed-group" role="group" aria-label="自动播放速度">
-                  {REPLAY_SPEED_OPTIONS.map((opt) => (
-                    <button
-                      key={opt}
-                      type="button"
-                      className={`practice-speed-btn${speedSeconds === opt ? " active" : ""}`}
-                      aria-pressed={speedSeconds === opt}
-                      onClick={() => setSpeedSeconds(opt)}
-                    >
-                      {opt}s
-                    </button>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  className="practice-step-btn"
-                  disabled={replayLoading}
-                  onClick={rerollSegment}
-                >
-                  <Shuffle size={14} aria-hidden="true" />随机一段
-                </button>
-              </div>
-              <div className="practice-playback-meta">
-                <span>当前 K 线：{formatBarTime(currentCandle?.time)}</span>
-                <span>{atSegmentEnd ? "已到样本末尾" : `剩余 ${remainingBars} 根`}</span>
-              </div>
-            </div>
-          </div>
+              }
+              theme={theme}
+              onStopPrice={(p) => setStopPriceRequest({ value: priceScaleFormatter(p), at: Date.now() })}
+              replayCandles={visibleCandles}
+              replayKey={replayKey}
+              replayLoading={replayLoading}
+              replayError={replayError}
+              onReplayRetry={() => void loadSegment(selectedSymbol, selectedInterval)}
+              replayPosition={replayPosition}
+              replayControls={replayControls}
+              onIntervalChange={(interval) => setSelectedInterval(interval)}
+            />
+          </ErrorBoundary>
         </main>
 
         {showInsightPanel && (
