@@ -2,6 +2,10 @@
 
 > 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
 
+## Web 练习（模拟合约交易）（2026-12-19）
+
+新增 [practiceSimulation.ts](frontend/trade-web/src/lib/practiceSimulation.ts)、[PracticePage.tsx](frontend/trade-web/src/PracticePage.tsx)、[PracticeTradePanel.tsx](frontend/trade-web/src/PracticeTradePanel.tsx) 与 [PracticePositionsDock.tsx](frontend/trade-web/src/PracticePositionsDock.tsx)，并在 [KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx) 增加受控 `replayCandles` 回放支持。在 `frontend/trade-web` 执行 `npm test`（含新增 `tests/practiceSimulation.test.ts` 与更新后的 `tests/klineChart.test.mjs`）、`npm run build` 及 `node tests/staticAssets.test.mjs` 全部通过（本机未安装 `playwright`，未在本机执行真实浏览器端交互测试）。
+
 ## iOS 内部信号列表适配四项现行规则（2026-12-18，本地）
 
 更新 `USDTTrendSignalFeed`、`InternalSignalFilter`、`signalMarker`、`signalRuleGroups`、`--fixture-trend-signals` 夹具及 `ChartCalibrationUITests`，并在 `ServerSwitchingTests` 新增 `TrendSignalFeedTests`。本地验证：`TradeTool` 与 `TradeTool Chart Calibration` 两个 scheme 的 `xcodebuild build-for-testing`（generic iOS Simulator，`CODE_SIGNING_ALLOWED=NO`）及 `TradeTool Release`（generic iOS，`CODE_SIGNING_ALLOWED=NO`）均编译通过。由于本机 CoreSimulator 设备卡在启动阶段，未在模拟器上执行 `TrendSignalFeedTests` 与 UI 测试用例；真机实测与 TestFlight 分发仍待新包上传后确认。

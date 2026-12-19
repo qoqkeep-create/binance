@@ -134,7 +134,7 @@ const formatCrosshairTime = (seconds: number) => {
   return `${crosshairWeekdays[d.getDay()]} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
-export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStochOverview = false, insightToggle, tradeToggle, tradeDrawer, showTradeLevels = true, tradeContextVisible = true, tradeRevision = 0, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalControls, signalAlerts, signalInterval, focusTime, focusKey, onSignalFocused }: {
+export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStochOverview = false, insightToggle, tradeToggle, tradeDrawer, showTradeLevels = true, tradeContextVisible = true, tradeRevision = 0, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalControls, signalAlerts, signalInterval, focusTime, focusKey, onSignalFocused, replayCandles, replayKey, replayLoading = false, replayError = null, onReplayRetry, replayPosition = null, onIntervalChange }: {
   symbol: string;
   symbolQuote?: ReactNode;
   toolbarNote?: ReactNode;
@@ -160,7 +160,18 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   onSignalFocused?: () => void;
   /** 验证图以信号来源周期打开，切换周期只影响本次查看。 */
   signalInterval?: ChartInterval;
+  /** 练习模式回放 K 线序列；传入后跳过实时拉取与 WS，由外部推进显示。 */
+  replayCandles?: readonly Candle[];
+  replayKey?: string;
+  replayLoading?: boolean;
+  replayError?: string | null;
+  onReplayRetry?: () => void;
+  replayPosition?: PositionRow | null;
+  onIntervalChange?: (interval: ChartInterval) => void;
 }) {
+  const isReplay = replayCandles !== undefined || replayLoading || Boolean(replayError);
+  const isReplayRef = useRef(isReplay);
+  isReplayRef.current = isReplay;
   const { hydrating, user } = useAccount();
   const { getKlines, marketRealtime, chartKey } = useMarketData();
   const cacheSymbol = chartKey === "chart" ? symbol : `${chartKey}:${symbol}`;
@@ -170,6 +181,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   function selectInterval(interval: ChartInterval) {
     if (signalInterval) setInspectionInterval(interval);
     else setPreference({ ...preference, interval });
+    onIntervalChange?.(interval);
   }
   const settings = useMemo(() => mergeIndicatorSettings(preference.indicators), [preference.indicators]);
   const activeTrend = selectedSupertrend(settings);
@@ -667,9 +679,29 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     syncPositionLines(positionRef.current, candlesRef.current[candlesRef.current.length - 1]?.close);
   }, [status, syncPositionLines]);
 
+  const syncEntryMarkers = useCallback((rows: PositionRow[], targetSymbol: string) => {
+    const next = positionEntries(rows, targetSymbol);
+    const previous = entriesRef.current;
+    entriesRef.current = next.map((entry, index) => {
+      const existing = previous[index];
+      if (existing?.text === entry.text && existing.time === entry.time) return existing;
+      existing?.node.remove();
+      const node = document.createElement("span");
+      node.className = "position-entry-marker";
+      node.dataset.positionEntry = entry.text;
+      node.textContent = entry.text;
+      node.setAttribute("role", "img");
+      node.setAttribute("aria-label", entry.text === "B" ? "当前多仓开仓标记" : "当前空仓开仓标记");
+      node.style.width = node.style.height = `${ENTRY_SIZE}px`;
+      node.style.backgroundColor = entry.text === "B" ? BRAND_GREEN : "#F63C55";
+      return { ...entry, node };
+    });
+    for (const stale of previous.slice(next.length)) stale.node.remove();
+  }, []);
+
   const refreshHoldingsRef = useRef<() => void>(() => {});
   useLayoutEffect(() => {
-    if (!showTradeLevels || !tradeContextVisible || !user?.id) return;
+    if (isReplay || !showTradeLevels || !tradeContextVisible || !user?.id) return;
     let request: AbortController | undefined;
     let timer = 0;
     manualTpPreviewRef.current = null;
@@ -691,23 +723,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
         if (signal.aborted) return;
         const row = rows.find((item) => item.symbol === symbol) ?? null;
         positionRef.current = row;
-        const next = positionEntries(rows, symbol);
-        const previous = entriesRef.current;
-        entriesRef.current = next.map((entry, index) => {
-          const existing = previous[index];
-          if (existing?.text === entry.text && existing.time === entry.time) return existing;
-          existing?.node.remove();
-          const node = document.createElement("span");
-          node.className = "position-entry-marker";
-          node.dataset.positionEntry = entry.text;
-          node.textContent = entry.text;
-          node.setAttribute("role", "img");
-          node.setAttribute("aria-label", entry.text === "B" ? "当前多仓开仓标记" : "当前空仓开仓标记");
-          node.style.width = node.style.height = `${ENTRY_SIZE}px`;
-          node.style.backgroundColor = entry.text === "B" ? BRAND_GREEN : "#F63C55";
-          return { ...entry, node };
-        });
-        for (const stale of previous.slice(next.length)) stale.node.remove();
+        syncEntryMarkers(rows, symbol);
         syncPositionLines(row, candlesRef.current[candlesRef.current.length - 1]?.close);
         const orders = await pendingOrders;
         if (signal.aborted) return;
@@ -735,11 +751,19 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
       makerOrdersRef.current = [];
       syncPositionLines(null);
     };
-  }, [symbol, showTradeLevels, tradeContextVisible, user?.id, syncPositionLines]);
+  }, [isReplay, symbol, showTradeLevels, tradeContextVisible, user?.id, syncPositionLines, syncEntryMarkers]);
+
+  useLayoutEffect(() => {
+    if (!isReplay || !showTradeLevels) return;
+    const row = replayPosition && replayPosition.symbol === symbol ? replayPosition : null;
+    positionRef.current = row;
+    syncEntryMarkers(row ? [row] : [], symbol);
+    syncPositionLines(row, candlesRef.current[candlesRef.current.length - 1]?.close);
+  }, [isReplay, showTradeLevels, replayPosition, symbol, syncEntryMarkers, syncPositionLines]);
 
   const refreshPendingLimitsRef = useRef<() => void>(() => {});
   useLayoutEffect(() => {
-    if (!showTradeLevels || !tradeContextVisible || !user?.id) return;
+    if (isReplay || !showTradeLevels || !tradeContextVisible || !user?.id) return;
     const controller = new AbortController();
     let timer = 0;
     let request: AbortController | undefined;
@@ -772,7 +796,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
       window.clearTimeout(timer);
       apply([]);
     };
-  }, [symbol, showTradeLevels, tradeContextVisible, user?.id, limitAutoscale, syncPositionLines]);
+  }, [isReplay, symbol, showTradeLevels, tradeContextVisible, user?.id, limitAutoscale, syncPositionLines]);
   useEffect(() => {
     if (tradeRevision > 0) {
       refreshPendingLimitsRef.current();
@@ -1009,7 +1033,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
         if (focusControllerRef.current === controller) focusControllerRef.current = null;
       }
     })();
-  }, [renderData]);
+  }, [isReplay, renderData]);
   const revealMarkersRef = useRef(revealMarkers);
   revealMarkersRef.current = revealMarkers;
 
@@ -1362,7 +1386,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   }, [settings, displayedTrend, renderData]);
 
   useEffect(() => {
-    if (hydrating || !chartRef.current) return;
+    if (isReplayRef.current || hydrating || !chartRef.current) return;
     let active = true;
     symbolRef.current = symbol;
     intervalRef.current = selectedInterval;
@@ -1486,8 +1510,55 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     return () => { active = false; controller.abort(); unsubscribe(); if (retryTimer) clearTimeout(retryTimer); };
   }, [hydrating, symbol, selectedInterval, attempt, renderData]);
 
+  const replayStateRef = useRef<{ key: string; count: number }>({ key: "", count: 0 });
+  useEffect(() => {
+    if (!isReplay || !chartRef.current) return;
+    symbolRef.current = symbol;
+    intervalRef.current = selectedInterval;
+    hasMoreRef.current = false;
+    if (replayLoading) {
+      candlesLoadingRef.current = true;
+      setStatus("loading");
+      return;
+    }
+    if (replayError) {
+      candlesLoadingRef.current = false;
+      setStatus("error");
+      return;
+    }
+    const list = replayCandles ? [...replayCandles] : [];
+    if (!list.length) {
+      candlesLoadingRef.current = false;
+      setStatus("loading");
+      return;
+    }
+    const nextKey = replayKey ?? `${symbol}|${selectedInterval}`;
+    const sameSegment = replayStateRef.current.key === nextKey;
+    const stepForward = sameSegment && list.length === replayStateRef.current.count + 1 && candlesRef.current.length > 0;
+    replayStateRef.current = { key: nextKey, count: list.length };
+    candlesSymbolRef.current = symbol;
+    candlesLoadingRef.current = false;
+    candlesRef.current = list;
+    closedThroughRef.current = list[list.length - 1]?.time ?? 0;
+    if (!sameSegment) {
+      chartRef.current.panes().forEach((_, index) => chartRef.current?.priceScale("right", index).applyOptions({ autoScale: true }));
+      viewModeRef.current = "auto";
+      setViewMode("auto");
+      renderData(list, true);
+    } else if (stepForward) {
+      renderData(list, false, true);
+      if (viewModeRef.current === "auto") {
+        chartRef.current.timeScale().setVisibleLogicalRange(autoRange(list.length));
+      }
+    } else {
+      renderData(list, false, false, true);
+    }
+    setStatus("ready");
+  }, [isReplay, symbol, selectedInterval, replayCandles, replayKey, replayLoading, replayError, renderData]);
+
   // 向左滚到历史边缘时补载更早 K 线（beforeOpenTime 分页），视口保持不跳。
   const loadOlder = useCallback(async () => {
+    if (isReplay) return;
     const chart = chartRef.current;
     const symbol = symbolRef.current;
     const gen = loadGenRef.current;
@@ -1514,7 +1585,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
       if (prev) chart.timeScale().setVisibleLogicalRange({ from: prev.from + fresh.length, to: prev.to + fresh.length });
     } catch { /* 保留现有历史，下次滚动再试 */ }
     finally { if (pagingGenerationRef.current === gen) pagingGenerationRef.current = null; }
-  }, [renderData]);
+  }, [isReplay, renderData]);
   loadOlderRef.current = loadOlder;
 
   function resetView() {
@@ -1558,6 +1629,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   }
 
   async function refreshChart() {
+    if (isReplay) { onReplayRetry?.(); return; }
     if (refreshing) return;
     setRefreshing(true);
     focusControllerRef.current?.abort();
@@ -1692,7 +1764,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
           <p>{signalFocusStatus === "loading" ? "正在定位信号 K 线…" : signalFocusStatus === "missing" ? "暂未取得信号对应的 K 线" : "信号 K 线加载失败"}</p>
           {signalFocusStatus !== "loading" && <button className="chart-restore" type="button" onClick={() => { markerRevealFailedRef.current = null; revealMarkersRef.current?.(); }}>重试定位</button>}
         </div>}
-        {status === "error" && <div className="chart-widget-notice chart-widget-error"><p role="status">K 线加载失败</p><button className="chart-restore" type="button" onClick={() => setAttempt((previous) => previous + 1)}>重试</button></div>}
+        {status === "error" && <div className="chart-widget-notice chart-widget-error"><p role="status">{replayError || "K 线加载失败"}</p><button className="chart-restore" type="button" onClick={() => isReplay ? onReplayRetry?.() : setAttempt((previous) => previous + 1)}>重试</button></div>}
         <div ref={containerRef} className="kline-container" />
         {status === "ready" && signalHover && !clickMenu && <SignalTooltip hit={signalHover} symbol={symbol} interval={signalInterval ?? selectedInterval} />}
         {paneControls.map(({ key, element }) => settings[key].enabled && createPortal(

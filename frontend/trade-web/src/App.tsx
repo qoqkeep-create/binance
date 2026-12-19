@@ -40,7 +40,7 @@ import ContractAnalysisAssistant from "./ContractAnalysisAssistant";
 import { AccountProvider, useAccount, usePreference } from "./AccountProvider";
 import { AccountControl, AccountGate } from "./AccountDialog";
 import { ErrorBoundary } from "./ErrorBoundary";
-import NotesPage from "./Notes";
+import PracticePage from "./PracticePage";
 import SignalPage, { type SignalView } from "./SignalPage";
 import SignalMarketRail from "./SignalMarketRail";
 import { useSignalConfigurations, useSignalSymbolGroups } from "./useSignalDetection";
@@ -57,7 +57,7 @@ import { signalCandleKey } from "./lib/chartSignals";
 import { SIGNAL_TYPES, signalRule, signalRowToMarker, type SignalRow } from "./lib/signals";
 import { isBitgetSite } from "./lib/siteBrand";
 
-type NavItem = "行情" | "美股" | "历史" | "账户" | "信号" | "记事";
+type NavItem = "行情" | "美股" | "历史" | "账户" | "信号";
 
 const money = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 });
@@ -74,7 +74,14 @@ function formatDelta(value: number) {
 }
 
 const isTheme = (value: unknown): value is "dark" | "light" => value === "dark" || value === "light";
-const isNav = (value: unknown): value is NavItem => value === "行情" || (value === "美股" && !isBitgetSite()) || value === "历史" || value === "账户" || value === "信号" || value === "记事";
+const isNav = (value: unknown): value is NavItem => value === "行情" || (value === "美股" && !isBitgetSite()) || value === "历史" || value === "账户" || value === "信号";
+const isPracticeSession = () => new URLSearchParams(window.location.search).get("practice") === "1";
+function practicePageHref(): string {
+  const target = new URL(window.location.href);
+  target.searchParams.set("practice", "1");
+  target.hash = "";
+  return target.toString();
+}
 const EMPTY_EXCLUSIONS: string[] = [];
 const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
 
@@ -391,7 +398,8 @@ function TerminalApp() {
       <header className="topbar">
         <div className="brand-lockup"><img className="brand-logo" src={`${import.meta.env.BASE_URL}favicon.png`} alt={isBitgetSite() ? "Bitget" : "ORBITAL"} /><div><div className="brand-name">ORBITAL</div><div className="brand-sub">MARKET INTELLIGENCE</div></div></div>
         <nav className="main-nav" aria-label="主导航">
-          {(["行情", ...(isBitgetSite() ? [] : ["美股"]), "信号", "历史", "账户", "记事"] as NavItem[]).map((item) => <button key={item} className={`nav-item ${activeNav === item ? "active" : ""}`} onClick={() => setActiveNav(item)}>{item === "行情" ? "数字" : item}</button>)}
+          {(["行情", ...(isBitgetSite() ? [] : ["美股"]), "信号", "历史", "账户"] as NavItem[]).map((item) => <button key={item} className={`nav-item ${activeNav === item ? "active" : ""}`} onClick={() => setActiveNav(item)}>{item === "行情" ? "数字" : item}</button>)}
+          <a className="nav-item" href={practicePageHref()} target="_blank" rel="noopener noreferrer">练习</a>
         </nav>
         <div className="top-actions">
           <div className={`connection-status is-${latencyInfo.tone}`} role="button" tabIndex={0} title="点击查看连接分层诊断" onClick={() => setDiagOpen((open) => !open)} onKeyDown={(event) => { if (event.key === "Enter") setDiagOpen((open) => !open); }}><span className={`status-light ${connection === "live" ? "is-live" : ""}`} /> {connectionLabel}<span className="conn-latency">{latencyInfo.text}</span></div>
@@ -512,7 +520,6 @@ function TerminalApp() {
       </IndicatorCandles>}
       {activeNav === "历史" && <div className="pg-scroll"><ErrorBoundary label="历史记录"><HistoryPage /></ErrorBoundary></div>}
       {activeNav === "账户" && <div className="pg-scroll"><ErrorBoundary label="账户设置"><AccountPage focus={accountFocus} /></ErrorBoundary></div>}
-      {activeNav === "记事" && <div className="pg-scroll"><ErrorBoundary label="记事"><NotesPage storageScope={user?.id} /></ErrorBoundary></div>}
       {activeNav === "信号" && <ErrorBoundary label="信号"><SignalPage initialType={signalKind} theme={theme} view={signalView} onViewChange={setSignalView} onOpenSymbol={(symbol, interval) => { setSelectedSymbol(symbol); setChartPreference((previous) => ({ ...previous, interval })); setActiveNav("行情"); }} /></ErrorBoundary>}
       {watchlistDialogOpen && <MarketWatchlistDialog markets={markets.all} symbols={watchlist.symbols} loading={watchlist.loading || marketStatus === "loading"} saving={watchlist.saving} error={watchlist.error} onToggle={(symbol) => { void watchlist.toggle(symbol); }} onSelect={(symbol) => { setSelectedSymbol(symbol); setWatchlistDialogOpen(false); }} onRetry={watchlist.retry} onReload={reloadWatchlist} onClose={() => setWatchlistDialogOpen(false)} />}
       <footer className="statusbar"><span><Wifi size={13} /> {isBitgetSite() ? "Bitget API" : "币安 API"} <strong>{catalogStatus === "ready" ? "已同步" : catalogStatus === "loading" ? "同步中" : "同步失败"}</strong></span><span><Activity size={13} /> WebSocket <strong className={connection === "live" ? "positive" : ""}>{connectionLabel}</strong></span><span className="statusbar-right">ORBITAL TERMINAL <b>v0.1.0</b></span></footer>
@@ -527,5 +534,8 @@ export default function App() {
 function AuthenticatedApp() {
   const { user, hydrating } = useAccount();
   if (hydrating || !user) return <AccountGate loading={hydrating} />;
+  if (isPracticeSession()) {
+    return <ErrorBoundary label="模拟合约交易"><PracticePage /></ErrorBoundary>;
+  }
   return <SignalAlertProvider key={user.id}><TerminalApp /></SignalAlertProvider>;
 }

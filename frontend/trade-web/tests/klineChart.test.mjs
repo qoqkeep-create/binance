@@ -88,8 +88,8 @@ const app = readFileSync(fileURLToPath(new URL("../src/App.tsx", import.meta.url
 if (!app.includes("prefetchKlines(row.symbol, chartPreference.interval)")) {
   throw new Error("Market rows must prefetch klines on hover for instant switches");
 }
-if (!app.includes('(["行情", ...(isBitgetSite() ? [] : ["美股"]), "信号", "历史", "账户", "记事"] as NavItem[])') || app.includes("引擎") || app.includes("持仓") || app.includes("nav-index")) {
-  throw new Error("Main nav must omit 引擎 and the standalone 持仓 page and keep the remaining order without index numbers");
+if (!app.includes('(["行情", ...(isBitgetSite() ? [] : ["美股"]), "信号", "历史", "账户"] as NavItem[])') || !app.includes('target="_blank"') || !app.includes(">练习</a>") || app.includes("记事") || app.includes("引擎") || app.includes("持仓") || app.includes("nav-index")) {
+  throw new Error("Main nav must omit 引擎, 记事 and the standalone 持仓 page, keep the remaining order without index numbers, and open 练习 in a new tab");
 }
 const pages = readFileSync(fileURLToPath(new URL("../src/Pages.tsx", import.meta.url)), "utf8");
 if (pages.includes("颜色模式") || pages.includes("onToggleTheme")) {
