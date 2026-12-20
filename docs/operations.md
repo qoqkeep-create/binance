@@ -1,3 +1,7 @@
+## Web K 线缓存新鲜度门控与同步提示上线（2026-12-21）
+
+北京时间 00:47，8.216.45.0（东京服务器）将 Web 从 `trade-web-20261220-klinestore-62e7cb9` 切换至 `trade-web-20261221-klinefresh-ca6a3f8`（对应提交 `ca6a3f8`）；后端保留 `integrated-quick-db6f3bd`。Nginx 配置测试及重载通过（仍有原有 `listen ... http2` 指令弃用提示），`https://ba.wow211.com/integrated/market/` 入口、新版构建资源（`index-CUvE2yiv.js`、`index-BX_-Zrqx.css` 均返回 HTTP 200）及 `/integrated/v1/health` 检查通过。本地 `npm test`、`npm run build`、`node tests/staticAssets.test.mjs` 通过，未在本机安装 `playwright` 执行弱网浏览器视觉测试。
+
 ## Web K 线本地持久化与增量同步上线（2026-12-20）
 
 北京时间 22:44，8.216.45.0（东京服务器）将 Web 从 `trade-web-20261220-watchlisthover-d7f371b` 切换至 `trade-web-20261220-klinestore-62e7cb9`（对应提交 `62e7cb9`）；后端保留 `integrated-quick-db6f3bd`。Nginx 配置测试及重载通过（仍有原有 `listen ... http2` 指令弃用提示），`https://ba.wow211.com/integrated/market/` 入口、新版构建资源（`index-D6Qw01sT.js`、`index-CYC90WOX.css` 均返回 HTTP 200）及 `/integrated/v1/health` 检查通过。本地 `npm test`（含新增 `klineStore.test.ts`）、`npm run build`、`node tests/staticAssets.test.mjs` 通过，未在本机安装 `playwright` 执行真实浏览器 IndexedDB 刷新回归。
