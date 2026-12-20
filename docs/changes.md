@@ -1,3 +1,7 @@
+## 2026-12-20 Web 练习模式播放条定位至主 K 线区域右下角
+
+在 [practice.css](frontend/trade-web/src/practice.css#L106-L110) 中将 `.practice-playback-bar` 的纵坐标由固定距底 `36px` 调整为 `max(36px, calc(100% - var(--position-tool-main-height, 100%) + 10px))`，使其随主 K 线区域高度锚定在主图显示区右下角，不再压在下方指标副图（MACD / StochRSI / KDJ）区域。见[验证记录](development.md#web-练习模式播放条定位2026-12-20)。
+
 ## 2026-12-20 后端恢复维护市值前 100 合约 K 线
 
 将 [collection.py](server/market_stream/collection.py#L13-L16) 的 `uses_watchlist_collection()` 调整为返回 `False`，使共享采集器、后台历史补线、预热及 `/api/market/klines` 重新全量维护市值前 100 活跃 USDT 永续合约，解决打开未加自选的新币种（如 `DASHUSDT`）因不触发补线而长期返回空 K 线的问题；同时将 [signal_monitor.py](server/web/signal_monitor.py#L31-L32) 的排名分组自选限定与采集开关解耦，保持既有信号筛选范围不变。见[验证记录](development.md#前-100-合约-k-线全量维护2026-12-20)。

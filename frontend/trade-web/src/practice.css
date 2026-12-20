@@ -106,7 +106,7 @@
 .practice-playback-bar {
   position: absolute;
   right: calc(var(--kline-axis-width, 70px) + 10px);
-  bottom: 36px;
+  bottom: max(36px, calc(100% - var(--position-tool-main-height, 100%) + 10px));
   z-index: 8;
   display: flex;
   flex-wrap: wrap;

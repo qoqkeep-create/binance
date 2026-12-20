@@ -409,5 +409,9 @@ if (!overlaySrc.includes('listenChartPointer("move", handlePointerMove)') || !po
 if (!source.includes("设为止损价") || source.includes("已复制") || !source.includes("onStopPrice(clickMenu.price)") || pasteSrc.includes("pg-notice") || pasteSrc.includes("setNotice")) {
   throw new Error("Right-click menu: copy closes menu, 设为止损价 fills stop directly; right panel shows no notices");
 }
+const practiceCss = readFileSync(fileURLToPath(new URL("../src/practice.css", import.meta.url)), "utf8");
+if (!practiceCss.includes("var(--position-tool-main-height") || !practiceCss.includes(".practice-playback-bar")) {
+  throw new Error("Practice playback bar must anchor to the main K-line pane bottom via --position-tool-main-height, above subcharts");
+}
 
 console.log("KlineChart self-rendered contract tests passed");
