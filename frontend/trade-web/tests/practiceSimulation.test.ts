@@ -8,7 +8,11 @@ import type { Candle } from "../src/lib/binance.js";
 import {
   closePracticeOrderManually,
   computePracticeStats,
+  findReplayIndexByTime,
+  formatReplayDateTimeInput,
+  mergeReplayCandles,
   openPracticeOrder,
+  parseReplayDateTimeInput,
   pickRandomReplaySegment,
   practiceOrderToPositionRow,
   resolvePracticeOrderWithRule,
@@ -161,6 +165,27 @@ function makeBars(closes: number[], highs?: number[], lows?: number[]): Candle[]
   assert.equal(stats.wins, 1);
   assert.equal(stats.winRate, 100);
   assert(stats.unrealizedPnl > 45);
+}
+
+// 5. Time-jump lookup, datetime-local roundtrip, and chronological merge
+{
+  const bars = makeBars([100, 101, 102, 103, 104]);
+  const sampleSeconds = bars[2].time;
+  const formatted = formatReplayDateTimeInput(sampleSeconds);
+  assert(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(formatted), "must format local YYYY-MM-DDTHH:mm");
+  assert.equal(parseReplayDateTimeInput(formatted), Math.floor(sampleSeconds / 60) * 60);
+  assert.equal(parseReplayDateTimeInput("2026-02-30T10:00"), null, "invalid calendar date must be rejected");
+  assert.equal(findReplayIndexByTime(bars, bars[0].time - 100), 0);
+  assert.equal(findReplayIndexByTime(bars, bars[2].time), 2);
+  assert.equal(findReplayIndexByTime(bars, bars[2].time + 450), 2, "mid-candle timestamp resolves to opening candle");
+  assert.equal(findReplayIndexByTime(bars, bars[4].time + 900), 4);
+  assert.equal(findReplayIndexByTime([], 1_700_000_000), -1);
+
+  const older = [{ time: bars[0].time - 900, open: 99, high: 100, low: 98, close: 99.5, volume: 50 }, { ...bars[0], close: 999 }];
+  const merged = mergeReplayCandles(older, bars);
+  assert.equal(merged.length, 6);
+  assert.equal(merged[0].time, bars[0].time - 900);
+  assert.equal(merged[1].close, bars[0].close, "existing candle overwrites duplicate timestamp");
 }
 
 console.log("practiceSimulation: random segment, market open, TP rule close, no-TP open, breakeven and stats passed");

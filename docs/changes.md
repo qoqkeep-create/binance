@@ -1,3 +1,7 @@
+## 2026-12-20 Web 练习模式支持点击播放条日期跳转指定时间
+
+在 [PracticePage.tsx](frontend/trade-web/src/PracticePage.tsx) 与 [practiceSimulation.ts](frontend/trade-web/src/lib/practiceSimulation.ts) 中将播放控制条的日期显示区域改为可点击按钮，点击后弹出精确到「年-月-日 小时:分钟」的本地时间选择浮层（`datetime-local`、`step=60`）；目标时间落在当前已加载片段内时直接跳转，早于本地窗口时自动通过 `/api/market/klines` 的 `beforeOpenTime` 分页向前补载（最多 4 页并保证足够前置 K 线），定位到目标或最接近的开盘 K 线并暂停播放。见[验证记录](development.md#web-练习模式点击日期跳转时间点2026-12-20)。
+
 ## 2026-12-20 Web 练习模式播放条定位至主 K 线区域右下角
 
 在 [practice.css](frontend/trade-web/src/practice.css#L106-L110) 中将 `.practice-playback-bar` 的纵坐标由固定距底 `36px` 调整为 `max(36px, calc(100% - var(--position-tool-main-height, 100%) + 10px))`，使其随主 K 线区域高度锚定在主图显示区右下角，不再压在下方指标副图（MACD / StochRSI / KDJ）区域。见[验证记录](development.md#web-练习模式播放条定位2026-12-20)。

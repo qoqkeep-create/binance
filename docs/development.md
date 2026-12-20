@@ -2,6 +2,10 @@
 
 > 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
 
+## Web 练习模式点击日期跳转时间点（2026-12-20）
+
+更新 [practiceSimulation.ts](frontend/trade-web/src/lib/practiceSimulation.ts)、[PracticePage.tsx](frontend/trade-web/src/PracticePage.tsx)、[practice.css](frontend/trade-web/src/practice.css) 与 [practiceSimulation.test.ts](frontend/trade-web/tests/practiceSimulation.test.ts)。在 `frontend/trade-web` 执行 `npm test`、`npm run build` 及 `node tests/staticAssets.test.mjs` 全部通过（构建产物：`index-CvqXRatw.js`、`index-B1tRMbTT.css`；本机未安装 `playwright`，未在本机执行浏览器交互测试）。
+
 ## Web 练习模式播放条定位（2026-12-20）
 
 更新 [practice.css](frontend/trade-web/src/practice.css) 与 [klineChart.test.mjs](frontend/trade-web/tests/klineChart.test.mjs)。在 `frontend/trade-web` 执行 `npm test`、`npm run build` 及 `node tests/staticAssets.test.mjs` 全部通过（构建产物：`index-T4gSWciT.js`、`index-D2OhE_0Y.css`；本机未安装 `playwright`，未在本机执行浏览器交互测试）。

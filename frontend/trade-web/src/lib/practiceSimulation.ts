@@ -85,6 +85,55 @@ export function pickRandomReplaySegment(
   return { startIndex, cursorIndex: startIndex };
 }
 
+export function formatReplayDateTimeInput(seconds?: number): string {
+  if (!seconds || !Number.isFinite(seconds)) return "";
+  const date = new Date(seconds * 1000);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+export function parseReplayDateTimeInput(value: string): number | null {
+  const match = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})$/);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const date = new Date(year, month - 1, day, hour, minute, 0, 0);
+  if (
+    date.getFullYear() !== year
+    || date.getMonth() !== month - 1
+    || date.getDate() !== day
+    || date.getHours() !== hour
+    || date.getMinutes() !== minute
+  ) {
+    return null;
+  }
+  return Math.floor(date.getTime() / 1000);
+}
+
+export function findReplayIndexByTime(candles: readonly Candle[], targetSeconds: number): number {
+  if (!candles.length) return -1;
+  if (targetSeconds <= candles[0].time) return 0;
+  if (targetSeconds >= candles[candles.length - 1].time) return candles.length - 1;
+  let low = 0;
+  let high = candles.length - 1;
+  while (low < high) {
+    const mid = (low + high + 1) >> 1;
+    if (candles[mid].time <= targetSeconds) low = mid;
+    else high = mid - 1;
+  }
+  return low;
+}
+
+export function mergeReplayCandles(older: readonly Candle[], existing: readonly Candle[]): Candle[] {
+  const byTime = new Map<number, Candle>();
+  for (const candle of older) byTime.set(candle.time, candle);
+  for (const candle of existing) byTime.set(candle.time, candle);
+  return [...byTime.values()].sort((a, b) => a.time - b.time);
+}
+
 export function openPracticeOrder(input: {
   id: string;
   symbol: string;
