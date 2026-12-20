@@ -1,3 +1,7 @@
+## 2026-12-21 Web K 线本地缓存新增新鲜度门控与同步状态提示
+
+在 [klineStore.ts](frontend/trade-web/src/lib/klineStore.ts)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx) 与 [kline-chart.css](frontend/trade-web/src/kline-chart.css) 中增加 `isCacheFreshForInstantPaint` 新鲜度判断：缓存落后超过 2 根周期或距上次收盘超 30 分钟时，不提前渲染旧图、照常显示加载动画等待网络同步；短间隔命中缓存先出图后，若增量请求超过 300ms 未完成则在标题旁展示「同步最新中…」，重试耗尽后展示可点击的「同步失败（非最新）· 重试」，避免用户将旧缓存误判为最新行情。见[验证记录](development.md#web-k-线本地持久化与增量同步2026-12-20)。
+
 ## 2026-12-20 Web K 线接入 IndexedDB 本地持久化与增量同步
 
 新增 [klineStore.ts](frontend/trade-web/src/lib/klineStore.ts) 并接入 [MarketData.ts](frontend/trade-web/src/MarketData.ts)、[klineCache.ts](frontend/trade-web/src/lib/klineCache.ts) 与 [KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)：已收盘历史 K 线持久化至浏览器 IndexedDB，切币及刷新时优先本地出图、网络仅拉取缺失增量（断档或校验异常自动回退全量），同周期并发读取合并为单次请求，已缓存的前置预热零网络命中。见[验证记录](development.md#web-k-线本地持久化与增量同步2026-12-20)。

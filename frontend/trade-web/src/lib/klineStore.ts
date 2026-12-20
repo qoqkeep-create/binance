@@ -57,6 +57,26 @@ export function trimClosedCandles(candles: readonly Candle[], width: number, now
   return candles.filter((bar) => bar.time < cutoff);
 }
 
+const MAX_INSTANT_PAINT_BARS_BEHIND = 2;
+const MAX_INSTANT_PAINT_AGE_SEC = 30 * 60;
+
+export function isCacheFreshForInstantPaint(
+  cached: readonly Candle[] | undefined,
+  interval: string,
+  nowSec: number,
+  minBars = 600,
+): boolean {
+  const width = intervalWidth(interval);
+  if (!cached || cached.length < minBars || !width) return false;
+  const lastTime = cached[cached.length - 1].time;
+  const currentOpen = Math.floor(nowSec / width) * width;
+  const barsBehind = Math.max(0, Math.floor((currentOpen - lastTime) / width));
+  if (barsBehind > MAX_INSTANT_PAINT_BARS_BEHIND) return false;
+  const closedAgeSec = nowSec - (lastTime + width);
+  if (closedAgeSec > MAX_INSTANT_PAINT_AGE_SEC) return false;
+  return true;
+}
+
 export function planIncrementalFetch(
   cached: readonly Candle[] | undefined,
   interval: string,

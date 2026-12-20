@@ -9,6 +9,7 @@ import type { Candle } from "../src/lib/binance.js";
 import {
   clearMemoryKlineCache,
   getIncrementalKlines,
+  isCacheFreshForInstantPaint,
   mergeIncrementalCandles,
   planIncrementalFetch,
   putMemoryKlines,
@@ -150,5 +151,26 @@ await (async () => {
   equal(solLimits[1], 600);
   equal(solRows.length, 600);
 })();
+
+// 5. isCacheFreshForInstantPaint blocks stale caches so old bars keep loading spinner
+{
+  const w15 = 900;
+  const nowSec = 1_800_000_000;
+  const currentOpen15 = Math.floor(nowSec / w15) * w15;
+  const fresh15 = series(currentOpen15 - 600 * w15, 600, w15);
+  equal(isCacheFreshForInstantPaint(fresh15, "15m", nowSec, 600), true, "1 bar behind on 15m is fresh");
+
+  const staleByBars15 = series(currentOpen15 - 603 * w15, 600, w15);
+  equal(isCacheFreshForInstantPaint(staleByBars15, "15m", nowSec, 600), false, ">2 bars behind must show loading animation");
+
+  const w4h = 14_400;
+  const currentOpen4h = Math.floor(nowSec / w4h) * w4h;
+  // Forming 4h candle cached in memory is fresh
+  const forming4h = series(currentOpen4h - 599 * w4h, 600, w4h);
+  equal(isCacheFreshForInstantPaint(forming4h, "4h", currentOpen4h + 3600, 600), true, "current forming 4h bar is fresh");
+  // Closed-only 4h cache from 2 hours ago is stale (> 30 min age)
+  const closedOld4h = series(currentOpen4h - 600 * w4h, 600, w4h);
+  equal(isCacheFreshForInstantPaint(closedOld4h, "4h", currentOpen4h + 7200, 600), false, "closed 4h bar > 30min old must show loading animation");
+}
 
 console.log("klineStore: incremental delta, gap fallback, prefix cache hit and inflight coalescing passed");

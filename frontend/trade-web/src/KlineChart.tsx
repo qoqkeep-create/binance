@@ -20,7 +20,7 @@ import { priceScaleFormatter, minMoveFor } from "./lib/priceFormat";
 import { intervalSeconds, isChartInterval, type ChartInterval } from "./lib/analysisIndicators";
 import { buildChartIndicators, type ChartIndicatorSeries } from "./lib/chartIndicators";
 import { mergeCandle, mergeTicker, mergeBucketKline, sourceClosesBucket } from "./lib/candleMerge";
-import { getCachedKlines, getPersistedKlines, putCachedKlines } from "./lib/klineCache";
+import { getCachedKlines, getPersistedKlines, isCacheFreshForInstantPaint, putCachedKlines } from "./lib/klineCache";
 import { BRAND_GREEN, DEFAULT_INDICATORS, SUPERTREND_PROFILES, mergeIndicatorSettings, selectedSupertrend, supertrendKey, type IndicatorSettings, type SupertrendFactor } from "./lib/indicatorSettings";
 import { createSupertrendBandView, type BandPoint, type BandFillConfig } from "./lib/supertrendBand";
 import { createSupertrendLineView, type SupertrendLinePoint, type SupertrendLineConfig } from "./lib/supertrendLine";
@@ -298,6 +298,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   const settingsRef = useRef(settings);
   const trendRef = useRef(displayedTrend);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [syncState, setSyncState] = useState<"idle" | "syncing" | "stale">("idle");
   const [crosshair, setCrosshair] = useState<{ x: number; y: number; price: number; pane: "main" | "macd" | "oscillator"; time: number } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
@@ -1407,9 +1408,18 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     const controller = new AbortController();
     const cached = getCachedKlines(cacheSymbol, selectedInterval);
     candlesSymbolRef.current = null;
-    const cacheOk = cached && cached.length >= HISTORY_LIMIT;
+    const nowSec = Date.now() / 1000;
+    const cacheOk = isCacheFreshForInstantPaint(cached, selectedInterval, nowSec, HISTORY_LIMIT);
     let hydratedFromCache = Boolean(cacheOk);
-    if (cacheOk) {
+    let syncBadgeTimer: ReturnType<typeof setTimeout> | undefined;
+    const armSyncBadge = () => {
+      if (syncBadgeTimer) clearTimeout(syncBadgeTimer);
+      syncBadgeTimer = setTimeout(() => {
+        if (active && candlesLoadingRef.current) setSyncState("syncing");
+      }, 300);
+    };
+    setSyncState("idle");
+    if (cacheOk && cached) {
       const initial = cached.slice(-HISTORY_LIMIT);
       candlesRef.current = initial;
       candlesSymbolRef.current = symbol;
@@ -1417,10 +1427,12 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
       setViewMode("auto");
       renderData(initial, true);
       setStatus("ready");
+      armSyncBadge();
     } else {
       setStatus("loading");
       void getPersistedKlines(cacheSymbol, selectedInterval).then((disk) => {
-        if (!active || !candlesLoadingRef.current || !disk || disk.length < HISTORY_LIMIT) return;
+        if (!active || !candlesLoadingRef.current || !disk) return;
+        if (!isCacheFreshForInstantPaint(disk, selectedInterval, Date.now() / 1000, HISTORY_LIMIT)) return;
         const initial = disk.slice(-HISTORY_LIMIT);
         hydratedFromCache = true;
         candlesRef.current = initial;
@@ -1429,6 +1441,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
         setViewMode("auto");
         renderData(initial, true);
         setStatus("ready");
+        armSyncBadge();
       });
     }
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1442,13 +1455,16 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
         if (!candles.length) {
           // 冷币首请求后端可能先回空表＋historyPending（异步修复）：保留蒙层退避重试，不渲染空、不缓存空。
           if (attemptNo < 6) retryTimer = setTimeout(() => fetchHistory(attemptNo + 1), 1200 * (attemptNo + 1));
+          else if (hydratedFromCache) { candlesLoadingRef.current = false; setSyncState("stale"); }
           else setStatus("error");
           return;
         }
+        if (syncBadgeTimer) { clearTimeout(syncBadgeTimer); syncBadgeTimer = undefined; }
         putCachedKlines(cacheSymbol, selectedInterval, candles);
         candlesRef.current = candles;
         candlesSymbolRef.current = symbol;
         candlesLoadingRef.current = false;
+        setSyncState("idle");
         if (!hydratedFromCache) {
           viewModeRef.current = "auto";
           setViewMode("auto");
@@ -1462,7 +1478,12 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
         if (!active) return;
         if (error instanceof DOMException && error.name === "AbortError") return;
         if (attemptNo < 6) retryTimer = setTimeout(() => fetchHistory(attemptNo + 1), 1200 * (attemptNo + 1));
-        else { candlesLoadingRef.current = false; setStatus("error"); }
+        else {
+          if (syncBadgeTimer) { clearTimeout(syncBadgeTimer); syncBadgeTimer = undefined; }
+          candlesLoadingRef.current = false;
+          if (hydratedFromCache) setSyncState("stale");
+          else setStatus("error");
+        }
       });
     };
     fetchHistory(0);
@@ -1521,7 +1542,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
         }
       }
     } });
-    return () => { active = false; controller.abort(); unsubscribe(); if (retryTimer) clearTimeout(retryTimer); };
+    return () => { active = false; controller.abort(); unsubscribe(); if (retryTimer) clearTimeout(retryTimer); if (syncBadgeTimer) clearTimeout(syncBadgeTimer); };
   }, [hydrating, symbol, selectedInterval, attempt, renderData]);
 
   const replayStateRef = useRef<{ key: string; count: number }>({ key: "", count: 0 });
@@ -1762,6 +1783,21 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
               <div className="kline-symbol">
                 <strong>{symbol.replace(/USDT$/, "")}<span>/USDT</span></strong>
                 {symbolQuote}
+                {!isReplay && syncState === "syncing" && (
+                  <span className="kline-sync-badge" role="status">
+                    <span className="kline-sync-dot" aria-hidden="true" />
+                    同步最新中…
+                  </span>
+                )}
+                {!isReplay && syncState === "stale" && (
+                  <button
+                    type="button"
+                    className="kline-sync-badge is-stale"
+                    onClick={() => setAttempt((previous) => previous + 1)}
+                  >
+                    同步失败（非最新）· 重试
+                  </button>
+                )}
               </div>
               {signalControls && <ChartSignalLegend {...signalControls} interval={selectedInterval} />}
               {signalControls && chartRef.current && candleRef.current && user && <PriceZoneLayer

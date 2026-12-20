@@ -33,6 +33,39 @@
 .kline-symbol strong span { color: var(--muted); font-size: 9px; font-weight: 500; }
 .kline-change { display: inline-flex; align-items: baseline; gap: 4px; font-size: 12px; }
 .kline-change small { color: var(--muted); font-size: 10px; font-weight: 500; }
+.kline-sync-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg-elevated));
+  color: var(--accent);
+  font: 500 11px/1 var(--font-ui);
+}
+.kline-sync-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: kline-sync-pulse 1.1s ease-in-out infinite;
+}
+.kline-sync-badge.is-stale {
+  border-color: color-mix(in srgb, var(--red) 60%, var(--line));
+  background: color-mix(in srgb, var(--red) 14%, var(--bg-elevated));
+  color: var(--red);
+  pointer-events: auto;
+  cursor: pointer;
+}
+.kline-sync-badge.is-stale:hover {
+  background: color-mix(in srgb, var(--red) 24%, var(--bg-elevated));
+}
+@keyframes kline-sync-pulse {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
 
 .kline-main-overlays {
   --chart-card-width: clamp(226px, 100% - 192px, 290px);

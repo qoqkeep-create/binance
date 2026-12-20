@@ -1,5 +1,5 @@
 import { type Candle } from "./binance.js";
-import { getIncrementalKlines, getMemoryKlines, getPersistedKlines, putMemoryKlines } from "./klineStore.js";
+import { getIncrementalKlines, getMemoryKlines, getPersistedKlines, isCacheFreshForInstantPaint, putMemoryKlines } from "./klineStore.js";
 
 // 跨组件共享的 K 线 SWR 缓存（内存 LRU + IndexedDB 持久化）：KlineChart 回切/刷新瞬时出图，列表悬停预取复用同一份。
 const inflight = new Map<string, Promise<Candle[]>>();
@@ -14,7 +14,7 @@ export function putCachedKlines(symbol: string, interval: string, candles: Candl
   putMemoryKlines(symbol, interval, candles);
 }
 
-export { getPersistedKlines };
+export { getPersistedKlines, isCacheFreshForInstantPaint };
 
 export function prefetchKlines(symbol: string, interval: string, limit = 600) {
   const key = klineCacheKey(symbol, interval);

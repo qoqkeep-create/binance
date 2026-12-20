@@ -2,7 +2,7 @@
 
 ## Web K 线本地持久化与增量同步（2026-12-20）
 
-新增 [klineStore.ts](frontend/trade-web/src/lib/klineStore.ts)（内存 48 条 LRU + `IndexedDB` `orbital-kline-cache-v1` 最多 120 组序列、每组最多 2,200 根已收盘 K 线），统一接入 [MarketData.ts](frontend/trade-web/src/MarketData.ts)、[klineCache.ts](frontend/trade-web/src/lib/klineCache.ts) 与 [KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)。主图、多周期指标、上级支撑压力及信号预热共用同一份本地仓库：页面刷新或切回已看过的币种时，先从内存或 IndexedDB 立即出图，网络仅按缺失根数重叠 3 根拉取增量（连续性校验发现缺口或离线超 200 根自动回退全量）；已被本地覆盖的前置预热（`beforeOpenTime`）直接零网络命中；同币种同周期并发最新读请求合并为单次网络请求。
+新增 [klineStore.ts](frontend/trade-web/src/lib/klineStore.ts)（内存 48 条 LRU + `IndexedDB` `orbital-kline-cache-v1` 最多 120 组序列、每组最多 2,200 根已收盘 K 线），统一接入 [MarketData.ts](frontend/trade-web/src/MarketData.ts)、[klineCache.ts](frontend/trade-web/src/lib/klineCache.ts) 与 [KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)。主图、多周期指标、上级支撑压力及信号预热共用同一份本地仓库：仅当本地缓存距当前时间不超过 2 根周期且已收盘超过时长不超过 30 分钟（`isCacheFreshForInstantPaint`）时才先用本地缓存立即出图，超过阈值则保留加载动画直至增量/全量返回；先出图且网络同步超过 300ms 时在标题旁显示「同步最新中…」，同步失败显示可点击的「同步失败（非最新）· 重试」；连续性校验发现缺口或离线超 200 根自动回退全量；已被本地覆盖的前置预热（`beforeOpenTime`）直接零网络命中；同币种同周期并发最新读请求合并为单次网络请求。
 
 ## 前 100 合约 K 线全量维护（2026-12-20）
 

@@ -422,5 +422,8 @@ const watchlistCss = readFileSync(fileURLToPath(new URL("../src/market-watchlist
 if (!watchlistDialogSrc.includes("已加自选") || !watchlistDialogSrc.includes("取消自选") || !watchlistCss.includes(".watchlist-add.is-added:hover:not(:disabled) .watchlist-add-hover")) {
   throw new Error("Added watchlist rows must show 已加自选 at rest and swap to 取消自选 on hover");
 }
+if (!source.includes("isCacheFreshForInstantPaint") || !source.includes("同步最新中") || !source.includes("同步失败（非最新）")) {
+  throw new Error("KlineChart must gate instant cache paint by freshness and show syncing/stale indicator while refreshing");
+}
 
 console.log("KlineChart self-rendered contract tests passed");
