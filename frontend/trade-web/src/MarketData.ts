@@ -1,8 +1,11 @@
 import { createContext, useContext } from "react";
-import { getEquityKlines, getKlines, type Candle } from "./lib/binance";
+import { getEquityKlines, type Candle } from "./lib/binance";
+import { getIncrementalKlines } from "./lib/klineStore";
 import { marketRealtime, MarketRealtime } from "./lib/realtime";
 
-const cryptoMarket = { getKlines, marketRealtime, chartKey: "chart" };
+const cryptoKlines = (symbol: string, interval = "15m", limit = 500, signal?: AbortSignal, beforeOpenTime?: number) =>
+  getIncrementalKlines(symbol, interval, limit, signal, beforeOpenTime);
+const cryptoMarket = { getKlines: cryptoKlines, marketRealtime, chartKey: "chart" };
 export const MarketData = createContext(cryptoMarket);
 export const useMarketData = () => useContext(MarketData);
 

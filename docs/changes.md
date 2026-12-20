@@ -1,3 +1,7 @@
+## 2026-12-20 Web K 线接入 IndexedDB 本地持久化与增量同步
+
+新增 [klineStore.ts](frontend/trade-web/src/lib/klineStore.ts) 并接入 [MarketData.ts](frontend/trade-web/src/MarketData.ts)、[klineCache.ts](frontend/trade-web/src/lib/klineCache.ts) 与 [KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)：已收盘历史 K 线持久化至浏览器 IndexedDB，切币及刷新时优先本地出图、网络仅拉取缺失增量（断档或校验异常自动回退全量），同周期并发读取合并为单次请求，已缓存的前置预热零网络命中。见[验证记录](development.md#web-k-线本地持久化与增量同步2026-12-20)。
+
 ## 2026-12-20 Web 添加自选弹窗已选按钮悬停切换取消自选
 
 在 [MarketWatchlistDialog.tsx](frontend/trade-web/src/MarketWatchlistDialog.tsx) 与 [market-watchlist.css](frontend/trade-web/src/market-watchlist.css) 中将搜索币种列表内已加入自选合约右侧按钮的常驻文案更新为「已加自选」，鼠标悬停且可用时切换显示「取消自选」（固定按钮最小宽度 `90px` 保持布局稳定，数字合约与美股永续弹窗共用）。见[验证记录](development.md#web-添加自选弹窗已选按钮悬停切换2026-12-20)。

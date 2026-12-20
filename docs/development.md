@@ -2,6 +2,10 @@
 
 > 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
 
+## Web K 线本地持久化与增量同步（2026-12-20）
+
+新增 [klineStore.ts](frontend/trade-web/src/lib/klineStore.ts) 与单测 [klineStore.test.ts](frontend/trade-web/tests/klineStore.test.ts)，更新 [klineCache.ts](frontend/trade-web/src/lib/klineCache.ts)、[MarketData.ts](frontend/trade-web/src/MarketData.ts)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx) 及 [run-analysis-tests.mjs](frontend/trade-web/tests/run-analysis-tests.mjs)。在 `frontend/trade-web` 执行 `npm test`、`npm run build` 及 `node tests/staticAssets.test.mjs` 全部通过（构建产物：`index-D6Qw01sT.js`、`index-CYC90WOX.css`；本机未安装 `playwright`，未在本机执行浏览器 IndexedDB 真实持久与刷新回归）。
+
 ## Web 添加自选弹窗已选按钮悬停切换（2026-12-20）
 
 更新 [MarketWatchlistDialog.tsx](frontend/trade-web/src/MarketWatchlistDialog.tsx)、[market-watchlist.css](frontend/trade-web/src/market-watchlist.css) 与 [klineChart.test.mjs](frontend/trade-web/tests/klineChart.test.mjs)。在 `frontend/trade-web` 执行 `npm test`、`npm run build` 及 `node tests/staticAssets.test.mjs` 全部通过（构建产物：`index-DT0Ks0IM.js`、`index-CYC90WOX.css`；本机未安装 `playwright`，未在本机执行浏览器悬停截图/交互测试）。

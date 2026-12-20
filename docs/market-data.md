@@ -1,5 +1,9 @@
 # 行情与原生图表
 
+## Web K 线本地持久化与增量同步（2026-12-20）
+
+新增 [klineStore.ts](frontend/trade-web/src/lib/klineStore.ts)（内存 48 条 LRU + `IndexedDB` `orbital-kline-cache-v1` 最多 120 组序列、每组最多 2,200 根已收盘 K 线），统一接入 [MarketData.ts](frontend/trade-web/src/MarketData.ts)、[klineCache.ts](frontend/trade-web/src/lib/klineCache.ts) 与 [KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)。主图、多周期指标、上级支撑压力及信号预热共用同一份本地仓库：页面刷新或切回已看过的币种时，先从内存或 IndexedDB 立即出图，网络仅按缺失根数重叠 3 根拉取增量（连续性校验发现缺口或离线超 200 根自动回退全量）；已被本地覆盖的前置预热（`beforeOpenTime`）直接零网络命中；同币种同周期并发最新读请求合并为单次网络请求。
+
 ## 前 100 合约 K 线全量维护（2026-12-20）
 
 `market_stream.collection.uses_watchlist_collection()` 关闭按自选收窄采集，恢复为对当前市值前 100 活跃 USDT 永续合约（`published_universe`）全量订阅实时 1m 行情、后台补线、`prewarm_majors`、交易缓存预热及 `/api/market/klines` 打开时的 `sync_backfill` 与 `repair.schedule`。行情栏仍显示账号自选；`web.signal_monitor` 的「自选市值前 20 / 自选涨幅榜 / 自选跌幅榜」继续独立按账号自选范围筛选，不随前 100 K 线维护扩面。

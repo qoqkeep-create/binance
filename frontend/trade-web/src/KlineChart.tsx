@@ -20,7 +20,7 @@ import { priceScaleFormatter, minMoveFor } from "./lib/priceFormat";
 import { intervalSeconds, isChartInterval, type ChartInterval } from "./lib/analysisIndicators";
 import { buildChartIndicators, type ChartIndicatorSeries } from "./lib/chartIndicators";
 import { mergeCandle, mergeTicker, mergeBucketKline, sourceClosesBucket } from "./lib/candleMerge";
-import { getCachedKlines, putCachedKlines } from "./lib/klineCache";
+import { getCachedKlines, getPersistedKlines, putCachedKlines } from "./lib/klineCache";
 import { BRAND_GREEN, DEFAULT_INDICATORS, SUPERTREND_PROFILES, mergeIndicatorSettings, selectedSupertrend, supertrendKey, type IndicatorSettings, type SupertrendFactor } from "./lib/indicatorSettings";
 import { createSupertrendBandView, type BandPoint, type BandFillConfig } from "./lib/supertrendBand";
 import { createSupertrendLineView, type SupertrendLinePoint, type SupertrendLineConfig } from "./lib/supertrendLine";
@@ -1408,15 +1408,28 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     const cached = getCachedKlines(cacheSymbol, selectedInterval);
     candlesSymbolRef.current = null;
     const cacheOk = cached && cached.length >= HISTORY_LIMIT;
+    let hydratedFromCache = Boolean(cacheOk);
     if (cacheOk) {
-      candlesRef.current = cached;
+      const initial = cached.slice(-HISTORY_LIMIT);
+      candlesRef.current = initial;
       candlesSymbolRef.current = symbol;
       viewModeRef.current = "auto";
       setViewMode("auto");
-      renderData(cached, true);
+      renderData(initial, true);
       setStatus("ready");
     } else {
       setStatus("loading");
+      void getPersistedKlines(cacheSymbol, selectedInterval).then((disk) => {
+        if (!active || !candlesLoadingRef.current || !disk || disk.length < HISTORY_LIMIT) return;
+        const initial = disk.slice(-HISTORY_LIMIT);
+        hydratedFromCache = true;
+        candlesRef.current = initial;
+        candlesSymbolRef.current = symbol;
+        viewModeRef.current = "auto";
+        setViewMode("auto");
+        renderData(initial, true);
+        setStatus("ready");
+      });
     }
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     const fetchHistory = (attemptNo: number) => {
@@ -1436,11 +1449,11 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
         candlesRef.current = candles;
         candlesSymbolRef.current = symbol;
         candlesLoadingRef.current = false;
-        if (!cached) {
+        if (!hydratedFromCache) {
           viewModeRef.current = "auto";
           setViewMode("auto");
         }
-        renderData(candles, !cached);
+        renderData(candles, !hydratedFromCache);
         setStatus("ready");
         // 首屏 autoSize／面板比例稳定后强制重绘一次，消除自定义系列首屏残影。
         requestAnimationFrame(() => { if (active) renderData(candlesRef.current, false); });
