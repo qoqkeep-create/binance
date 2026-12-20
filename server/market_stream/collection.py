@@ -11,7 +11,9 @@ COLLECTION_KEY = "market:candle-subscriptions"
 
 
 def uses_watchlist_collection():
-    return settings.SHARED_SIGNAL_ENGINE and settings.MARKET_PROVIDER == "binance"
+    # Maintain K-line subscriptions and history across the full Top 100 universe
+    # so opening any catalogued contract works without adding it to a watchlist first.
+    return False
 
 
 def collection_symbols(candidates):

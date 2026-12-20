@@ -2,6 +2,10 @@
 
 > 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
 
+## 前 100 合约 K 线全量维护（2026-12-20，本地）
+
+更新 [collection.py](server/market_stream/collection.py)、[signal_monitor.py](server/web/signal_monitor.py) 以及对应单测 [test_collection.py](server/market_stream/test_collection.py)、[test_public_market_klines.py](server/trading/test_public_market_klines.py)。在隔离 SQLite、LocMem 缓存及关闭外连的共享引擎模式下运行 `market_stream.tests`、`market_stream.test_collection`、`market_stream.test_symbol_catalog`、`market_stream.test_weekly_universe`、`market_stream.test_equity_perps`、`market_stream.test_diagnostics`、`market_stream.test_bitget`、`market_stream.test_daily_ranges`、`market_stream.test_deep_budget_fairness`、`market_stream.test_deep_history_budget`、`market_stream.test_fanout`、`market_stream.test_coordination`、`market_stream.test_retention_boundaries`、`web`、`mobile.test_signal_notifications`、`trading.test_public_market_klines`、`trading.test_snapshot_prewarm`，共 248 项通过 234 项、跳过 14 项（需要 MySQL 行锁或索引计数）；`makemigrations --check --dry-run` 无模型变更。本机未安装 `redis-server`，依赖 `MARKET_TEST_REDIS_BINARY` 的 `test_fast_path` / `test_history_lifecycle` 及实盘 `8.216.45.0（东京服务器）` 线上验收待推送部署后执行。
+
 ## Web 练习（模拟合约交易）（2026-12-19）
 
 新增 [practiceSimulation.ts](frontend/trade-web/src/lib/practiceSimulation.ts)、[PracticePage.tsx](frontend/trade-web/src/PracticePage.tsx)、[PracticeTradePanel.tsx](frontend/trade-web/src/PracticeTradePanel.tsx) 与 [PracticePositionsDock.tsx](frontend/trade-web/src/PracticePositionsDock.tsx)，并在 [KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx) 增加受控 `replayCandles` 回放支持。在 `frontend/trade-web` 执行 `npm test`（含新增 `tests/practiceSimulation.test.ts` 与更新后的 `tests/klineChart.test.mjs`）、`npm run build` 及 `node tests/staticAssets.test.mjs` 全部通过（本机未安装 `playwright`，未在本机执行真实浏览器端交互测试）。

@@ -25,22 +25,20 @@ class WatchlistCollectionTests(TestCase):
         self.client.force_authenticate(self.user)
         self.addCleanup(cache.delete, COLLECTION_KEY)
 
-    def test_add_last_ranked_contract_queues_only_tracked_symbols_and_remove_stops_repair(self):
+    def test_universe_collection_maintains_all_top_hundred_contracts(self):
         added = self.candidates[-1]
-        initial = collection_symbols(self.candidates)
-        self.assertEqual(initial, ["BTCUSDT", "ETHUSDT"])
-        repair.seed(initial)
-        reply = self.client.post("/api/market/watchlist", {"symbols": [added]}, format="json")
-        self.assertEqual(reply.data["data"]["symbols"], [added])
-        self.assertEqual(collection_symbols(self.candidates), [added])
+        self.assertEqual(collection_symbols(self.candidates), self.candidates)
         repair.seed(collection_symbols(self.candidates))
         self.assertEqual(set(MarketHistoryTask.objects.values_list("symbol", "interval")),
-                         {(added, interval) for interval in PREWARM_INTERVALS})
+                         {(symbol, interval) for symbol in self.candidates for interval in PREWARM_INTERVALS})
+        reply = self.client.post("/api/market/watchlist", {"symbols": [added]}, format="json")
+        self.assertEqual(reply.data["data"]["symbols"], [added])
+        self.assertEqual(collection_symbols(self.candidates), self.candidates)
         reply = self.client.post("/api/market/watchlist", {"symbols": ["OUTUSDT"]}, format="json")
         self.assertNotEqual(reply.data["code"], 200)
         self.client.post("/api/market/watchlist", {"symbols": []}, format="json")
         repair.seed(collection_symbols(self.candidates))
-        self.assertFalse(MarketHistoryTask.objects.exists())
+        self.assertEqual(MarketHistoryTask.objects.values("symbol").distinct().count(), len(self.candidates))
 
     def test_signal_group_saves_allow_manual_top_hundred_but_ranks_only_self_selected(self):
         watched, monitored, ignored = self.candidates[-3:]
@@ -60,17 +58,15 @@ class WatchlistCollectionTests(TestCase):
             {"symbol": symbol, "priceChangePercent24h": 2} for symbol in self.candidates
         ]):
             self.assertEqual(selected_symbols(universe=self.candidates), [watched, monitored])
-            self.assertEqual(collection_symbols(self.candidates), [watched, monitored])
+            self.assertEqual(collection_symbols(self.candidates), self.candidates)
 
     @patch("market_stream.views.service.load_history", return_value={"items": []})
-    def test_untracked_chart_is_read_only_and_a_new_watchlist_symbol_can_fill_immediately(self, history):
+    def test_cold_top_hundred_chart_schedules_repair_without_watchlist(self, history):
         tracked, cold = self.candidates[-2:]
         publish_collection([tracked])
-        for symbol, should_repair in ((tracked, True), (cold, False)):
+        for symbol in (tracked, cold):
             reply = self.client.get("/api/market/klines", {"symbol": symbol})
             self.assertEqual(reply.status_code, 200)
-            history.assert_called_with(symbol, "1h", 300, None, schedule_repair=should_repair)
-        self.client.post("/api/market/watchlist", {"symbols": [cold]}, format="json")
-        reply = self.client.get("/api/market/klines", {"symbol": cold})
-        self.assertEqual(reply.status_code, 200)
-        history.assert_called_with(cold, "1h", 300, None, schedule_repair=True)
+            history.assert_called_with(symbol, "1h", 300, None, schedule_repair=True)
+        unlisted = self.client.get("/api/market/klines", {"symbol": "OUTUSDT"})
+        self.assertEqual(unlisted.status_code, 400)

@@ -8,7 +8,6 @@ from django.views.decorators.http import require_GET
 
 from market_stream import service
 from market_stream.catalog import business_universe
-from market_stream.collection import uses_watchlist_collection
 from market_stream.core import default_watchlist, is_market_symbol
 from market_stream.models import MarketWatchlist
 from signal_engine.constants import DAILY_TOUCH_TYPE, EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, ST_FLIP_TYPE
@@ -30,7 +29,7 @@ def selected_symbols_by_user(signal_type, *, universe=None):
     groups_by_user = {}
     excluded_by_user = {}
     explicit_by_user = {}
-    scoped_rankings = uses_watchlist_collection()
+    scoped_rankings = settings.SHARED_SIGNAL_ENGINE and settings.MARKET_PROVIDER == "binance"
     rows = WebSettings.objects.filter(user__is_active=True)
     for user_id, preferences in rows.values_list("user_id", "settings").iterator():
         configs = preferences.get("signalConfigs")

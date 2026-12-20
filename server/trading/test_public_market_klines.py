@@ -142,8 +142,13 @@ class PublicMarketKlinesApiTests(APITestCase):
     @override_settings(SHARED_SIGNAL_ENGINE=True, MARKET_PROVIDER="binance")
     @patch("trading.views.PINNED_TRADING_SYMBOLS", ("BTCUSDT", "ETHUSDT"))
     @patch("trading.views._market_kline_warm_entry", return_value=True)
-    def test_background_warmup_excludes_unwatched_symbols(self, mock_warm):
+    def test_background_warmup_covers_ranked_universe_without_watchlist_filter(self, mock_warm):
         cache.set(COLLECTION_KEY, ["BTCUSDT"])
+        cache.set(MARKET_KLINE_HOT_KEY, {"ETHUSDT|15m|300": {"seen": time.time(), "warmed": 0}})
+        warm_market_kline_caches()
+        self.assertTrue(any(call.args[0] == "ETHUSDT" for call in mock_warm.call_args_list))
+        mock_warm.reset_mock()
+        publish_fixture_universe("BTCUSDT")
         cache.set(MARKET_KLINE_HOT_KEY, {"ETHUSDT|15m|300": {"seen": time.time(), "warmed": 0}})
         warm_market_kline_caches()
         self.assertTrue(mock_warm.call_count)
