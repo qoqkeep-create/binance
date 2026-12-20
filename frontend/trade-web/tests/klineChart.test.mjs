@@ -410,8 +410,12 @@ if (!source.includes("设为止损价") || source.includes("已复制") || !sour
   throw new Error("Right-click menu: copy closes menu, 设为止损价 fills stop directly; right panel shows no notices");
 }
 const practiceCss = readFileSync(fileURLToPath(new URL("../src/practice.css", import.meta.url)), "utf8");
+const practiceSrc = readFileSync(fileURLToPath(new URL("../src/PracticePage.tsx", import.meta.url)), "utf8");
 if (!practiceCss.includes("var(--position-tool-main-height") || !practiceCss.includes(".practice-playback-bar")) {
   throw new Error("Practice playback bar must anchor to the main K-line pane bottom via --position-tool-main-height, above subcharts");
+}
+if (!practiceCss.includes("min-width: 92px;") || !practiceSrc.includes("跳转到此时间") || !practiceSrc.includes("showPicker")) {
+  throw new Error("Practice playback bar must keep fixed play/pause width, show 跳转到此时间 inline, and trigger native datetime picker directly");
 }
 
 console.log("KlineChart self-rendered contract tests passed");

@@ -1,3 +1,7 @@
+## 2026-12-20 Web 练习模式支持直接呼出时间选择并固定播放按钮宽度
+
+在 [PracticePage.tsx](frontend/trade-web/src/PracticePage.tsx) 与 [practice.css](frontend/trade-web/src/practice.css) 中将播放条内的时间控制改为直显 `datetime-local` 输入并在点击时调用原生 `showPicker()` 直接弹出日期小时分钟选择器，同时将「跳转到此时间」按钮直接放在播放条上；为 `.practice-play-btn` 设置固定最小宽度 `92px` 并居中对齐，避免「自动播放」切换为「暂停」后按钮和整个播放条收缩位移。见[验证记录](development.md#web-练习模式点击日期跳转时间点2026-12-20)。
+
 ## 2026-12-20 Web 练习模式支持点击播放条日期跳转指定时间
 
 在 [PracticePage.tsx](frontend/trade-web/src/PracticePage.tsx) 与 [practiceSimulation.ts](frontend/trade-web/src/lib/practiceSimulation.ts) 中将播放控制条的日期显示区域改为可点击按钮，点击后弹出精确到「年-月-日 小时:分钟」的本地时间选择浮层（`datetime-local`、`step=60`）；目标时间落在当前已加载片段内时直接跳转，早于本地窗口时自动通过 `/api/market/klines` 的 `beforeOpenTime` 分页向前补载（最多 4 页并保证足够前置 K 线），定位到目标或最接近的开盘 K 线并暂停播放。见[验证记录](development.md#web-练习模式点击日期跳转时间点2026-12-20)。

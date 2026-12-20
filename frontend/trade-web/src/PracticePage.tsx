@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   ArrowLeftRight,
-  Calendar,
   ChevronDown,
   ChevronUp,
   Moon,
@@ -105,8 +104,7 @@ export default function PracticePage() {
   const [replayError, setReplayError] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [speedSeconds, setSpeedSeconds] = useState<ReplaySpeedSeconds>(0.5);
-  const [timePickerOpen, setTimePickerOpen] = useState(false);
-  const [timePickerValue, setTimePickerValue] = useState("");
+  const [timeInputDraft, setTimeInputDraft] = useState<string | null>(null);
   const [timePickerBusy, setTimePickerBusy] = useState(false);
   const [timePickerError, setTimePickerError] = useState<string | null>(null);
 
@@ -117,7 +115,6 @@ export default function PracticePage() {
   const cursorRef = useRef(cursorIndex);
   cursorRef.current = cursorIndex;
   const orderCandlesRef = useRef(new Map<string, Candle[]>());
-  const playbackBarRef = useRef<HTMLDivElement | null>(null);
   const jumpAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -146,7 +143,7 @@ export default function PracticePage() {
 
   const loadSegment = useCallback(async (sym: string, interval: ChartInterval, signal?: AbortSignal) => {
     jumpAbortRef.current?.abort();
-    setTimePickerOpen(false);
+    setTimeInputDraft(null);
     setTimePickerBusy(false);
     setTimePickerError(null);
     setPlaying(false);
@@ -195,6 +192,8 @@ export default function PracticePage() {
       setPlaying(false);
       return;
     }
+    setTimeInputDraft(null);
+    setTimePickerError(null);
     cursorRef.current = next;
     setCursorIndex(next);
     const nextCandle = allCandles[next];
@@ -216,41 +215,26 @@ export default function PracticePage() {
     return () => window.clearInterval(timer);
   }, [playing, atSegmentEnd, replayLoading, speedSeconds, stepForward]);
 
-  useEffect(() => {
-    if (!timePickerOpen) return;
-    const onPointerDown = (event: PointerEvent) => {
-      if (timePickerBusy) return;
-      if (playbackBarRef.current && !playbackBarRef.current.contains(event.target as Node)) {
-        setTimePickerOpen(false);
-      }
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !timePickerBusy) setTimePickerOpen(false);
-    };
-    window.addEventListener("pointerdown", onPointerDown);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("pointerdown", onPointerDown);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [timePickerOpen, timePickerBusy]);
+  const displayedTimeValue = timeInputDraft ?? formatReplayDateTimeInput(currentCandle?.time ?? allCandles[0]?.time);
 
-  const handleOpenTimePicker = useCallback(() => {
-    if (replayLoading || !allCandles.length) return;
+  const handleOpenNativePicker = useCallback((input: HTMLInputElement) => {
+    if (replayLoading || !allCandles.length || timePickerBusy) return;
     setPlaying(false);
     setTimePickerError(null);
-    if (!timePickerOpen) {
-      setTimePickerValue(formatReplayDateTimeInput(currentCandle?.time ?? allCandles[0]?.time));
-      setTimePickerOpen(true);
-    } else {
-      setTimePickerOpen(false);
+    if (timeInputDraft === null) {
+      setTimeInputDraft(formatReplayDateTimeInput(currentCandle?.time ?? allCandles[0]?.time));
     }
-  }, [replayLoading, allCandles, timePickerOpen, currentCandle?.time]);
+    try {
+      (input as HTMLInputElement & { showPicker?: () => void }).showPicker?.();
+    } catch {
+      // Fall back to the browser's built-in input focus/picker handling.
+    }
+  }, [replayLoading, allCandles, timePickerBusy, timeInputDraft, currentCandle?.time]);
 
   const handleJumpToTime = useCallback(async (event?: FormEvent) => {
     event?.preventDefault();
     if (!allCandles.length || timePickerBusy) return;
-    const targetSeconds = parseReplayDateTimeInput(timePickerValue);
+    const targetSeconds = parseReplayDateTimeInput(displayedTimeValue);
     if (targetSeconds === null) {
       setTimePickerError("请选择有效的日期、小时和分钟");
       return;
@@ -294,11 +278,12 @@ export default function PracticePage() {
     cursorRef.current = targetIndex;
     setCursorIndex(targetIndex);
     setSegmentNonce((n) => n + 1);
-    setTimePickerOpen(false);
-  }, [allCandles, timePickerBusy, timePickerValue, selectedSymbol, selectedInterval]);
+    setTimeInputDraft(null);
+  }, [allCandles, timePickerBusy, displayedTimeValue, selectedSymbol, selectedInterval]);
 
   function rerollSegment() {
-    setTimePickerOpen(false);
+    setTimeInputDraft(null);
+    setTimePickerError(null);
     if (!allCandles.length) {
       void loadSegment(selectedSymbol, selectedInterval);
       return;
@@ -450,7 +435,6 @@ export default function PracticePage() {
 
   const replayControls = (
     <div
-      ref={playbackBarRef}
       className="practice-playback-bar"
       role="region"
       aria-label="K 线回放控制"
@@ -458,51 +442,16 @@ export default function PracticePage() {
       onMouseDown={(event) => event.stopPropagation()}
       onWheel={(event) => event.stopPropagation()}
     >
-      {timePickerOpen && (
-        <form className="practice-time-popover" onSubmit={handleJumpToTime} aria-label="指定回放时间点">
-          <div className="practice-time-popover-head">
-            <span>跳转到指定时间</span>
-            <small>{selectedInterval} · {formatBarTime(allCandles[0]?.time)} 起</small>
-          </div>
-          <input
-            type="datetime-local"
-            step={60}
-            className="practice-time-input"
-            aria-label="回放目标日期时间"
-            value={timePickerValue}
-            max={formatReplayDateTimeInput(allCandles[allCandles.length - 1]?.time)}
-            onChange={(event) => {
-              setTimePickerValue(event.target.value);
-              if (timePickerError) setTimePickerError(null);
-            }}
-            disabled={timePickerBusy}
-          />
-          {timePickerError && <p className="practice-time-error" role="alert">{timePickerError}</p>}
-          <div className="practice-time-actions">
-            <button
-              type="button"
-              className="practice-step-btn"
-              disabled={timePickerBusy}
-              onClick={() => setTimePickerOpen(false)}
-            >
-              取消
-            </button>
-            <button
-              type="submit"
-              className="practice-play-btn"
-              disabled={timePickerBusy || !timePickerValue}
-            >
-              {timePickerBusy ? "加载中..." : "跳到此时间"}
-            </button>
-          </div>
-        </form>
-      )}
       <div className="practice-playback-controls">
         <button
           type="button"
           className={`practice-play-btn${playing ? " is-playing" : ""}`}
           disabled={replayLoading || !allCandles.length || atSegmentEnd}
-          onClick={() => setPlaying((p) => !p)}
+          onClick={() => {
+            setTimeInputDraft(null);
+            setTimePickerError(null);
+            setPlaying((p) => !p);
+          }}
         >
           {playing ? <><Pause size={13} aria-hidden="true" />暂停</> : <><Play size={13} aria-hidden="true" />自动播放</>}
         </button>
@@ -536,20 +485,32 @@ export default function PracticePage() {
           <Shuffle size={13} aria-hidden="true" />随机一段
         </button>
       </div>
-      <div className="practice-playback-meta">
+      <form className="practice-playback-meta" onSubmit={handleJumpToTime}>
+        <input
+          type="datetime-local"
+          step={60}
+          className="practice-time-input practice-time-inline"
+          aria-label="选择回放日期时间（精确到小时分钟）"
+          title="点击直接选择日期、小时和分钟"
+          value={displayedTimeValue}
+          max={formatReplayDateTimeInput(allCandles[allCandles.length - 1]?.time)}
+          disabled={replayLoading || !allCandles.length || timePickerBusy}
+          onClick={(event) => handleOpenNativePicker(event.currentTarget)}
+          onChange={(event) => {
+            setTimeInputDraft(event.target.value);
+            if (timePickerError) setTimePickerError(null);
+          }}
+        />
         <button
-          type="button"
-          className={`practice-time-trigger${timePickerOpen ? " active" : ""}`}
-          title="点击指定日期时间（精确到小时分钟）"
-          aria-expanded={timePickerOpen}
-          disabled={replayLoading || !allCandles.length}
-          onClick={handleOpenTimePicker}
+          type="submit"
+          className="practice-step-btn practice-jump-btn"
+          disabled={replayLoading || !allCandles.length || timePickerBusy || !displayedTimeValue}
         >
-          <Calendar size={11} aria-hidden="true" />
-          <span>{formatBarTime(currentCandle?.time)}</span>
+          {timePickerBusy ? "加载中..." : "跳转到此时间"}
         </button>
-        <span>{atSegmentEnd ? "已到末尾" : `余 ${remainingBars} 根`}</span>
-      </div>
+        <span className="practice-remaining-bars">{atSegmentEnd ? "已到末尾" : `余 ${remainingBars} 根`}</span>
+        {timePickerError && <span className="practice-time-inline-error" role="alert">{timePickerError}</span>}
+      </form>
     </div>
   );
 
