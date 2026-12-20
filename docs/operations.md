@@ -1,3 +1,7 @@
+## Web 添加自选弹窗已选按钮悬停切换上线（2026-12-20）
+
+北京时间 22:18，8.216.45.0（东京服务器）将 Web 从 `trade-web-20261220-replaybar-c95f664` 切换至 `trade-web-20261220-watchlisthover-d7f371b`（对应提交 `d7f371b`）；后端保留 `integrated-quick-db6f3bd`。Nginx 配置测试及重载通过（仍有原有 `listen ... http2` 指令弃用提示），`https://ba.wow211.com/integrated/market/` 入口、新版构建资源（`index-DT0Ks0IM.js`、`index-CYC90WOX.css` 均返回 HTTP 200）及 `/integrated/v1/health` 检查通过。本地 `npm test`、`npm run build`、`node tests/staticAssets.test.mjs` 通过，未在本机安装 `playwright` 执行浏览器悬停与交互测试。
+
 ## Web 练习模式内联时间选择与固定播放按钮上线（2026-12-20）
 
 北京时间 11:08，8.216.45.0（东京服务器）将 Web 从 `trade-web-20261220-timejump-a2a272a` 切换至 `trade-web-20261220-replaybar-c95f664`（对应提交 `c95f664`）；后端保留 `integrated-quick-db6f3bd`。Nginx 配置测试及重载通过（仍有原有 `listen ... http2` 指令弃用提示），`https://ba.wow211.com/integrated/market/` 入口、新版构建资源（`index-mSS7oXtw.js`、`index-XdeegokF.css` 均返回 HTTP 200）及 `/integrated/v1/health` 检查通过。本地 `npm test`、`npm run build`、`node tests/staticAssets.test.mjs` 通过，未在本机安装 `playwright` 执行真实浏览器视觉与交互测试。
