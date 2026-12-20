@@ -1,3 +1,7 @@
+## Web 练习模式播放条定位上线（2026-12-20）
+
+北京时间 10:39，8.216.45.0（东京服务器）将 Web 从 `trade-web-20261219-replaycorner-e39bd5d` 切换至 `trade-web-20261220-replaymain-92db246`（对应提交 `92db246`）；后端保留 `integrated-quick-db6f3bd`。Nginx 配置测试及重载通过（仍有原有 `listen ... http2` 指令弃用提示），`https://ba.wow211.com/integrated/market/` 入口、新版构建资源（`index-T4gSWciT.js`、`index-D2OhE_0Y.css` 均返回 HTTP 200 与 `gzip` 预压缩）及 `/integrated/v1/health` 检查通过。本地 `npm test`、`npm run build`、`node tests/staticAssets.test.mjs` 通过，未在本机安装 `playwright` 执行真实浏览器视觉/交互回归。
+
 ## 前 100 合约 K 线全量维护上线（2026-12-20）
 
 北京时间 09:18，8.216.45.0（东京服务器）通过 `deploy/integrated/quick_deploy.py` 将后端从 `integrated-quick-39923d4` 切换至 `integrated-quick-db6f3bd`（对应提交 `db6f3bd`）。切换前待处理、运行中、结果未知的交易命令均为 `0`，无数据库迁移，保留原有 `MySQL` 与 `Redis` 容器；六个应用容器全部健康，外网健康接口 `https://ba.wow211.com/integrated/v1/health` 返回正常。
