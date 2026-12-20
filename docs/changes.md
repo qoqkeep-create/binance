@@ -1,6 +1,6 @@
-## 2026-12-20 后端恢复维护市值前 100 合约 K 线（本地）
+## 2026-12-20 后端恢复维护市值前 100 合约 K 线
 
-将 [collection.py](server/market_stream/collection.py#L13-L16) 的 `uses_watchlist_collection()` 调整为返回 `False`，使共享采集器、后台历史补线、预热及 `/api/market/klines` 重新全量维护市值前 100 活跃 USDT 永续合约，解决打开未加自选的新币种（如 `DASHUSDT`）因不触发补线而长期返回空 K 线的问题；同时将 [signal_monitor.py](server/web/signal_monitor.py#L31-L32) 的排名分组自选限定与采集开关解耦，保持既有信号筛选范围不变。见[验证记录](development.md#前-100-合约-k-线全量维护2026-12-20-本地)。
+将 [collection.py](server/market_stream/collection.py#L13-L16) 的 `uses_watchlist_collection()` 调整为返回 `False`，使共享采集器、后台历史补线、预热及 `/api/market/klines` 重新全量维护市值前 100 活跃 USDT 永续合约，解决打开未加自选的新币种（如 `DASHUSDT`）因不触发补线而长期返回空 K 线的问题；同时将 [signal_monitor.py](server/web/signal_monitor.py#L31-L32) 的排名分组自选限定与采集开关解耦，保持既有信号筛选范围不变。见[验证记录](development.md#前-100-合约-k-线全量维护2026-12-20)。
 
 ## 2026-12-19 Web 练习（模拟合约交易）独立页面
 

@@ -1,3 +1,9 @@
+## 前 100 合约 K 线全量维护上线（2026-12-20）
+
+北京时间 09:18，8.216.45.0（东京服务器）通过 `deploy/integrated/quick_deploy.py` 将后端从 `integrated-quick-39923d4` 切换至 `integrated-quick-db6f3bd`（对应提交 `db6f3bd`）。切换前待处理、运行中、结果未知的交易命令均为 `0`，无数据库迁移，保留原有 `MySQL` 与 `Redis` 容器；六个应用容器全部健康，外网健康接口 `https://ba.wow211.com/integrated/v1/health` 返回正常。
+
+上线后实查 `8.216.45.0（东京服务器）`：`uses_watchlist_collection()` 为 `False`；`market` 采集容器已订阅 `100` 个 USDT 合约的 1m 实时行情并刷新全部 `100` 个合约的 24h 日区间；`MarketHistoryTask` 共生成 `100` 个合约、`1,400` 条全周期维护任务（含此前未加自选的 `DASHUSDT` 且已开始落库首根收盘 K 线），单分钟最高 Binance REST 权重 `216`。
+
 ## Web 信号通知移至 K 线主图左下角（2026-12-17）
 
 北京时间 21:27，8.216.45.0（东京服务器）将 Web 从 `trade-web-20261217-entrysync-2e2b9f9` 切换至 `trade-web-20261217-alertleft-b994185`，后端保留 `integrated-quick-e9172ab`。Nginx 检查、重载和域名及 IP 入口的 10 份资源哈希、gzip、缓存、计划页和健康检查通过。

@@ -1,6 +1,6 @@
 # 行情与原生图表
 
-## 前 100 合约 K 线全量维护（2026-12-20，本地）
+## 前 100 合约 K 线全量维护（2026-12-20）
 
 `market_stream.collection.uses_watchlist_collection()` 关闭按自选收窄采集，恢复为对当前市值前 100 活跃 USDT 永续合约（`published_universe`）全量订阅实时 1m 行情、后台补线、`prewarm_majors`、交易缓存预热及 `/api/market/klines` 打开时的 `sync_backfill` 与 `repair.schedule`。行情栏仍显示账号自选；`web.signal_monitor` 的「自选市值前 20 / 自选涨幅榜 / 自选跌幅榜」继续独立按账号自选范围筛选，不随前 100 K 线维护扩面。
 
