@@ -417,5 +417,10 @@ if (!practiceCss.includes("var(--position-tool-main-height") || !practiceCss.inc
 if (!practiceCss.includes("min-width: 92px;") || !practiceSrc.includes("跳转到此时间") || !practiceSrc.includes("showPicker")) {
   throw new Error("Practice playback bar must keep fixed play/pause width, show 跳转到此时间 inline, and trigger native datetime picker directly");
 }
+const watchlistDialogSrc = readFileSync(fileURLToPath(new URL("../src/MarketWatchlistDialog.tsx", import.meta.url)), "utf8");
+const watchlistCss = readFileSync(fileURLToPath(new URL("../src/market-watchlist.css", import.meta.url)), "utf8");
+if (!watchlistDialogSrc.includes("已加自选") || !watchlistDialogSrc.includes("取消自选") || !watchlistCss.includes(".watchlist-add.is-added:hover:not(:disabled) .watchlist-add-hover")) {
+  throw new Error("Added watchlist rows must show 已加自选 at rest and swap to 取消自选 on hover");
+}
 
 console.log("KlineChart self-rendered contract tests passed");

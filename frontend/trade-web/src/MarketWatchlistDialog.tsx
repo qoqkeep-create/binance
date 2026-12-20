@@ -51,7 +51,6 @@ export default function MarketWatchlistDialog({ equity = false, markets, symbols
       {!loading && results.map((row) => {
         const added = saved.has(row.symbol);
         const action = added ? "取消自选" : "加自选";
-        const ActionIcon = added ? Check : Star;
         const label = row.rank ? `市值 #${row.rank}` : row.profile?.category;
         const contract = <><strong>{row.baseAsset}<small>/USDT</small></strong>
           {equity && row.profile && <span className="watchlist-issuer" title={row.profile.name}>{row.profile.name}</span>}
@@ -59,7 +58,29 @@ export default function MarketWatchlistDialog({ equity = false, markets, symbols
         return <div className="watchlist-result" key={row.symbol}>
           {onSelect ? <button type="button" className="watchlist-result-symbol" aria-label={`查看 ${row.symbol} K 线`} onClick={() => onSelect(row.symbol)}>{contract}</button>
             : <div className="watchlist-result-symbol">{contract}</div>}
-          <button type="button" className={`watchlist-add${added ? " is-added" : ""}`} disabled={saving || !!error} aria-label={`${action} ${row.symbol}`} aria-pressed={added} title={action} onClick={() => onToggle(row.symbol)}><ActionIcon size={13} aria-hidden="true" />{added ? "已自选" : action}</button>
+          <button
+            type="button"
+            className={`watchlist-add${added ? " is-added" : ""}`}
+            disabled={saving || !!error}
+            aria-label={`${action} ${row.symbol}`}
+            aria-pressed={added}
+            title={action}
+            onClick={() => onToggle(row.symbol)}
+          >
+            {added ? (
+              <>
+                <Check size={13} className="watchlist-add-idle" aria-hidden="true" />
+                <X size={13} className="watchlist-add-hover" aria-hidden="true" />
+                <span className="watchlist-add-idle">已加自选</span>
+                <span className="watchlist-add-hover">取消自选</span>
+              </>
+            ) : (
+              <>
+                <Star size={13} aria-hidden="true" />
+                <span>{action}</span>
+              </>
+            )}
+          </button>
         </div>;
       })}
     </div>

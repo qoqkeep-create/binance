@@ -16,10 +16,13 @@ button.watchlist-result-symbol:hover strong { color: var(--green); }
 .watchlist-result-symbol strong { overflow-wrap: anywhere; font-size: 13px; font-weight: 600; }
 .watchlist-result-symbol small { margin-left: 3px; font-size: 10px; font-weight: 400; color: var(--muted); }
 .watchlist-result-symbol > span { font-size: 10px; color: var(--muted-dark); }
-.watchlist-add { display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: none; min-width: 82px; min-height: 30px; padding: 0 9px; border: 1px solid var(--green); border-radius: 5px; color: var(--green); background: color-mix(in srgb, var(--green) 10%, transparent); font: 12px var(--font-ui); }
+.watchlist-add { display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: none; min-width: 90px; min-height: 30px; padding: 0 9px; border: 1px solid var(--green); border-radius: 5px; color: var(--green); background: color-mix(in srgb, var(--green) 10%, transparent); font: 12px var(--font-ui); white-space: nowrap; }
 .watchlist-add:hover:not(:disabled) { background: color-mix(in srgb, var(--green) 20%, transparent); }
 .watchlist-add.is-added { color: var(--muted-dark); border-color: var(--line); background: transparent; }
+.watchlist-add.is-added .watchlist-add-hover { display: none; }
 .watchlist-add.is-added:hover:not(:disabled) { color: var(--red); border-color: var(--red); background: color-mix(in srgb, var(--red) 8%, transparent); }
+.watchlist-add.is-added:hover:not(:disabled) .watchlist-add-idle { display: none; }
+.watchlist-add.is-added:hover:not(:disabled) .watchlist-add-hover { display: inline-flex; }
 .watchlist-add:disabled { cursor: default; }
 .watchlist-add:disabled:not(.is-added) { opacity: .5; }
 .watchlist-error { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--red); font: 11px/1.5 var(--font-ui); }

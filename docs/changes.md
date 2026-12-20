@@ -1,3 +1,7 @@
+## 2026-12-20 Web 添加自选弹窗已选按钮悬停切换取消自选
+
+在 [MarketWatchlistDialog.tsx](frontend/trade-web/src/MarketWatchlistDialog.tsx) 与 [market-watchlist.css](frontend/trade-web/src/market-watchlist.css) 中将搜索币种列表内已加入自选合约右侧按钮的常驻文案更新为「已加自选」，鼠标悬停且可用时切换显示「取消自选」（固定按钮最小宽度 `90px` 保持布局稳定，数字合约与美股永续弹窗共用）。见[验证记录](development.md#web-添加自选弹窗已选按钮悬停切换2026-12-20)。
+
 ## 2026-12-20 Web 练习模式支持直接呼出时间选择并固定播放按钮宽度
 
 在 [PracticePage.tsx](frontend/trade-web/src/PracticePage.tsx) 与 [practice.css](frontend/trade-web/src/practice.css) 中将播放条内的时间控制改为直显 `datetime-local` 输入并在点击时调用原生 `showPicker()` 直接弹出日期小时分钟选择器，同时将「跳转到此时间」按钮直接放在播放条上；为 `.practice-play-btn` 设置固定最小宽度 `92px` 并居中对齐，避免「自动播放」切换为「暂停」后按钮和整个播放条收缩位移。见[验证记录](development.md#web-练习模式点击日期跳转时间点2026-12-20)。
