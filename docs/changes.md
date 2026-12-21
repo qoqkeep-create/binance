@@ -1,3 +1,7 @@
+## 2026-12-21 iOS 登录界面接入确认码找回密码功能（本地）
+
+更新 [LoginView.swift](frontend/ios-app/TradeTool/Features/Auth/LoginView.swift)：复用原生 `AuthForm`、`BinanceTheme`、`binanceInput` 与 `BinancePrimaryButtonStyle` 样式，将点击登录页「忘记密码？」弹出的找回密码界面升级为「账户名 + 8 位字母数字确认码 + 新密码 + 确认新密码」，直接对接后端 `POST /v1/auth/password-reset/code`，重置成功后展示完成提示并返回登录。见[验证记录](development.md#ios-登录界面接入确认码找回密码2026-12-21-本地)。
+
 ## 2026-12-21 登录界面新增管理员签发确认码找回密码功能
 
 后端在 [models.py](server/users/models.py) 新增 `PasswordResetCode` 模型与迁移 [0011_passwordresetcode.py](server/users/migrations/0011_passwordresetcode.py)（8 位去易混字母数字确认码、1 小时有效期、单次生效后立即作废，支持限定指定账号或通用一次性签发），新增签发命令 [issue_password_reset_code.py](server/users/management/commands/issue_password_reset_code.py)、管理员签发接口 `POST /v1/auth/password-reset/issue` 及找回密码接口 `POST /v1/auth/password-reset/code` / `POST /api/web/auth/password-reset/code`（事务锁行防重放、防暴力限频、重设成功后使旧 Refresh Token 失效并清除登录失败锁）；Web 端在 [AccountDialog.tsx](frontend/trade-web/src/AccountDialog.tsx)、[account.ts](frontend/trade-web/src/lib/account.ts) 与 [account.css](frontend/trade-web/src/account.css) 的登录窗口新增「找回密码」视图（账户名、8 位确认码、两次相同新密码），重置成功后自动返回登录页提示。见[验证记录](development.md#登录界面找回密码功能2026-12-21)。

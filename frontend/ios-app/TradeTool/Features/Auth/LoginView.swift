@@ -147,7 +147,7 @@ private enum AuthMode {
     switch self {
     case .login: "登录后查看行情与管理交易"
     case .register: "创建账号，开启你的交易工具箱"
-    case .requestReset: "输入注册邮箱，接收密码重置邮件"
+    case .requestReset: "输入账户名、8 位确认码与两次相同的新密码"
     case .confirmReset: "设置新密码，恢复账号访问"
     }
   }
@@ -155,7 +155,7 @@ private enum AuthMode {
     switch self {
     case .login: "登录"
     case .register: "注册"
-    case .requestReset: "发送重置邮件"
+    case .requestReset: "确认重设密码"
     case .confirmReset: "确认重置密码"
     }
   }
@@ -195,7 +195,7 @@ private struct AuthLegalDocument: Identifiable {
 }
 
 private struct AuthForm: View {
-  private enum Field { case email, password, confirmation }
+  private enum Field { case email, resetCode, password, confirmation }
   private enum Registration { case loading, open, closed, unavailable }
 
   @EnvironmentObject private var authStore: AuthStore
@@ -207,6 +207,7 @@ private struct AuthForm: View {
   var resetToken = ""
   var open: ((AuthDestination) -> Void)?
   @State private var email = ""
+  @State private var resetCode = ""
   @State private var password = ""
   @State private var confirmation = ""
   @State private var showsPassword = false
@@ -237,13 +238,14 @@ private struct AuthForm: View {
         else {
           if mode == .register { registrationStatus }
           if mode != .confirmReset { emailField }
-          if mode != .requestReset {
-            passwordField(title: mode == .confirmReset ? "新密码" : "密码", text: $password,
-              field: .password, prompt: mode == .login ? "请输入密码" : "至少 8 位密码")
-              .padding(.top, mode == .confirmReset ? 0 : 18)
+          if mode == .requestReset {
+            resetCodeField.padding(.top, 18)
           }
-          if mode == .register || mode == .confirmReset {
-            passwordField(title: "确认密码", text: $confirmation, field: .confirmation, prompt: "请再次输入密码")
+          passwordField(title: (mode == .confirmReset || mode == .requestReset) ? "新密码" : "密码", text: $password,
+            field: .password, prompt: mode == .login ? "请输入密码" : "至少 8 位密码")
+            .padding(.top, mode == .confirmReset ? 0 : 18)
+          if mode == .register || mode == .confirmReset || mode == .requestReset {
+            passwordField(title: mode == .requestReset ? "确认新密码" : "确认密码", text: $confirmation, field: .confirmation, prompt: mode == .requestReset ? "请再次输入相同的新密码" : "请再次输入密码")
               .padding(.top, 18)
           }
           if mode == .login {
@@ -303,18 +305,47 @@ private struct AuthForm: View {
 
   private var emailField: some View {
     VStack(alignment: .leading, spacing: 9) {
-      Text("邮箱").font(.subheadline.weight(.medium)).foregroundStyle(BinanceTheme.primaryText)
+      Text(mode == .requestReset ? "账户名" : "邮箱").font(.subheadline.weight(.medium)).foregroundStyle(BinanceTheme.primaryText)
       AuthTextInput(text: $email, reveals: .constant(true), isPassword: false, keyboard: .emailAddress,
-        placeholder: "请输入邮箱", contentType: mode == .register ? .emailAddress : .username,
-        returnKey: mode == .requestReset ? .go : .next, isFocused: focusedField == .email,
+        placeholder: mode == .requestReset ? "请输入账户邮箱" : "请输入邮箱", contentType: mode == .register ? .emailAddress : .username,
+        returnKey: .next, isFocused: focusedField == .email,
         identifier: "\(mode.identifier).account", visibilityIdentifier: "",
         onFocus: { focused in
           if focused { focusedField = .email }
           else if focusedField == .email { focusedField = nil }
         }, onSubmit: {
-          if mode == .requestReset { submit() } else { focusedField = .password }
+          focusedField = mode == .requestReset ? .resetCode : .password
         })
         .frame(height: 24).binanceInput(isFocused: focusedField == .email)
+    }
+  }
+
+  private var resetCodeField: some View {
+    VStack(alignment: .leading, spacing: 9) {
+      HStack(spacing: 6) {
+        Text("确认码").font(.subheadline.weight(.medium)).foregroundStyle(BinanceTheme.primaryText)
+        Text("8 位字母数字 · 1 小时有效").font(.caption).foregroundStyle(BinanceTheme.secondaryText)
+      }
+      AuthTextInput(
+        text: Binding(
+          get: { resetCode },
+          set: { value in
+            let filtered = value.uppercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }
+            resetCode = String(filtered.prefix(16))
+          }
+        ),
+        reveals: .constant(true), isPassword: false, keyboard: .asciiCapable,
+        placeholder: "请输入管理员签发的 8 位确认码", contentType: .oneTimeCode,
+        returnKey: .next, isFocused: focusedField == .resetCode,
+        identifier: "\(mode.identifier).code", visibilityIdentifier: "",
+        onFocus: { focused in
+          if focused { focusedField = .resetCode }
+          else if focusedField == .resetCode { focusedField = nil }
+        }, onSubmit: {
+          focusedField = .password
+        }
+      )
+      .frame(height: 24).binanceInput(isFocused: focusedField == .resetCode)
     }
   }
 
@@ -405,7 +436,9 @@ private struct AuthForm: View {
   private var securityNotice: some View {
     HStack(alignment: .top, spacing: 10) {
       Image(systemName: "lock.shield.fill").foregroundStyle(BinanceTheme.accentText)
-      Text("妥善保管账号信息，保护你的交易安全")
+      Text(mode == .requestReset
+        ? "确认码由管理员线下签发，1 小时内有效且仅可生效一次，重设后旧会话将自动失效"
+        : "妥善保管账号信息，保护你的交易安全")
         .font(.caption).foregroundStyle(BinanceTheme.secondaryText).fixedSize(horizontal: false, vertical: true)
     }
   }
@@ -413,9 +446,7 @@ private struct AuthForm: View {
   private var completion: some View {
     VStack(alignment: .leading, spacing: 24) {
       Image(systemName: "checkmark.circle.fill").font(.system(size: 36)).foregroundStyle(BinanceTheme.positive)
-      Text(mode == .requestReset
-        ? "如果该邮箱已注册，重置邮件会在几分钟内发送。请在 30 分钟内打开邮件中的链接。"
-        : "密码已重置，请使用新密码登录")
+      Text("密码已重置，请使用新密码登录")
         .font(.subheadline).foregroundStyle(BinanceTheme.primaryText)
         .fixedSize(horizontal: false, vertical: true)
       Button("返回登录") { dismiss() }.buttonStyle(BinancePrimaryButtonStyle())
@@ -453,7 +484,12 @@ private struct AuthForm: View {
       notice = "请输入有效的邮箱地址"
       return
     }
-    if (mode == .register || mode == .confirmReset) && (password.count < 8 || password != confirmation) {
+    let normalizedCode = resetCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+    if mode == .requestReset && (normalizedCode.count < 6 || normalizedCode.count > 16) {
+      notice = "请输入有效的 8 位确认码"
+      return
+    }
+    if (mode == .register || mode == .confirmReset || mode == .requestReset) && (password.count < 8 || password != confirmation) {
       notice = password.count < 8 ? "密码至少8位" : "两次密码不一致"
       return
     }
@@ -468,7 +504,12 @@ private struct AuthForm: View {
         defer { isResetting = false }
         do {
           if mode == .requestReset {
-            _ = try await store.send("/v1/auth/password-reset/request", ["email": .string(normalizedEmail)])
+            _ = try await store.send("/v1/auth/password-reset/code", [
+              "account": .string(normalizedEmail),
+              "code": .string(normalizedCode),
+              "new_password": .string(password),
+              "confirm_password": .string(confirmation),
+            ])
           } else {
             _ = try await store.send("/v1/auth/password-reset/confirm", [
               "uid": .string(resetUID), "token": .string(resetToken),
@@ -476,6 +517,7 @@ private struct AuthForm: View {
             ])
           }
           guard !Task.isCancelled else { return }
+          resetCode = ""
           password = ""
           confirmation = ""
           completed = true
