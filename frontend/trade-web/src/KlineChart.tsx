@@ -1615,12 +1615,13 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
       const prev = chart.timeScale().getVisibleLogicalRange();
       const merged = [...fresh, ...candlesRef.current];
       candlesRef.current = merged;
-      if (!historicalWindowRef.current) putCachedKlines(cacheSymbol, intervalRef.current, merged);
+      const targetCacheSymbol = chartKey === "chart" ? symbol : `${chartKey}:${symbol}`;
+      if (!historicalWindowRef.current) putCachedKlines(targetCacheSymbol, intervalRef.current, merged);
       renderData(merged, false, false, true);
       if (prev) chart.timeScale().setVisibleLogicalRange({ from: prev.from + fresh.length, to: prev.to + fresh.length });
     } catch { /* 保留现有历史，下次滚动再试 */ }
     finally { if (pagingGenerationRef.current === gen) pagingGenerationRef.current = null; }
-  }, [isReplay, renderData]);
+  }, [chartKey, isReplay, renderData]);
   loadOlderRef.current = loadOlder;
 
   function resetView() {

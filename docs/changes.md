@@ -1,3 +1,7 @@
+## 2026-12-21 修复 Web K 线左滚补载串币污染缓存问题
+
+修复 [KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx) 中 `loadOlder` 的 `useCallback` 闭包捕获过期 `cacheSymbol` 的问题（切币后左滚加载历史时将当前币种 K 线误写入旧币种缓存，再被增量刷新拼接导致价格垂直跳变）：改为在 `loadOlder` 内基于实时 `symbolRef.current` 与 `chartKey` 计算目标缓存键。同时在 [klineStore.ts](frontend/trade-web/src/lib/klineStore.ts) 中将 IndexedDB `orbital-kline-cache-v1` 升级至 schema v2（升级时自动清空旧版可能受污染条目），并在 `mergeIncrementalCandles` 与 `putMemoryKlines` 增加相邻价格比例连续性校验（>5 倍断层拒绝合并并回退全量重拉）。见[验证记录](development.md#修复-web-k-线左滚补载串币污染缓存2026-12-21)。
+
 ## 2026-12-21 Web 练习模式切换为独立橙红色主题
 
 在 [PracticePage.tsx](frontend/trade-web/src/PracticePage.tsx) 根节点添加 `practice-shell` 作用域并在 [practice.css](frontend/trade-web/src/practice.css) 中为深浅双主题配置独立橙红色主题变量（覆盖品牌强调色、主操作按钮、播放条/倍速/持仓抽屉开关、市场选中态、徽章与暖调底色/边框），以直观区分模拟练习与正式交易版；同时保留 K 线主图、副图渲染以及行情涨跌、正盈利与多头方向的金融绿语义色不变。改动集中在练习模式单作用域，便于按需回退。见[验证记录](development.md#web-练习模式橙红色主题2026-12-21)。

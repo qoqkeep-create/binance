@@ -150,6 +150,19 @@ await (async () => {
   equal(solLimits.length, 2, "gapped delta must fall back to full fetch");
   equal(solLimits[1], 600);
   equal(solRows.length, 600);
+
+  // Cross-symbol price discontinuity in cached history must reject delta merge and force full reload
+  clearMemoryKlineCache();
+  const polluted = series(currentOpen - 602 * width, 600, width, 58); // e.g. SOL prices accidentally stored under ETH
+  const ethDelta = series(currentOpen - 4 * width, 5, width, 1500);
+  const badMerge = mergeIncrementalCandles(polluted, ethDelta, "15m");
+  equal(badMerge.ok, false, "cross-symbol price jump must reject incremental merge");
+  putMemoryKlines("ETHUSDT", "15m", polluted);
+  const cleanEth = series(currentOpen - 599 * width, 600, width, 1500);
+  putMemoryKlines("ETHUSDT", "15m", cleanEth);
+  const storedEth = await getIncrementalKlines("ETHUSDT", "15m", 600, undefined, undefined, async (_s, _i, limit = 600) =>
+    series(currentOpen - (limit - 1) * width, limit, width, 1500));
+  assert(storedEth.every((bar) => bar.close >= 1400), "putMemoryKlines must discard price-inconsistent stale cache");
 })();
 
 // 5. isCacheFreshForInstantPaint blocks stale caches so old bars keep loading spinner

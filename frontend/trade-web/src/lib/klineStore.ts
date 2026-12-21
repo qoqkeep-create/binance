@@ -2,7 +2,9 @@ import { intervalSeconds } from "./analysisIndicators.js";
 import { getKlines, type Candle } from "./binance.js";
 
 const DB_NAME = "orbital-kline-cache-v1";
+const DB_VERSION = 2;
 const STORE_NAME = "series";
+const MAX_ADJACENT_PRICE_RATIO = 5;
 const MAX_MEMORY_ENTRIES = 48;
 const MAX_PERSISTED_ENTRIES = 120;
 const MAX_STORED_CANDLES = 2200;
@@ -125,6 +127,17 @@ export function planIncrementalFetch(
   return { mode: "delta", fetchLimit: Math.min(1500, Math.max(4, missingBars)) };
 }
 
+function isPriceScaleConsistent(candles: readonly Candle[]): boolean {
+  for (let i = 1; i < candles.length; i += 1) {
+    const prev = candles[i - 1].close;
+    const curr = candles[i].close;
+    if (!(prev > 0) || !(curr > 0)) continue;
+    const ratio = prev > curr ? prev / curr : curr / prev;
+    if (ratio > MAX_ADJACENT_PRICE_RATIO) return false;
+  }
+  return true;
+}
+
 export function mergeIncrementalCandles(
   cached: readonly Candle[],
   incoming: readonly Candle[],
@@ -147,12 +160,11 @@ export function mergeIncrementalCandles(
   for (const bar of incoming) byTime.set(bar.time, bar);
   const merged = [...byTime.values()].sort((a, b) => a.time - b.time);
 
-  // Verify continuity across the merged junction window.
-  if (width) {
-    const checkStart = Math.max(0, merged.length - Math.max(incoming.length + 10, 60));
-    if (!isContiguous(merged.slice(checkStart), width)) {
-      return { ok: false, candles: [] };
-    }
+  // Verify time and price continuity across the merged junction window.
+  const checkStart = Math.max(0, merged.length - Math.max(incoming.length + 10, 60));
+  const junction = merged.slice(checkStart);
+  if ((width && !isContiguous(junction, width)) || !isPriceScaleConsistent(junction)) {
+    return { ok: false, candles: [] };
   }
   return { ok: true, candles: merged.length > maxStored ? merged.slice(-maxStored) : merged };
 }
@@ -176,12 +188,15 @@ function openDatabase(): Promise<IDBDatabase | null> {
   if (dbPromise) return dbPromise;
   dbPromise = new Promise<IDBDatabase | null>((resolve) => {
     try {
-      const req = indexedDB.open(DB_NAME, 1);
-      req.onupgradeneeded = () => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = (event) => {
         const db = req.result;
         if (!db.objectStoreNames.contains(STORE_NAME)) {
           const store = db.createObjectStore(STORE_NAME, { keyPath: "key" });
           store.createIndex("updatedAt", "updatedAt");
+        } else if (event.oldVersion < 2 && req.transaction) {
+          // Purge v1 entries that may have been cross-polluted by stale loadOlder cacheSymbol closures.
+          req.transaction.objectStore(STORE_NAME).clear();
         }
       };
       req.onsuccess = () => resolve(req.result);
@@ -277,7 +292,10 @@ export function putMemoryKlines(symbol: string, interval: string, candles: Candl
   if (!candles.length) return;
   const key = seriesCacheKey(symbol, interval);
   const existing = memoryCache.get(key);
-  const combined = existing?.length ? mergeOlderCandles(candles, existing) : candles.slice(-MAX_STORED_CANDLES);
+  let combined = existing?.length ? mergeOlderCandles(candles, existing) : candles.slice(-MAX_STORED_CANDLES);
+  if (existing?.length && !isPriceScaleConsistent(combined)) {
+    combined = candles.slice(-MAX_STORED_CANDLES);
+  }
   touchMemory(key, combined);
   writePersisted(key, combined, interval);
 }
