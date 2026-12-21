@@ -52,7 +52,7 @@ class TopHundredUniverseTests(TestCase):
             invalidate.assert_called_once_with("BTCUSDT", "15m")
             enqueue.assert_called_once_with([("BTCUSDT", "15m")])
         self.assertEqual(MarketCandle.objects.count(), 1)
-        self.assertEqual([service.RETENTION_DAYS[p] for p in ("15m", "1h", "4h", "1d")], [365, 365, 365, 730])
+        self.assertEqual([service.RETENTION_DAYS[p] for p in ("15m", "1h", "4h", "1d")], [730, 730, 730, 730])
 
     def test_reference_assets_do_not_take_up_any_of_the_hundred_slots(self):
         excluded = ["USDTUSDT", "USDCUSDT", "FDUSDUSDT", "USD1USDT", "EURUSDT", "EURCUSDT"]

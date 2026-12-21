@@ -34,6 +34,9 @@ class DeepHistoryBudgetTests(TestCase):
             MarketHistoryTask.objects.update(exhausted=True)
         with patch.dict(service.RETENTION_DAYS, dict.fromkeys(periods, 365)):
             repair.seed(["BTCUSDT"], intervals=periods)
+            MarketHistoryTask.objects.update(exhausted=True)
+        with patch.dict(service.RETENTION_DAYS, dict.fromkeys(periods, 730)):
+            repair.seed(["BTCUSDT"], intervals=periods)
             repair.seed(["BTCUSDT"], intervals=periods)
             self.assertEqual(MarketHistoryTask.objects.count(), 3)
             self.assertFalse(MarketHistoryTask.objects.filter(exhausted=True).exists())

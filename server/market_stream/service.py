@@ -17,11 +17,11 @@ log = logging.getLogger(__name__)
 FIELD_MAP = dict(zip(PRICE_FIELDS, ("open_price", "high_price", "low_price", "close_price", "volume", "quote_volume")))
 RETENTION_DAYS = {"1m": 7, "3m": 7, "5m": 14, "15m": 30, "30m": 60, "1h": 90, "2h": 120,
                   "4h": 180, "8h": 365, "12h": 730, "16h": 730, "1d": 730, "3d": 2190, "1w": 3650}
-# Shared storage must satisfy both chart and signal retention (including two years of daily bars).
-if settings.SHARED_SIGNAL_ENGINE or settings.SIGNAL_MODULE_ONLY:
-    RETENTION_DAYS.update({"15m": 365, "1h": 365, "4h": 365})
-    if not settings.SHARED_SIGNAL_ENGINE:
-        RETENTION_DAYS["1d"] = 365
+# Shared storage retains two years of 15m/1h/4h/1d bars for chart, practice and signal workflows.
+if settings.SHARED_SIGNAL_ENGINE:
+    RETENTION_DAYS.update({"15m": 730, "1h": 730, "4h": 730})
+elif settings.SIGNAL_MODULE_ONLY:
+    RETENTION_DAYS.update({"15m": 365, "1h": 365, "4h": 365, "1d": 365})
 HOURLY_AGGREGATED_INTERVALS = {"2h", "8h", "12h", "16h", "3d", "1w"}
 # Every HTTP page is capped at 1500. Older history has a separate boundary key;
 # materializing 3000 here only doubled cold reads and cache serialization work.

@@ -229,6 +229,38 @@ struct ChartPositionLine: Identifiable, Equatable {
         }
     }
 
+    static func activeStopPrice(in row: JSONValue) -> Decimal? {
+        func valid(_ key: String) -> Decimal? {
+            guard let value = row[key]?.decimal, !value.isNaN, value > 0 else { return nil }
+            return value
+        }
+        return row["market_stop_set"]?.flag == true
+            ? valid("market_stop_price") ?? valid("stop_loss_price")
+            : valid("stop_loss_price")
+    }
+
+    static func projectedStopLossPnL(in row: JSONValue, currentPrice: Decimal? = nil) -> Decimal? {
+        func valid(_ key: String) -> Decimal? {
+            guard let value = row[key]?.decimal, !value.isNaN, value > 0 else { return nil }
+            return value
+        }
+        if let stopPrice = activeStopPrice(in: row), let openPrice = valid("open_price") {
+            let referencePrice = currentPrice.flatMap { !$0.isNaN && $0 > 0 ? $0 : nil }
+                ?? valid("current_price")
+                ?? openPrice
+            let quantity = valid("exchange_size")
+                ?? valid("size")
+                ?? valid("position_amount").map { $0 / referencePrice }
+            if let quantity, !quantity.isNaN, quantity > 0 {
+                let delta = row.value("side") == "0" ? stopPrice - openPrice : openPrice - stopPrice
+                let pnl = delta * quantity
+                if !pnl.isNaN { return pnl }
+            }
+        }
+        guard let fallback = row["stop_loss_amount"]?.decimal, !fallback.isNaN else { return nil }
+        return -abs(fallback)
+    }
+
     static func lines(in rows: [JSONValue], symbol: String, currentPrice: Decimal? = nil) -> [Self] {
         let matching = positions(in: rows, symbol: symbol)
         return matching.enumerated().flatMap { index, row -> [Self] in
@@ -237,6 +269,7 @@ struct ChartPositionLine: Identifiable, Equatable {
             let profit = currentPrice.flatMap {
                 PositionLiveValuation(row: row, quote: PositionMarketQuote(price: $0, eventTime: 0))?.profit
             }
+            let stopLossPnL = projectedStopLossPnL(in: row, currentPrice: currentPrice)
             func valid(_ key: String) -> Decimal? {
                 guard let value = row[key]?.decimal, !value.isNaN, value > 0 else { return nil }
                 return value
@@ -244,8 +277,8 @@ struct ChartPositionLine: Identifiable, Equatable {
             func detail(_ kind: Kind) -> String {
                 if kind == .entry { return "" }
                 if kind == .stopLoss {
-                    return row["stop_loss_amount"]?.decimal.map {
-                        DisplayNumber.amount(-abs($0), maximumFractionDigits: 1) + " U"
+                    return stopLossPnL.map {
+                        DisplayNumber.amount($0, maximumFractionDigits: 1, signed: true) + " U"
                     } ?? "-"
                 }
                 let projected = PositionEntryFeePresentation.finiteDecimal(row["manual_take_profit_pnl"])
@@ -264,13 +297,19 @@ struct ChartPositionLine: Identifiable, Equatable {
             }
             var result: [Self] = []
             func append(_ kind: Kind, _ price: Decimal?, _ title: String) {
-                if let price { result.append(Self(id: prefix + "." + kind.rawValue,
-                    kind: kind, price: price, title: kind == .entry ? title : side + title, detail: detail(kind),
-                    profit: kind == .entry ? profit : nil)) }
+                if let price {
+                    let lineProfit: Decimal? = switch kind {
+                    case .entry: profit
+                    case .stopLoss: stopLossPnL
+                    default: nil
+                    }
+                    result.append(Self(id: prefix + "." + kind.rawValue,
+                        kind: kind, price: price, title: kind == .entry ? title : side + title, detail: detail(kind),
+                        profit: lineProfit))
+                }
             }
             append(.entry, valid("open_price"), "开仓")
-            append(.stopLoss, row["market_stop_set"]?.flag == true
-                ? valid("market_stop_price") ?? valid("stop_loss_price") : valid("stop_loss_price"), "止损")
+            append(.stopLoss, activeStopPrice(in: row), "止损")
             if row["manual_take_profit_set"]?.flag == true {
                 append(.takeProfit, valid("manual_take_profit_price"), "止盈")
             }
@@ -305,7 +344,10 @@ struct ChartPositionLine: Identifiable, Equatable {
             if let profit, profit > 0 { .rgb(0x0ECB81) }
             else if let profit, profit < 0 { .rgb(0xF6465D) }
             else { neutral }
-        case .stopLoss, .pendingStopLoss: .rgb(0xF6465D)
+        case .stopLoss:
+            if let profit, profit > 0 { .rgb(0x0ECB81) }
+            else { .rgb(0xF6465D) }
+        case .pendingStopLoss: .rgb(0xF6465D)
         case .takeProfit: .rgb(0x0ECB81)
         case .pendingEntry: .rgb(0x3179F5)
         }
@@ -361,15 +403,160 @@ struct ChartPositionLinesOverlay: View {
     let projection: ChartPriceProjection
     var profitLoss: ChartPositionProfitLoss? = nil
 
-    static func labelFrames(lines: [ChartPositionLine], projection: ChartPriceProjection,
-                            profitLoss: ChartPositionProfitLoss? = nil) -> [CGRect] {
-        var frames = lines.compactMap { line -> CGRect? in
+    private struct ResolvedLine {
+        let line: ChartPositionLine
+        let lineY: Double
+        let frame: CGRect
+    }
+
+    private static let cardHeight = 20.0
+    private static let horizontalGap = 4.0
+    private static let verticalGap = 2.0
+
+    private static func priority(for kind: ChartPositionLine.Kind) -> Int {
+        switch kind {
+        case .entry: 0
+        case .stopLoss: 1
+        case .takeProfit: 2
+        case .pendingEntry: 3
+        case .pendingStopLoss: 4
+        }
+    }
+
+    private static func conflicts(_ candidate: CGRect, with placed: [CGRect]) -> [CGRect] {
+        placed.filter { existing in
+            candidate.maxX + horizontalGap > existing.minX
+                && candidate.minX < existing.maxX + horizontalGap
+                && candidate.maxY + verticalGap > existing.minY
+                && candidate.minY < existing.maxY + verticalGap
+        }
+    }
+
+    private static func placeLeftCard(
+        preferredY: Double,
+        width: Double,
+        height: Double,
+        projection: ChartPriceProjection,
+        placed: [CGRect]
+    ) -> CGRect {
+        let leftBound = projection.plotLeft + 6
+        let rightBound = projection.plotRight - 6
+        let clampedWidth = min(width, max(1, rightBound - leftBound))
+        let minCenterY = projection.plotTop + height / 2
+        let maxCenterY = max(minCenterY, projection.plotBottom - height / 2)
+        let anchorY = min(maxCenterY, max(minCenterY, preferredY))
+
+        func horizontalFit(at centerY: Double) -> CGRect? {
+            var x = leftBound
+            for _ in 0...placed.count {
+                let candidate = CGRect(x: x, y: centerY - height / 2, width: clampedWidth, height: height)
+                let hits = conflicts(candidate, with: placed)
+                if hits.isEmpty {
+                    return candidate.maxX <= rightBound + 0.001 ? candidate : nil
+                }
+                guard let nextX = hits.map({ Double($0.maxX) + horizontalGap }).max() else { break }
+                if nextX <= x || nextX + clampedWidth > rightBound + 0.001 { return nil }
+                x = nextX
+            }
+            return nil
+        }
+
+        // Rule 1: keep card on its true price line by staggering horizontally first.
+        if let onLine = horizontalFit(at: anchorY) {
+            return onLine
+        }
+
+        // Rule 2: when horizontal space on mobile is exhausted, nudge vertically nearest to the price line.
+        let step = height + verticalGap
+        let maxSteps = max(1, Int(ceil((maxCenterY - minCenterY) / step)) + 1)
+        var candidateYs: [Double] = []
+        for offset in 1...maxSteps {
+            let down = anchorY + Double(offset) * step
+            if down <= maxCenterY + 0.001 { candidateYs.append(min(maxCenterY, down)) }
+            let up = anchorY - Double(offset) * step
+            if up >= minCenterY - 0.001 { candidateYs.append(max(minCenterY, up)) }
+        }
+        for candidateY in candidateYs {
+            if let fit = horizontalFit(at: candidateY) {
+                return fit
+            }
+        }
+
+        // Extreme saturation fallback: stay strictly inside plot bounds at anchorY.
+        let fallbackX = max(leftBound, min(rightBound - clampedWidth, leftBound))
+        return CGRect(x: fallbackX, y: anchorY - height / 2, width: clampedWidth, height: height)
+    }
+
+    private static func placeTrailingCard(
+        preferredY: Double,
+        width: Double,
+        height: Double,
+        projection: ChartPriceProjection,
+        placed: [CGRect]
+    ) -> CGRect {
+        let rightBound = projection.plotRight - 6
+        let leftBound = projection.plotLeft + 6
+        let clampedWidth = min(width, max(1, rightBound - leftBound))
+        let x = max(leftBound, rightBound - clampedWidth)
+        let minCenterY = projection.plotTop + height / 2
+        let maxCenterY = max(minCenterY, projection.plotBottom - height / 2)
+        let anchorY = min(maxCenterY, max(minCenterY, preferredY))
+
+        let initial = CGRect(x: x, y: anchorY - height / 2, width: clampedWidth, height: height)
+        if conflicts(initial, with: placed).isEmpty { return initial }
+
+        let step = height + verticalGap
+        let maxSteps = max(1, Int(ceil((maxCenterY - minCenterY) / step)) + 1)
+        for offset in 1...maxSteps {
+            for sign in [1.0, -1.0] {
+                let y = anchorY + sign * Double(offset) * step
+                if y < minCenterY - 0.001 || y > maxCenterY + 0.001 { continue }
+                let clampedY = min(maxCenterY, max(minCenterY, y))
+                let candidate = CGRect(x: x, y: clampedY - height / 2, width: clampedWidth, height: height)
+                if conflicts(candidate, with: placed).isEmpty { return candidate }
+            }
+        }
+        return initial
+    }
+
+    private static func resolvedLines(lines: [ChartPositionLine], projection: ChartPriceProjection) -> [ResolvedLine] {
+        struct VisibleEntry {
+            let index: Int
+            let line: ChartPositionLine
+            let y: Double
+            let layout: ChartPriceLineLabelLayout
+        }
+        let visible: [VisibleEntry] = lines.enumerated().compactMap { index, line in
             guard let y = projection.screenY(for: NSDecimalNumber(decimal: line.price).doubleValue),
                   y >= projection.plotTop, y <= projection.plotBottom else { return nil }
-            let label = labelLayout(for: line, projection: projection)
-            let height = 20.0
-            return CGRect(x: label.centerX - label.width / 2, y: y - height / 2, width: label.width, height: height)
+            return VisibleEntry(index: index, line: line, y: y, layout: labelLayout(for: line, projection: projection))
         }
+        let ordered = visible.sorted { lhs, rhs in
+            let lp = priority(for: lhs.line.kind), rp = priority(for: rhs.line.kind)
+            return lp != rp ? lp < rp : lhs.index < rhs.index
+        }
+        var placedFrames: [CGRect] = []
+        var frameByIndex: [Int: CGRect] = [:]
+        for entry in ordered {
+            let frame: CGRect
+            if entry.line.kind.isPendingLimit {
+                frame = placeTrailingCard(preferredY: entry.y, width: entry.layout.width, height: cardHeight,
+                                          projection: projection, placed: placedFrames)
+            } else {
+                frame = placeLeftCard(preferredY: entry.y, width: entry.layout.width, height: cardHeight,
+                                      projection: projection, placed: placedFrames)
+            }
+            placedFrames.append(frame)
+            frameByIndex[entry.index] = frame
+        }
+        return visible.compactMap { entry in
+            frameByIndex[entry.index].map { ResolvedLine(line: entry.line, lineY: entry.y, frame: $0) }
+        }
+    }
+
+    static func labelFrames(lines: [ChartPositionLine], projection: ChartPriceProjection,
+                            profitLoss: ChartPositionProfitLoss? = nil) -> [CGRect] {
+        var frames = resolvedLines(lines: lines, projection: projection).map(\.frame)
         if let profitLoss, let frame = profitLabelFrame(profitLoss, projection: projection, avoiding: frames) {
             frames.append(frame)
         }
@@ -381,12 +568,45 @@ struct ChartPositionLinesOverlay: View {
         guard let projectedY = projection.screenY(for: NSDecimalNumber(decimal: value.price).doubleValue) else { return nil }
         // Match Metal's 16 pt current-price marker, including its offscreen clamp.
         let height = min(16, projection.plotBottom - projection.plotTop)
-        let centerY = min(projection.plotBottom - height / 2, max(projection.plotTop + height / 2, projectedY))
+        let minCenterY = projection.plotTop + height / 2
+        let maxCenterY = max(minCenterY, projection.plotBottom - height / 2)
+        let centerY = min(maxCenterY, max(minCenterY, projectedY))
         let inset = min(6, (projection.plotRight - projection.plotLeft) / 4)
         let left = projection.plotLeft + inset, right = projection.plotRight - inset
-        let width = min(80, right - left)
+        let width = min(80, max(1, right - left))
+        let minReadableWidth = min(56, width)
+
+        func horizontalSlot(at y: Double) -> CGRect? {
+            var x = left
+            for _ in 0...frames.count {
+                let candidate = CGRect(x: x, y: y - height / 2, width: min(width, right - x), height: height)
+                if candidate.width < minReadableWidth - 0.001 { return nil }
+                let hits = conflicts(candidate, with: frames)
+                if hits.isEmpty { return candidate }
+                guard let nextX = hits.map({ Double($0.maxX) + horizontalGap }).max() else { break }
+                if nextX <= x || right - nextX < minReadableWidth - 0.001 { return nil }
+                x = nextX
+            }
+            return nil
+        }
+
+        if let sameLine = horizontalSlot(at: centerY) {
+            return sameLine
+        }
+
+        let step = height + verticalGap
+        let maxSteps = max(1, Int(ceil((maxCenterY - minCenterY) / step)) + 1)
+        for offset in 1...maxSteps {
+            for sign in [1.0, -1.0] {
+                let y = centerY + sign * Double(offset) * step
+                if y < minCenterY - 0.001 || y > maxCenterY + 0.001 { continue }
+                if let fit = horizontalSlot(at: min(maxCenterY, max(minCenterY, y))) {
+                    return fit
+                }
+            }
+        }
+
         let occupied = frames.filter { $0.maxY > centerY - height / 2 - 2 && $0.minY < centerY + height / 2 + 2 }
-        // At entry or a protection price, keep both captions readable on the same line.
         let nextX = occupied.map { Double($0.maxX) }.max().map { $0 + 4 } ?? left
         let x = min(max(left, nextX), right - min(40, width))
         return CGRect(x: x, y: centerY - height / 2, width: min(width, right - x), height: height)
@@ -400,30 +620,27 @@ struct ChartPositionLinesOverlay: View {
     }
 
     var body: some View {
-        GeometryReader { _ in
+        let resolved = Self.resolvedLines(lines: lines, projection: projection)
+        let placedFrames = resolved.map(\.frame)
+        return GeometryReader { _ in
             ZStack(alignment: .topLeading) {
-                ForEach(lines) { line in
-                    let label = Self.labelLayout(for: line, projection: projection)
-                    let price = NSDecimalNumber(decimal: line.price).doubleValue
-                    if let y = projection.screenY(for: price),
-                       y >= projection.plotTop, y <= projection.plotBottom {
-                        Path { path in
-                            path.move(to: CGPoint(x: projection.plotLeft, y: y))
-                            path.addLine(to: CGPoint(x: projection.plotRight, y: y))
-                        }.stroke(color(line), style: StrokeStyle(lineWidth: line.kind.isPendingLimit ? 1 : 0.5,
-                            lineCap: line.kind.isPendingLimit ? .round : .butt,
-                            dash: line.kind.isPendingLimit ? [0.5, 3] : [4, 4]))
-                        ChartPriceLineLabel(title: line.title, price: line.detail,
-                            color: color(line), width: label.width, compact: true)
-                            .position(x: label.centerX, y: y)
-                            .accessibilityIdentifier("position-line." + line.id)
-                            .accessibilityLabel(line.kind.isPendingLimit ? line.title + line.detail : line.title)
-                            .accessibilityValue(DisplayNumber.text(line.price))
-                    }
+                ForEach(resolved, id: \.line.id) { item in
+                    let line = item.line
+                    Path { path in
+                        path.move(to: CGPoint(x: projection.plotLeft, y: item.lineY))
+                        path.addLine(to: CGPoint(x: projection.plotRight, y: item.lineY))
+                    }.stroke(color(line), style: StrokeStyle(lineWidth: line.kind.isPendingLimit ? 1 : 0.5,
+                        lineCap: line.kind.isPendingLimit ? .round : .butt,
+                        dash: line.kind.isPendingLimit ? [0.5, 3] : [4, 4]))
+                    ChartPriceLineLabel(title: line.title, price: line.detail,
+                        color: color(line), width: item.frame.width, compact: true, compactHeight: item.frame.height)
+                        .position(x: item.frame.midX, y: item.frame.midY)
+                        .accessibilityIdentifier("position-line." + line.id)
+                        .accessibilityLabel(line.kind.isPendingLimit ? line.title + line.detail : line.title)
+                        .accessibilityValue(DisplayNumber.text(line.price))
                 }
                 if let profitLoss,
-                   let frame = Self.profitLabelFrame(profitLoss, projection: projection,
-                       avoiding: Self.labelFrames(lines: lines, projection: projection)) {
+                   let frame = Self.profitLabelFrame(profitLoss, projection: projection, avoiding: placedFrames) {
                     ChartPriceLineLabel(title: "", price: profitLoss.text,
                         color: profitLoss.isLoss ? WebTheme.danger : WebTheme.success,
                         width: frame.width, compact: true, compactHeight: frame.height)
@@ -442,7 +659,10 @@ struct ChartPositionLinesOverlay: View {
             if let profit = line.profit, profit > 0 { WebTheme.success }
             else if let profit = line.profit, profit < 0 { WebTheme.danger }
             else { WebTheme.brand }
-        case .stopLoss, .pendingStopLoss: WebTheme.danger
+        case .stopLoss:
+            if let profit = line.profit, profit > 0 { WebTheme.success }
+            else { WebTheme.danger }
+        case .pendingStopLoss: WebTheme.danger
         case .takeProfit: WebTheme.success
         case .pendingEntry: Color(red: 49 / 255, green: 121 / 255, blue: 245 / 255)
         }

@@ -1,3 +1,11 @@
+## 2026-12-21 后端将 15m / 1h / 4h / 1d K 线历史保留窗口统一扩展至 2 年（本地）
+
+在 [service.py](server/market_stream/service.py#L20-L24) 中将共享信号与看盘模式（`SHARED_SIGNAL_ENGINE=True`）下的 `15m`、`1h`、`4h` K 线保留天数由 `365` 天调整为 `730` 天（`1d` 已为 `730` 天，其余周期与独立信号模块均保持原配置不变），无需数据库迁移；复用 [repair.py](server/market_stream/repair.py#L20-L61) 既有的 `LONG_HISTORY_INTERVALS`、`deep_budget` 限速与带天数后缀的 `task_key`，上线后自动重开并静默补齐第 2 年历史。同步更新单测 [test_weekly_universe.py](server/market_stream/test_weekly_universe.py) 与 [test_deep_history_budget.py](server/market_stream/test_deep_history_budget.py)。见[验证记录](development.md#后端-15m1h4h1d-k-线保留扩展至-2-年2026-12-21-本地)。
+
+## 2026-12-21 iOS 移动止损重算真实盈亏与标记线左侧卡片防重叠布局（本地）
+
+在 [ChartOrderDrawingView.swift](frontend/ios-app/TradeTool/Features/Chart/ChartOrderDrawingView.swift) 与 [USDTTradingViews.swift](frontend/ios-app/TradeTool/Features/USDT/USDTTradingViews.swift) 中新增 `ChartPositionLine.activeStopPrice(in:)` 与 `ChartPositionLine.projectedStopLossPnL(in:currentPrice:)`：按当前生效止损价（优先 `market_stop_price`）、开仓价与剩余仓位（优先 `exchange_size` / `size`）实时重算止损触发时的真实盈亏金额，移动止损至保本显示 `0 U`、移入盈利区间显示 `+XX.X U` 并切换绿色，仅在价格或仓位缺失时回退历史 `stop_loss_amount`，同步更新 K 线止损标签、图表持仓止损金额与持仓卡片止损徽标。同时在 `ChartPositionLinesOverlay` 中落地统一防重叠布局规则（`开仓 > 止损 > 止盈 > 浮盈亏` 优先级；同行碰撞优先沿真实价格线横向右移错开；窄屏横向空间不足时按最小位移上下纵向让位，始终保留在主图内且虚线锚定真实价格），并补充对应单测 [ChartEngineCoreTests.swift](frontend/ios-app/TradeToolTests/ChartEngineCoreTests.swift)。见[验证记录](development.md#ios-移动止损重算与标记线卡片防重叠2026-12-21-本地)。
+
 ## 2026-12-21 Web StochRSI 右侧刻度改为原生格式 10.00 / 90.00
 
 在 [indicatorPanes.ts](frontend/trade-web/src/lib/indicatorPanes.ts) 中为 StochRSI `%K` / `%D` 序列配置自定义 `priceFormat`（保留 2 位小数数值格式化，并通过 `tickmarksFormatter` 隐藏默认自动生成的 `0.00 / 40.00 / 80.00 / 120.00` 刻度文字），同时取消原先彩色底块标签，改为按图表原生右侧价格轴字体、颜色、左对齐与两位小数格式直接绘制 `90.00` 与 `10.00`。见[验证记录](development.md#web-stochrsi-右侧刻度改为原生格式-1000--90002026-12-21)。

@@ -1051,8 +1051,11 @@ struct USDTTradeView: View {
           VStack(alignment: .leading, spacing: 5) {
             chartMetricLabel("止损金额").frame(height: 24, alignment: .leading)
             if hasPosition {
-              chartMetricValue("止损金额", heldAmount("stop_loss_amount", unit: " U", maximumFractionDigits: 1))
-                .foregroundStyle(WebTheme.text).frame(minHeight: 28, alignment: .leading)
+              let stopPnL = heldRow.flatMap { ChartPositionLine.projectedStopLossPnL(in: $0) }
+              let stopText = stopPnL.map { DisplayNumber.amount($0, maximumFractionDigits: 1, signed: true) + " U" } ?? "-"
+              let stopColor: Color = stopPnL.map { $0 > 0 ? WebTheme.success : ($0 < 0 ? WebTheme.danger : WebTheme.text) } ?? WebTheme.text
+              chartMetricValue("止损金额", stopText)
+                .foregroundStyle(stopColor).frame(minHeight: 28, alignment: .leading)
             } else {
               Button { showStopLoss = true } label: {
                 HStack(spacing: 4) {
@@ -1680,10 +1683,12 @@ struct USDTPositionsView: View {
         if let leverage = PositionCardPresentation.leverageText(row) {
           Text(leverage).font(.system(size: 14)).foregroundStyle(WebTheme.muted)
         }
-        Text("止损\(row["stop_loss_amount"]?.decimal.map { DisplayNumber.amount($0, maximumFractionDigits: 1) } ?? "--")U").font(.system(size: 12)).foregroundStyle(
-          WebTheme.brand
+        let stopPnL = ChartPositionLine.projectedStopLossPnL(in: row, currentPrice: valuation?.price)
+        let stopBadgeColor: Color = (stopPnL ?? 0) > 0 ? WebTheme.success : WebTheme.brand
+        Text("止损\(stopPnL.map { DisplayNumber.amount($0, maximumFractionDigits: 1, signed: true) } ?? "--")U").font(.system(size: 12)).foregroundStyle(
+          stopBadgeColor
         ).padding(.horizontal, 6).padding(.vertical, 2).background(
-          WebTheme.brand.opacity(0.15), in: RoundedRectangle(cornerRadius: 4))
+          stopBadgeColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 4))
         Spacer(minLength: 0)
         Button {
           openChart(row, valuation: valuation)

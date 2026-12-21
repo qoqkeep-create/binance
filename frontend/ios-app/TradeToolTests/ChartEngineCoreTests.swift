@@ -8840,9 +8840,9 @@ final class ChartPositionContextTests: XCTestCase {
         XCTAssertEqual(lines.map(\.title), ["开仓", "多 · 止损", "开仓", "空 · 止损"])
     }
 
-    func testPositionLabelsShowLiveProfitAndFrozenNegativeRisk() throws {
+    func testPositionLabelsShowLiveProfitAndRecalculatedStopLossRisk() throws {
         let position = row(["open_price": .string("100"), "exchange_size": .string("2"),
-            "stop_loss_amount": .string("10")])
+            "market_stop_price": .string("95"), "stop_loss_amount": .string("10")])
         let lines = ChartPositionLine.lines(in: [position], symbol: "BTCUSDT", currentPrice: 105)
         XCTAssertEqual(lines[0].title, "开仓")
         XCTAssertEqual(lines[0].detail, "")
@@ -8854,9 +8854,36 @@ final class ChartPositionContextTests: XCTestCase {
         XCTAssertEqual(loss[1].detail, "-10 U")
     }
 
+    func testMovingStopLossRecalculatesRealPnLForLossBreakevenAndProfit() throws {
+        let tightened = row(["side": .number(0), "open_price": .string("100"), "exchange_size": .string("2"),
+            "market_stop_set": .bool(true), "market_stop_price": .string("97.5"), "stop_loss_amount": .string("10")])
+        XCTAssertEqual(ChartPositionLine.lines(in: [tightened], symbol: "BTCUSDT")[1].detail, "-5 U")
+        XCTAssertEqual(ChartPositionLine.lines(in: [tightened], symbol: "BTCUSDT")[1].color(neutral: .rgb(0)), .rgb(0xF6465D))
+
+        let breakeven = row(["side": .number(0), "open_price": .string("100"), "exchange_size": .string("2"),
+            "market_stop_set": .bool(true), "market_stop_price": .string("100"), "stop_loss_amount": .string("10")])
+        XCTAssertEqual(ChartPositionLine.lines(in: [breakeven], symbol: "BTCUSDT")[1].detail, "0 U")
+
+        let profitLockedLong = row(["side": .number(0), "open_price": .string("100"), "exchange_size": .string("2"),
+            "market_stop_set": .bool(true), "market_stop_price": .string("106.25"), "stop_loss_amount": .string("10")])
+        let longStop = ChartPositionLine.lines(in: [profitLockedLong], symbol: "BTCUSDT")[1]
+        XCTAssertEqual(longStop.detail, "+12.5 U")
+        XCTAssertEqual(longStop.color(neutral: .rgb(0)), .rgb(0x0ECB81))
+
+        let profitLockedShort = row(["side": .number(1), "open_price": .string("100"), "exchange_size": .string("3"),
+            "market_stop_set": .bool(true), "market_stop_price": .string("96"), "stop_loss_amount": .string("15")])
+        let shortStop = ChartPositionLine.lines(in: [profitLockedShort], symbol: "BTCUSDT")[1]
+        XCTAssertEqual(shortStop.detail, "+12 U")
+        XCTAssertEqual(shortStop.color(neutral: .rgb(0)), .rgb(0x0ECB81))
+
+        let incomplete = row(["open_price": .string(""), "exchange_size": .string("0"), "size": .string(""),
+            "stop_loss_amount": .string("10")])
+        XCTAssertEqual(ChartPositionLine.projectedStopLossPnL(in: incomplete), Decimal(-10))
+    }
+
     func testPositionAmountsRoundIndependentlyWithoutLosingProfitSign() throws {
         let position = row(["open_price": .string("100"), "exchange_size": .string("2"),
-            "stop_loss_amount": .string("10.55")])
+            "market_stop_price": .string("94.725"), "stop_loss_amount": .string("10.55")])
         let profit = ChartPositionLine.lines(in: [position], symbol: "BTCUSDT", currentPrice: Decimal(string: "105.617")!)
         XCTAssertEqual(profit[0].detail, "")
         XCTAssertEqual(ChartPositionProfitLoss.make(in: [position], symbol: "BTCUSDT",
@@ -8868,7 +8895,8 @@ final class ChartPositionContextTests: XCTestCase {
         XCTAssertEqual(lossAmount.text, "0 U")
         XCTAssertTrue(lossAmount.isLoss)
         XCTAssertLessThan(try XCTUnwrap(loss[0].profit), 0, "The raw Decimal sign still controls color when rounded text is zero")
-        let wholeRisk = row(["stop_loss_amount": .string("10.04")])
+        let wholeRisk = row(["open_price": .string("100"), "exchange_size": .string("2"),
+            "market_stop_price": .string("94.98"), "stop_loss_amount": .string("10.04")])
         XCTAssertEqual(ChartPositionLine.lines(in: [wholeRisk], symbol: "BTCUSDT")[1].detail, "-10 U")
     }
 
@@ -8981,6 +9009,49 @@ final class ChartPositionContextTests: XCTestCase {
         XCTAssertEqual(lines.map(\.kind), [.entry, .stopLoss, .takeProfit])
         XCTAssertEqual(frames.map(\.width), [40, 80, 80])
         XCTAssertEqual(frames.map(\.height), [20, 20, 20])
+    }
+
+    @MainActor
+    func testOverlappingLeftPositionCardsStaggerHorizontallyThenNudgeVerticallyWithoutOverlap() throws {
+        let projection = try XCTUnwrap(ChartPriceProjection(lowerBound: 0, upperBound: 200,
+            plotLeft: 4, plotTop: 0, plotRight: 302, plotBottom: 300))
+        let breakeven = row(["open_price": .string("100"), "exchange_size": .string("2"),
+            "market_stop_set": .bool(true), "market_stop_price": .string("100"),
+            "manual_take_profit_set": .bool(true), "manual_take_profit_price": .string("101")])
+        let lines = ChartPositionLine.lines(in: [breakeven], symbol: "BTCUSDT", currentPrice: 100)
+        let profitLoss = ChartPositionProfitLoss.make(in: [breakeven], symbol: "BTCUSDT", currentPrice: 100)
+        let frames = ChartPositionLinesOverlay.labelFrames(lines: lines, projection: projection, profitLoss: profitLoss)
+        XCTAssertEqual(frames.count, 4)
+        // Entry stays anchored at left; stop-loss and take-profit stagger horizontally on the same price band.
+        XCTAssertEqual(frames[0].minX, 10, accuracy: 0.5)
+        XCTAssertGreaterThanOrEqual(frames[1].minX, frames[0].maxX + 3.5)
+        XCTAssertGreaterThanOrEqual(frames[2].minX, frames[1].maxX + 3.5)
+        // All frames must stay inside the plot area and never overlap each other.
+        for frame in frames {
+            XCTAssertGreaterThanOrEqual(frame.minX, projection.plotLeft + 5.5)
+            XCTAssertLessThanOrEqual(frame.maxX, projection.plotRight - 5.5)
+            XCTAssertGreaterThanOrEqual(frame.minY, projection.plotTop - 0.5)
+            XCTAssertLessThanOrEqual(frame.maxY, projection.plotBottom + 0.5)
+        }
+        for i in 0..<frames.count {
+            for j in (i + 1)..<frames.count {
+                XCTAssertFalse(frames[i].intersects(frames[j]), "Cards \(i) and \(j) must not overlap: \(frames[i]) vs \(frames[j])")
+            }
+        }
+
+        // Narrow screen with 4 closely stacked cards must fall back to vertical nudging with zero overlap.
+        let narrow = try XCTUnwrap(ChartPriceProjection(lowerBound: 0, upperBound: 200,
+            plotLeft: 4, plotTop: 0, plotRight: 160, plotBottom: 300))
+        let narrowFrames = ChartPositionLinesOverlay.labelFrames(lines: lines, projection: narrow, profitLoss: profitLoss)
+        XCTAssertEqual(narrowFrames.count, 4)
+        for frame in narrowFrames {
+            XCTAssertLessThanOrEqual(frame.maxX, narrow.plotRight - 5.5)
+        }
+        for i in 0..<narrowFrames.count {
+            for j in (i + 1)..<narrowFrames.count {
+                XCTAssertFalse(narrowFrames[i].intersects(narrowFrames[j]), "Narrow-screen cards \(i) and \(j) must not overlap")
+            }
+        }
     }
 
     @MainActor
