@@ -1,3 +1,7 @@
+## Web 练习模式 K 线背景水印上线（2026-12-21）
+
+北京时间 16:22，8.216.45.0（东京服务器）将 Web 从 `trade-web-20261221-klinecachefix-1dacfaa` 切换至 `trade-web-20261221-practicewatermark-80cf55e`（对应提交 `80cf55e`）；后端保留 `integrated-quick-6d728ab`。Nginx 配置测试及重载通过（仍有原有 `listen ... http2` 指令弃用提示），`https://ba.wow211.com/integrated/market/` 入口、新版构建资源（`index-DZaAWDK_.js`、`index-C-lafgXb.css` 均返回 HTTP 200）及 `/integrated/v1/health` 检查通过。本地 `npm test`、`npm run build`、`node tests/staticAssets.test.mjs` 通过，未在本机安装 `playwright` 执行浏览器视觉截图测试。
+
 ## 修复 Web K 线左滚补载串币污染缓存上线（2026-12-21）
 
 北京时间 16:20，8.216.45.0（东京服务器）将 Web 从 `trade-web-20261221-practiceorange-977a749` 切换至 `trade-web-20261221-klinecachefix-1dacfaa`（对应提交 `1dacfaa`）；后端保留 `integrated-quick-6d728ab`（已先在 `8.216.45.0（东京服务器）` 的 `MarketCandle` 与 API 快照中核实服务端 `ETHUSDT / BTCUSDT / SOLUSDT` 1h 数据均正常）。Nginx 配置测试及重载通过（仍有原有 `listen ... http2` 指令弃用提示），`https://ba.wow211.com/integrated/market/` 入口、新版构建资源（`index-fC7aXwqr.js`、`index-DCacqr66.css` 均返回 HTTP 200）及 `/integrated/v1/health` 检查通过。本地 `npm test`、`npm run build`、`node tests/staticAssets.test.mjs` 通过，未在本机安装 `playwright` 执行浏览器视觉截图测试。
