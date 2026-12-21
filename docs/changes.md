@@ -1,3 +1,7 @@
+## 2026-12-21 Web StochRSI 右侧标签统一为主图样式并调整紫色区间为 10–90
+
+在 [indicatorPanes.ts](frontend/trade-web/src/lib/indicatorPanes.ts) 中为 StochRSI `%K` 序列启用 Lightweight Charts 原生 `lastValueVisible: true` 并移除自定义紫框轴标签，使右侧当前值标签与主图 K 线价格线右侧标签样式完全一致；将紫色背景带与虚线上下边界调整为 `10–90`（`STOCH_BAND_LEVELS = [90, 10]`），取消紫色区域内的数字绘制，改为在右侧价格轴上分别以玫瑰红（`90`）与紫色（`10`）显示。见[验证记录](development.md#web-stochrsi-右侧标签与-1090-区间2026-12-21)。
+
 ## 2026-12-21 Web K 线本地缓存新增新鲜度门控与同步状态提示
 
 在 [klineStore.ts](frontend/trade-web/src/lib/klineStore.ts)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx) 与 [kline-chart.css](frontend/trade-web/src/kline-chart.css) 中增加 `isCacheFreshForInstantPaint` 新鲜度判断：缓存落后超过 2 根周期或距上次收盘超 30 分钟时，不提前渲染旧图、照常显示加载动画等待网络同步；短间隔命中缓存先出图后，若增量请求超过 300ms 未完成则在标题旁展示「同步最新中…」，重试耗尽后展示可点击的「同步失败（非最新）· 重试」，避免用户将旧缓存误判为最新行情。见[验证记录](development.md#web-k-线本地持久化与增量同步2026-12-20)。

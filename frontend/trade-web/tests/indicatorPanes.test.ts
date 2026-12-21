@@ -1,10 +1,13 @@
-import { computeStochLevels, layoutStochLabels, stochBandLabelPositions, syncIndicatorPanes } from "../src/lib/indicatorPanes.js";
+import { computeStochLevels, layoutStochLabels, STOCH_BAND_LEVELS, stochBandLabelPositions, syncIndicatorPanes } from "../src/lib/indicatorPanes.js";
 import { DEFAULT_INDICATORS } from "../src/lib/indicatorSettings.js";
 
 function assert(condition: unknown, message: string): asserts condition { if (!condition) throw new Error(message); }
 
 // Like Lightweight Charts, removing the last series drops the pane and shifts subsequent pane indices.
-interface SeriesOptions { autoscaleInfoProvider?: () => { priceRange: { minValue: number; maxValue: number } } }
+interface SeriesOptions {
+  lastValueVisible?: boolean;
+  autoscaleInfoProvider?: () => { priceRange: { minValue: number; maxValue: number } };
+}
 interface Series { getPane(): Pane; options: SeriesOptions }
 class Pane {
   series: Series[] = [];
@@ -108,6 +111,10 @@ select("stoch");
 layout[1].setStretchFactor(18);
 select("stoch");
 assert(layout[1].getStretchFactor() === 18, "regular updates must preserve a user's manual pane height");
+const stochKSeries = groups.stoch!.k as unknown as Series;
+const stochDSeries = groups.stoch!.d as unknown as Series;
+assert(stochKSeries.options.lastValueVisible === true, "StochRSI K series must use native right-axis lastValueVisible label like the main price series");
+assert(stochDSeries.options.lastValueVisible === false, "StochRSI D series must keep lastValueVisible hidden");
 select();
 console.log("indicator panes: eight combinations, order, removal and remount passed");
 
@@ -132,7 +139,9 @@ const laid = layoutStochLabels(
 assert(laid[0].top >= 26 && laid[1].top >= laid[0].top + 18, "overlapping labels must clear top eye button and separate vertically");
 assert(laid[2].top + 16 <= 98, "bottom label must stay inside pane bounds");
 
-const bandLabels = stochBandLabelPositions(18, 72, 640, 90);
-assert(bandLabels.length === 2 && bandLabels[0].text === "80" && bandLabels[1].text === "20", "band labels must render 80 and 20");
-assert(bandLabels[0].x === 636 && bandLabels[1].x === 636, "band labels must stay pinned to the right edge regardless of scroll");
-assert(bandLabels[0].y === 18 && bandLabels[1].y === 72, "band labels must align with 80 and 20 coordinates");
+assert(STOCH_BAND_LEVELS[0] === 90 && STOCH_BAND_LEVELS[1] === 10, "StochRSI purple band must span 10–90");
+const bandLabels = stochBandLabelPositions(12, 78, 56, 90);
+assert(bandLabels.length === 2 && bandLabels[0].text === "90" && bandLabels[1].text === "10", "band labels must render 90 and 10 on the right axis");
+assert(bandLabels[0].x === 28 && bandLabels[1].x === 28, "band labels must be centered on the right price axis");
+assert(bandLabels[0].y === 12 && bandLabels[1].y === 78, "band labels must align with 90 and 10 coordinates");
+assert(bandLabels[0].color !== bandLabels[1].color && bandLabels[0].background !== bandLabels[1].background, "90 and 10 right-axis labels must use distinct colors");

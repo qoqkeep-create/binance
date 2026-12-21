@@ -2,6 +2,10 @@
 
 > 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
 
+## Web StochRSI 右侧标签与 10–90 区间（2026-12-21）
+
+更新 [indicatorPanes.ts](frontend/trade-web/src/lib/indicatorPanes.ts) 与单测 [indicatorPanes.test.ts](frontend/trade-web/tests/indicatorPanes.test.ts)。在 `frontend/trade-web` 执行 `npm test`、`npm run build` 及 `node tests/staticAssets.test.mjs` 全部通过（构建产物：`index-DS4mTdNx.js`、`index-BX_-Zrqx.css`；本机未安装 `playwright`，未在本机执行浏览器视觉截图测试）。
+
 ## Web K 线本地持久化与增量同步（2026-12-20）
 
 新增 [klineStore.ts](frontend/trade-web/src/lib/klineStore.ts) 与单测 [klineStore.test.ts](frontend/trade-web/tests/klineStore.test.ts)，更新 [klineCache.ts](frontend/trade-web/src/lib/klineCache.ts)、[MarketData.ts](frontend/trade-web/src/MarketData.ts)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[kline-chart.css](frontend/trade-web/src/kline-chart.css)、[klineChart.test.mjs](frontend/trade-web/tests/klineChart.test.mjs) 及 [run-analysis-tests.mjs](frontend/trade-web/tests/run-analysis-tests.mjs)。2026-12-21 补充新鲜度门控（`isCacheFreshForInstantPaint`）与 300ms 延迟同步/失败提示及对应单测。在 `frontend/trade-web` 执行 `npm test`、`npm run build` 及 `node tests/staticAssets.test.mjs` 全部通过（最新构建产物：`index-CUvE2yiv.js`、`index-BX_-Zrqx.css`；本机未安装 `playwright`，未在本机执行浏览器真实刷新与弱网交互测试）。
