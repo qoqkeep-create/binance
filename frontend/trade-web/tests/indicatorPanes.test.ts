@@ -6,6 +6,11 @@ function assert(condition: unknown, message: string): asserts condition { if (!c
 // Like Lightweight Charts, removing the last series drops the pane and shifts subsequent pane indices.
 interface SeriesOptions {
   lastValueVisible?: boolean;
+  priceFormat?: {
+    type: string;
+    formatter?: (price: number) => string;
+    tickmarksFormatter?: (prices: number[]) => string[];
+  };
   autoscaleInfoProvider?: () => { priceRange: { minValue: number; maxValue: number } };
 }
 interface Series { getPane(): Pane; options: SeriesOptions }
@@ -115,6 +120,10 @@ const stochKSeries = groups.stoch!.k as unknown as Series;
 const stochDSeries = groups.stoch!.d as unknown as Series;
 assert(stochKSeries.options.lastValueVisible === true, "StochRSI K series must use native right-axis lastValueVisible label like the main price series");
 assert(stochDSeries.options.lastValueVisible === false, "StochRSI D series must keep lastValueVisible hidden");
+assert(stochKSeries.options.priceFormat?.type === "custom" && stochDSeries.options.priceFormat?.type === "custom", "StochRSI series must suppress default 0/40/80/120 tick marks via custom priceFormat");
+assert(stochKSeries.options.priceFormat?.formatter?.(51.334) === "51.33", "StochRSI value formatter must preserve 2-decimal formatting");
+const suppressedTicks = stochKSeries.options.priceFormat?.tickmarksFormatter?.([0, 40, 80, 120]);
+assert(Array.isArray(suppressedTicks) && suppressedTicks.every((t) => t === ""), "StochRSI default price-axis tick marks must be hidden");
 select();
 console.log("indicator panes: eight combinations, order, removal and remount passed");
 
@@ -140,8 +149,7 @@ assert(laid[0].top >= 26 && laid[1].top >= laid[0].top + 18, "overlapping labels
 assert(laid[2].top + 16 <= 98, "bottom label must stay inside pane bounds");
 
 assert(STOCH_BAND_LEVELS[0] === 90 && STOCH_BAND_LEVELS[1] === 10, "StochRSI purple band must span 10–90");
-const bandLabels = stochBandLabelPositions(12, 78, 56, 90);
-assert(bandLabels.length === 2 && bandLabels[0].text === "90" && bandLabels[1].text === "10", "band labels must render 90 and 10 on the right axis");
-assert(bandLabels[0].x === 28 && bandLabels[1].x === 28, "band labels must be centered on the right price axis");
+const bandLabels = stochBandLabelPositions(12, 78, 56, 90, 12);
+assert(bandLabels.length === 2 && bandLabels[0].text === "90.00" && bandLabels[1].text === "10.00", "band labels must render 90.00 and 10.00 in native tick format");
+assert(bandLabels[0].x === 10 && bandLabels[1].x === 10, "band labels must align with native right-axis tick text offset");
 assert(bandLabels[0].y === 12 && bandLabels[1].y === 78, "band labels must align with 90 and 10 coordinates");
-assert(bandLabels[0].color !== bandLabels[1].color && bandLabels[0].background !== bandLabels[1].background, "90 and 10 right-axis labels must use distinct colors");
