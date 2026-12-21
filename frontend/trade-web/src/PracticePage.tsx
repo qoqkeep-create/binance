@@ -609,6 +609,7 @@ export default function PracticePage() {
         </aside>
 
         <main className="chart-workspace">
+          <div className="practice-chart-watermark" aria-hidden="true">模拟交易</div>
           <ErrorBoundary label="模拟 K 线图表">
             <KlineChart
               symbol={selectedSymbol}

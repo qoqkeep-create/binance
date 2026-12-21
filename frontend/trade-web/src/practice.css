@@ -71,6 +71,24 @@
   color: var(--practice-semantic-up) !important;
 }
 
+.practice-chart-watermark {
+  position: absolute;
+  top: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+  font: 800 clamp(52px, 6.5vw, 92px)/1 var(--font-ui);
+  letter-spacing: 0.2em;
+  color: rgba(249, 99, 50, 0.16);
+}
+
+:root[data-theme="light"] .practice-chart-watermark {
+  color: rgba(232, 83, 36, 0.13);
+}
+
 .practice-topbar {
   gap: 18px;
   border-bottom-color: color-mix(in srgb, var(--accent) 45%, var(--line));

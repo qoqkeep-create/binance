@@ -1,3 +1,7 @@
+## 2026-12-21 Web 练习模式 K 线区域中上方新增「模拟交易」大字背景水印
+
+在 [PracticePage.tsx](frontend/trade-web/src/PracticePage.tsx) 的 `.chart-workspace` 内新增 `.practice-chart-watermark`（「模拟交易」）并在 [practice.css](frontend/trade-web/src/practice.css) 中以浅橙红半透明超大号字体（深色 `rgba(249, 99, 50, 0.16)`、浅色 `rgba(232, 83, 36, 0.13)`，`pointer-events: none`，`z-index: 2`）置于 K 线主图正中上方，不拦截鼠标交互、不遮挡图例与菜单。见[验证记录](development.md#web-练习模式-k-线背景水印2026-12-21)。
+
 ## 2026-12-21 修复 Web K 线左滚补载串币污染缓存问题
 
 修复 [KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx) 中 `loadOlder` 的 `useCallback` 闭包捕获过期 `cacheSymbol` 的问题（切币后左滚加载历史时将当前币种 K 线误写入旧币种缓存，再被增量刷新拼接导致价格垂直跳变）：改为在 `loadOlder` 内基于实时 `symbolRef.current` 与 `chartKey` 计算目标缓存键。同时在 [klineStore.ts](frontend/trade-web/src/lib/klineStore.ts) 中将 IndexedDB `orbital-kline-cache-v1` 升级至 schema v2（升级时自动清空旧版可能受污染条目），并在 `mergeIncrementalCandles` 与 `putMemoryKlines` 增加相邻价格比例连续性校验（>5 倍断层拒绝合并并回退全量重拉）。见[验证记录](development.md#修复-web-k-线左滚补载串币污染缓存2026-12-21)。
