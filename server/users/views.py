@@ -10,8 +10,11 @@ from django.core.cache import cache
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
 from django.db import IntegrityError, transaction
+from django.utils import timezone
+from django.utils.decorators import method_decorator
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
+from django.views.decorators.cache import never_cache
 from rest_framework.permissions import AllowAny
 from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
@@ -21,11 +24,13 @@ from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from common.errors import safe_error_summary
 from common.response import fail, ok
 from common.request import request_data_mapping
-from users.models import SystemSetting, User
+from common.utils import normalize_email
+from users.models import PasswordResetCode, SystemSetting, User
 from users.serializers import (
     LoginSerializer,
     PasswordResetConfirmSerializer,
     PasswordResetRequestSerializer,
+    PasswordResetWithCodeSerializer,
     RegisterSerializer,
 )
 
@@ -448,6 +453,137 @@ class PasswordResetConfirmView(APIView):
             user.set_password(data["new_password"])
             user.save(update_fields=["password", "updated_at"])
         return _clear_refresh_cookie(ok(message="密码已重置，请使用新密码登录"))
+
+
+def _password_reset_code_rate_allowed(request, email: str) -> bool:
+    window = 600
+    ip_hash = _request_ip_hash(request)
+    email_hash = hashlib.sha256(email.encode("utf-8")).hexdigest()[:24]
+    ip_count = _increment_cache_counter(f"auth:reset-code:ip:{ip_hash}", timeout=window)
+    account_count = _increment_cache_counter(f"auth:reset-code:account:{email_hash}", timeout=window)
+    return ip_count <= 15 and account_count <= 8
+
+
+def _blacklist_user_refresh_tokens(user: User) -> None:
+    try:
+        from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
+
+        now = timezone.now()
+        tokens = OutstandingToken.objects.filter(user=user, expires_at__gt=now)
+        for token in tokens:
+            BlacklistedToken.objects.get_or_create(token=token)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("password_reset_blacklist_failed user=%s err=%s", user.pk, safe_error_summary(exc))
+
+
+@method_decorator(never_cache, name="dispatch")
+class PasswordResetWithCodeView(APIView):
+    """使用管理员签发的一次性 8 位确认码（1 小时有效）重置账户密码。"""
+
+    permission_classes = [AllowAny]
+    authentication_classes = ()
+
+    def post(self, request):
+        payload = request_data_mapping(request)
+        if payload is None:
+            return fail("请求参数必须是对象")
+        serializer = PasswordResetWithCodeSerializer(data=payload)
+        if not serializer.is_valid():
+            errors = serializer.errors
+            first_key = next(iter(errors.keys()), None)
+            message = str(errors[first_key][0]) if first_key and errors[first_key] else "请求参数错误"
+            return fail(message)
+
+        data = serializer.validated_data
+        email = data["email"]
+        code = data["code"]
+        new_password = data["new_password"]
+
+        if not _password_reset_code_rate_allowed(request, email):
+            return fail("尝试次数过多，请 10 分钟后再试", code=429, status=429)
+
+        now = timezone.now()
+        with transaction.atomic():
+            reset_code = PasswordResetCode.objects.select_for_update().filter(code=code).first()
+            if (
+                reset_code is None
+                or reset_code.used_at is not None
+                or reset_code.expires_at <= now
+            ):
+                return fail("确认码无效、已过期或已使用，请联系管理员重新获取")
+
+            user = User.objects.select_for_update().filter(email=email, is_active=True).first()
+            if user is None:
+                return fail("账户名不存在或不可用，请核对后重试")
+            if reset_code.target_user_id is not None and reset_code.target_user_id != user.pk:
+                return fail("该确认码与当前账户不匹配，请核对后重试")
+
+            try:
+                password_validation.validate_password(new_password, user=user)
+            except DjangoValidationError:
+                return fail("新密码过于简单，请使用至少8位且不易猜测的密码")
+
+            reset_code.used_at = now
+            reset_code.used_by = user
+            reset_code.save(update_fields=["used_at", "used_by"])
+            user.set_password(new_password)
+            user.save(update_fields=["password", "updated_at"])
+
+        _blacklist_user_refresh_tokens(user)
+        login_view = LoginView()
+        _auth_cache_delete(login_view._fail_key(email), login_view._lock_key(email))
+        return _clear_refresh_cookie(ok(message="密码已重置，请使用新密码登录"))
+
+
+@method_decorator(never_cache, name="dispatch")
+class PasswordResetCodeIssueView(APIView):
+    """管理员签发一次性密码重置确认码（默认 1 小时有效）。"""
+
+    def _is_issuer(self, request) -> bool:
+        user = request.user
+        return bool(
+            user.is_authenticated
+            and user.is_active
+            and (user.email == REGISTRATION_OPERATOR_EMAIL or user.is_admin or user.is_staff)
+        )
+
+    def post(self, request):
+        if not self._is_issuer(request):
+            return fail("无权操作", code=403, status=403)
+        payload = request_data_mapping(request)
+        if payload is None:
+            return fail("请求参数必须是对象")
+
+        raw_email = (payload.get("email") or payload.get("account") or "").strip()
+        target_user = None
+        if raw_email:
+            email = normalize_email(raw_email)
+            target_user = User.objects.filter(email=email, is_active=True).first()
+            if target_user is None:
+                return fail("未找到该有效账户")
+
+        raw_minutes = payload.get("minutes", 60)
+        try:
+            minutes = int(raw_minutes)
+        except (TypeError, ValueError):
+            return fail("有效期分钟数格式错误")
+        if minutes < 1 or minutes > 24 * 60:
+            return fail("有效期须在 1 到 1440 分钟之间")
+
+        record = PasswordResetCode.issue(
+            target_user=target_user,
+            created_by=request.user,
+            ttl_seconds=minutes * 60,
+        )
+        return ok(
+            message="确认码已生成",
+            data={
+                "code": record.code,
+                "target_email": target_user.email if target_user else None,
+                "expires_at": record.expires_at.isoformat(),
+                "ttl_seconds": minutes * 60,
+            },
+        )
 
 
 class AdminSettingsView(APIView):

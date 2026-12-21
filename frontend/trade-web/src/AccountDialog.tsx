@@ -1,12 +1,12 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
-import { AlertCircle, ArrowRight, Check, ChevronDown, Cloud, Eye, EyeOff, LogOut, RefreshCw, UserRound, X } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronDown, Cloud, Eye, EyeOff, KeyRound, LogOut, RefreshCw, UserRound, X } from "lucide-react";
 import { useAccount } from "./AccountProvider";
-import { AccountApiError } from "./lib/account";
+import { accountApi, AccountApiError } from "./lib/account";
 import { SavedAccountList } from "./SavedAccountList";
 import "./account.css";
 
-type DialogMode = "login" | "register";
+type DialogMode = "login" | "register" | "reset";
 const syncLabels = { "signed-out": "尚未登录", loading: "正在读取云端设置", syncing: "正在保存设置", saved: "云端已保存", error: "同步未完成" };
 
 export function AccountControl() {
@@ -77,10 +77,12 @@ export default function AccountDialog({ initialMode, onClose, returnFocusTo, pre
   const [mode, setMode] = useState(initialMode);
   const [identifier, setIdentifier] = useState("");
   const [displayName, setDisplayName] = useState("");
+  const [resetCode, setResetCode] = useState("");
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -120,9 +122,11 @@ export default function AccountDialog({ initialMode, onClose, returnFocusTo, pre
     };
   }, []);
 
-  function switchMode(next: DialogMode) {
+  function switchMode(next: DialogMode, nextNotice = "") {
     setMode(next);
     setError("");
+    setNotice(nextNotice);
+    setResetCode("");
     setPassword("");
     setConfirmation("");
     setShowPassword(false);
@@ -132,7 +136,30 @@ export default function AccountDialog({ initialMode, onClose, returnFocusTo, pre
     event.preventDefault();
     if (busy) return;
     setError("");
+    setNotice("");
     const normalized = identifier.trim();
+    if (mode === "reset") {
+      const code = resetCode.replace(/\s+/g, "").toUpperCase();
+      if (!normalized) { setError("请输入账户名。"); return; }
+      if (!code || code.length < 6 || !/^[A-Z0-9]+$/.test(code)) { setError("请输入有效的 8 位字母数字确认码。"); return; }
+      if ([...password].length < 8 || [...password].length > 128) { setError("新密码需要 8–128 个字符。"); return; }
+      if (password !== confirmation) { setError("两次输入的新密码不一致。"); return; }
+      setSubmitting(true);
+      try {
+        await accountApi.resetPasswordWithCode({
+          account: normalized.toLowerCase(),
+          code,
+          newPassword: password,
+          confirmPassword: confirmation,
+        });
+        switchMode("login", "密码已重置，请使用新密码登录。");
+      } catch (err) {
+        setError(err instanceof AccountApiError ? err.message : "密码重置失败，请检查网络后重试。");
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
     if (!normalized || !password) { setError("请填写账户和密码。"); return; }
     if (mode === "register") {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized) || normalized.length > 254) { setError("请输入有效的邮箱地址。"); return; }
@@ -151,22 +178,69 @@ export default function AccountDialog({ initialMode, onClose, returnFocusTo, pre
     finally { setSubmitting(false); }
   }
 
+  const headingTitle = mode === "reset"
+    ? "找回密码"
+    : presentation === "modal"
+      ? "新增账号"
+      : mode === "login"
+        ? "欢迎回来"
+        : "创建个人账户";
+  const headingSubtitle = mode === "reset"
+    ? "输入账户名、管理员签发的 8 位确认码与两次相同的新密码（确认码 1 小时内有效，使用一次后作废）。"
+    : presentation === "modal"
+      ? "登录成功后切换到新账号，当前账号保留在本浏览器。"
+      : mode === "login"
+        ? "登录后，继续你的市场观察。"
+        : "用邮箱注册，保存自己的页面偏好。";
+
   return createPortal(<div className={`account-modal-backdrop ${presentation === "page" ? "account-page-backdrop" : ""}`} onPointerDown={(event) => { if (!busy && presentation !== "page" && event.target === event.currentTarget) onClose(); }}>
     {presentation === "page" && <div className="account-page-brand" aria-hidden="true"><img className="account-page-logo" src={`${import.meta.env.BASE_URL}favicon.png`} alt="" /><div><strong>ORBITAL</strong><small>MARKET INTELLIGENCE</small></div></div>}
     <div className="account-dialog" ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId}>
-      <header className="account-dialog-heading"><div><span className="account-eyebrow">YOUR WORKSPACE</span><h2 id={titleId}>{presentation === "modal" ? "新增账号" : mode === "login" ? "欢迎回来" : "创建个人账户"}</h2><p>{presentation === "modal" ? "登录成功后切换到新账号，当前账号保留在本浏览器。" : mode === "login" ? "登录后，继续你的市场观察。" : "用邮箱注册，保存自己的页面偏好。"}</p></div>{presentation !== "page" && <button type="button" className="account-modal-close" disabled={busy} onClick={onClose} aria-label="关闭账户窗口"><X size={18} /></button>}</header>
+      <header className="account-dialog-heading"><div><span className="account-eyebrow">YOUR WORKSPACE</span><h2 id={titleId}>{headingTitle}</h2><p>{headingSubtitle}</p></div>{presentation !== "page" && <button type="button" className="account-modal-close" disabled={busy} onClick={onClose} aria-label="关闭账户窗口"><X size={18} /></button>}</header>
       {presentation === "page" && mode === "login" && <SavedAccountList />}
       {presentation === "page" && sessionError && <div role="alert" className="account-profile-error">{sessionError}</div>}
-      <div className="account-auth-tabs" role="tablist" aria-label="账户操作"><button type="button" role="tab" aria-selected={mode === "login"} className={mode === "login" ? "active" : ""} onClick={() => switchMode("login")} disabled={busy}>登录</button><button type="button" role="tab" aria-selected={mode === "register"} className={mode === "register" ? "active" : ""} onClick={() => switchMode("register")} disabled={busy}>邮箱注册</button></div>
+      {mode === "reset" ? (
+        <div className="account-reset-back-row">
+          <button type="button" className="account-text-link" onClick={() => switchMode("login")} disabled={busy}>
+            <ArrowLeft size={13} /> 返回登录
+          </button>
+        </div>
+      ) : (
+        <div className="account-auth-tabs" role="tablist" aria-label="账户操作"><button type="button" role="tab" aria-selected={mode === "login"} className={mode === "login" ? "active" : ""} onClick={() => switchMode("login")} disabled={busy}>登录</button><button type="button" role="tab" aria-selected={mode === "register"} className={mode === "register" ? "active" : ""} onClick={() => switchMode("register")} disabled={busy}>邮箱注册</button></div>
+      )}
       <form onSubmit={submit} className="account-form" aria-describedby={error ? errorId : undefined}>
-        <label><span>{mode === "login" ? "邮箱" : "邮箱"}</span><input ref={inputRef} type={mode === "register" ? "email" : "text"} value={identifier} onChange={(event) => setIdentifier(event.target.value)} autoComplete={mode === "register" ? "email" : "username"} placeholder={mode === "register" ? "you@example.com" : "输入邮箱"} maxLength={254} disabled={busy} required /></label>
+        <label><span>{mode === "reset" ? "账户名" : "邮箱"}</span><input ref={inputRef} type={mode === "register" ? "email" : "text"} value={identifier} onChange={(event) => setIdentifier(event.target.value)} autoComplete={mode === "register" ? "email" : "username"} placeholder={mode === "register" ? "you@example.com" : "输入账户邮箱"} maxLength={254} disabled={busy} required /></label>
+        {mode === "reset" && (
+          <label>
+            <span>确认码 <small>8 位字母与数字 · 1 小时有效 · 单次使用</small></span>
+            <input
+              value={resetCode}
+              onChange={(event) => setResetCode(event.target.value.replace(/[^a-zA-Z0-9]/g, "").toUpperCase())}
+              autoComplete="one-time-code"
+              placeholder="输入管理员签发的 8 位确认码"
+              maxLength={16}
+              className="account-reset-code-input"
+              disabled={busy}
+              required
+            />
+          </label>
+        )}
         {mode === "register" && <label><span>昵称 <small>选填</small></span><input value={displayName} onChange={(event) => setDisplayName(event.target.value)} autoComplete="nickname" placeholder="你希望显示的名字" maxLength={80} disabled={busy} /></label>}
-        <label htmlFor={passwordId}><span>密码</span></label><div className="account-password-field"><input id={passwordId} type={showPassword ? "text" : "password"} value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={mode === "register" ? "new-password" : "current-password"} placeholder={mode === "register" ? "至少 8 个字符" : "输入密码"} maxLength={128} disabled={busy} required /><button type="button" aria-label={showPassword ? "隐藏密码" : "显示密码"} onClick={() => setShowPassword((show) => !show)}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></div>
-        {mode === "register" && <label><span>确认密码</span><input type={showPassword ? "text" : "password"} value={confirmation} onChange={(event) => setConfirmation(event.target.value)} autoComplete="new-password" placeholder="再次输入密码" maxLength={128} disabled={busy} required /></label>}
+        <div className="account-label-row">
+          <label htmlFor={passwordId}><span>{mode === "reset" ? "新密码" : "密码"}</span></label>
+          {mode === "login" && (
+            <button type="button" className="account-text-link" onClick={() => switchMode("reset")} disabled={busy}>
+              <KeyRound size={12} /> 找回密码
+            </button>
+          )}
+        </div>
+        <div className="account-password-field"><input id={passwordId} type={showPassword ? "text" : "password"} value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={mode === "login" ? "current-password" : "new-password"} placeholder={mode === "login" ? "输入密码" : "至少 8 个字符"} maxLength={128} disabled={busy} required /><button type="button" aria-label={showPassword ? "隐藏密码" : "显示密码"} onClick={() => setShowPassword((show) => !show)}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></div>
+        {(mode === "register" || mode === "reset") && <label><span>{mode === "reset" ? "确认新密码" : "确认密码"}</span><input type={showPassword ? "text" : "password"} value={confirmation} onChange={(event) => setConfirmation(event.target.value)} autoComplete="new-password" placeholder={mode === "reset" ? "再次输入相同的新密码" : "再次输入密码"} maxLength={128} disabled={busy} required /></label>}
+        {notice && <div className="account-form-notice" role="status"><CheckCircle2 size={14} /><span>{notice}</span></div>}
         {error && <div id={errorId} className="account-form-error" role="alert"><AlertCircle size={14} /><span>{error}</span></div>}
-        <button className="account-submit" type="submit" disabled={busy}>{busy ? <><RefreshCw size={15} className="spin" /> 正在处理…</> : <>{mode === "login" ? "登录账户" : "注册并登录"}<ArrowRight size={15} /></>}</button>
+        <button className="account-submit" type="submit" disabled={busy}>{busy ? <><RefreshCw size={15} className="spin" /> 正在处理…</> : <>{mode === "login" ? "登录账户" : mode === "register" ? "注册并登录" : "确认重设密码"}<ArrowRight size={15} /></>}</button>
       </form>
-      <p className="account-auth-note"><Cloud size={13} /><span>登录状态会保存在本浏览器。请仅在个人设备上使用快捷切换。</span></p>
+      <p className="account-auth-note"><Cloud size={13} /><span>{mode === "reset" ? "确认码由管理员线下签发，仅可生效一次，重设后旧登录状态将自动失效。" : "登录状态会保存在本浏览器。请仅在个人设备上使用快捷切换。"}</span></p>
     </div>
   </div>, document.body);
 }

@@ -2,6 +2,10 @@
 
 > 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
 
+## 登录界面找回密码功能（2026-12-21）
+
+新增 [0011_passwordresetcode.py](server/users/migrations/0011_passwordresetcode.py)、[issue_password_reset_code.py](server/users/management/commands/issue_password_reset_code.py) 与单测 [test_password_reset_code.py](server/users/test_password_reset_code.py)，更新 [models.py](server/users/models.py)、[serializers.py](server/users/serializers.py)、[views.py](server/users/views.py)、[urls.py](server/users/urls.py)、[admin.py](server/users/admin.py)、[web/urls.py](server/web/urls.py) 以及 Web 端 [AccountDialog.tsx](frontend/trade-web/src/AccountDialog.tsx)、[account.ts](frontend/trade-web/src/lib/account.ts)、[account.css](frontend/trade-web/src/account.css)。后端在隔离 SQLite 执行 `manage.py test users` 31 项全通过、`makemigrations --check --dry-run` 无未生成迁移；前端在 `frontend/trade-web` 执行 `npm test`、`npm run build`、`node tests/staticAssets.test.mjs` 全通过（产物：`index-BuK1MWvJ.js`、`index-CMzsBrSN.css`）。
+
 ## Web 练习模式恢复做多/做空测量工具原色（2026-12-21）
 
 更新 [practice.css](frontend/trade-web/src/practice.css)。在 `frontend/trade-web` 执行 `npm test`、`npm run build` 及 `node tests/staticAssets.test.mjs` 全部通过（构建产物：`index-BeGBIhON.js`、`index-CEAqNV36.css`；本机未安装 `playwright`，未在本机执行浏览器视觉截图测试）。

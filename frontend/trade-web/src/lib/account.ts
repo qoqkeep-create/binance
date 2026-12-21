@@ -340,6 +340,21 @@ export const accountApi = {
     install(sessionPayload(await request("/web/auth/login", { method: "POST", body: { account: identifier, password, agreed: true }, signal, retryAuth: false })), true),
   register: async (body: { email: string; password: string; displayName?: string }, signal?: AbortSignal) =>
     install(sessionPayload(await request("/web/auth/register", { method: "POST", body: { account: body.email, password: body.password, confirm_password: body.password, agreed: true }, signal, retryAuth: false })), true),
+  resetPasswordWithCode: async (
+    body: { account: string; code: string; newPassword: string; confirmPassword: string },
+    signal?: AbortSignal,
+  ) =>
+    request("/web/auth/password-reset/code", {
+      method: "POST",
+      body: {
+        account: body.account,
+        code: body.code,
+        new_password: body.newPassword,
+        confirm_password: body.confirmPassword,
+      },
+      signal,
+      retryAuth: false,
+    }),
   switchTo: async (id: string, signal?: AbortSignal) => install(await restore(id, false, signal), true),
   remove: async (id: string) => sessionLock(id, async () => {
     await request(`/web/auth/${id}/logout`, { method: "POST", body: {}, retryAuth: false });

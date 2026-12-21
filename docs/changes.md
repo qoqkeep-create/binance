@@ -1,3 +1,7 @@
+## 2026-12-21 登录界面新增管理员签发确认码找回密码功能
+
+后端在 [models.py](server/users/models.py) 新增 `PasswordResetCode` 模型与迁移 [0011_passwordresetcode.py](server/users/migrations/0011_passwordresetcode.py)（8 位去易混字母数字确认码、1 小时有效期、单次生效后立即作废，支持限定指定账号或通用一次性签发），新增签发命令 [issue_password_reset_code.py](server/users/management/commands/issue_password_reset_code.py)、管理员签发接口 `POST /v1/auth/password-reset/issue` 及找回密码接口 `POST /v1/auth/password-reset/code` / `POST /api/web/auth/password-reset/code`（事务锁行防重放、防暴力限频、重设成功后使旧 Refresh Token 失效并清除登录失败锁）；Web 端在 [AccountDialog.tsx](frontend/trade-web/src/AccountDialog.tsx)、[account.ts](frontend/trade-web/src/lib/account.ts) 与 [account.css](frontend/trade-web/src/account.css) 的登录窗口新增「找回密码」视图（账户名、8 位确认码、两次相同新密码），重置成功后自动返回登录页提示。见[验证记录](development.md#登录界面找回密码功能2026-12-21)。
+
 ## 2026-12-21 Web 练习模式恢复做多/做空测量工具原色
 
 在 [practice.css](frontend/trade-web/src/practice.css) 中为 `.practice-shell .position-tool-layer` 恢复 `--green: var(--practice-semantic-up)`（`#00a88f`），使 K 线上的做多/做空盈亏比测量工具（盈利区域、目标线、目标标签与盈亏比胶囊）保持原有绿/红配色，不随练习模式橙红主题变色。见[验证记录](development.md#web-练习模式恢复做多做空测量工具原色2026-12-21)。
