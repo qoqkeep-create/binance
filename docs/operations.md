@@ -1,3 +1,7 @@
+## Web 练习模式橙红色主题上线（2026-12-21）
+
+北京时间 16:16，8.216.45.0（东京服务器）将 Web 从 `trade-web-20261221-stochticks-93e832c` 切换至 `trade-web-20261221-practiceorange-977a749`（对应提交 `977a749`）；后端保留 `integrated-quick-6d728ab`。Nginx 配置测试及重载通过（仍有原有 `listen ... http2` 指令弃用提示），`https://ba.wow211.com/integrated/market/` 入口、新版构建资源（`index-Cdm6CjK4.js`、`index-DCacqr66.css` 均返回 HTTP 200）及 `/integrated/v1/health` 检查通过。本地 `npm test`、`npm run build`、`node tests/staticAssets.test.mjs` 通过，未在本机安装 `playwright` 执行浏览器视觉截图测试。
+
 ## 后端 15m / 1h / 4h / 1d K 线两年历史保留上线（2026-12-21）
 
 北京时间 16:00，8.216.45.0（东京服务器）通过 `deploy/integrated/quick_deploy.py` 将后端从 `integrated-quick-db6f3bd` 切换至 `integrated-quick-6d728ab`（对应提交 `6d728ab`，同时将 iOS 移动止损重算与防重叠改动推送至 GitHub）；Web 保留 `trade-web-20261221-stochticks-93e832c`。切换前待处理、运行中、结果未知的交易命令以及活动持仓和待成交限价单均为 `0`，无数据库迁移，保留原有 `MySQL` 与 `Redis` 容器；外网健康接口 `https://ba.wow211.com/integrated/v1/health` 返回正常。上线后在 `8.216.45.0（东京服务器）` 的 `tradetools-integrated-market-1` 容器内实查 `service.RETENTION_DAYS` 确认 `15m / 1h / 4h / 1d` 均为 `730` 天。
