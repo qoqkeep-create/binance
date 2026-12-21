@@ -1,5 +1,7 @@
 ## 2026-12-21 Web StochRSI 右侧刻度改为原生格式 10.00 / 90.00
 
+在 [indicatorPanes.ts](frontend/trade-web/src/lib/indicatorPanes.ts) 中为 StochRSI `%K` / `%D` 序列配置自定义 `priceFormat`（保留 2 位小数数值格式化，并通过 `tickmarksFormatter` 隐藏默认自动生成的 `0.00 / 40.00 / 80.00 / 120.00` 刻度文字），同时取消原先彩色底块标签，改为按图表原生右侧价格轴字体、颜色、左对齐与两位小数格式直接绘制 `90.00` 与 `10.00`。见[验证记录](development.md#web-stochrsi-右侧刻度改为原生格式-1000--90002026-12-21)。
+
 ## 2026-12-21 Web StochRSI 右侧标签统一为主图样式并调整紫色区间为 10–90
 
 在 [indicatorPanes.ts](frontend/trade-web/src/lib/indicatorPanes.ts) 中为 StochRSI `%K` 序列启用 Lightweight Charts 原生 `lastValueVisible: true` 并移除自定义紫框轴标签，使右侧当前值标签与主图 K 线价格线右侧标签样式完全一致；将紫色背景带与虚线上下边界调整为 `10–90`（`STOCH_BAND_LEVELS = [90, 10]`），取消紫色区域内的数字绘制，改为在右侧价格轴上分别以玫瑰红（`90`）与紫色（`10`）显示。见[验证记录](development.md#web-stochrsi-右侧标签与-1090-区间2026-12-21)。

@@ -1,3 +1,7 @@
+## Web StochRSI 右侧刻度改为原生格式 10.00 / 90.00 上线（2026-12-21）
+
+北京时间 15:48，8.216.45.0（东京服务器）将 Web 从 `trade-web-20261221-stochaxis-d686a83` 切换至 `trade-web-20261221-stochticks-93e832c`（对应提交 `93e832c`）；后端保留 `integrated-quick-db6f3bd`。Nginx 配置测试及重载通过（仍有原有 `listen ... http2` 指令弃用提示），`https://ba.wow211.com/integrated/market/` 入口、新版构建资源（`index-BDsRjHVX.js`、`index-BX_-Zrqx.css` 均返回 HTTP 200）及 `/integrated/v1/health` 检查通过。本地 `npm test`、`npm run build`、`node tests/staticAssets.test.mjs` 通过，未在本机安装 `playwright` 执行浏览器视觉截图测试。
+
 ## Web StochRSI 右侧标签与 10–90 区间上线（2026-12-21）
 
 北京时间 14:39，8.216.45.0（东京服务器）将 Web 从 `trade-web-20261221-klinefresh-ca6a3f8` 切换至 `trade-web-20261221-stochaxis-d686a83`（对应提交 `d686a83`）；后端保留 `integrated-quick-db6f3bd`。Nginx 配置测试及重载通过（仍有原有 `listen ... http2` 指令弃用提示），`https://ba.wow211.com/integrated/market/` 入口、新版构建资源（`index-DS4mTdNx.js`、`index-BX_-Zrqx.css` 均返回 HTTP 200）及 `/integrated/v1/health` 检查通过。本地 `npm test`、`npm run build`、`node tests/staticAssets.test.mjs` 通过，未在本机安装 `playwright` 执行浏览器视觉截图测试。

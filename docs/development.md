@@ -4,6 +4,8 @@
 
 ## Web StochRSI 右侧刻度改为原生格式 10.00 / 90.00（2026-12-21）
 
+更新 [indicatorPanes.ts](frontend/trade-web/src/lib/indicatorPanes.ts) 与单测 [indicatorPanes.test.ts](frontend/trade-web/tests/indicatorPanes.test.ts)。在 `frontend/trade-web` 执行 `npm test`、`npm run build` 及 `node tests/staticAssets.test.mjs` 全部通过（构建产物：`index-BDsRjHVX.js`、`index-BX_-Zrqx.css`；本机未安装 `playwright`，未在本机执行浏览器视觉截图测试）。
+
 ## Web StochRSI 右侧标签与 10–90 区间（2026-12-21）
 
 更新 [indicatorPanes.ts](frontend/trade-web/src/lib/indicatorPanes.ts) 与单测 [indicatorPanes.test.ts](frontend/trade-web/tests/indicatorPanes.test.ts)。在 `frontend/trade-web` 执行 `npm test`、`npm run build` 及 `node tests/staticAssets.test.mjs` 全部通过（构建产物：`index-DS4mTdNx.js`、`index-BX_-Zrqx.css`；本机未安装 `playwright`，未在本机执行浏览器视觉截图测试）。
