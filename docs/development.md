@@ -2,6 +2,10 @@
 
 > 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
 
+## Web 练习模式橙红色主题（2026-12-21）
+
+更新 [PracticePage.tsx](frontend/trade-web/src/PracticePage.tsx) 与 [practice.css](frontend/trade-web/src/practice.css)。在 `frontend/trade-web` 执行 `npm test`、`npm run build` 及 `node tests/staticAssets.test.mjs` 全部通过（构建产物：`index-Cdm6CjK4.js`、`index-DCacqr66.css`；本机未安装 `playwright`，未在本机执行浏览器视觉截图测试）。
+
 ## 后端 15m / 1h / 4h / 1d K 线保留扩展至 2 年（2026-12-21，本地）
 
 更新 [service.py](server/market_stream/service.py)、[test_weekly_universe.py](server/market_stream/test_weekly_universe.py) 与 [test_deep_history_budget.py](server/market_stream/test_deep_history_budget.py)。在隔离 SQLite、LocMem 缓存及 `SHARED_SIGNAL_ENGINE=true` 下执行 `market_stream.test_weekly_universe`、`market_stream.test_deep_history_budget`、`market_stream.test_retention_boundaries`、`market_stream.test_deep_budget_fairness`、`market_stream.test_daily_ranges`、`market_stream.test_collection`、`signal_engine.test_history_jobs`，共 50 项（43 通过，7 跳过 MySQL/Redis 专测）；`makemigrations --check --dry-run` 无模型变更。改动保留本地，待用户指令推送后再同步部署至 `8.216.45.0（东京服务器）`。

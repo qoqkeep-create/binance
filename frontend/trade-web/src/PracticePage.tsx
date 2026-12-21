@@ -515,7 +515,7 @@ export default function PracticePage() {
   );
 
   return (
-    <div className="terminal-shell">
+    <div className="terminal-shell practice-shell">
       <header className="topbar practice-topbar">
         <div className="practice-brand">
           <div className="brand-lockup">

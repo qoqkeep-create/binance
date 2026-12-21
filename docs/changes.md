@@ -1,3 +1,7 @@
+## 2026-12-21 Web 练习模式切换为独立橙红色主题
+
+在 [PracticePage.tsx](frontend/trade-web/src/PracticePage.tsx) 根节点添加 `practice-shell` 作用域并在 [practice.css](frontend/trade-web/src/practice.css) 中为深浅双主题配置独立橙红色主题变量（覆盖品牌强调色、主操作按钮、播放条/倍速/持仓抽屉开关、市场选中态、徽章与暖调底色/边框），以直观区分模拟练习与正式交易版；同时保留 K 线主图、副图渲染以及行情涨跌、正盈利与多头方向的金融绿语义色不变。改动集中在练习模式单作用域，便于按需回退。见[验证记录](development.md#web-练习模式橙红色主题2026-12-21)。
+
 ## 2026-12-21 后端将 15m / 1h / 4h / 1d K 线历史保留窗口统一扩展至 2 年（本地）
 
 在 [service.py](server/market_stream/service.py#L20-L24) 中将共享信号与看盘模式（`SHARED_SIGNAL_ENGINE=True`）下的 `15m`、`1h`、`4h` K 线保留天数由 `365` 天调整为 `730` 天（`1d` 已为 `730` 天，其余周期与独立信号模块均保持原配置不变），无需数据库迁移；复用 [repair.py](server/market_stream/repair.py#L20-L61) 既有的 `LONG_HISTORY_INTERVALS`、`deep_budget` 限速与带天数后缀的 `task_key`，上线后自动重开并静默补齐第 2 年历史。同步更新单测 [test_weekly_universe.py](server/market_stream/test_weekly_universe.py) 与 [test_deep_history_budget.py](server/market_stream/test_deep_history_budget.py)。见[验证记录](development.md#后端-15m1h4h1d-k-线保留扩展至-2-年2026-12-21-本地)。

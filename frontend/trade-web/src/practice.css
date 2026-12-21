@@ -1,3 +1,76 @@
+/* Orange-red theme isolated to Practice mode so it is visually distinct from live trading.
+   K-line canvas, sub-panes, and market/PnL semantic up-down colors remain unchanged. */
+.practice-shell {
+  --practice-semantic-up: #00a88f;
+  --bg: #171211;
+  --bg-elevated: #211917;
+  --bg-deep: #120d0c;
+  --panel: #1b1412;
+  --panel-hover: #291f1c;
+  --line: #3a2a24;
+  --line-bright: #7a5648;
+  --green: #f96332;
+  --action-bg: #f05a28;
+  --action-text: #ffffff;
+  --action-muted-bg: #7a4b3d;
+  --control-surface: #2a1d19;
+  --control-line: #54372d;
+}
+
+:root[data-theme="light"] .practice-shell {
+  --practice-semantic-up: #00a88f;
+  --bg: #fbf4f1;
+  --bg-elevated: #fffaf8;
+  --bg-deep: #f6ebe6;
+  --panel: #fffaf8;
+  --panel-hover: #fbeee8;
+  --line: #ecd5cc;
+  --line-bright: #c49888;
+  --green: #e85324;
+  --action-bg: #dc4a1c;
+  --action-text: #ffffff;
+  --action-muted-bg: #8a5646;
+  --control-surface: #fff3ee;
+  --control-line: #f5cbbd;
+}
+
+.practice-shell .practice-topbar {
+  border-bottom-color: color-mix(in srgb, var(--green) 50%, var(--line));
+}
+
+.practice-shell .practice-mode-badge {
+  border-color: color-mix(in srgb, var(--green) 60%, var(--line));
+  background: color-mix(in srgb, var(--green) 16%, transparent);
+  color: var(--green);
+}
+
+.practice-shell .practice-market-badge {
+  border-color: color-mix(in srgb, var(--green) 45%, var(--line));
+  background: color-mix(in srgb, var(--green) 12%, transparent);
+  color: var(--green);
+}
+
+.practice-shell .practice-view-order-btn {
+  border-color: color-mix(in srgb, var(--green) 55%, var(--line));
+  background: color-mix(in srgb, var(--green) 14%, var(--bg));
+  color: var(--green);
+}
+
+.practice-shell .practice-view-order-btn:hover {
+  background: color-mix(in srgb, var(--green) 22%, var(--bg));
+}
+
+/* Preserve standard financial green for price changes, PnL profits, long tags, and crosshair up values. */
+.practice-shell .positive,
+.practice-shell .pd-up,
+.practice-shell .kline-crosshair-tag .up,
+.practice-shell .practice-stat-item strong.positive,
+.practice-shell .practice-result-cell strong.positive,
+.practice-shell .positions-dock-pnl-item.is-profit strong,
+.practice-shell .positions-dock-batch-action.is-profit {
+  color: var(--practice-semantic-up) !important;
+}
+
 .practice-topbar {
   gap: 18px;
   border-bottom-color: color-mix(in srgb, var(--accent) 45%, var(--line));
