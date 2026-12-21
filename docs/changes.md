@@ -1,3 +1,7 @@
+## 2026-12-21 Web 十字线右侧价格标签改为蓝底白字并加大百分比字号
+
+在 [kline-chart.css](frontend/trade-web/src/kline-chart.css) 与 [practice.css](frontend/trade-web/src/practice.css) 中将 `.kline-crosshair-tag` 调整为蓝色底（`#2563eb`）、纯白文字（含涨跌百分比 `.up` / `.down`）并添加 `min-width: max-content` 防止窄价格裁切；价格数字保持 `12px` 不变，百分比数字由 `11px` 加大 1 号至 `12px`。见[验证记录](development.md#web-十字线右侧价格标签样式调整2026-12-21)。
+
 ## 2026-12-21 iOS 登录界面接入确认码找回密码功能（本地）
 
 更新 [LoginView.swift](frontend/ios-app/TradeTool/Features/Auth/LoginView.swift)：复用原生 `AuthForm`、`BinanceTheme`、`binanceInput` 与 `BinancePrimaryButtonStyle` 样式，将点击登录页「忘记密码？」弹出的找回密码界面升级为「账户名 + 8 位字母数字确认码 + 新密码 + 确认新密码」，直接对接后端 `POST /v1/auth/password-reset/code`，重置成功后展示完成提示并返回登录。见[验证记录](development.md#ios-登录界面接入确认码找回密码2026-12-21-本地)。

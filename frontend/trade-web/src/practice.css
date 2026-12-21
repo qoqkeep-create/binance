@@ -60,10 +60,9 @@
   background: color-mix(in srgb, var(--green) 22%, var(--bg));
 }
 
-/* Preserve standard financial green for price changes, PnL profits, long tags, and crosshair up values. */
+/* Preserve standard financial green for price changes, PnL profits, and long tags. */
 .practice-shell .positive,
 .practice-shell .pd-up,
-.practice-shell .kline-crosshair-tag .up,
 .practice-shell .practice-stat-item strong.positive,
 .practice-shell .practice-result-cell strong.positive,
 .practice-shell .positions-dock-pnl-item.is-profit strong,

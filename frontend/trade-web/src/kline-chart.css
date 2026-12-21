@@ -568,19 +568,20 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 1px;
+  min-width: max-content;
   padding-block: 2.5px;
   box-sizing: border-box;
   border: 0;
   border-radius: 0 2px 2px 0;
-  background: var(--panel);
-  color: var(--text);
+  background: #2563eb;
+  color: #ffffff;
   font: 12px/1 sans-serif;
   white-space: nowrap;
   pointer-events: none;
 }
-.kline-crosshair-tag .up { color: var(--green); }
-.kline-crosshair-tag .down { color: var(--red); }
-.kline-crosshair-tag > span + span { font-size: 11px; }
+.kline-crosshair-tag .up,
+.kline-crosshair-tag .down { color: #ffffff; }
+.kline-crosshair-tag > span + span { font-size: 12px; }
 
 .chart-refresh { display: grid; place-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--muted); }
 .chart-refresh:hover { color: var(--text); border-color: var(--line-bright); }

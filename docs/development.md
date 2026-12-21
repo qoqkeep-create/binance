@@ -2,6 +2,10 @@
 
 > 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
 
+## Web 十字线右侧价格标签样式调整（2026-12-21）
+
+更新 [kline-chart.css](frontend/trade-web/src/kline-chart.css) 与 [practice.css](frontend/trade-web/src/practice.css)。在 `frontend/trade-web` 执行 `npm test`、`npm run build` 及 `node tests/staticAssets.test.mjs` 全部通过（构建产物：`index--G5FAgNI.js`、`index-DMfXkWU3.css`；本机未安装 `playwright`，未在本机执行浏览器视觉截图测试）。
+
 ## iOS 登录界面接入确认码找回密码（2026-12-21，本地）
 
 更新 [LoginView.swift](frontend/ios-app/TradeTool/Features/Auth/LoginView.swift)，通过 `xcodebuild -project frontend/ios-app/TradeTool.xcodeproj -scheme TradeTool -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build-for-testing` 验证。改动保留本地，未推送仓库，未上传 TestFlight。
