@@ -71,6 +71,11 @@
   color: var(--practice-semantic-up) !important;
 }
 
+/* Keep the K-line long/short position measurement tool in its original green/red colors. */
+.practice-shell .position-tool-layer {
+  --green: var(--practice-semantic-up);
+}
+
 .practice-chart-watermark {
   position: absolute;
   top: 76px;

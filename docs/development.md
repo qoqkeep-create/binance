@@ -2,6 +2,10 @@
 
 > 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
 
+## Web 练习模式恢复做多/做空测量工具原色（2026-12-21）
+
+更新 [practice.css](frontend/trade-web/src/practice.css)。在 `frontend/trade-web` 执行 `npm test`、`npm run build` 及 `node tests/staticAssets.test.mjs` 全部通过（构建产物：`index-BeGBIhON.js`、`index-CEAqNV36.css`；本机未安装 `playwright`，未在本机执行浏览器视觉截图测试）。
+
 ## Web 练习模式 K 线背景水印（2026-12-21）
 
 更新 [PracticePage.tsx](frontend/trade-web/src/PracticePage.tsx) 与 [practice.css](frontend/trade-web/src/practice.css)。在 `frontend/trade-web` 执行 `npm test`、`npm run build` 及 `node tests/staticAssets.test.mjs` 全部通过（构建产物：`index-DZaAWDK_.js`、`index-C-lafgXb.css`；本机未安装 `playwright`，未在本机执行浏览器视觉截图测试）。

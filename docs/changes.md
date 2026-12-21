@@ -1,3 +1,7 @@
+## 2026-12-21 Web 练习模式恢复做多/做空测量工具原色
+
+在 [practice.css](frontend/trade-web/src/practice.css) 中为 `.practice-shell .position-tool-layer` 恢复 `--green: var(--practice-semantic-up)`（`#00a88f`），使 K 线上的做多/做空盈亏比测量工具（盈利区域、目标线、目标标签与盈亏比胶囊）保持原有绿/红配色，不随练习模式橙红主题变色。见[验证记录](development.md#web-练习模式恢复做多做空测量工具原色2026-12-21)。
+
 ## 2026-12-21 Web 练习模式 K 线区域中上方新增「模拟交易」大字背景水印
 
 在 [PracticePage.tsx](frontend/trade-web/src/PracticePage.tsx) 的 `.chart-workspace` 内新增 `.practice-chart-watermark`（「模拟交易」）并在 [practice.css](frontend/trade-web/src/practice.css) 中以浅橙红半透明超大号字体（深色 `rgba(249, 99, 50, 0.16)`、浅色 `rgba(232, 83, 36, 0.13)`，`pointer-events: none`，`z-index: 2`）置于 K 线主图正中上方，不拦截鼠标交互、不遮挡图例与菜单。见[验证记录](development.md#web-练习模式-k-线背景水印2026-12-21)。
