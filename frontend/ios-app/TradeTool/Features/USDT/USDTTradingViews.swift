@@ -2116,8 +2116,10 @@ private struct USDTPositionControls: View {
   @State private var pendingPayload: [String: JSONValue] = [:]
   @State private var strategyScope = ""
   @State private var cancellingStrategy = false
+  @State private var switchingStrategy = false
   @State private var logs: JSONValue = .null
   private var running: Bool { position.value("strategy_status") == "1" }
+  private var canSwitchStrategy: Bool { position["can_switch_strategy"]?.flag == true }
   private var fee: Decimal { abs(position["estimated_total_fee"]?.decimal ?? 0) }
   private var pnl: Decimal { position["pnl"]?.decimal ?? 0 }
   private var closeIntentStorageKey: String? {
@@ -2133,7 +2135,7 @@ private struct USDTPositionControls: View {
   }
   var body: some View {
     Group {
-      if action == "strategy" && !running {
+      if (action == "strategy" && !running) || switchingStrategy {
         WebStrategyPicker(
           selection: $strategyID, busy: busy, pending: pending, notice: notice
         ) {
@@ -2247,6 +2249,25 @@ private struct USDTPositionControls: View {
               }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
             }.frame(maxHeight: 400).background(
               WebTheme.input, in: RoundedRectangle(cornerRadius: 14))
+            if running {
+              if canSwitchStrategy {
+                Button("更换止盈策略") {
+                  if strategyID.isEmpty {
+                    let currentID = position.value("strategy_id", fallback: "")
+                    strategyID = store.strategies.first(where: { $0.value("id") != currentID })?.value("id")
+                      ?? store.strategies.first?.value("id") ?? ""
+                  }
+                  switchingStrategy = true
+                }
+                .buttonStyle(WebButtonStyle(radius: 14, weight: .semibold))
+                .disabled(busy || !canStart)
+                .accessibilityIdentifier("position-strategy.switch")
+              } else {
+                Text("当前持仓已发生减仓、止盈或止损调整，不支持更换止盈策略")
+                  .font(.system(size: 12))
+                  .foregroundStyle(WebTheme.secondary)
+              }
+            }
             Button("关闭") { dismiss() }
               .buttonStyle(WebButtonStyle(kind: .secondary, radius: 14))
               .accessibilityIdentifier("position-strategy.close")

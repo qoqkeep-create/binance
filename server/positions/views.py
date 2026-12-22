@@ -1881,6 +1881,55 @@ def _can_bind_strategy(order: Order, current_pos: Decimal) -> bool:
     return abs(current_pos - order.size) <= POSITION_SIZE_TOLERANCE
 
 
+def _orders_with_executed_strategy_steps(order_ids: list[int]) -> set[int]:
+    """Orders that have already triggered at least one strategy take-profit or stop-move step."""
+    if not order_ids:
+        return set()
+    return set(
+        OrderStrategyLog.objects.filter(
+            order_id__in=order_ids,
+            result=OrderStrategyLog.RESULT_SUCCESS,
+            trigger_r__isnull=False,
+        ).values_list("order_id", flat=True).distinct()
+    )
+
+
+def _can_switch_strategy(
+    order: Order,
+    current_pos: Decimal,
+    *,
+    has_executed_strategy_step: Optional[bool] = None,
+) -> bool:
+    """Allow switching strategy only while the order remains in its initial untouched open state."""
+    if order.position_origin == Order.ORIGIN_EXTERNAL:
+        return False
+    if order.status != 0:
+        return False
+    if order.strategy_status != Order.STRATEGY_STATUS_RUNNING:
+        return False
+    if current_pos <= 0 or order.size <= 0:
+        return False
+    if abs(current_pos - order.size) > POSITION_SIZE_TOLERANCE:
+        return False
+    if order.has_manual_addition:
+        return False
+    if _manual_take_profit_id(order) or order.maker_close_request:
+        return False
+    if (
+        order.initial_stop_price is not None
+        and order.current_stop_price is not None
+        and abs(order.current_stop_price - order.initial_stop_price) > Decimal("0.00000001")
+    ):
+        return False
+    if has_executed_strategy_step is None:
+        has_executed_strategy_step = OrderStrategyLog.objects.filter(
+            order_id=order.id,
+            result=OrderStrategyLog.RESULT_SUCCESS,
+            trigger_r__isnull=False,
+        ).exists()
+    return not has_executed_strategy_step
+
+
 def _rollback_rebind_take_profit_orders(
     order: Order,
     client: BinanceFuturesClient,
@@ -2452,6 +2501,7 @@ def _serialize_open_position(
     snapshot_map: dict[int, OrderStrategySnapshot],
     latest_strategy_error: str = "",
     latest_manual_tp_source: str = "",
+    has_executed_strategy_step: bool = False,
 ) -> dict[str, Any]:
     inst_id = to_inst_id(order.symbol)
     mark_px = _to_decimal(row.get("markPx") or row.get("last") or order.open_price)
@@ -2625,7 +2675,11 @@ def _serialize_open_position(
         "strategy_status": order.strategy_status,
         "strategy_cleanup_pending": _strategy_cleanup_pending(order),
         "can_bind_strategy": _can_bind_strategy(order, pos),
+        "can_switch_strategy": _can_switch_strategy(
+            order, pos, has_executed_strategy_step=has_executed_strategy_step,
+        ),
         "strategy_snapshot_id": order.strategy_snapshot_id,
+        "strategy_id": snapshot.strategy_id if snapshot else "",
         "strategy_name": snapshot.strategy_name if snapshot else "",
         "strategy_config": snapshot.strategy_config if snapshot else None,
         "latest_strategy_error": latest_strategy_error,
@@ -2746,6 +2800,7 @@ class PositionListView(APIView):
         db_ms += _perf_ms(db_started)
         latest_errors = _latest_strategy_errors([order.id for order in orders])
         manual_tp_sources = _latest_manual_tp_sources([order.id for order in orders])
+        executed_strategy_order_ids = _orders_with_executed_strategy_steps([order.id for order in orders])
         row_map = _exchange_position_row_map(rows)
 
         # If we only have cached exchange rows and miss local open symbols, do one fresh fetch
@@ -2828,6 +2883,7 @@ class PositionListView(APIView):
                     snapshot_map=snapshot_map,
                     latest_strategy_error=latest_errors.get(order.id, ""),
                     latest_manual_tp_source=manual_tp_sources.get(order.id, ""),
+                    has_executed_strategy_step=order.id in executed_strategy_order_ids,
                 )
             )
         assemble_ms = _perf_ms(assemble_started)
@@ -3744,7 +3800,11 @@ class StrategyRebindView(APIView):
             return fail("该订单已完成平仓，已同步最新状态")
 
         current_pos = abs(_to_decimal(current_row.get("pos") or "0"))
-        if not _can_bind_strategy(order, current_pos):
+        switching = order.strategy_status == Order.STRATEGY_STATUS_RUNNING
+        if switching:
+            if not _can_switch_strategy(order, current_pos):
+                return fail("当前持仓已发生减仓、止盈或止损调整，不支持更换止盈策略")
+        elif not _can_bind_strategy(order, current_pos):
             return fail("该订单无法添加止盈策略")
 
         strategy_config = [
@@ -3759,6 +3819,70 @@ class StrategyRebindView(APIView):
         ]
         if not strategy_config:
             return fail("策略为空，无法绑定")
+
+        old_snapshot = (
+            OrderStrategySnapshot.objects.filter(
+                id=order.strategy_snapshot_id, order=order, user_id=order.user_id,
+            ).first()
+            if switching and order.strategy_snapshot_id
+            else None
+        )
+        if switching and old_snapshot and old_snapshot.strategy_id == str(strategy.id) and old_snapshot.strategy_config == strategy_config:
+            return fail("当前已绑定该止盈策略，无需重复更换")
+
+        if switching:
+            # Cancel existing strategy take-profit orders first so two full-size TP ladders
+            # never coexist on the exchange. Never touch protective stop-loss orders.
+            stop_ids = {
+                str(order.binance_stop_order_id or "").strip(),
+                str(order.binance_stop_market_order_id or "").strip(),
+            }
+            old_tp_ids = [
+                algo_id
+                for algo_id in dict.fromkeys(str(item or "").strip() for item in (order.strategy_tp_algo_ids or []))
+                if algo_id and algo_id not in stop_ids
+            ]
+            if old_tp_ids:
+                algo_client = BinanceAlgoClient(client, log=logger)
+                remaining_old_ids: list[str] = []
+                for algo_id in old_tp_ids:
+                    try:
+                        algo_client.cancel_algo_confirmed(
+                            algo_id,
+                            inst_id,
+                            action="strategy_switch_cancel_old",
+                        )
+                    except Exception as exc:  # noqa: BLE001
+                        remaining_old_ids.append(algo_id)
+                        logger.warning(
+                            "strategy_switch_cancel_old_failed user=%s order=%s algo=%s err=%s",
+                            order.user_id,
+                            order.id,
+                            algo_id,
+                            safe_error_summary(exc),
+                        )
+                if remaining_old_ids:
+                    Order.objects.filter(id=order.id, status=0).update(strategy_tp_algo_ids=remaining_old_ids)
+                    return fail("原策略止盈单撤销未确认，已保留原策略并中止更换，请稍后重试")
+                Order.objects.filter(id=order.id, status=0).update(strategy_tp_algo_ids=[])
+                order.strategy_tp_algo_ids = []
+
+            # Re-verify live position size after cancellation in case an old TP filled right before cancel.
+            try:
+                refreshed_payload = client.get_positions(
+                    "SWAP",
+                    inst_id,
+                    budget_priority=RequestPriority.CRITICAL,
+                )
+            except BinanceApiError as exc:
+                return fail(safe_error_summary(exc, include_type=False))
+            refreshed_row = _find_position_row(order, refreshed_payload.get("data") or [], pos_mode)
+            if not refreshed_row:
+                return fail("原止盈单已触发平仓，无法更换止盈策略")
+            refreshed_pos = abs(_to_decimal(refreshed_row.get("pos") or "0"))
+            if not _can_switch_strategy(order, refreshed_pos):
+                return fail("持仓数量已变化，无法更换止盈策略")
+            current_pos = refreshed_pos
 
         snapshot = None
         algo_ids: list[str] = []
@@ -3780,13 +3904,20 @@ class StrategyRebindView(APIView):
         except Exception:
             if snapshot is not None:
                 snapshot.delete()
-            return fail("添加止盈策略失败，请稍后重试")
+            return fail("更换止盈策略失败，请稍后重试" if switching else "添加止盈策略失败，请稍后重试")
 
         try:
             with transaction.atomic():
                 current_order = Order.objects.select_for_update().get(id=order.id, status=0)
-                if not _can_bind_strategy(current_order, current_pos):
-                    raise ValueError("该订单状态已变化，无法添加止盈策略")
+                allowed = (
+                    _can_switch_strategy(current_order, current_pos)
+                    if switching
+                    else _can_bind_strategy(current_order, current_pos)
+                )
+                if not allowed:
+                    raise ValueError(
+                        "该订单状态已变化，无法更换止盈策略" if switching else "该订单状态已变化，无法添加止盈策略"
+                    )
                 current_order.strategy_snapshot_id = snapshot.id
                 current_order.strategy_status = Order.STRATEGY_STATUS_RUNNING
                 current_order.strategy_tp_algo_ids = algo_ids
@@ -3797,10 +3928,16 @@ class StrategyRebindView(APIView):
                         "strategy_tp_algo_ids",
                     ]
                 )
+                old_name = old_snapshot.strategy_name if old_snapshot else "原策略"
+                desc = (
+                    f"持仓更换止盈策略：{old_name} -> {snapshot.strategy_name}，原止损保持不变"
+                    if switching
+                    else f"持仓重新绑定策略：{snapshot.strategy_name}"
+                )
                 OrderStrategyLog.objects.create(
                     order=current_order,
                     snapshot=snapshot,
-                    behavior_desc=f"持仓重新绑定策略：{snapshot.strategy_name}",
+                    behavior_desc=desc,
                     result=OrderStrategyLog.RESULT_SUCCESS,
                 )
         except Exception as exc:  # noqa: BLE001
@@ -3815,9 +3952,12 @@ class StrategyRebindView(APIView):
             return fail(
                 str(exc)
                 if isinstance(exc, ValueError)
-                else "添加止盈策略失败，请稍后重试"
+                else ("更换止盈策略失败，请稍后重试" if switching else "添加止盈策略失败，请稍后重试")
             )
-        return ok(message="已添加自动止盈策略")
+        _invalidate_position_list_cache(request.user, order.api_key_fingerprint or "", trading_mode=order.trading_mode)
+        return ok(
+            message=f"已更换止盈策略为「{snapshot.strategy_name}」，原止损保持不变" if switching else "已添加自动止盈策略"
+        )
 
 
 class StrategyLogView(APIView):

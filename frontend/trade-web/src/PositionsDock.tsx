@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { LoaderCircle, X } from "lucide-react";
 import { usePreference } from "./AccountProvider";
-import { tradeApi, isLongSide, type HistoryRow, type OrderRow, type PositionRow } from "./lib/tradeApi";
+import { tradeApi, isLongSide, type HistoryRow, type OrderRow, type PositionRow, type PositionStrategyLevel } from "./lib/tradeApi";
 import { projectedPositionPnl } from "./lib/positionPnl";
 import { TpLevels } from "./Pages";
 
@@ -108,6 +108,7 @@ export function PositionsDock({ active, tradeRevision, rows, prices, open, onTog
   const [skipCloseConfirmation, setSkipCloseConfirmation] = usePreference("skipCloseConfirmation", false,
     (value): value is boolean => typeof value === "boolean");
   const [tpRow, setTpRow] = useState<PositionRow | null>(null);
+  const [switchStrategyRow, setSwitchStrategyRow] = useState<PositionRow | null>(null);
   const [tpPriceRow, setTpPriceRow] = useState<PositionRow | null>(null);
   const [tpInitialPrice, setTpInitialPrice] = useState<number | null>(null);
   const [beRow, setBeRow] = useState<PositionRow | null>(null);
@@ -590,8 +591,36 @@ export function PositionsDock({ active, tradeRevision, rows, prices, open, onTog
         <p className="pg-tp-name">{tpRow.strategy_name || "自动止盈"}{tpRow.strategy_status === 1 ? "（运行中）" : tpRow.strategy_status === 2 ? "（已取消）" : ""}</p>
         <TpLevels levels={tpRow.strategy_config} />
       </> : <p>该持仓未绑定自动止盈策略。</p>}
-      <footer><button type="button" onClick={() => setTpRow(null)}>关闭</button></footer>
+      {tpRow.strategy_status === 1 && !tpRow.can_switch_strategy && <p className="positions-dock-notice">该持仓已发生减仓、止盈或止损调整，不可更换止盈策略。</p>}
+      <footer>
+        {tpRow.strategy_status === 1 && (
+          <button
+            type="button"
+            className="is-long"
+            disabled={!tpRow.can_switch_strategy}
+            onClick={() => {
+              const target = tpRow;
+              setTpRow(null);
+              setSwitchStrategyRow(target);
+            }}
+          >
+            更换止盈策略
+          </button>
+        )}
+        <button type="button" onClick={() => setTpRow(null)}>关闭</button>
+      </footer>
     </div></div>}
+    {switchStrategyRow && (
+      <SwitchStrategyDialog
+        row={switchStrategyRow}
+        onClose={() => setSwitchStrategyRow(null)}
+        onDone={(message) => {
+          setSwitchStrategyRow(null);
+          onChanged();
+          setNotice(message);
+        }}
+      />
+    )}
     {tpDialog}
     {beRow && <BreakEvenDialog row={beRow} markPrice={prices[beRow.symbol] ?? num(beRow.current_price)} onClose={() => setBeRow(null)} onDone={(message) => { setBeRow(null); onChanged(); setNotice(message); }} />}
   </div>;
@@ -746,6 +775,72 @@ function BreakEvenDialog({ row, markPrice, onClose, onDone }: { row: PositionRow
     <footer>
       <button type="button" disabled={busy !== null} onClick={onClose}>取消</button>
       <button type="button" className="is-long" disabled={confirmDisabled} onClick={() => void submit(selectedMode)}>{busy !== null ? "处理中…" : "确定"}</button>
+    </footer>
+  </div></div>;
+}
+
+function SwitchStrategyDialog({ row, onClose, onDone }: { row: PositionRow; onClose: () => void; onDone: (message: string) => void }) {
+  const [strategies, setStrategies] = useState<Array<{ id: string; name: string; levels?: PositionStrategyLevel[] }>>([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedId, setSelectedId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    tradeApi.strategyList(controller.signal).then((rows) => {
+      if (controller.signal.aborted) return;
+      setStrategies(rows.map((item) => ({
+        id: item.id,
+        name: item.name,
+        levels: (item.levels ?? []) as PositionStrategyLevel[],
+      })));
+      const firstOther = rows.find((item) => item.id !== row.strategy_id) ?? rows[0];
+      setSelectedId(firstOther?.id ?? "");
+      setLoading(false);
+    }).catch((err) => {
+      if (controller.signal.aborted) return;
+      setError(err instanceof Error ? err.message : "策略列表加载失败，请重试");
+      setLoading(false);
+    });
+    return () => controller.abort();
+  }, [row.strategy_id]);
+
+  async function submit() {
+    if (!selectedId || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const commandId = await tradeApi.submitCommand("strategy-rebind", { position_id: row.id, strategy_id: selectedId });
+      const result = await tradeApi.pollCommand(commandId);
+      if (result.status === "SUCCEEDED") onDone(result.result?.message ?? "已更换止盈策略");
+      else if (result.status === "FAILED") setError(result.result?.message ?? "更换止盈策略失败，请重试");
+      else setError("更换结果待确认，请稍后在持仓中核对");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "更换止盈策略失败，请重试");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <div className="pg-confirm-backdrop"><div className="pg-confirm" role="dialog" aria-modal="true" aria-label="选择止盈策略">
+    <header><strong>更换止盈策略</strong><button type="button" aria-label="关闭" onClick={onClose}><X size={15} /></button></header>
+    <p>{row.symbol.replace(/USDT$/, "")}/USDT {isLongSide(row.side) ? "多单" : "空单"} · 当前：{row.strategy_name || "自动止盈"}（更换后原止损位保持不变）</p>
+    {loading ? <p className="positions-dock-notice"><LoaderCircle size={13} className="spin" /> 正在加载止盈策略…</p>
+      : !strategies.length ? <p className="positions-dock-notice">暂无可选止盈策略，请先在账户设置中创建。</p>
+      : strategies.map((item) => {
+        const isCurrent = item.id === row.strategy_id;
+        const active = selectedId === item.id;
+        return <button key={item.id} type="button" className={`be-option${active ? " is-selected" : ""}`} aria-pressed={active} disabled={busy} onClick={() => { setSelectedId(item.id); setError(""); }}>
+          <strong>{item.name}{isCurrent ? "（当前）" : ""}</strong>
+          <small>{item.levels?.length ? item.levels.map((lv) => `${lv.profitRR}R 减 ${lv.reducePosition}%`).join(" · ") : "无层级"}</small>
+        </button>;
+      })}
+    {error && <p className="tp-error" role="alert">{error}</p>}
+    <footer>
+      <button type="button" onClick={onClose} disabled={busy}>取消</button>
+      <button type="button" className="is-long" disabled={busy || loading || !selectedId} onClick={() => void submit()}>{busy ? "更换中…" : "确认更换"}</button>
     </footer>
   </div></div>;
 }
