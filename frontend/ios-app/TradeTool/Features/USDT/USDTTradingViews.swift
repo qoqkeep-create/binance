@@ -1100,12 +1100,16 @@ struct USDTTradeView: View {
         }
       }.monospacedDigit().padding(.horizontal, 10).padding(.vertical, 12)
         .background(WebTheme.color(0xF3F5F7, 0x202731), in: RoundedRectangle(cornerRadius: 10))
-      HStack(spacing: 12) {
+      HStack(spacing: 10) {
         if hasPosition {
           Button("查看持仓") { showPositionPage(.positions) }
             .buttonStyle(WebButtonStyle(kind: .secondary, height: 44, radius: 8, fontSize: 14))
-            .frame(width: 112).disabled(busy || heldOperation != nil)
+            .frame(width: 88).disabled(busy || heldOperation != nil)
             .accessibilityIdentifier("chart-ticket.positions")
+          Button("设置止盈") { showHeldOperation("takeProfit") }
+            .buttonStyle(WebPositiveActionStyle(height: 44, radius: 8))
+            .frame(width: 88).disabled(holdingActionDisabled)
+            .accessibilityIdentifier("chart-ticket.take-profit")
         } else {
           WebOrderTypeSelector(selection: Binding(get: { orderType }, set: { value in
             orderType = value; onChartOrderTypeChange?(value)
@@ -1719,15 +1723,15 @@ struct USDTPositionsView: View {
         }
         HStack(spacing: 6) {
           inline(
-            "市价止盈：",
+            "手动止盈：",
             PositionCardPresentation.takeProfitText(row),
             expands: false)
-          if row.value("strategy_status") != "1" {
-            Button("设置") { show("takeProfit", row) }.font(.system(size: 12)).foregroundStyle(
-              WebTheme.brand
-            ).padding(.horizontal, 8).padding(.vertical, 2).background(
-              WebTheme.brand.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
-          }
+          Button(row.value("strategy_status") == "1" ? "切换手动止盈" : "设置止盈") { show("takeProfit", row) }
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(WebTheme.brand)
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(WebTheme.brand.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+            .accessibilityIdentifier("position.take-profit.\(row.value("id"))")
           Spacer(minLength: 0)
         }
         HStack(spacing: 4) {
@@ -2141,6 +2145,19 @@ private struct USDTPositionControls: View {
             Text(subtitle).font(.system(size: 14)).foregroundStyle(WebTheme.secondary)
           }
           if action == "takeProfit" {
+            if running {
+              Text("设置手动止盈后将取消当前自动止盈策略并撤销原策略止盈单，现有止损位保持不变。")
+                .font(.system(size: 13))
+                .foregroundStyle(WebTheme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(WebTheme.brand.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+            } else {
+              Text("仅设置或更新止盈单，现有止损位保持不变。")
+                .font(.system(size: 12))
+                .foregroundStyle(WebTheme.secondary)
+            }
             VStack(alignment: .leading, spacing: 8) {
               Text("止盈价格").font(.system(size: 14, weight: .medium)).foregroundStyle(
                 WebTheme.secondary)
@@ -2152,7 +2169,7 @@ private struct USDTPositionControls: View {
             }
             if position["manual_take_profit_set"]?.flag == true {
               HStack {
-                Text("止盈：" + DisplayNumber.text(position.value("manual_take_profit_price"))).font(.system(size: 14))
+                Text("当前止盈：" + DisplayNumber.text(position.value("manual_take_profit_price"))).font(.system(size: 14))
                   .foregroundStyle(WebTheme.success)
                 Spacer()
                 Button("取消") { cancelTakeProfit() }.font(.system(size: 12)).foregroundStyle(
@@ -2160,12 +2177,13 @@ private struct USDTPositionControls: View {
               }.padding(16).background(
                 WebTheme.success.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
             }
-            Button(busy ? "处理中..." : pending ? "查询设置结果" : "确认设置") {
+            Button(busy ? "处理中..." : pending ? "查询设置结果" : running ? "确认切换" : "确认设置") {
               execute(
                 "take-profit",
                 extra: ["take_profit_price": .string(price), "order_type": .string(orderType)])
             }.buttonStyle(WebButtonStyle(radius: 14, weight: .semibold)).disabled(
-              busy || (Decimal(string: price) ?? 0) <= 0)
+              busy || !canStart || (Decimal(string: price) ?? 0) <= 0)
+              .accessibilityIdentifier("position-take-profit.confirm")
           } else if action == "breakEven" {
             VStack(spacing: 8) {
               USDTMetric(title: "当前浮盈", value: DisplayNumber.text(position.value("pnl")) + " USDT")
@@ -2280,10 +2298,14 @@ private struct USDTPositionControls: View {
     }
   }
   private var title: String {
-    action == "strategyLog" || (action == "strategy" && running)
-      ? "策略和执行日志"
-      : ["takeProfit": "设置止盈", "breakEven": "设置保本损", "strategy": "止盈止损策略", "close": "立即平仓"][action]
-        ?? "持仓"
+    if action == "strategyLog" || (action == "strategy" && running) {
+      return "策略和执行日志"
+    }
+    if action == "takeProfit" && running {
+      return "切换手动止盈"
+    }
+    return ["takeProfit": "设置止盈", "breakEven": "设置保本损", "strategy": "止盈止损策略", "close": "立即平仓"][action]
+      ?? "持仓"
   }
   private func execute(_ action: String, extra: [String: JSONValue] = [:]) {
     guard !busy, canStart else { return }
