@@ -191,8 +191,6 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   }), [settings, activeTrend]);
   const [showSettings, setShowSettings] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
-  const studiesRef = useRef<HTMLDivElement>(null);
-  const overviewRef = useRef<HTMLElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const bandRef = useRef<ISeriesApi<"Custom", Time, BandPoint | WhitespaceData<Time>> | null>(null);
   const bandConfigRef = useRef<BandFillConfig>({ fillUpColor: BRAND_GREEN, fillDownColor: "#F63C55", fillOpacity: 0.16 });
@@ -352,18 +350,11 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     return Math.min(AUTO_MAX_BARS, Math.max(AUTO_MIN_BARS, Math.round(plot / AUTO_BAR_SPACING)));
   };
 
-  // 自动视图为右上指标和右下通知留出空间，避免盖住最新 K 线和信号。
+  // 自动视图在完整 K 线区域内显示（保留标准 20% 右侧留白，不为左上指标与右上 StochRSI 概览腾空）。
   const autoRange = (length: number) => {
     const bars = autoVisibleBars();
     const last = length - 1;
-    const overview = overviewRef.current;
-    const plot = chartRef.current?.timeScale().width() ?? 0;
-    const alerts = containerRef.current?.parentElement?.querySelector<HTMLElement>(".chart-alert-stack");
-    const reserved = Math.max(overview?.dataset.collapsed === "false" ? overview.offsetWidth + 10 : 0,
-      alerts ? plot - alerts.offsetLeft : 0);
-    const inset = plot > 0 ? Math.min(2 / 3, (reserved + 12) / plot) : 0;
-    const shift = bars * Math.max(0, inset - 0.2);
-    return { from: Math.max(0, last - bars * 0.8 + 0.5 + shift), to: last + bars * 0.2 - 0.5 + shift };
+    return { from: Math.max(0, last - bars * 0.8 + 0.5), to: last + bars * 0.2 - 0.5 };
   };
 
   // 持仓线：开仓／止损／现价浮盈亏／已挂止盈单；横线＋方框，方框定位左 1/6 处。
@@ -1104,7 +1095,6 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     const signalView = createSignalMarkerView({ visibleRange: liveRange, onHover: setSignalHover });
     signalViewRef.current = signalView;
     // Fit stacked triangles at both extremes, accounting for the chart's existing margins.
-    let studyBottom = 0;
     const signalScale: AutoscaleInfoProvider = () => {
       const range = signalView.visiblePriceRange();
       const info = visiblePriceScale(range);
@@ -1113,28 +1103,21 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
       const { top, bottom } = chart.priceScale("right", 0).options().scaleMargins;
       const extra = (extent: number, margin: number) => Math.min(height * .25, Math.max(0, extent + 5 - margin * height));
       return { ...info, margins: {
-        above: range.above ? extra(studyBottom + range.above, top) : 0,
+        above: range.above ? extra(range.above, top) : 0,
         below: range.below ? extra(range.below, bottom) : 0,
       } };
     };
     signalSeriesRef.current = chart.addCustomSeries(signalView.view, { priceLineVisible: false, lastValueVisible: false, ...NO_CROSSHAIR_MARKER, priceFormat: MAIN_PRICE_FORMAT, autoscaleInfoProvider: signalScale, visible: markersRef.current.length > 0 }, 0);
     // Pane separator drags do not resize the chart container. Keep every main
-    // pane overlay clipped to the actual pane after those drags and study toggles.
+    // pane overlay clipped to the actual pane after those drags.
     const mainPaneObserver = new ResizeObserver(() => {
       if (chartRef.current !== chart) return;
-      const studies = studiesRef.current;
-      const bottom = studies ? studies.offsetTop + studies.offsetHeight : 0;
-      if (studyBottom !== bottom) {
-        studyBottom = bottom;
-        signalSeriesRef.current?.applyOptions({ autoscaleInfoProvider: signalScale });
-      }
       setMainPaneHeight(chart.panes()[0]?.getHeight() ?? 0);
       scheduleLayoutPosLabels();
       setChartTick((t) => t + 1);
     });
     const mainPaneElement = chart.panes()[0]?.getHTMLElement();
     if (mainPaneElement) mainPaneObserver.observe(mainPaneElement);
-    if (studiesRef.current) mainPaneObserver.observe(studiesRef.current);
     const resizeObserver = new ResizeObserver(() => {
       if (!chartRef.current) return;
       tradeContainerWidthRef.current = container.clientWidth;
@@ -1147,7 +1130,6 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
       setChartTick((t) => t + 1);
     });
     resizeObserver.observe(container);
-    if (overviewRef.current) resizeObserver.observe(overviewRef.current);
     // 自动：左右拖动＋滚轮缩放可用，上下（价格轴／触摸竖向）锁定；手动：全向。
     const applyViewMode = (mode: "auto" | "manual") => {
       chart.applyOptions({
@@ -1780,7 +1762,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
         {replayControls}
         <div className="kline-main-overlays">
           <div className="kline-studies">
-            <div ref={studiesRef} className="kline-summary">
+            <div className="kline-summary">
               <div className="kline-symbol">
                 <strong>{symbol.replace(/USDT$/, "")}<span>/USDT</span></strong>
                 {symbolQuote}
@@ -1806,7 +1788,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
                 chart={chartRef.current} series={candleRef.current} history={status === "ready" ? signalControls.history : undefined}
               />}
             </div>
-            {showStochOverview && <StochOverview ref={overviewRef} settings={settings} interval={selectedInterval}
+            {showStochOverview && <StochOverview settings={settings} interval={selectedInterval}
               dailyBars={selectedInterval === "1d" && intervalRef.current === "1d" && candlesSymbolRef.current === symbol
                 && !historicalWindowRef.current ? candlesRef.current : undefined} />}
           </div>
