@@ -1,3 +1,7 @@
+## Web 信号提示音更换为经典三音短信提示音上线（2026-12-23）
+
+北京时间 18:42，8.216.45.0（东京服务器）将 Web 从 `trade-web-20261223-klinefullarea-0a490af` 切换至 `trade-web-20261223-smstritone-92da421`（对应提交 `92da421`）；后端保留 `integrated-quick-5355acd`。Nginx 配置测试及重载通过（仍有原有 `listen ... http2` 指令弃用提示），`https://ba.wow211.com/integrated/market/` 入口、新版构建资源（`index-ChuUHekB.js`、`index-DMfXkWU3.css` 与 `sms-tritone-DD9VifGH.m4a`，`content-type: audio/x-m4a`、`immutable` 均返回 HTTP 200）及 `/integrated/v1/health` 检查通过。本地 `npm test`、`npm run build`、`node tests/staticAssets.test.mjs` 通过。
+
 ## Web K 线自动模式释放完整显示区域上线（2026-12-23）
 
 北京时间 18:33，8.216.45.0（东京服务器）将 Web 从 `trade-web-20261222-strategyswitch-5355acd` 切换至 `trade-web-20261223-fullkline-5cccf95`（对应提交 `ec2e227`、`0a490af`、`5cccf95`）；后端保留 `integrated-quick-5355acd`。Nginx 配置测试及重载通过（仍有原有 `listen ... http2` 指令弃用提示），`https://ba.wow211.com/integrated/market/` 入口、新版构建资源（`index-DEieIEi_.js`、`index-DMfXkWU3.css` 均返回 HTTP 200）及 `/integrated/v1/health` 检查通过。本地 `npm test`、`npm run build`、`node tests/staticAssets.test.mjs` 通过，未在本机安装 `playwright` 执行浏览器视觉截图测试。
