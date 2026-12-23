@@ -453,9 +453,9 @@ exports.setup = async function setup(page, settings, equity) {
       if (equity) assert.deepEqual(repeated, ["chart-alert-fade"], "the final card only fades out");
       assert.equal(await page.evaluate(() => window.peaks.length), withPreview);
       const downloads = await page.evaluate(() => performance.getEntriesByType("resource")
-        .filter(entry => /\/heaven-[\w-]+\.mp3$/.test(entry.name)).length);
+        .filter(entry => /\/sms-tritone-[\w-]+\.m4a$/.test(entry.name)).length);
       assert.equal(downloads, 1, "one cached audio asset for all alerts and previews");
-      console.log("Signal alert navigation, scope, Heaven audio, no overlap, caching, scroll and dismissal passed");
+      console.log("Signal alert navigation, scope, tri-tone SMS audio, no overlap, caching, scroll and dismissal passed");
     },
   };
 };

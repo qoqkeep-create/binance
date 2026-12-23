@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import chimeUrl from "./assets/heaven.mp3";
+import chimeUrl from "./assets/sms-tritone.m4a";
 
-// AOSP Heaven, packaged with the app. See public/Heaven-LICENSE.txt.
+// Classic Apple-style 3-note SMS tri-tone chime, synthesized locally for crisp Web Audio playback.
 let clip: Promise<AudioBuffer> | undefined;
 function loadChime(audio: AudioContext) {
   clip ??= fetch(chimeUrl, { signal: AbortSignal.timeout(8000) })

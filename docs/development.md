@@ -6,6 +6,10 @@
 
 更新 [KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)。在 `frontend/trade-web` 执行 `npm test`、`npm run build` 及 `node tests/staticAssets.test.mjs` 全部通过（构建产物：`index-CWul2HYH.js`、`index-DMfXkWU3.css`；本机未安装 `playwright`，未在本机执行浏览器视觉截图测试）。
 
+## Web 信号提示音更换为经典三音短信提示音（2026-12-23）
+
+新增 [sms-tritone.m4a](frontend/trade-web/src/assets/sms-tritone.m4a)，移除 `heaven.mp3` 与 `Heaven-LICENSE.txt`，更新 [useSignalChime.ts](frontend/trade-web/src/useSignalChime.ts)、[vite-env.d.ts](frontend/trade-web/src/vite-env.d.ts)、[staticAssets.test.mjs](frontend/trade-web/tests/staticAssets.test.mjs) 与 [chartAlerts.browser.cjs](frontend/trade-web/tests/chartAlerts.browser.cjs)。在 `frontend/trade-web` 执行 `npm test`、`npm run build` 及 `node tests/staticAssets.test.mjs` 全部通过（构建产物：`index-ChuUHekB.js`、`index-DMfXkWU3.css`、`sms-tritone-DD9VifGH.m4a`；本机未安装 `playwright`，未在本机执行浏览器试听自动化测试）。
+
 ## Web K 线自动模式完整区域显示（2026-12-23）
 
 更新 [KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)。在 `frontend/trade-web` 执行 `npm test`、`npm run build` 及 `node tests/staticAssets.test.mjs` 全部通过（构建产物：`index-DEieIEi_.js`、`index-DMfXkWU3.css`；本机未安装 `playwright`，未在本机执行浏览器视觉截图测试）。

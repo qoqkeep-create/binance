@@ -2,6 +2,10 @@
 
 更新 [KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)：移除 `autoRange` 中为右上 StochRSI 概览与通知预留的右侧水平推挤（恢复完整主图与标准 20% 右侧留白），同时移除 `signalScale` 中叠加左上指标说明区域高度 `studyBottom` 的顶部垂直扣减，使 K 线在完整图表区域内正常铺满展示。见[验证记录](development.md#web-k-线完整区域显示2026-12-23)。
 
+## 2026-12-23 Web 信号提示音更换为经典三音短信提示音
+
+移除原 `heaven.mp3` 与 `Heaven-LICENSE.txt`，新增本地合成的苹果经典风格三音短信提示音 [sms-tritone.m4a](frontend/trade-web/src/assets/sms-tritone.m4a)（C6-E6-G6 清脆钟琴三音，`13.77 kB`，AAC），同步更新 [useSignalChime.ts](frontend/trade-web/src/useSignalChime.ts)、[vite-env.d.ts](frontend/trade-web/src/vite-env.d.ts)、[staticAssets.test.mjs](frontend/trade-web/tests/staticAssets.test.mjs) 与 [chartAlerts.browser.cjs](frontend/trade-web/tests/chartAlerts.browser.cjs)。见[验证记录](development.md#web-信号提示音更换为经典三音短信提示音2026-12-23)。
+
 ## 2026-12-23 Web 自动模式下 K 线主图充分利用完整上方与右侧显示区域
 
 在 [KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx) 中移除 `autoRange` 对右上 StochRSI 概览卡片与信号通知宽度的水平扣减及 `signalScale` 中对左上指标区域高度 `studyBottom` 的顶部扣减，同时将主图 `rightPriceScale.scaleMargins` 由库默认的 `{ top: 0.2, bottom: 0.1 }` 调整为 `{ top: 0.06, bottom: 0.06 }`，使自动缩放模式下 K 线能够充分利用完整的上方与右侧显示区域，不再被顶部指标区和右侧 StochRSI 区压缩。见[验证记录](development.md#web-k-线自动模式完整区域显示2026-12-23)。
