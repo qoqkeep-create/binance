@@ -6,6 +6,10 @@
 
 在 [KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx) 中移除 `autoRange` 对右上 StochRSI 概览卡片与信号通知宽度的水平扣减及 `signalScale` 中对左上指标区域高度 `studyBottom` 的顶部扣减，同时将主图 `rightPriceScale.scaleMargins` 由库默认的 `{ top: 0.2, bottom: 0.1 }` 调整为 `{ top: 0.06, bottom: 0.06 }`，使自动缩放模式下 K 线能够充分利用完整的上方与右侧显示区域，不再被顶部指标区和右侧 StochRSI 区压缩。见[验证记录](development.md#web-k-线自动模式完整区域显示2026-12-23)。
 
+## 2026-12-23 Web K 线自动模式释放完整显示区域
+
+在 [KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx) 中移除自动模式下对左上指标区域高度（`studyBottom`）和右上 StochRSI 概览宽度的空间扣减，并将 `rightPriceScale.scaleMargins` 由默认的 `{ top: 0.2, bottom: 0.1 }` 收紧至 `{ top: 0.06, bottom: 0.06 }`，使自动缩放模式下 K 线能够充分利用顶部与完整画布区域。见[验证记录](development.md#web-k-线自动模式释放完整显示区域2026-12-23)。
+
 ## 2026-12-22 初始未减仓/未止盈持仓支持更换止盈策略（后端 + Web + iOS）
 
 后端在 [views.py](server/positions/views.py) 新增 `_can_switch_strategy` 与 `_orders_with_executed_strategy_steps`，在持仓列表下发 `can_switch_strategy` 与 `strategy_id`，并扩展 `StrategyRebindView`（`POST /v1/strategy/rebind` / `strategy-rebind` 命令）：仅对处于初始未减仓、未触发任何止盈/移止损阶梯且无残留撤单的自动止盈持仓放行更换；在账户锁内先确认撤销旧策略止盈单（跳过止损单）、重核实时满仓后再新建快照并挂出新策略止盈单，全程保留现有止损位不变。Web（[PositionsDock.tsx](frontend/trade-web/src/PositionsDock.tsx)、[tradeApi.ts](frontend/trade-web/src/lib/tradeApi.ts)）与 iOS（[USDTTradingViews.swift](frontend/ios-app/TradeTool/Features/USDT/USDTTradingViews.swift)）均在点击「自动止盈中」弹出的策略弹窗中新增「更换止盈策略」按钮，点击后进入止盈策略选择界面完成切换。见[验证记录](development.md#初始持仓更换止盈策略2026-12-22)。
