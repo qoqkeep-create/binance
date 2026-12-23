@@ -6,6 +6,10 @@
 
 更新 [KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)。在 `frontend/trade-web` 执行 `npm test`、`npm run build` 及 `node tests/staticAssets.test.mjs` 全部通过（构建产物：`index-CWul2HYH.js`、`index-DMfXkWU3.css`；本机未安装 `playwright`，未在本机执行浏览器视觉截图测试）。
 
+## Web K 线自动模式完整区域显示（2026-12-23）
+
+更新 [KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)。在 `frontend/trade-web` 执行 `npm test`、`npm run build` 及 `node tests/staticAssets.test.mjs` 全部通过（构建产物：`index-DEieIEi_.js`、`index-DMfXkWU3.css`；本机未安装 `playwright`，未在本机执行浏览器视觉截图测试）。
+
 ## 初始持仓更换止盈策略（2026-12-22）
 
 更新 [views.py](server/positions/views.py)、新增单测 [test_strategy_switch.py](server/positions/test_strategy_switch.py)，更新 Web 端 [PositionsDock.tsx](frontend/trade-web/src/PositionsDock.tsx)、[tradeApi.ts](frontend/trade-web/src/lib/tradeApi.ts) 与 iOS 端 [USDTTradingViews.swift](frontend/ios-app/TradeTool/Features/USDT/USDTTradingViews.swift)。后端在隔离 SQLite 运行 `manage.py test positions.test_strategy_switch` 4 项全通过、`makemigrations --check --dry-run` 无新迁移；Web 执行 `npm test`、`npm run build`、`node tests/staticAssets.test.mjs` 全通过（产物：`index-BzFOrdvU.js`、`index-DMfXkWU3.css`）；iOS 执行 `xcodebuild build-for-testing` 通过（未上传 TestFlight）。
