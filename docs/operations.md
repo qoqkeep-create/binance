@@ -1,3 +1,7 @@
+## Web K 线自动模式完整区域显示上线（2026-12-23）
+
+北京时间 18:33，8.216.45.0（东京服务器）将 Web 从 `trade-web-20261222-strategyswitch-5355acd` 切换至 `trade-web-20261223-klinefullarea-0a490af`（对应提交 `ec2e227`、`0a490af`）；后端保留 `integrated-quick-5355acd`。Nginx 配置测试及重载通过（仍有原有 `listen ... http2` 指令弃用提示），`https://ba.wow211.com/integrated/market/` 入口、新版构建资源（`index-DEieIEi_.js`、`index-DMfXkWU3.css` 均返回 HTTP 200）及 `/integrated/v1/health` 检查通过。本地 `npm test`、`npm run build`、`node tests/staticAssets.test.mjs` 通过，未在本机安装 `playwright` 执行浏览器视觉截图测试。
+
 ## 初始持仓更换止盈策略上线（2026-12-22）
 
 北京时间 14:01，8.216.45.0（东京服务器）通过 `deploy/integrated/quick_deploy.py` 将后端从 `integrated-quick-a8041a9` 切换至 `integrated-quick-5355acd`，并将 Web 从 `trade-web-20261221-crosshairblue-c6cefc2` 切换至 `trade-web-20261222-strategyswitch-5355acd`（对应提交 `5355acd`；iOS 改动已同步推送 GitHub，未上传 TestFlight）。切换前待处理、运行中、结果未知交易命令与待成交限价单均为 `0`（活动持仓 `1`，无数据库迁移，保留原有 `MySQL` 与 `Redis` 容器）；Nginx 配置测试与重载通过（仍有原有 `listen ... http2` 指令弃用提示），`https://ba.wow211.com/integrated/market/` 入口、新版构建资源（`index-BzFOrdvU.js`、`index-DMfXkWU3.css` 均返回 HTTP 200）及 `/integrated/v1/health` 检查通过。
