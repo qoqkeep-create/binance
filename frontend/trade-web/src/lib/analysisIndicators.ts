@@ -20,6 +20,17 @@ export function isChartInterval(value: unknown): value is ChartInterval {
   return typeof value === "string" && (chartIntervals as readonly string[]).includes(value);
 }
 
+/** 距当前周期 K 线收盘的倒计时文本：<1h 显示 MM:SS，>=1h 显示 HH:MM:SS。 */
+export function formatCandleCountdown(candleOpenTimeSeconds: number, periodSeconds: number, nowMs = Date.now()): string {
+  if (!Number.isFinite(candleOpenTimeSeconds) || !Number.isFinite(periodSeconds) || periodSeconds <= 0) return "";
+  const remaining = Math.max(0, Math.floor(candleOpenTimeSeconds + periodSeconds - nowMs / 1000));
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const hours = Math.floor(remaining / 3600);
+  const minutes = Math.floor((remaining % 3600) / 60);
+  const seconds = remaining % 60;
+  return hours > 0 ? `${pad(hours)}:${pad(minutes)}:${pad(seconds)}` : `${pad(minutes)}:${pad(seconds)}`;
+}
+
 // Match market_stream.core.bucket_open_time: weeks begin on Monday at 00:00 UTC.
 export function bucketStart(time: number, seconds: number) {
   const offset = seconds === intervalSeconds["1w"] ? 4 * intervalSeconds["1d"] : 0;

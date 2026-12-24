@@ -17,7 +17,7 @@ import { chartPnlLabel, projectedPositionPnl } from "./lib/positionPnl";
 import { ENTRY_SIZE, entryCandle, entryTop, positionEntries, type EntryObstacle, type PositionEntry } from "./lib/positionEntryMarkers";
 import { setCopiedPrice } from "./lib/priceClipboard";
 import { priceScaleFormatter, minMoveFor } from "./lib/priceFormat";
-import { intervalSeconds, isChartInterval, type ChartInterval } from "./lib/analysisIndicators";
+import { formatCandleCountdown, intervalSeconds, isChartInterval, type ChartInterval } from "./lib/analysisIndicators";
 import { buildChartIndicators, type ChartIndicatorSeries } from "./lib/chartIndicators";
 import { mergeCandle, mergeTicker, mergeBucketKline, sourceClosesBucket } from "./lib/candleMerge";
 import { getCachedKlines, getPersistedKlines, isCacheFreshForInstantPaint, putCachedKlines } from "./lib/klineCache";
@@ -271,6 +271,9 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   const tradeLayerRef = useRef<HTMLDivElement | null>(null);
   const tradeLayerNodeRef = useRef<HTMLDivElement | null>(null);
   const layoutPosLabelsRef = useRef<() => void>(() => {});
+  const liveTagRef = useRef<HTMLDivElement>(null);
+  const liveTagPriceRef = useRef<HTMLSpanElement>(null);
+  const liveTagTimerRef = useRef<HTMLSpanElement>(null);
   const tradeContainerWidthRef = useRef(0);
   const tradeStripWidthRef = useRef(0);
   const manualTpPreviewRef = useRef<number | null>(null);
@@ -428,8 +431,47 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
       if (node.parentNode !== layer) layer.appendChild(node);
       obstacles.push({ left, right: left + ENTRY_SIZE, top, bottom: top + ENTRY_SIZE });
     }
+    const liveTag = liveTagRef.current;
+    if (liveTag) {
+      const last = candlesRef.current[candlesRef.current.length - 1];
+      const y = !isReplayRef.current && last ? series.priceToCoordinate(last.close) : null;
+      if (isReplayRef.current || !last || y === null || y < 0 || y > height) {
+        liveTag.style.display = "none";
+      } else {
+        const palette = THEMES[themeRef.current];
+        const layout = chart.options().layout;
+        const fontSize = layout?.fontSize ?? 12;
+        const padding = fontSize / 12 * 5;
+        liveTag.style.display = "flex";
+        liveTag.style.top = `${y}px`;
+        liveTag.style.left = `calc(100% - ${axisWidth}px)`;
+        liveTag.style.width = `${axisWidth}px`;
+        liveTag.style.paddingLeft = `${5 + padding}px`;
+        liveTag.style.paddingRight = `${padding + 1}px`;
+        liveTag.style.backgroundColor = last.close >= last.open ? palette.up : palette.down;
+        if (liveTagPriceRef.current) liveTagPriceRef.current.textContent = priceScaleFormatter(last.close);
+        if (liveTagTimerRef.current) liveTagTimerRef.current.textContent = formatCandleCountdown(last.time, intervalSeconds[intervalRef.current]);
+      }
+    }
   }, []);
   layoutPosLabelsRef.current = layoutPosLabels;
+
+  useEffect(() => {
+    if (isReplay) {
+      if (liveTagRef.current) liveTagRef.current.style.display = "none";
+      candleRef.current?.applyOptions({ lastValueVisible: true });
+      return;
+    }
+    candleRef.current?.applyOptions({ lastValueVisible: false });
+    const updateCountdown = () => {
+      const last = candlesRef.current[candlesRef.current.length - 1];
+      if (!last || !liveTagTimerRef.current) return;
+      liveTagTimerRef.current.textContent = formatCandleCountdown(last.time, intervalSeconds[intervalRef.current]);
+    };
+    updateCountdown();
+    const timer = window.setInterval(updateCountdown, 1000);
+    return () => window.clearInterval(timer);
+  }, [isReplay]);
 
   const tradeLayoutPendingRef = useRef(false);
   const scheduleLayoutPosLabels = useCallback(() => {
@@ -1079,6 +1121,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     bandRef.current = chart.addCustomSeries(bandView.view, { priceLineVisible: false, lastValueVisible: false, ...NO_CROSSHAIR_MARKER, priceFormat: MAIN_PRICE_FORMAT, autoscaleInfoProvider: () => visiblePriceScale(bandView.visiblePriceRange()) }, 0);
     candleRef.current = chart.addSeries(CandlestickSeries, {
       upColor: t.up, downColor: t.down, borderVisible: false, wickUpColor: t.up, wickDownColor: t.down, ...NO_CROSSHAIR_MARKER,
+      lastValueVisible: isReplayRef.current,
       priceFormat: MAIN_PRICE_FORMAT, autoscaleInfoProvider: limitAutoscale,
     });
     // 每次画布绘制都是最终价格刻度；借此同步 DOM 交易线，覆盖范围事件之外的重算。
@@ -1842,6 +1885,10 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
         </div>}
         <button type="button" className={`view-mode ${viewMode === "auto" ? "active" : ""}`} style={{ "--view-mode-axis-width": `${axisW || 70}px` } as CSSProperties} aria-pressed={viewMode === "auto"} title={viewMode === "auto" ? "自动缩放已开启，点击切为手动" : "当前手动缩放，点击切为自动"} onClick={() => { if (viewMode === "auto") { viewModeRef.current = "manual"; setViewMode("manual"); viewModeApplyRef.current("manual"); } else { viewModeApplyRef.current("auto"); resetView(); } }}>自动</button>
         {status === "ready" && <PositionToolOverlay currentPrice={candlesRef.current[candlesRef.current.length - 1]?.close ?? 0} readOnly={false} activeTool={activePositionTool} onActiveToolChange={setActivePositionTool} activeLineTool={activeLineTool} onActiveLineToolChange={setActiveLineTool} activeFibTool={activeFibTool} onActiveFibToolChange={setActiveFibTool} api={chartRef.current} clearSignal={clearToolsTick} tradeLayerRef={showTradeLevels ? tradeLayerRef : undefined} />}
+        <div ref={liveTagRef} className="kline-live-tag" aria-hidden="true">
+          <span ref={liveTagPriceRef} />
+          <span ref={liveTagTimerRef} className="kline-live-countdown" />
+        </div>
         {crosshair && (() => {
           const { x, y, time, price } = crosshair;
           const base = candlesRef.current[candlesRef.current.length - 1]?.close ?? price;

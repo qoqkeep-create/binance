@@ -1,3 +1,8 @@
+## 2026-12-24 Web 与 iOS 当前价格线右侧标签增加周期收盘倒计时
+
+- **Web**：在 [analysisIndicators.ts](frontend/trade-web/src/lib/analysisIndicators.ts) 新增 `formatCandleCountdown`（`<1h` 显示 `MM:SS`，`>=1h` 显示 `HH:MM:SS`）；在 [KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx) 与 [kline-chart.css](frontend/trade-web/src/kline-chart.css) 中于实时模式下隐藏原生单行价格签（保留虚线价格线），改为双行 `.kline-live-tag`（上方价格、下方每秒刷新的收盘倒计时，随 K 线涨跌配色并低于十字线蓝底标签层级）；练习回放模式维持原单行价格签不显示倒计时。
+- **iOS（本地）**：在 [ChartSceneBuilder.swift](frontend/ios-app/TradeTool/Features/ChartEngine/Scene/ChartSceneBuilder.swift) 中将 `latestPriceMarker` 增高至 `26pt`（`markerHalfHeight = 13 * scale`）双行绘制上方价格与下方收盘倒计时（直接基于 `latest.closeTime` 计算），并在 [KlineChartSceneView.swift](frontend/ios-app/TradeTool/Features/ChartEngine/Host/KlineChartSceneView.swift) 增加每秒刷新触发。见[验证记录](development.md#web-与-ios-当前价格线倒计时标签2026-12-24)。
+
 ## 2026-12-24 Web 练习模式切换周期保持时间对齐
 
 在 [practiceSimulation.ts](frontend/trade-web/src/lib/practiceSimulation.ts) 新增 `alignReplayTimeForInterval(currentTimeSeconds, fromSeconds, toSeconds)`，并在 [PracticePage.tsx](frontend/trade-web/src/PracticePage.tsx) 切换周期（同币种）时按当前回放收盘时刻 `closeEnd = currentTime + fromSeconds - 1` 计算目标周期桶：若已覆盖完整目标周期 K 线（`closeEnd >= bucketEnd`）则停在该根，否则回退 1 根目标周期 K 线（`bucketStart - toSeconds`），并按 `endTime = target + 200 * toSeconds` 拉取含足够前置预热与后续可回放空间的历史窗口；切换币种仍保持随机一段。见[验证记录](development.md#web-练习模式切换周期保持时间对齐2026-12-24)。

@@ -2,6 +2,11 @@
 
 > 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
 
+## Web 与 iOS 当前价格线倒计时标签（2026-12-24）
+
+- Web（`frontend/trade-web`）：`npm test`、`npm run build`、`node tests/staticAssets.test.mjs` 全部通过（构建产物：`index-CK4I3dRK.js`、`index-CBO1pL5C.css`）。
+- iOS（本地）：`xcodebuild -project frontend/ios-app/TradeTool.xcodeproj -scheme TradeTool -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build` 构建成功（`** BUILD SUCCEEDED **`）。未上传 TestFlight，未实机测试。
+
 ## Web 练习模式切换周期保持时间对齐（2026-12-24）
 
 在 `frontend/trade-web` 执行 `npm test`、`npm run build`、`node tests/staticAssets.test.mjs` 全部通过（[practiceSimulation.test.ts](frontend/trade-web/tests/practiceSimulation.test.ts) 新增 `15m ↔ 3m`、`15m ↔ 1h`、`15m → 5m`、`5m ↔ 3m`、`1h ↔ 1d` 与同周期共 12 组断言；构建产物：`index-BcnT-_Op.js`、`index-DMfXkWU3.css`）。
