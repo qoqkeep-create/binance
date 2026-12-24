@@ -12,11 +12,13 @@ for (const sign of [1, -1]) {
   const dif = sign * 0.5;
   const dea = sign * 1.0;
   check(alignMomentumDirection(sign > 0 ? 98.4 : 99, sign > 0 ? 101 : 101.6, fast, 100, slow, k, dif, dea) === (sign > 0 ? "long" : "short"), "align momentum predicate matches direction near EMA144");
-  check(alignMomentumDirection(99.8, 100.2, fast, 100, slow, k, dif, dea) === (sign > 0 ? "long" : "short"), "align momentum predicate matches EMA55 touch");
-  check(!alignMomentumDirection(sign > 0 ? 99.0 : 100.2, sign > 0 ? 99.5 : 100.8, fast, 100, slow, k, dif, dea), "too far from EMA55/144 is excluded");
-  check(!alignMomentumDirection(99.8, 100.2, fast, 100, slow, sign > 0 ? 10 : 90, dif, dea), "exact StochRSI boundary is excluded");
-  check(!alignMomentumDirection(99.8, 100.2, fast, 100, slow, k, 0, dea), "dif=0 is excluded");
-  check(!alignMomentumDirection(99.8, 100.2, fast, 100, slow, k, dea, dif), "wrong MACD side is excluded");
+  check(alignMomentumDirection(sign > 0 ? 97.5 : 101.5, sign > 0 ? 98.5 : 102.5, fast, 100, slow, k, dif, dea) === (sign > 0 ? "long" : "short"), "align momentum predicate matches EMA144 touch");
+  check(!alignMomentumDirection(99.8, 100.2, fast, 100, slow, k, dif, dea), "EMA55-only touch is excluded");
+  check(!alignMomentumDirection(sign > 0 ? 99.0 : 100.2, sign > 0 ? 99.5 : 100.8, fast, 100, slow, k, dif, dea), "too far from EMA144 is excluded");
+  check(!alignMomentumDirection(sign > 0 ? 97.5 : 101.5, sign > 0 ? 98.5 : 102.5, 100 + 8 * sign, 100, slow, k, dif, dea), "excessive EMA spread is excluded");
+  check(!alignMomentumDirection(sign > 0 ? 97.5 : 101.5, sign > 0 ? 98.5 : 102.5, fast, 100, slow, sign > 0 ? 10 : 90, dif, dea), "exact StochRSI boundary is excluded");
+  check(!alignMomentumDirection(sign > 0 ? 97.5 : 101.5, sign > 0 ? 98.5 : 102.5, fast, 100, slow, k, 0, dea), "dif=0 is excluded");
+  check(!alignMomentumDirection(sign > 0 ? 97.5 : 101.5, sign > 0 ? 98.5 : 102.5, fast, 100, slow, k, dea, dif), "wrong MACD side is excluded");
 }
 
 for (const [interval, width] of [["3m", 180], ["5m", 300], ["15m", 900], ["1h", 3600], ["4h", 14400], ["1d", 86400]] as const) {
@@ -25,8 +27,8 @@ for (const [interval, width] of [["3m", 180], ["5m", 300], ["15m", 900], ["1h", 
   for (const sign of [1, -1]) {
     const closes = [
       ...Array<number>(170).fill(200),
-      ...Array.from({ length: 35 }, (_, i) => 200 + sign * (i + 1) * 0.8),
-      ...[1, 2, 3, 4, 5, 6].map((i) => 200 + sign * 28 - sign * i * 1.4),
+      ...Array.from({ length: 35 }, (_, i) => 200 + sign * (i + 1) * 0.35),
+      ...[1, 2, 3, 4, 5, 6].map((i) => 200 + sign * 12.25 - sign * i * 0.6),
     ];
     const candles = closes.map((close, i) => ({
       time: i * width,

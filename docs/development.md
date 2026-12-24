@@ -2,6 +2,11 @@
 
 > 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
 
+## 1H 排列回调信号收紧至 v3（2026-12-24）
+
+- 后端：`DB_ENGINE=sqlite DEBUG=true SIGNAL_MODULE_ONLY=true .venv/bin/python manage.py test signal_engine.test_align_momentum -v 2`（3/3 通过），`makemigrations --check --dry-run` 无新增迁移。
+- Web（`frontend/trade-web`）：`npm test`、`npm run build`、`node tests/staticAssets.test.mjs` 全部通过（构建产物：`index-BkrwXsje.js`、`index-DMfXkWU3.css`）。
+
 ## 1H 排列回调信号新增 EMA55/144 接触或接近 EMA144 条件（2026-12-24）
 
 - 后端：`DB_ENGINE=sqlite DEBUG=true SIGNAL_MODULE_ONLY=true .venv/bin/python manage.py test signal_engine.test_align_momentum -v 2`（3/3 通过），`makemigrations --check --dry-run` 无新增迁移。

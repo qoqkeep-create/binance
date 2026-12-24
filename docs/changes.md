@@ -1,3 +1,12 @@
+## 2026-12-24 1H 排列回调信号收紧为仅接触/接近 EMA144 并限制三线发散度（v3）
+
+将 `ema-stoch10-macd` 规则版本由 `2` 升至 `3`（[align_momentum.py](server/signal_engine/align_momentum.py)、[signals.ts](frontend/trade-web/src/lib/signals.ts)、[SignalTooltip.tsx](frontend/trade-web/src/SignalTooltip.tsx)）：
+- 移除 `EMA55` 接触条件，仅保留 K 线接触 `EMA144`（`low <= EMA144 <= high`）或极值距 `EMA144 <= 0.5%`。
+- 新增三条均线发散度上限：`EMA_MAX_SPREAD_RATIO = 0.05`，即 `|EMA21 - EMA144| / EMA144 <= 5%`。
+- Tooltip 展示「EMA 发散度」百分比与未触线时的「低点/高点接近 EMA144」距离。
+
+见[验证记录](development.md#1h-排列回调信号收紧至-v32026-12-24)。
+
 ## 2026-12-24 1H 排列回调信号新增 EMA55/144 接触或接近 EMA144 条件（v2）
 
 将 `ema-stoch10-macd` 规则版本由 `1` 升至 `2`，新增第 4 项准入条件（[align_momentum.py](server/signal_engine/align_momentum.py)、[signals.ts](frontend/trade-web/src/lib/signals.ts)、[chartSignals.ts](frontend/trade-web/src/lib/chartSignals.ts)）：

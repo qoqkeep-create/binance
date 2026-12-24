@@ -37,11 +37,12 @@ export interface SignalRow {
 export const ST_EMA_WICK_TYPE = "st-ema-wick-pullback";
 export const MACD_REVERSAL_TYPE = "st-macd-reversal";
 export const ALIGN_MOMENTUM_TYPE = "ema-stoch10-macd";
-export const ALIGN_MOMENTUM_VERSION = "2";
+export const ALIGN_MOMENTUM_VERSION = "3";
 export const ALIGN_MOMENTUM_NAME = "1H 排列回调";
 export const ALIGN_MOMENTUM_COLOR = "#A855F7";
 export const ALIGN_MOMENTUM_INTERVALS = ["1h"] as const;
 export const EMA144_NEAR_RATIO = 0.005;
+export const EMA_MAX_SPREAD_RATIO = 0.05;
 export const EMA_CROSS_TYPE = "ema-dual-cross";
 export const EMA_CROSS_VERSION = "1";
 export const EMA_CROSS_NAME = "EMA 双线穿越";
@@ -59,9 +60,9 @@ export const ST_FLIP_PARAMS = { supertrendPeriod: 10, supertrendMultiplier: 6 } 
 export const SIGNAL_TYPES = [
   {
     id: ALIGN_MOMENTUM_TYPE, name: ALIGN_MOMENTUM_NAME, version: ALIGN_MOMENTUM_VERSION, color: ALIGN_MOMENTUM_COLOR,
-    trigger: "仅在 1 小时（1h）K 线收盘时确认，须同时满足均线排列、EMA55/144 触线（或极值接近 EMA144）、StochRSI 极限位与 MACD 零轴侧交叉状态。",
-    long: "EMA21 > EMA55 > EMA144（多头排列），K 线触及 EMA55 或 EMA144（或最低价距 EMA144 ≤ 0.5%），StochRSI %K < 10，MACD 在 0 轴上方处于死叉状态（0 < DIF < DEA）。",
-    short: "EMA21 < EMA55 < EMA144（空头排列），K 线触及 EMA55 或 EMA144（或最高价距 EMA144 ≤ 0.5%），StochRSI %K > 90，MACD 在 0 轴下方处于金叉状态（DEA < DIF < 0）。",
+    trigger: "仅在 1 小时（1h）K 线收盘时确认，须同时满足均线排列且发散度可控、EMA144 触线或极值接近、StochRSI 极限位与 MACD 零轴侧交叉状态。",
+    long: "EMA21 > EMA55 > EMA144 且 (EMA21 - EMA144) / EMA144 ≤ 5%，K 线触及 EMA144（或最低价距 EMA144 ≤ 0.5%），StochRSI %K < 10，MACD 在 0 轴上方处于死叉状态（0 < DIF < DEA）。",
+    short: "EMA21 < EMA55 < EMA144 且 (EMA144 - EMA21) / EMA144 ≤ 5%，K 线触及 EMA144（或最高价距 EMA144 ≤ 0.5%），StochRSI %K > 90，MACD 在 0 轴下方处于金叉状态（DEA < DIF < 0）。",
     note: "固定使用 EMA (21, 55, 144)、StochRSI (14, 14, 3, 3) 与 MACD (12, 26, 9)，不受主图指标参数影响。",
   },
 ].map(rule => ({
@@ -72,18 +73,23 @@ export const signalRule = (id: string) => SIGNAL_TYPES.find((type) => type.id ==
 export const EMA_CROSS_DESCRIPTION = signalRule(ALIGN_MOMENTUM_TYPE).description;
 
 // Use the same predicates for on-chart detection and validation of received signals.
-export function touchesOrNearEma(low: number, high: number, ema55: number, ema144: number, direction: "long" | "short") {
-  if ((low <= ema55 && ema55 <= high) || (low <= ema144 && ema144 <= high)) return true;
+export function touchesOrNearEma144(low: number, high: number, ema144: number, direction: "long" | "short") {
+  if (low <= ema144 && ema144 <= high) return true;
   const extreme = direction === "long" ? low : high;
   return Math.abs(extreme - ema144) <= ema144 * EMA144_NEAR_RATIO;
 }
 
+export function emaSpreadOk(ema21: number, ema144: number) {
+  return ema144 > 0 && Math.abs(ema21 - ema144) <= ema144 * EMA_MAX_SPREAD_RATIO;
+}
+
 export function alignMomentumDirection(low: number, high: number, fast: number, mid: number, slow: number, k: number, dif: number, dea: number) {
+  if (!emaSpreadOk(fast, slow)) return null;
   if (fast > mid && mid > slow && k < 10 && dif > 0 && dif < dea) {
-    return touchesOrNearEma(low, high, mid, slow, "long") ? "long" : null;
+    return touchesOrNearEma144(low, high, slow, "long") ? "long" : null;
   }
   if (fast < mid && mid < slow && k > 90 && dif < 0 && dif > dea) {
-    return touchesOrNearEma(low, high, mid, slow, "short") ? "short" : null;
+    return touchesOrNearEma144(low, high, slow, "short") ? "short" : null;
   }
   return null;
 }

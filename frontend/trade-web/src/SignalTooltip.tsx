@@ -75,7 +75,11 @@ export default memo(function SignalTooltip({ hit, symbol, interval }: { hit: Sig
         return <Condition key={period} icon={!cross ? CandlestickChart : long ? MoveUp : MoveDown}
           label={`${verb} EMA${period}`} value={values.format(price)} />;
       })}
-      {alignMomentum && ema144 !== undefined && !(ema55 >= low && ema55 <= high) && !(ema144 >= low && ema144 <= high) && (
+      {alignMomentum && ema144 !== undefined && (
+        <Condition icon={long ? TrendingUp : TrendingDown} label="EMA 发散度"
+          value={`${((Math.abs(ema21 - ema144) / ema144) * 100).toFixed(2)}% (≤ 5%)`} />
+      )}
+      {alignMomentum && ema144 !== undefined && !(ema144 >= low && ema144 <= high) && (
         <Condition icon={CandlestickChart} label={long ? "低点接近 EMA144" : "高点接近 EMA144"}
           value={`距离 ${((Math.abs((long ? low : high) - ema144) / ema144) * 100).toFixed(2)}%`} />
       )}

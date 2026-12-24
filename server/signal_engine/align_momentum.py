@@ -14,24 +14,31 @@ from signal_engine.ema55_touch import (
 from signal_engine.ema_cross import EmaDetector
 from signal_engine.indicators import EMAState, finite
 
-RULE_VERSION = "2"
+RULE_VERSION = "3"
 STOCH_LOW = 10
 STOCH_HIGH = 90
 EMA144_NEAR_RATIO = 0.005
+EMA_MAX_SPREAD_RATIO = 0.05
 
 
-def touches_or_near_ema(low, high, ema55, ema144, direction):
-    if low <= ema55 <= high or low <= ema144 <= high:
+def touches_or_near_ema144(low, high, ema144, direction):
+    if low <= ema144 <= high:
         return True
     extreme = low if direction == "long" else high
     return abs(extreme - ema144) <= ema144 * EMA144_NEAR_RATIO
 
 
+def ema_spread_ok(ema21, ema144):
+    return ema144 > 0 and abs(ema21 - ema144) <= ema144 * EMA_MAX_SPREAD_RATIO
+
+
 def align_momentum_direction(low, high, ema21, ema55, ema144, k, dif, dea):
+    if not ema_spread_ok(ema21, ema144):
+        return None
     if ema21 > ema55 > ema144 and k < STOCH_LOW and 0 < dif < dea:
-        return "long" if touches_or_near_ema(low, high, ema55, ema144, "long") else None
+        return "long" if touches_or_near_ema144(low, high, ema144, "long") else None
     if ema21 < ema55 < ema144 and k > STOCH_HIGH and dea < dif < 0:
-        return "short" if touches_or_near_ema(low, high, ema55, ema144, "short") else None
+        return "short" if touches_or_near_ema144(low, high, ema144, "short") else None
     return None
 
 
