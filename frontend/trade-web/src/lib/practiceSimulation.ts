@@ -113,6 +113,19 @@ export function parseReplayDateTimeInput(value: string): number | null {
   return Math.floor(date.getTime() / 1000);
 }
 
+export function alignReplayTimeForInterval(
+  currentTimeSeconds: number,
+  fromSeconds: number,
+  toSeconds: number,
+): number {
+  if (!Number.isFinite(currentTimeSeconds) || fromSeconds <= 0 || toSeconds <= 0) return currentTimeSeconds;
+  if (fromSeconds === toSeconds) return currentTimeSeconds;
+  const closeEnd = currentTimeSeconds + fromSeconds - 1;
+  const bucketStart = Math.floor(closeEnd / toSeconds) * toSeconds;
+  const bucketEnd = bucketStart + toSeconds - 1;
+  return closeEnd >= bucketEnd ? bucketStart : bucketStart - toSeconds;
+}
+
 export function findReplayIndexByTime(candles: readonly Candle[], targetSeconds: number): number {
   if (!candles.length) return -1;
   if (targetSeconds <= candles[0].time) return 0;

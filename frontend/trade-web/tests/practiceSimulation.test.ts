@@ -6,6 +6,7 @@ assert.equal = <T>(actual: T, expected: T, message?: string) => {
 };
 import type { Candle } from "../src/lib/binance.js";
 import {
+  alignReplayTimeForInterval,
   closePracticeOrderManually,
   computePracticeStats,
   findReplayIndexByTime,
@@ -188,4 +189,33 @@ function makeBars(closes: number[], highs?: number[], lows?: number[]): Candle[]
   assert.equal(merged[1].close, bars[0].close, "existing candle overwrites duplicate timestamp");
 }
 
-console.log("practiceSimulation: random segment, market open, TP rule close, no-TP open, breakeven and stats passed");
+// 6. Cross-interval time alignment (roll back 1 bar when small period cannot fill the larger bar)
+{
+  const base = Date.UTC(2026, 0, 10, 12, 0, 0) / 1000;
+  // 15m (12:00) -> 3m lands on 12:12 (closing bar of that 15m candle)
+  assert.equal(alignReplayTimeForInterval(base, 900, 180), base + 720, "15m -> 3m lands on 12:12");
+  // 3m (12:12) -> 15m rounds back to 12:00 (exact round-trip)
+  assert.equal(alignReplayTimeForInterval(base + 720, 180, 900), base, "3m 12:12 -> 15m lands on 12:00");
+  // 3m (12:27) -> 15m fills 12:15 bar completely
+  assert.equal(alignReplayTimeForInterval(base + 1620, 180, 900), base + 900, "3m 12:27 -> 15m lands on 12:15");
+  // 3m (12:18) -> 15m cannot fill 12:15 bar, rolls back 1 bar to 12:00
+  assert.equal(alignReplayTimeForInterval(base + 1080, 180, 900), base, "3m 12:18 -> 15m rolls back to 12:00");
+  // 15m (12:00) -> 1h cannot fill 12:00 bar, rolls back 1 hour to 11:00
+  assert.equal(alignReplayTimeForInterval(base, 900, 3600), base - 3600, "15m 12:00 -> 1h rolls back to 11:00");
+  // 15m (12:45) -> 1h fills 12:00 bar completely
+  assert.equal(alignReplayTimeForInterval(base + 2700, 900, 3600), base, "15m 12:45 -> 1h lands on 12:00");
+  // 15m (12:00) -> 5m lands on 12:10
+  assert.equal(alignReplayTimeForInterval(base, 900, 300), base + 600, "15m -> 5m lands on 12:10");
+  // Non-divisible: 5m (12:10) -> 3m lands on 12:12
+  assert.equal(alignReplayTimeForInterval(base + 600, 300, 180), base + 720, "5m 12:10 -> 3m lands on 12:12");
+  // Non-divisible: 3m (12:03) -> 5m cannot fill 12:05 bar, rolls back to 12:00
+  assert.equal(alignReplayTimeForInterval(base + 180, 180, 300), base, "3m 12:03 -> 5m rolls back to 12:00");
+  // Same interval unchanged
+  assert.equal(alignReplayTimeForInterval(base + 900, 900, 900), base + 900, "same interval stays unchanged");
+  // Daily boundary: 1h 00:00 -> 1d rolls back 1 day; 1h 23:00 -> 1d lands on same day
+  const day = Date.UTC(2026, 0, 10, 0, 0, 0) / 1000;
+  assert.equal(alignReplayTimeForInterval(day, 3600, 86400), day - 86400, "1h 00:00 -> 1d rolls back to previous day");
+  assert.equal(alignReplayTimeForInterval(day + 23 * 3600, 3600, 86400), day, "1h 23:00 -> 1d fills same day");
+}
+
+console.log("practiceSimulation: random segment, market open, TP rule close, no-TP open, breakeven, time alignment and stats passed");

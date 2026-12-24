@@ -1,3 +1,7 @@
+## 2026-12-24 Web 练习模式切换周期保持时间对齐
+
+在 [practiceSimulation.ts](frontend/trade-web/src/lib/practiceSimulation.ts) 新增 `alignReplayTimeForInterval(currentTimeSeconds, fromSeconds, toSeconds)`，并在 [PracticePage.tsx](frontend/trade-web/src/PracticePage.tsx) 切换周期（同币种）时按当前回放收盘时刻 `closeEnd = currentTime + fromSeconds - 1` 计算目标周期桶：若已覆盖完整目标周期 K 线（`closeEnd >= bucketEnd`）则停在该根，否则回退 1 根目标周期 K 线（`bucketStart - toSeconds`），并按 `endTime = target + 200 * toSeconds` 拉取含足够前置预热与后续可回放空间的历史窗口；切换币种仍保持随机一段。见[验证记录](development.md#web-练习模式切换周期保持时间对齐2026-12-24)。
+
 ## 2026-12-24 1H 排列回调信号收紧为仅接触/接近 EMA144 并限制三线发散度（v3）
 
 将 `ema-stoch10-macd` 规则版本由 `2` 升至 `3`（[align_momentum.py](server/signal_engine/align_momentum.py)、[signals.ts](frontend/trade-web/src/lib/signals.ts)、[SignalTooltip.tsx](frontend/trade-web/src/SignalTooltip.tsx)）：

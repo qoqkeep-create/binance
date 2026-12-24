@@ -16,12 +16,13 @@ import {
   X,
 } from "lucide-react";
 import { getKlines, getMarketGroups, type Candle, type MarketRow } from "./lib/binance";
-import type { ChartInterval } from "./lib/analysisIndicators";
+import { intervalSeconds, type ChartInterval } from "./lib/analysisIndicators";
 import type { MarketGroups } from "./lib/marketGroups";
 import { isUsdtMarketSymbol } from "./lib/marketSymbol";
 import { priceScaleFormatter } from "./lib/priceFormat";
 import { isBitgetSite } from "./lib/siteBrand";
 import {
+  alignReplayTimeForInterval,
   closePracticeOrderManually,
   computePracticeStats,
   findReplayIndexByTime,
@@ -114,6 +115,8 @@ export default function PracticePage() {
   const [stopPriceRequest, setStopPriceRequest] = useState<{ value: string; at: number } | null>(null);
   const cursorRef = useRef(cursorIndex);
   cursorRef.current = cursorIndex;
+  const currentTimeRef = useRef<number | null>(null);
+  const lastLoadedRef = useRef<{ symbol: string; interval: ChartInterval } | null>(null);
   const orderCandlesRef = useRef(new Map<string, Candle[]>());
   const jumpAbortRef = useRef<AbortController | null>(null);
 
@@ -141,7 +144,12 @@ export default function PracticePage() {
     return watchlist.symbols.map((sym) => bySymbol.get(sym)).filter((row): row is MarketRow => Boolean(row));
   }, [marketCatalog, watchlist.symbols]);
 
-  const loadSegment = useCallback(async (sym: string, interval: ChartInterval, signal?: AbortSignal) => {
+  const loadSegment = useCallback(async (
+    sym: string,
+    interval: ChartInterval,
+    signal?: AbortSignal,
+    anchor?: { timeSeconds: number; fromInterval: ChartInterval },
+  ) => {
     jumpAbortRef.current?.abort();
     setTimeInputDraft(null);
     setTimePickerBusy(false);
@@ -150,6 +158,42 @@ export default function PracticePage() {
     setReplayLoading(true);
     setReplayError(null);
     try {
+      if (anchor) {
+        const fromSeconds = intervalSeconds[anchor.fromInterval];
+        const toSeconds = intervalSeconds[interval];
+        const targetSeconds = alignReplayTimeForInterval(anchor.timeSeconds, fromSeconds, toSeconds);
+        const endTimeMs = (targetSeconds + toSeconds * 200) * 1000;
+        let working = await getKlines(sym, interval, 1500, signal, endTimeMs);
+        if (signal?.aborted) return;
+        if (!working.length || working[working.length - 1].time < targetSeconds) {
+          const latest = await getKlines(sym, interval, 1500, signal);
+          if (signal?.aborted) return;
+          working = working.length ? mergeReplayCandles(working, latest) : latest;
+        }
+        if (!working.length) {
+          setAllCandles([]);
+          setReplayError("暂无可用历史 K 线");
+          setReplayLoading(false);
+          return;
+        }
+        for (let page = 0; page < 4; page += 1) {
+          if (working[0].time <= targetSeconds && findReplayIndexByTime(working, targetSeconds) >= 300) break;
+          const older = await getKlines(sym, interval, 1500, signal, working[0].time * 1000);
+          if (signal?.aborted) return;
+          const merged = mergeReplayCandles(older, working);
+          if (merged.length === working.length || merged[0].time >= working[0].time) break;
+          working = merged;
+        }
+        const targetIndex = findReplayIndexByTime(working, targetSeconds);
+        setAllCandles(working);
+        setSegmentStart(targetIndex);
+        cursorRef.current = targetIndex;
+        currentTimeRef.current = working[targetIndex]?.time ?? null;
+        setCursorIndex(targetIndex);
+        setSegmentNonce((n) => n + 1);
+        setReplayLoading(false);
+        return;
+      }
       const candles = await getKlines(sym, interval, 1500, signal);
       if (signal?.aborted) return;
       if (!candles.length) {
@@ -162,6 +206,7 @@ export default function PracticePage() {
       setAllCandles(candles);
       setSegmentStart(picked.startIndex);
       cursorRef.current = picked.cursorIndex;
+      currentTimeRef.current = candles[picked.cursorIndex]?.time ?? null;
       setCursorIndex(picked.cursorIndex);
       setSegmentNonce((n) => n + 1);
       setReplayLoading(false);
@@ -174,7 +219,15 @@ export default function PracticePage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    void loadSegment(selectedSymbol, selectedInterval, controller.signal);
+    const prev = lastLoadedRef.current;
+    const anchor = prev
+      && prev.symbol === selectedSymbol
+      && prev.interval !== selectedInterval
+      && currentTimeRef.current !== null
+      ? { timeSeconds: currentTimeRef.current, fromInterval: prev.interval }
+      : undefined;
+    lastLoadedRef.current = { symbol: selectedSymbol, interval: selectedInterval };
+    void loadSegment(selectedSymbol, selectedInterval, controller.signal, anchor);
     return () => controller.abort();
   }, [selectedSymbol, selectedInterval, loadSegment]);
 
@@ -183,6 +236,7 @@ export default function PracticePage() {
     [allCandles, cursorIndex],
   );
   const currentCandle = visibleCandles[visibleCandles.length - 1];
+  currentTimeRef.current = currentCandle?.time ?? null;
   const atSegmentEnd = allCandles.length > 0 && cursorIndex >= allCandles.length - 1;
   const remainingBars = Math.max(0, allCandles.length - 1 - cursorIndex);
 
