@@ -1,3 +1,7 @@
+## Web 当前价格线右侧标签增加收盘倒计时上线（2026-12-24）
+
+北京时间 18:58，8.216.45.0（东京服务器）将 Web 从 `trade-web-20261224-practicetimealign` 切换至 `trade-web-20261224-livecountdown`（对应提交 `beec9e0`；后端保留 `integrated-quick-3d4e890`；iOS 改动已通过模拟器构建并按规则保留在本地）。Nginx 配置测试及重载通过（仍有原有 `listen ... http2` 指令弃用提示），线上 `health`、`market` 与 `index-CK4I3dRK.js` 检查通过。
+
 ## Web 练习模式切换周期保持时间对齐上线（2026-12-24）
 
 北京时间 17:00，8.216.45.0（东京服务器）将 Web 从 `trade-web-20261224-alignmomentumv3-3d4e890` 切换至 `trade-web-20261224-practicetimealign`（对应提交 `83c4501`；后端保留 `integrated-quick-3d4e890`）。Nginx 配置测试及重载通过（仍有原有 `listen ... http2` 指令弃用提示），线上 `health`、`market` 与 `index-BcnT-_Op.js` 检查通过。
