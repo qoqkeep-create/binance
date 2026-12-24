@@ -2,6 +2,16 @@
 
 > 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
 
+## 1H EMA 排列回调信号替换（2026-12-24）
+
+后端：
+- `DB_ENGINE=sqlite DEBUG=true SIGNAL_MODULE_ONLY=true .venv/bin/python manage.py test signal_engine.test_align_momentum -v 2`：3/3 通过。
+- `DB_ENGINE=sqlite DEBUG=true .venv/bin/python manage.py makemigrations --check --dry-run`：无新增迁移。
+- `DB_ENGINE=sqlite DEBUG=true .venv/bin/python manage.py test web mobile.test_signal_notifications`：54/54 通过（覆盖旧设置容错 `st-flip-ema55`、`align_symbols` 监控目标、退役规则与非 `1h` 周期过滤、APNs 过期与去重）。
+
+Web（`frontend/trade-web`）：
+- `npm test`、`npm run build`、`node tests/staticAssets.test.mjs` 全部通过（构建产物：`index-DbbssPit.js`、`index-DMfXkWU3.css`、`sms-tritone-DD9VifGH.m4a`）。
+
 ## Web K 线完整区域显示（2026-12-23）
 
 更新 [KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)。在 `frontend/trade-web` 执行 `npm test`、`npm run build` 及 `node tests/staticAssets.test.mjs` 全部通过（构建产物：`index-CWul2HYH.js`、`index-DMfXkWU3.css`；本机未安装 `playwright`，未在本机执行浏览器视觉截图测试）。

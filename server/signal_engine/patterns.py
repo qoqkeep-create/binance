@@ -14,10 +14,11 @@ from django.db.models import OuterRef, Q, Subquery
 
 from market_stream.models import MarketCandle, MarketSymbol
 from signal_engine import ema
-from signal_engine.constants import (ACTIVE_SIGNAL_TYPES, DAILY_TOUCH_TYPE, EMA55_TOUCH_TYPE, RULES_BY_INTERVAL, ENTRY_SIGNAL_RETENTION_MS, REVERSAL_BACKGROUND, REVERSAL_INTERVAL,
+from signal_engine.constants import (ACTIVE_SIGNAL_TYPES, ALIGN_MOMENTUM_TYPE, DAILY_TOUCH_TYPE, EMA55_TOUCH_TYPE, RULES_BY_INTERVAL, ENTRY_SIGNAL_RETENTION_MS, REVERSAL_BACKGROUND, REVERSAL_INTERVAL,
                                      REVERSAL_TYPE, RULE_INTERVALS, ST_FLIP_INTERVALS, ST_FLIP_TYPE, TRIGGER_INTERVALS, WARMUP_BARS)
 from signal_engine.models import (PatternHistoryRun, PatternHistorySignal,
                                   PatternMonitoringStart, PatternScanState, PatternSignal)
+from signal_engine.align_momentum import AlignMomentumDetector
 from signal_engine.ema_cross import EmaCrossDetector, RULE_VERSION, SIGNAL_TYPE
 from signal_engine.daily_touch import DailyTouchDetector
 from signal_engine.ema55_touch import Ema55TouchDetector
@@ -41,6 +42,8 @@ def rule_for_interval(interval, signal_type=None):
         signal_type = ST_FLIP_TYPE
     if interval and signal_type in RULE_INTERVALS and interval not in RULE_INTERVALS[signal_type]:
         raise ValueError("该信号仅支持 " + "/".join(RULE_INTERVALS[signal_type]))
+    if signal_type == ALIGN_MOMENTUM_TYPE:
+        return ALIGN_MOMENTUM_TYPE, AlignMomentumDetector.rule_version, AlignMomentumDetector
     if signal_type == ST_FLIP_TYPE:
         return ST_FLIP_TYPE, FlipTouchDetector.rule_version, FlipTouchDetector
     if signal_type == DAILY_TOUCH_TYPE:

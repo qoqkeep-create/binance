@@ -11,9 +11,10 @@ from redis.exceptions import RedisError
 from market_stream.catalog import BUSINESS_UNIVERSE_LIMIT
 from market_stream.core import symbol_name
 from signal_engine import live_queue
-from signal_engine.constants import DAILY_TOUCH_TYPE, EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, REVERSAL_TYPE, ST_FLIP_TYPE
+from signal_engine.constants import ALIGN_MOMENTUM_TYPE, DAILY_TOUCH_TYPE, EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, REVERSAL_TYPE, ST_FLIP_TYPE
 
 CACHE_KEY = "signal:monitor:targets:v1"
+ALIGN_CACHE_KEY = "signal:monitor:align-momentum-targets:v1"
 TOUCH_CACHE_KEY = "signal:monitor:ema55-touch-targets:v1"
 DAILY_CACHE_KEY = "signal:monitor:daily-touch-targets:v1"
 FLIP_CACHE_KEY = "signal:monitor:st-flip-targets:v1"
@@ -30,7 +31,12 @@ def read_selection(signal_type=EMA_CROSS_TYPE):
             return ()
         from signal_engine import ema
         return ema.load_config(read=live_queue.read_cache)["scope"]
-    keys = {EMA55_TOUCH_TYPE: TOUCH_CACHE_KEY, DAILY_TOUCH_TYPE: DAILY_CACHE_KEY, ST_FLIP_TYPE: FLIP_CACHE_KEY}
+    keys = {
+        ALIGN_MOMENTUM_TYPE: ALIGN_CACHE_KEY,
+        EMA55_TOUCH_TYPE: TOUCH_CACHE_KEY,
+        DAILY_TOUCH_TYPE: DAILY_CACHE_KEY,
+        ST_FLIP_TYPE: FLIP_CACHE_KEY,
+    }
     return live_queue.read_cache(keys.get(signal_type, CACHE_KEY))
 
 
@@ -55,21 +61,25 @@ def sync_targets():
             raise ValueError("monitor source unavailable")
         data = response.json()["data"]
         selected = validated_symbols(data["symbols"])
+        align = validated_symbols(data.get("align_symbols", data["symbols"]))
         touch = validated_symbols(data.get("ema55_symbols", data["symbols"]))
         daily = validated_symbols(data.get("daily_symbols", data["symbols"]))
         flip = validated_symbols(data.get("flip_symbols", data["symbols"]))
+        previous_align = live_queue.read_cache(ALIGN_CACHE_KEY)
         previous_flip = live_queue.read_cache(FLIP_CACHE_KEY)
         previous_daily = live_queue.read_cache(DAILY_CACHE_KEY)
         previous = live_queue.read_cache(CACHE_KEY)
         previous_touch = live_queue.read_cache(TOUCH_CACHE_KEY)
         cache.set(CACHE_KEY, selected, timeout=SNAPSHOT_TTL)
+        cache.set(ALIGN_CACHE_KEY, align, timeout=SNAPSHOT_TTL)
         cache.set(TOUCH_CACHE_KEY, touch, timeout=SNAPSHOT_TTL)
         cache.set(DAILY_CACHE_KEY, daily, timeout=SNAPSHOT_TTL)
         cache.set(FLIP_CACHE_KEY, flip, timeout=SNAPSHOT_TTL)
-        if selected != previous or touch != previous_touch or daily != previous_daily or flip != previous_flip:
+        if (align != previous_align or selected != previous or touch != previous_touch
+                or daily != previous_daily or flip != previous_flip):
             live_queue.enqueue([live_queue.SCOPE_CHANGED])
-            logger.info("信号监控范围已更新 ema_cross=%s ema55=%s daily=%s flip=%s",
-                        len(selected), len(touch), len(daily), len(flip))
+            logger.info("信号监控范围已更新 align=%s ema_cross=%s ema55=%s daily=%s flip=%s",
+                        len(align), len(selected), len(touch), len(daily), len(flip))
         return True
     except (requests.RequestException, ValueError, KeyError, TypeError, RedisError) as exc:
         logger.warning("信号监控范围未同步 (%s)", type(exc).__name__)

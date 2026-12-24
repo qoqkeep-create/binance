@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Archive, Check, ChevronRight, Info, RefreshCw, Star } from "lucide-react";
-import { ST_FLIP_TYPE, ST_FLIP_INTERVALS, DAILY_TOUCH_TYPE, fetchRecentSignals, filterRecentSignals, recentOrWatchedSignals, signalAge, signalsWithinRetentionWindow, signalIdentity, signalPeriodLabel, SIGNAL_INTERVALS, SIGNAL_INTERVAL_LABEL, SIGNAL_TYPES, type SignalRow } from "./lib/signals";
+import { ALIGN_MOMENTUM_TYPE, ST_FLIP_TYPE, ST_FLIP_INTERVALS, DAILY_TOUCH_TYPE, fetchRecentSignals, filterRecentSignals, recentOrWatchedSignals, signalAge, signalsWithinRetentionWindow, signalIdentity, signalPeriodLabel, SIGNAL_INTERVALS, SIGNAL_INTERVAL_LABEL, SIGNAL_TYPES, type SignalRow } from "./lib/signals";
 import { SignalChartToggle, SignalLayerButton, type ChartSignalControls } from "./ChartSignals";
 import { mergeSignalRows, signalCandleKey } from "./lib/chartSignals";
 import SignalNotificationButtons, { type SignalNotificationActions } from "./SignalNotificationButtons";
@@ -134,7 +134,9 @@ export function SignalRailList({ recent, watchRows, watched, now, loaded, refres
   const [type, setType] = useState(WATCH_TYPE);
   const [starsOnly, setStarsOnly] = useState(false);
   const [preferredInterval, setInterval] = useState("all");
-  const periods = type === DAILY_TOUCH_TYPE ? ["1d"] : ["all", ...(type === ST_FLIP_TYPE ? ST_FLIP_INTERVALS : SIGNAL_INTERVALS)];
+  const periods = type === ALIGN_MOMENTUM_TYPE ? ["1h"]
+    : type === DAILY_TOUCH_TYPE ? ["1d"]
+    : ["all", ...(type === ST_FLIP_TYPE ? ST_FLIP_INTERVALS : SIGNAL_INTERVALS)];
   const interval = periods.includes(preferredInterval) ? preferredInterval : periods[0];
   const isWatchMode = type === WATCH_TYPE;
   const chartOnlyShort = !!onOpenArchive && type !== ST_FLIP_TYPE && type !== WATCH_TYPE;

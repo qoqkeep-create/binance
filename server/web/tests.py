@@ -133,14 +133,14 @@ class WebSettingsTests(TestCase):
             "signalConfigs": {FIRST_TOUCH_TYPE: {"intervals": ["15m"], "targetGroups": ["watchlist"]}},
         })
         legacy = self.client.get("/api/web/settings").data["data"]["settings"]["signalConfigs"][EMA_CROSS_TYPE]
-        self.assertEqual(legacy, {"intervals": list(SIGNAL_INTERVALS), "targetGroups": ["watchlist"]})
+        self.assertEqual(legacy, {"intervals": ["15m"], "targetGroups": ["watchlist"]})
         response = self.client.patch("/api/web/settings", {
             "patch": {"signalConfigs": {EMA_CROSS_TYPE: {"intervals": ["15m"], "targetGroups": []}}},
             "baseVersion": 0,
         }, format="json")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["data"]["settings"]["signalConfigs"], {
-            EMA_CROSS_TYPE: {"intervals": list(SIGNAL_INTERVALS), "targetGroups": []},
+            EMA_CROSS_TYPE: {"intervals": ["15m"], "targetGroups": []},
         })
         multi = self.client.patch("/api/web/settings", {
             "patch": {"signalConfigs": {"st-macd-reversal": {"intervals": ["15m"], "targetGroups": ["watchlist"]}}},
@@ -171,7 +171,7 @@ class WebSettingsTests(TestCase):
         }, format="json")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["data"]["settings"]["signalConfigs"][EMA55_TOUCH_TYPE],
-                         {"intervals": list(SIGNAL_INTERVALS), "targetGroups": []})
+                         {"intervals": ["1h"], "targetGroups": []})
         self.assertEqual(targets()["ema55_symbols"], [])
         self.assertEqual(targets()["daily_symbols"], ["ETHUSDT"])
         response = self.client.patch("/api/web/settings", {
@@ -179,7 +179,7 @@ class WebSettingsTests(TestCase):
             "baseVersion": 1,
         }, format="json")
         self.assertEqual(response.data["data"]["settings"]["signalConfigs"][DAILY_TOUCH_TYPE],
-                         {"intervals": ["1d"], "targetGroups": []})
+                         {"intervals": ["4h"], "targetGroups": []})
         self.assertEqual(targets()["daily_symbols"], [])
         self.assertEqual(targets()["flip_symbols"], ["ETHUSDT"])
         response = self.client.patch("/api/web/settings", {
@@ -204,7 +204,7 @@ class WebSettingsTests(TestCase):
         }, format="json")
         self.assertEqual(response.status_code, 200)
         targets = self.client.get("/api/web/signal-monitor/targets", HTTP_X_SIGNAL_MONITOR_KEY="test-monitor-key")
-        self.assertEqual(targets.json()["data"], {"symbols": [], "ema55_symbols": [], "daily_symbols": [], "flip_symbols": [], "reversal_symbols": []})
+        self.assertEqual(targets.json()["data"], {"symbols": [], "align_symbols": [], "ema55_symbols": [], "daily_symbols": [], "flip_symbols": [], "reversal_symbols": []})
 
     @override_settings(SIGNAL_MONITOR_KEY="test-monitor-key")
     def test_monitor_feed_uses_only_explicit_active_account_targets(self):

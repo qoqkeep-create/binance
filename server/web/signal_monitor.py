@@ -10,7 +10,7 @@ from market_stream import service
 from market_stream.catalog import business_universe
 from market_stream.core import default_watchlist, is_market_symbol
 from market_stream.models import MarketWatchlist
-from signal_engine.constants import DAILY_TOUCH_TYPE, EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, ST_FLIP_TYPE
+from signal_engine.constants import ALIGN_MOMENTUM_TYPE, DAILY_TOUCH_TYPE, EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, ST_FLIP_TYPE
 from web.models import WebSettings
 from web.validation import current_signal_configs
 
@@ -35,7 +35,7 @@ def selected_symbols_by_user(signal_type, *, universe=None):
         configs = preferences.get("signalConfigs")
         configs = current_signal_configs(configs) if isinstance(configs, dict) else {}
         rule = configs.get(signal_type)
-        if signal_type in (EMA55_TOUCH_TYPE, DAILY_TOUCH_TYPE, ST_FLIP_TYPE) and signal_type not in configs:
+        if signal_type in (ALIGN_MOMENTUM_TYPE, EMA55_TOUCH_TYPE, DAILY_TOUCH_TYPE, ST_FLIP_TYPE) and signal_type not in configs:
             rule = configs.get(EMA_CROSS_TYPE)
         groups = ["default"]
         if isinstance(rule, dict):
@@ -102,12 +102,14 @@ def signal_monitor_targets(request):
     if not expected or not compare_digest(expected.encode(), provided.encode()):
         return JsonResponse({"code": 403}, status=403, headers={"Cache-Control": "no-store"})
     symbols = selected_symbols()
+    align_symbols = selected_symbols(ALIGN_MOMENTUM_TYPE)
     ema55_symbols = selected_symbols(EMA55_TOUCH_TYPE)
     daily_symbols = selected_symbols(DAILY_TOUCH_TYPE)
     flip_symbols = selected_symbols(ST_FLIP_TYPE)
-    if None in (symbols, ema55_symbols, daily_symbols, flip_symbols):
+    if None in (symbols, align_symbols, ema55_symbols, daily_symbols, flip_symbols):
         return JsonResponse({"code": 503}, status=503, headers={"Cache-Control": "no-store"})
-    return JsonResponse({"code": 200, "data": {"symbols": symbols, "ema55_symbols": ema55_symbols,
+    return JsonResponse({"code": 200, "data": {"symbols": symbols, "align_symbols": align_symbols,
+                                                "ema55_symbols": ema55_symbols,
                                                 "daily_symbols": daily_symbols, "flip_symbols": flip_symbols,
                                                 "reversal_symbols": []}},
                         headers={"Cache-Control": "no-store"})

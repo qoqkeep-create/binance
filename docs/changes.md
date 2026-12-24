@@ -1,3 +1,12 @@
+## 2026-12-24 替换现有 4 条信号为 1H EMA 排列 + StochRSI + MACD 零轴侧交叉信号
+
+移除原 4 条活跃信号（`ema-dual-cross`、`ema55-stoch-macd`、`ema-daily-dual-touch`、`st-flip-ema55`）的活跃注册、扫描与前端展示，保留历史常量与设置校验兼容性。新增唯一活跃规则 `ema-stoch10-macd`（`ALIGN_MOMENTUM_TYPE`，版本 `1`，名称「1H 排列回调」，颜色 `#A855F7`），仅在 `1h` 收盘 K 线上无冷却判定：
+- 固定参数：`EMA(21, 55, 144)`、`StochRSI(14, 14, 3, 3)`、`MACD(12, 26, 9)`。
+- 做多：`EMA21 > EMA55 > EMA144` 且 `StochRSI %K < 10` 且 `0 < DIF < DEA`（沿用项目既有「0 轴上方死叉状态」定义）。
+- 做空：`EMA21 < EMA55 < EMA144` 且 `StochRSI %K > 90` 且 `DEA < DIF < 0`（镜像「0 轴下方金叉状态」定义）。
+
+后端涉及 [constants.py](server/signal_engine/constants.py)、[align_momentum.py](server/signal_engine/align_momentum.py)、[patterns.py](server/signal_engine/patterns.py)、[monitor_targets.py](server/signal_engine/monitor_targets.py)、[signal_notifications.py](server/mobile/signal_notifications.py)、[validation.py](server/web/validation.py) 与 [signal_monitor.py](server/web/signal_monitor.py)（含旧配置 `st-flip-ema55` 校验容错修复）；Web 涉及 [signals.ts](frontend/trade-web/src/lib/signals.ts)、[chartSignals.ts](frontend/trade-web/src/lib/chartSignals.ts)、[signalConfig.ts](frontend/trade-web/src/lib/signalConfig.ts)、[SignalContractLabel.tsx](frontend/trade-web/src/SignalContractLabel.tsx)、[SignalTooltip.tsx](frontend/trade-web/src/SignalTooltip.tsx) 与 [SignalMarketRail.tsx](frontend/trade-web/src/SignalMarketRail.tsx)。见[验证记录](development.md#1h-ema-排列回调信号替换2026-12-24)。
+
 ## 2026-12-23 Web K 线完整区域显示（不再扣除左上指标与右上 StochRSI 占位）
 
 更新 [KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)：移除 `autoRange` 中为右上 StochRSI 概览与通知预留的右侧水平推挤（恢复完整主图与标准 20% 右侧留白），同时移除 `signalScale` 中叠加左上指标说明区域高度 `studyBottom` 的顶部垂直扣减，使 K 线在完整图表区域内正常铺满展示。见[验证记录](development.md#web-k-线完整区域显示2026-12-23)。

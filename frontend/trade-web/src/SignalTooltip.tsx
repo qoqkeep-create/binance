@@ -1,6 +1,6 @@
 import { memo, useLayoutEffect, useRef } from "react";
 import { Activity, ArrowDownRight, ArrowUpRight, CandlestickChart, Gauge, MoveDown, MoveUp, TrendingDown, TrendingUp, type LucideIcon } from "lucide-react";
-import { EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, signalRule, touchAlignment } from "./lib/signals";
+import { ALIGN_MOMENTUM_TYPE, EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, signalRule, touchAlignment } from "./lib/signals";
 import type { SignalHover } from "./lib/signalMarkerView";
 import "./signal-tooltip.css";
 
@@ -38,7 +38,8 @@ export default memo(function SignalTooltip({ hit, symbol, interval }: { hit: Sig
 
   const { time, direction, low, high, open, close, ema21, ema55, ema144, momentum, flipBars } = hit.details;
   const long = direction === "long";
-  const rule = signalRule(hit.details.signalType ?? (momentum ? EMA55_TOUCH_TYPE : EMA_CROSS_TYPE));
+  const rule = signalRule(hit.details.signalType ?? (momentum ? ALIGN_MOMENTUM_TYPE : EMA_CROSS_TYPE));
+  const alignMomentum = rule.id === ALIGN_MOMENTUM_TYPE;
   const cross = rule.id === EMA_CROSS_TYPE;
   const [fast, slow] = ema144 === undefined ? [] : pair(ema21, ema144);
   const [from, to] = pair(open, close);
@@ -60,8 +61,10 @@ export default memo(function SignalTooltip({ hit, symbol, interval }: { hit: Sig
     <dl>
       {flipBars !== undefined
         ? <Condition icon={long ? TrendingUp : TrendingDown} label={long ? "ST6 翻多" : "ST6 翻空"} value={`翻转后第 ${flipBars} 根首触`} />
-        : <Condition icon={long ? TrendingUp : TrendingDown} label={`EMA21 ${compare} EMA144`} value={`${fast} ${compare} ${slow}`} />}
-      {aligned && <Condition icon={long ? TrendingUp : TrendingDown} label={long ? "多头排列" : "空头排列"}
+        : alignMomentum
+          ? <Condition icon={long ? TrendingUp : TrendingDown} label={long ? "多头排列" : "空头排列"} value={`EMA21 ${compare} EMA55 ${compare} EMA144`} />
+          : <Condition icon={long ? TrendingUp : TrendingDown} label={`EMA21 ${compare} EMA144`} value={`${fast} ${compare} ${slow}`} />}
+      {!alignMomentum && aligned && <Condition icon={long ? TrendingUp : TrendingDown} label={long ? "多头排列" : "空头排列"}
         value={`EMA21 ${compare} EMA55 ${compare} EMA144`} />}
       {cross && <Condition icon={CandlestickChart} label={long ? "阳线实体" : "阴线实体"} value={`${from} → ${to}`} />}
       {lines.map(([period, price]) => {
@@ -73,7 +76,7 @@ export default memo(function SignalTooltip({ hit, symbol, interval }: { hit: Sig
           label={`${verb} EMA${period}`} value={values.format(price)} />;
       })}
       {momentum && <>
-        <Condition icon={Gauge} label="StochRSI %K" value={`${stochValue(momentum.k, long ? 20 : 80)} ${long ? "< 20" : "> 80"}`} />
+        <Condition icon={Gauge} label="StochRSI %K" value={`${stochValue(momentum.k, long ? (alignMomentum ? 10 : 20) : (alignMomentum ? 90 : 80))} ${long ? (alignMomentum ? "< 10" : "< 20") : (alignMomentum ? "> 90" : "> 80")}`} />
         <Condition icon={Activity} label={long ? "MACD 水上死叉" : "MACD 水下金叉"} value={`DIF ${dif} ${long ? "<" : ">"} DEA ${dea}`} />
       </>}
     </dl>

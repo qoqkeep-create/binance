@@ -65,11 +65,12 @@ for (const configs of [undefined, { "ema-pullback": { intervals: [], targetGroup
 }
 equal(getSignalDetectionConfig({ unknown: validConfig }, "unknown"), { intervals: ["15m"], targetGroups: [DEFAULT_SYMBOL_GROUP_ID] }, "unknown signal types cannot enable unsupported saved settings");
 equal(getSignalDetectionConfig({ "ema-dual-cross": validConfig }, "ema55-stoch-macd"),
-  { intervals: ["15m", "1h", "4h", "1d"], targetGroups: ["watchlist"] }, "new signal inherits EMA monitoring groups");
+  { intervals: ["15m", "1h", "4h", "1d"], targetGroups: ["watchlist"] }, "legacy rules preserve intervals while inheriting saved groups");
 equal(getSignalDetectionConfig({ "ema-dual-cross": validConfig, "ema55-stoch-macd": { intervals: ["1h"], targetGroups: [] } }, "ema55-stoch-macd"),
-  { intervals: ["15m", "1h", "4h", "1d"], targetGroups: [] }, "an explicit empty selection disables only the new signal");
-equal(getSignalDetectionConfig({}, "ema-dual-cross"), { intervals: ["15m", "1h", "4h", "1d"], targetGroups: [DEFAULT_SYMBOL_GROUP_ID] }, "the current rule enables its four fixed periods and defaults to the default group");
-equal(getSignalDetectionConfig({ "ema-dual-cross": validConfig }, "ema-dual-cross"), { intervals: ["15m", "1h", "4h", "1d"], targetGroups: ["watchlist"] }, "saved subsets cannot narrow a fixed rule");
+  { intervals: ["1h"], targetGroups: [] }, "an explicit empty selection disables only the legacy signal");
+equal(getSignalDetectionConfig({}, "ema-stoch10-macd"), { intervals: ["1h"], targetGroups: [DEFAULT_SYMBOL_GROUP_ID] }, "the active 1H rule defaults to 1h and the default group");
+equal(getSignalDetectionConfig({ "ema-dual-cross": validConfig }, "ema-stoch10-macd"), { intervals: ["1h"], targetGroups: ["watchlist"] }, "the active 1H rule inherits saved EMA monitoring groups");
+equal(getSignalDetectionConfig({ "ema-stoch10-macd": { intervals: ["15m", "4h"], targetGroups: ["watchlist"] } }, "ema-stoch10-macd"), { intervals: ["1h"], targetGroups: ["watchlist"] }, "saved subsets cannot override the fixed 1h period");
 equal(getSignalDetectionConfig({ "ema-pullback": { intervals: ["15m"], targetGroups: [] } }, "ema-pullback"), { intervals: ["15m"], targetGroups: [] }, "explicitly unchecking default group must preserve empty selection");
 for (const targetGroup of ["watchlist", "top20", "gainers", "losers"]) {
   equal(getSignalDetectionConfig({ "ema-pullback": { intervals: ["1d", "1h", "1h"], targetGroup } }, "ema-pullback"), { intervals: ["1h", "1d"], targetGroups: [] }, "legacy settings must retain periods without automatically selecting their old target group");
@@ -123,11 +124,11 @@ equal(selectConfiguredSignalTargets(markets, watchlist, ["default", "custom:majo
 console.log("signal configurations: explicit empty defaults, legacy compatibility, multiple group unions, validation, normalization and account isolation passed");
 
 equal(getSignalDetectionConfig({ "ema-dual-cross": validConfig }, "ema-daily-dual-touch"),
-  { intervals: ["1d"], targetGroups: ["watchlist"] }, "daily signal inherits groups only");
+  { intervals: ["1d"], targetGroups: ["watchlist"] }, "legacy daily signal preserves group inheritance");
 equal(getSignalDetectionConfig({ "ema-daily-dual-touch": { intervals: ["15m"], targetGroups: [] } }, "ema-daily-dual-touch"),
-  { intervals: ["1d"], targetGroups: [] }, "explicit empty daily scope with fixed daily interval");
+  { intervals: ["15m"], targetGroups: [] }, "explicit empty legacy daily scope");
 equal(getSignalDetectionConfig({ "ema-dual-cross": validConfig }, "st-flip-ema55"),
-  { intervals: ["3m", "5m"], targetGroups: ["watchlist"] }, "ST6 inherits groups only");
+  { intervals: ["3m", "5m"], targetGroups: ["watchlist"] }, "legacy ST6 preserves group inheritance");
 const flipConfig = { "st-flip-ema55": { intervals: ["3m", "5m"], targetGroups: [] } };
-equal(isSignalConfigurations(flipConfig), true, "ST6 accepts its short periods");
-equal(getSignalDetectionConfig(flipConfig, "st-flip-ema55"), flipConfig["st-flip-ema55"], "ST6 independent opt-out");
+equal(isSignalConfigurations(flipConfig), true, "ST6 legacy config still tolerated");
+equal(getSignalDetectionConfig(flipConfig, "st-flip-ema55"), { intervals: ["15m"], targetGroups: [] }, "ST6 legacy empty opt-out preserved");

@@ -1,6 +1,6 @@
 import type { MarketRow } from "./binance.js";
 import { rankMarketCap } from "./marketGroups.js";
-import { EMA_INTERVALS, ST_FLIP_TYPE, DAILY_TOUCH_TYPE, signalIntervals, EMA55_TOUCH_TYPE, EMA_CROSS_TYPE, MULTIFRAME_TYPE, SIGNAL_INTERVALS, SIGNAL_TYPES } from "./signals.js";
+import { ALIGN_MOMENTUM_TYPE, EMA_INTERVALS, ST_FLIP_TYPE, DAILY_TOUCH_TYPE, signalIntervals, EMA55_TOUCH_TYPE, EMA_CROSS_TYPE, MULTIFRAME_TYPE, SIGNAL_INTERVALS, SIGNAL_TYPES } from "./signals.js";
 
 export const DEFAULT_SYMBOL_GROUP_ID = "default" as const;
 export const DEFAULT_SYMBOL_GROUP_NAME = "默认分组";
@@ -32,7 +32,7 @@ interface LegacySignalDetectionConfig {
 export type SignalConfigurations = Record<string, SignalDetectionConfig | LegacySignalDetectionConfig>;
 
 // Account preferences may still contain selections from retired rules.
-const signalTypes = new Set(["ema-pullback", "st-ema-wick-pullback", "st-macd-reversal", MULTIFRAME_TYPE, ...SIGNAL_TYPES.map(({ id }) => id)]);
+const signalTypes = new Set(["ema-pullback", "st-ema-wick-pullback", "st-macd-reversal", MULTIFRAME_TYPE, EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, DAILY_TOUCH_TYPE, ST_FLIP_TYPE, ...SIGNAL_TYPES.map(({ id }) => id)]);
 const builtinTargetGroups = new Set<unknown>(["default", "watchlist", "top20", "gainers", "losers"]);
 const legacyTargetGroups = new Set<unknown>(["watchlist", "top20", "gainers", "losers"]);
 const customGroupIdPattern = /^custom:[A-Za-z0-9_-]{1,36}$/;
@@ -167,7 +167,7 @@ export function isSignalConfigurations(value: unknown): value is SignalConfigura
 
 /** Return a fresh value so drafts and account changes cannot mutate saved defaults. */
 export function getSignalDetectionConfig(configs: unknown, type: string): SignalDetectionConfig {
-  if ((type === ST_FLIP_TYPE || type === DAILY_TOUCH_TYPE || type === EMA55_TOUCH_TYPE) && isRecord(configs) && !Object.prototype.hasOwnProperty.call(configs, type)) {
+  if ((type === ALIGN_MOMENTUM_TYPE || type === ST_FLIP_TYPE || type === DAILY_TOUCH_TYPE || type === EMA55_TOUCH_TYPE) && isRecord(configs) && !Object.prototype.hasOwnProperty.call(configs, type)) {
     return { ...getSignalDetectionConfig(configs, EMA_CROSS_TYPE), intervals: [...signalIntervals(type)] };
   }
   const config = signalTypes.has(type) && isRecord(configs) && Object.prototype.hasOwnProperty.call(configs, type) ? configs[type] : undefined;

@@ -12,7 +12,7 @@ import unicodedata
 from rest_framework import serializers
 from market_stream.core import MAX_EXCLUDED_SYMBOLS, is_market_symbol
 from market_stream.equity_ranking import MAX_POOL_SIZE as EQUITY_POOL_LIMIT
-from signal_engine.constants import ACTIVE_SIGNAL_TYPES, EMA_CROSS_TYPE, FIRST_TOUCH_TYPE, REVERSAL_TYPE, RULE_INTERVALS, SIGNAL_INTERVALS as _SIGNAL_INTERVALS, ST_FLIP_TYPE
+from signal_engine.constants import ACTIVE_SIGNAL_TYPES, DAILY_TOUCH_TYPE, EMA55_TOUCH_TYPE, EMA_CROSS_TYPE, FIRST_TOUCH_TYPE, REVERSAL_TYPE, RULE_INTERVALS, SIGNAL_INTERVALS as _SIGNAL_INTERVALS, ST_FLIP_TYPE
 
 
 class SettingsValidationError(serializers.ValidationError):
@@ -216,7 +216,12 @@ def current_signal_configs(configs):
 
 
 def _validate_signal_configs(value: object, *, allowed_custom_groups: set[str] | None = None) -> dict:
-    if not isinstance(value, dict) or set(value) - {"ema-pullback", "st-ema-wick-pullback", "st-macd-reversal", *ACTIVE_SIGNAL_TYPES, FIRST_TOUCH_TYPE, REVERSAL_TYPE}:
+    allowed_types = {
+        "ema-pullback", "st-ema-wick-pullback", "st-macd-reversal",
+        EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, DAILY_TOUCH_TYPE, ST_FLIP_TYPE,
+        *ACTIVE_SIGNAL_TYPES, FIRST_TOUCH_TYPE, REVERSAL_TYPE,
+    }
+    if not isinstance(value, dict) or set(value) - allowed_types:
         raise SettingsValidationError("信号配置类型无效。")
     result = {}
     for signal_type, config in current_signal_configs(value).items():
@@ -224,7 +229,7 @@ def _validate_signal_configs(value: object, *, allowed_custom_groups: set[str] |
             raise SettingsValidationError("信号配置字段不正确。")
         checked = {}
         if "intervals" in config:
-            allowed = RULE_INTERVALS[ST_FLIP_TYPE] if signal_type == ST_FLIP_TYPE else _SIGNAL_INTERVALS
+            allowed = RULE_INTERVALS.get(signal_type, ("3m", "5m") if signal_type == ST_FLIP_TYPE else _SIGNAL_INTERVALS)
             intervals = config["intervals"]
             if (not isinstance(intervals, list) or not 1 <= len(intervals) <= len(allowed)
                     or any(not isinstance(interval, str) or interval not in allowed for interval in intervals)):

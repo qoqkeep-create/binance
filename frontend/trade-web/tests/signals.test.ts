@@ -1,16 +1,17 @@
-import { ST_FLIP_TYPE, ST_FLIP_COLOR, DAILY_TOUCH_TYPE, DAILY_TOUCH_COLOR, fetchRecentSignals, fetchSignalList, filterRecentSignals, readNotificationSignal, recentOrWatchedSignals, signalAge, signalIdentity, signalPeriodLabel, signalRowToMarker, signalsWithinRetentionWindow, SIGNAL_INTERVALS, SIGNAL_TYPES, ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, EMA_CROSS_TYPE, EMA_CROSS_VERSION, EMA55_TOUCH_TYPE, EMA55_COLOR, type SignalRow } from "../src/lib/signals.js";
+import { ALIGN_MOMENTUM_TYPE, ALIGN_MOMENTUM_VERSION, ALIGN_MOMENTUM_COLOR, ALIGN_MOMENTUM_NAME, alignMomentumDirection, ST_FLIP_TYPE, DAILY_TOUCH_TYPE, fetchRecentSignals, fetchSignalList, filterRecentSignals, readNotificationSignal, recentOrWatchedSignals, signalAge, signalIdentity, signalPeriodLabel, signalRowToMarker, signalsWithinRetentionWindow, SIGNAL_INTERVALS, SIGNAL_TYPES, ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, type SignalRow } from "../src/lib/signals.js";
 import { allArchiveSignals, archiveSymbol, fetchSignalArchive } from "../src/lib/signalArchive.js";
 
 function assert(condition: unknown, message: string): asserts condition { if (!condition) throw new Error(message); }
 function equal(actual: unknown, expected: unknown, message: string) {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(`${message}: ${JSON.stringify(actual)} !== ${JSON.stringify(expected)}`);
 }
-function row(symbol: string, interval: string, time: number, type = EMA_CROSS_TYPE): SignalRow {
+function row(symbol: string, interval: string, time: number, type = ALIGN_MOMENTUM_TYPE): SignalRow {
   const width = ({"15m": 900_000, "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000} as Record<string, number>)[interval] ?? 180_000;
-  return { symbol, interval, trigger_time: time, signal_type: type, direction: "long", name: "阳线上穿双均线",
-    rule_version: EMA_CROSS_VERSION, level: 144, price: 101, score: 100, trigger_open_time: time - width + 1,
-    ohlc: { open: 98, high: 102, low: 98, close: 101 }, ema21: 99.5, ema55: 100, ema144: 99,
-    parameters: { emaFast: 21, emaMid: 55, emaSlow: 144 } };
+  return { symbol, interval, trigger_time: time, signal_type: type, direction: "long", name: ALIGN_MOMENTUM_NAME,
+    rule_version: ALIGN_MOMENTUM_VERSION, level: 144, price: 101, score: 100, trigger_open_time: time - width + 1,
+    ohlc: { open: 98, high: 102, low: 98, close: 101 }, ema21: 102, ema55: 100, ema144: 99,
+    stoch_k: 9.5, previous_dif: 0.5, previous_dea: 0.9, macd_dif: 0.4, macd_dea: 0.8,
+    parameters: { emaFast: 21, emaMid: 55, emaSlow: 144, rsi: 14, stoch: 14, k: 3, macdFast: 12, macdSlow: 26, macdSignal: 9 } };
 }
 const stamp = (index: number) => (20_000 + index) * 86_400_000 - 1;
 const response = (interval: string, items: unknown) => new Response(JSON.stringify({ code: 200, data: { interval, items } }), { status: 200 });
@@ -61,35 +62,42 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
 }
 
 {
-  const open = 1_800_000_000_000;
+  const open = 500_000 * 3_600_000;
   const current = row("BTCUSDT", "1h", open + 3_600_000 - 1);
   current.trigger_open_time = open;
-  equal(SIGNAL_TYPES.map(({ id }) => id), [EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, DAILY_TOUCH_TYPE, ST_FLIP_TYPE], "all active rules are offered");
-  const retired = ["ema-pullback", ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, "st-ema144-touch"]
-    .map((type) => ({ ...current, signal_type: type, rule_version: "13" }));
+  equal(SIGNAL_TYPES.map(({ id }) => id), [ALIGN_MOMENTUM_TYPE], "only the new 1H rule is active");
+  equal(alignMomentumDirection(102, 100, 99, 9.99, 0.2, 0.5), "long", "long predicate");
+  equal(alignMomentumDirection(98, 100, 101, 90.01, -0.2, -0.5), "short", "short predicate");
+  equal(alignMomentumDirection(102, 100, 99, 10, 0.2, 0.5), null, "k=10 excluded");
+  equal(alignMomentumDirection(98, 100, 101, 90, -0.2, -0.5), null, "k=90 excluded");
+  equal(alignMomentumDirection(102, 100, 99, 5, 0, 0.5), null, "dif=0 excluded");
+  equal(alignMomentumDirection(98, 100, 101, 95, 0, -0.5), null, "dif=0 short excluded");
+  const retired = ["ema-pullback", ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, "st-ema144-touch",
+    EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, DAILY_TOUCH_TYPE, ST_FLIP_TYPE]
+    .map((type) => ({ ...current, signal_type: type, rule_version: "1" }));
   await withFetch(async () => response("1h", [...retired, current]), async () => {
     const signals = await fetchSignalList("1h");
     equal(signals.length, 1, "retired rows never enter the feed");
     for (const key of Object.keys(current) as Array<keyof SignalRow>) equal(signals[0][key], current[key], `API preserves ${key}`);
     const { details, ...marker } = signalRowToMarker(signals[0]);
-    assert(details?.ema21 === 99.5 && details.close === 101 && !details.momentum, "cross tooltip uses the triggering bar");
-    equal(marker, { time: open / 1000, price: 98, position: "below-candle", shape: "triangle-up" }, "mark the exact triggering candle");
-    assert(signalIdentity(current) !== signalIdentity(retired[3]), "old watch entries cannot select new-rule signals");
+    assert(details?.ema21 === 102 && details.close === 101 && details.momentum?.k === 9.5, "tooltip uses the triggering bar");
+    equal(marker, { color: ALIGN_MOMENTUM_COLOR, time: open / 1000, price: 98, position: "below-candle", shape: "triangle-up" }, "mark the exact triggering candle");
+    assert(signalIdentity(current) !== signalIdentity(retired[0]), "old watch entries cannot select new-rule signals");
   });
-  const short: SignalRow = { ...current, direction: "short", name: "阴线下穿双均线", ema21: 99.5, ema55: 99, ema144: 100,
-    ohlc: { open: 101, high: 102, low: 97, close: 98 }, price: 98 };
+  const short: SignalRow = { ...current, direction: "short", name: "1H 空头排列回调", ema21: 98, ema55: 100, ema144: 101,
+    ohlc: { open: 101, high: 102, low: 97, close: 98 }, price: 98, stoch_k: 90.5, macd_dif: -0.4, macd_dea: -0.8 };
   await withFetch(async () => response("1h", [{ ...current, rule_version: "0" }, short, short]), async () => {
     const rows = await fetchRecentSignals(undefined, ["1h"]);
     equal(rows.length, 1, "duplicate deliveries yield a single marker");
     const { details, ...marker } = signalRowToMarker(rows[0]);
     assert(details?.direction === "short" && details.time === open / 1000, "short details retain the original time");
-    equal(marker, { time: open / 1000, price: 102, position: "above-candle", shape: "triangle-down" }, "short marker on the high");
+    equal(marker, { color: ALIGN_MOMENTUM_COLOR, time: open / 1000, price: 102, position: "above-candle", shape: "triangle-down" }, "short marker on the high");
   });
   equal(readNotificationSignal(short)?.trigger_open_time, open, "a current notification opens its candle");
-  assert(!readNotificationSignal(retired[3]), "retired notifications cannot reopen old signals");
+  for (const old of retired) assert(!readNotificationSignal(old), "retired notifications cannot reopen old signals");
   for (const patch of [{ trigger_open_time: undefined }, { trigger_open_time: open + 1 }, { ohlc: undefined },
-    { level: 55 }, { direction: "short" }, { parameters: {} }, { ema144: null }, { ema21: 99 },
-    { ema144: 101 }, { ema55: 98 }, { ema144: 101.5 }, { price: 99 }]) {
+    { interval: "15m" }, { direction: "short" }, { parameters: {} }, { ema144: null }, { ema21: 99 },
+    { stoch_k: 10 }, { macd_dif: 0 }, { macd_dif: 1 }, { price: 99 }]) {
     await withFetch(async () => response("1h", [{ ...current, ...patch }]), async () => {
       await rejected(fetchSignalList("1h"), "数据返回异常");
     });
@@ -98,52 +106,22 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
 
 {
   const close = stamp(7);
-  const base = row("BTCUSDT", "1h", close);
-  const touch = { ...base, signal_type: EMA55_TOUCH_TYPE, rule_version: "3", level: 55, touch_levels: [55], name: "EMA55 水下金叉做空",
-    direction: "short" as const, ema21: 97, ema144: 104, ema55: 102, stoch_k: 80.01,
-    previous_dif: -2.5, previous_dea: -2, macd_dif: -1, macd_dea: -1.8,
-    parameters: { ...base.parameters, rsi: 14, stoch: 14, k: 3, macdFast: 12, macdSlow: 26, macdSignal: 9 } };
-  const long = { ...touch, direction: "long" as const, ema21: 103, ema144: 97, ema55: 96,
-    name: "EMA55 水上死叉做多", ohlc: { ...base.ohlc!, low: 96 }, stoch_k: 19.99,
-    previous_dif: 2, previous_dea: 2, macd_dif: 1, macd_dea: 1.8 };
-  for (const hit of [touch, long]) {
-    const parsed = readNotificationSignal(hit);
-    assert(parsed && parsed.stoch_k === hit.stoch_k, "the wick tip alone can touch EMA55");
-    const marker = signalRowToMarker(parsed);
-    equal(marker.details?.momentum, { k: hit.stoch_k, dif: hit.macd_dif, dea: hit.macd_dea }, "tooltip values survive the signal API");
-    equal([marker.color, marker.shape, marker.price], hit === touch
-      ? [EMA55_COLOR, "triangle-down", 102] : [EMA55_COLOR, "triangle-up", 96], "purple only on the new rule");
-  }
-  const lateShort = { ...touch, level: 144, touch_levels: [144], ema55: 103, ema144: 102, previous_dif: -1.9 };
-  const lateLong = { ...long, level: 144, touch_levels: [144], ema55: 95, ema144: 96, previous_dif: 1.9 };
-  for (const hit of [lateShort, lateLong]) {
-    equal(readNotificationSignal(hit)?.level, 144, "EMA144 alone suffices while MACD is still in the required state");
-    equal(readNotificationSignal({ ...hit, rule_version: "1" }), undefined, "stale rule version is ignored");
-  }
-  equal(readNotificationSignal({ ...touch, rule_version: "2" }), undefined, "old per-bar signals are retired");
-  equal(readNotificationSignal({ ...touch, ema144: 101, touch_levels: [55, 144] })?.level, 55, "both lines create one signal");
-  equal(readNotificationSignal({ ...touch, ema144: 101, level: 144, touch_levels: [144] })?.touch_levels,
-    [144], "only EMA144 is eligible on a dual contact");
-  for (const patch of [{ touch_levels: [] }, { touch_levels: [55, 55] }, { touch_levels: [55, 144] }, { stoch_k: 80 }, { stoch_k: 101 }, { ema55: 102.0001 }, { ema21: 104 }, { level: 144 },
-    { macd_dif: 0 }, { macd_dif: -2 }, { parameters: base.parameters }, { ...lateLong, stoch_k: 20 },
-    { ...lateLong, macd_dif: 0 }, { ...lateLong, macd_dif: 2 }, { ...lateLong, ema144: 95.9999 }]) {
-    await withFetch(async () => response("1h", [{ ...touch, ...patch }]), async () => {
-      await rejected(fetchSignalList("1h"), "数据返回异常");
-    });
-  }
-  await withFetch(async () => response("1h", [base, long, long]), async () => {
+  const long = row("BTCUSDT", "1h", close);
+  const short: SignalRow = { ...long, direction: "short", ema21: 98, ema55: 100, ema144: 101,
+    ohlc: { open: 101, high: 102, low: 97, close: 98 }, price: 98, stoch_k: 92, macd_dif: -0.5, macd_dea: -1.1 };
+  await withFetch(async () => response("1h", [long, short, short]), async () => {
     const hits = await fetchRecentSignals(undefined, ["1h"]);
-    equal(hits.length, 2, "two rules on one candle keep their own identity");
-    equal(filterRecentSignals(hits, EMA55_TOUCH_TYPE)[0].name, long.name, "filter by the new rule");
+    equal(hits.length, 2, "distinct directions on one candle are kept separately");
+    equal(filterRecentSignals(hits, ALIGN_MOMENTUM_TYPE).length, 2, "filter by the active rule");
   });
   await withFetch(async (input) => {
-    equal(new URL(String(input), "https://example.invalid").searchParams.get("signal_type"), EMA55_TOUCH_TYPE, "archive rule");
-    return new Response(JSON.stringify({ code: 200, data: { items: [base, touch], next_cursor: null,
-      progress: { status: "completed", rule_version: "3", total_series: 4, completed_series: 4, matched_signals: 1,
+    equal(new URL(String(input), "https://example.invalid").searchParams.get("signal_type"), ALIGN_MOMENTUM_TYPE, "archive rule");
+    return new Response(JSON.stringify({ code: 200, data: { items: [{ ...long, signal_type: EMA_CROSS_TYPE }, short], next_cursor: null,
+      progress: { status: "completed", rule_version: "1", total_series: 4, completed_series: 4, matched_signals: 1,
         processed_bars: 320, covered_from_ms: null, covered_to_ms: null, window_from_ms: null, window_to_ms: null } } }));
   }, async () => {
-    const result = await fetchSignalArchive(allArchiveSignals, null, new AbortController().signal, EMA55_TOUCH_TYPE);
-    equal(result.items.map((item) => item.signal_type), [EMA55_TOUCH_TYPE], "archive excludes other rules");
+    const result = await fetchSignalArchive(allArchiveSignals, null, new AbortController().signal, ALIGN_MOMENTUM_TYPE);
+    equal(result.items.map((item) => item.signal_type), [ALIGN_MOMENTUM_TYPE], "archive excludes other rules");
   });
 }
 
@@ -163,9 +141,16 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
   const calls: string[] = [];
   const groups: Record<string, SignalRow[]> = {
     "3m": [], "5m": [],
-    "15m": [row("BTCUSDT", "15m", stamp(1)), row("哈基米USDT", "15m", stamp(4))],
-    "1h": [row("ETHUSDT", "1h", stamp(3)), row("ETHUSDT", "1h", stamp(3))],
-    "4h": [row("BTCUSDT", "4h", stamp(2))],
+    "15m": [],
+    "1h": [
+      row("BTCUSDT", "1h", stamp(1)),
+      row("哈基米USDT", "1h", stamp(4)),
+      row("ETHUSDT", "1h", stamp(3)),
+      row("ETHUSDT", "1h", stamp(3)),
+      { ...row("BTCUSDT", "1h", stamp(2)), direction: "short", ema21: 98, ema55: 100, ema144: 101,
+        ohlc: { open: 101, high: 102, low: 97, close: 98 }, price: 98, stoch_k: 92, macd_dif: -0.4, macd_dea: -0.8 },
+    ],
+    "4h": [],
     "1d": [row("ADAUSDT", "1d", stamp(3), "other-signal")],
   };
   await withFetch(async (input) => { const interval = intervalOf(input); calls.push(interval); return response(interval, groups[interval]); }, async () => {
@@ -173,13 +158,13 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
     equal(calls, [...SIGNAL_INTERVALS], "all supported intervals must be requested once");
     equal(rows.map((item) => item.trigger_time), [stamp(4), stamp(3), stamp(2), stamp(1)], "recent signals must be globally sorted before any display limit");
     assert(rows.length === 4, "duplicate signal identities must be removed without dropping Unicode symbols");
-    assert(rows.filter((item) => item.symbol === "BTCUSDT").length === 2, "the same symbol's different intervals are distinct signals");
-    equal(filterRecentSignals(rows, EMA_CROSS_TYPE, "all").map((item) => item.symbol), ["哈基米USDT", "ETHUSDT", "BTCUSDT", "BTCUSDT"], "type filtering keeps global time order and the original contract symbol");
-    equal(filterRecentSignals(rows, "all", "15m").map(signalPeriodLabel), ["15m", "15m"], "the period filter shows the 15m badge");
-    equal(filterRecentSignals(rows, "all", "4h").map((item) => [item.symbol, item.interval, item.trigger_time]), [["BTCUSDT", "4h", stamp(2)]], "period filtering uses each row's actual interval");
+    assert(rows.filter((item) => item.symbol === "BTCUSDT").length === 2, "the same symbol's different candles are distinct signals");
+    equal(filterRecentSignals(rows, ALIGN_MOMENTUM_TYPE, "all").map((item) => item.symbol), ["哈基米USDT", "ETHUSDT", "BTCUSDT", "BTCUSDT"], "type filtering keeps global time order and the original contract symbol");
+    equal(filterRecentSignals(rows, "all", "1h").map(signalPeriodLabel), ["1h", "1h", "1h", "1h"], "the period filter shows the 1h badge");
+    assert(filterRecentSignals(rows, "all", "4h").length === 0, "no 4h signals match");
     assert(filterRecentSignals(rows, "missing", "all").length === 0, "an unmatched signal type yields no rows");
     equal(filterRecentSignals(rows), rows, "all/all retains all unique recent signals");
-    assert(groups["1h"].length === 2, "merging must not mutate source arrays");
+    assert(groups["1h"].length === 5, "merging must not mutate source arrays");
   });
 }
 
@@ -197,10 +182,10 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
 
 {
   const calls: string[] = [];
-  await withFetch(async (input) => { const interval = intervalOf(input); calls.push(interval); return response(interval, [row("BTCUSDT", interval, stamp(1))]); }, async () => {
+  await withFetch(async (input) => { const interval = intervalOf(input); calls.push(interval); return response(interval, interval === "1h" ? [row("BTCUSDT", interval, stamp(1))] : []); }, async () => {
     const rows = await fetchRecentSignals(undefined, ["1h", "15m", "1h"]);
     equal(calls, ["1h", "15m"], "account detection requests only its configured periods once each");
-    equal(rows.map((item) => item.interval).sort(), ["15m", "1h"], "unconfigured periods never enter the account feed");
+    equal(rows.map((item) => item.interval), ["1h"], "only valid active 1h signals enter the account feed");
     await rejected(fetchRecentSignals(undefined, []), "周期");
     await rejected(fetchRecentSignals(undefined, ["30m"]), "周期");
     assert(calls.length === 2, "invalid configured periods cannot trigger requests");
@@ -293,8 +278,8 @@ console.log("signals: four-period merge, identity, sorting, filters, response va
     try { archiveSymbol(invalid); } catch { failed = true; }
     assert(failed, "malformed symbol cannot start an archive request");
   }
-  const items = [row("BTCUSDT", "1d", stamp(1)), row("ETHUSDT", "15m", stamp(0))];
-  const progress = { status: "running", rule_version: EMA_CROSS_VERSION, total_series: 4, completed_series: 2, matched_signals: 2, processed_bars: 40,
+  const items = [row("BTCUSDT", "1h", stamp(1)), row("ETHUSDT", "1h", stamp(0))];
+  const progress = { status: "running", rule_version: ALIGN_MOMENTUM_VERSION, total_series: 4, completed_series: 2, matched_signals: 2, processed_bars: 40,
     window_from_ms: null, window_to_ms: null, covered_from_ms: null, covered_to_ms: null };
   const urls: URL[] = [];
   await withFetch(async (input, init) => {
@@ -305,7 +290,7 @@ console.log("signals: four-period merge, identity, sorting, filters, response va
   }, async () => {
     const controller = new AbortController();
     const first = await fetchSignalArchive(allArchiveSignals, null, controller.signal);
-    equal(first.items.map(({ symbol, interval, trigger_time }) => [symbol, interval, trigger_time]), [["BTCUSDT", "1d", stamp(1)], ["ETHUSDT", "15m", stamp(0)]], "preserve all periods and old timestamps in server order");
+    equal(first.items.map(({ symbol, interval, trigger_time }) => [symbol, interval, trigger_time]), [["BTCUSDT", "1h", stamp(1)], ["ETHUSDT", "1h", stamp(0)]], "preserve all periods and old timestamps in server order");
     await fetchSignalArchive({ symbol: "哈基米USDT", interval: "15m", direction: "short" }, first.next_cursor, controller.signal);
     equal(urls[0].search, "?limit=50", "all-market first page needs no filters");
     equal(["limit", "symbol", "interval", "direction", "cursor"].map((key) => urls[1].searchParams.get(key)), ["50", "哈基米USDT", "15m", "short", "x+:="], "filters and an opaque cursor survive encoding");
@@ -324,34 +309,15 @@ console.log("signals: four-period merge, identity, sorting, filters, response va
 }
 
 for (const direction of ["short", "long"] as const) {
-  const example: SignalRow = { ...row("BTCUSDT", "1d", stamp(8), DAILY_TOUCH_TYPE),
+  const retiredDaily: SignalRow = { ...row("BTCUSDT", "1d", stamp(8), DAILY_TOUCH_TYPE),
     direction, ema21: direction === "short" ? 95 : 105, ema55: 98, ema144: 102,
     ohlc: { open: 101, close: 101, high: 102, low: 98 } };
-  const parsed = readNotificationSignal(example);
-  assert(parsed && parsed.direction === direction, "daily contacts at exact wick tips");
-  const mark = signalRowToMarker(parsed);
-  equal([mark.color, mark.details?.signalType, mark.shape], [DAILY_TOUCH_COLOR, DAILY_TOUCH_TYPE,
-    direction === "short" ? "triangle-down" : "triangle-up"], "daily marker preserves rule identity");
-  for (const invalid of [{ ema55: 97 }, { ema144: 103 }, { ema21: 102 },
-      { interval: "4h", trigger_open_time: example.trigger_time - 14_400_000 + 1 }]) {
-    let rejected = false;
-    try { readNotificationSignal({ ...example, ...invalid }); } catch { rejected = true; }
-    assert(rejected, "reject invalid daily contact");
-  }
+  assert(!readNotificationSignal(retiredDaily), "retired daily touch notifications are ignored");
 }
 
 for (const [interval, width] of [["3m", 180_000], ["5m", 300_000]] as const) {
-  const example = { ...row("BTCUSDT", interval, stamp(9), ST_FLIP_TYPE), level: 55, ema144: null,
-    trigger_open_time: stamp(9) + 1 - width, supertrend_flip_time: stamp(9) + 1 - 3 * width, supertrend_direction: "up",
+  const retiredFlip = { ...row("BTCUSDT", interval, stamp(9), ST_FLIP_TYPE), level: 55, ema144: undefined,
+    trigger_open_time: stamp(9) + 1 - width, supertrend_flip_time: stamp(9) + 1 - 3 * width, supertrend_direction: "up" as const,
     parameters: { emaFast: 21, emaMid: 55, emaSlow: 144, supertrendPeriod: 10, supertrendMultiplier: 6 } };
-  const parsed = readNotificationSignal(example);
-  assert(parsed, "short periods accept ST6 hits without requiring EMA144");
-  const marker = signalRowToMarker(parsed);
-  equal([marker.shape, marker.color, marker.details?.flipBars], ["triangle-up", ST_FLIP_COLOR, 2], "fixed ST6 marker");
-  for (const patch of [{ ema55: 103 }, { level: 144 }, { direction: "short" }, { supertrend_flip_time: example.trigger_open_time },
-    { supertrend_flip_time: example.supertrend_flip_time + 1 }, { parameters: { ...example.parameters, supertrendMultiplier: 3 } }]) {
-    let rejected = false;
-    try { readNotificationSignal({ ...example, ...patch }); } catch { rejected = true; }
-    assert(rejected, "invalid flip contact payload");
-  }
+  assert(!readNotificationSignal(retiredFlip), "retired ST6 flip notifications are ignored");
 }

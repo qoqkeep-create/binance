@@ -10,7 +10,7 @@ from market_stream.test_fixtures import publish_fixture_universe
 from mobile.models import NotificationDelivery, PushDevice
 from mobile.push import MARKET_SIGNAL_ECHO_TARGET, dispatch_notifications, send_apns
 from mobile.signal_notifications import sync_signal_notifications
-from signal_engine.constants import DAILY_TOUCH_TYPE, EMA55_TOUCH_TYPE, EMA_CROSS_TYPE, FIRST_TOUCH_TYPE, NOTIFICATION_WINDOW_MS, REVERSAL_TYPE, ST_FLIP_TYPE
+from signal_engine.constants import ALIGN_MOMENTUM_TYPE, DAILY_TOUCH_TYPE, EMA55_TOUCH_TYPE, EMA_CROSS_TYPE, FIRST_TOUCH_TYPE, NOTIFICATION_WINDOW_MS, REVERSAL_TYPE, ST_FLIP_TYPE
 from users.models import User
 from web.models import WebSettings
 from web.signal_monitor import selected_symbols_by_user
@@ -38,11 +38,11 @@ class MarketSignalNotificationTests(TestCase):
         source.start()
         self.addCleanup(source.stop)
 
-    def signal(self, interval, *, delta=0, **overrides):
+    def signal(self, interval="1h", *, delta=0, **overrides):
         return {"symbol": "BTCUSDT", "interval": interval,
-                "signal_type": REVERSAL_TYPE if interval == "3m" else EMA_CROSS_TYPE,
+                "signal_type": ALIGN_MOMENTUM_TYPE,
                 "direction": "long", "trigger_time": self.stamp + delta, "price": 100.0,
-                "rule_version": "2" if interval == "3m" else "1", **overrides}
+                "rule_version": "1", **overrides}
 
     def sync(self, rows):
         with patch("mobile.signal_notifications.requests.get") as get, patch(
@@ -53,69 +53,47 @@ class MarketSignalNotificationTests(TestCase):
             sync_signal_notifications()
             self.assertFalse(get.call_args.kwargs["allow_redirects"])
 
-    def test_daily_touch_ignores_intraday_and_deduplicates_apns_and_echo(self):
-        self.sync([self.signal("4h", signal_type=DAILY_TOUCH_TYPE)])
+    def test_retired_rules_and_non_hourly_periods_are_ignored(self):
+        rows = [
+            self.signal("15m"),
+            self.signal("4h"),
+            self.signal("1d"),
+            self.signal("1h", signal_type=EMA_CROSS_TYPE),
+            self.signal("1h", signal_type=EMA55_TOUCH_TYPE, rule_version="3"),
+            self.signal("1d", signal_type=DAILY_TOUCH_TYPE),
+            self.signal("3m", signal_type=ST_FLIP_TYPE),
+        ]
+        self.sync(rows)
         self.assertFalse(NotificationDelivery.objects.exists())
-        for _ in range(2):
-            self.sync([self.signal("1d", signal_type=DAILY_TOUCH_TYPE)])
-        self.assertEqual(NotificationDelivery.objects.count(), 2)
-
-    def test_purple_signal_reports_only_eligible_line_on_both_channels(self):
-        hit = self.signal("4h", signal_type=EMA55_TOUCH_TYPE, rule_version="3", touch_levels=[144], level=144)
-        self.sync([hit])
-        self.sync([hit])
-        deliveries = NotificationDelivery.objects.select_related("event")
-        self.assertEqual(deliveries.count(), 2)
-        for delivery in deliveries:
-            payload = delivery.event.payload
-            alert = payload["webhook"] if delivery.target == MARKET_SIGNAL_ECHO_TARGET else payload["aps"]["alert"]
-            self.assertIn("EMA144 触线", alert["body"])
-            self.assertNotIn("EMA55", alert["body"])
-
-    def test_st6_only_queues_short_periods_once_for_subscribers(self):
-        rows = [self.signal(interval, signal_type=ST_FLIP_TYPE, rule_version="1") for interval in ("3m", "5m", "15m")]
-        self.sync(rows)
-        self.sync(rows)
-        self.assertCountEqual(NotificationDelivery.objects.values_list("device__user_id", flat=True),
-                              [self.owner.pk, self.owner.pk])
-        self.assertFalse(NotificationDelivery.objects.filter(target=MARKET_SIGNAL_ECHO_TARGET).exists())
-
-    def test_same_candle_different_rules_keep_independent_receipts(self):
-        signals = [self.signal("15m", signal_type=kind, rule_version="1")
-                   for kind in (EMA_CROSS_TYPE, EMA55_TOUCH_TYPE)]
-        self.sync(signals)
-        self.sync(signals)
-        self.assertEqual(NotificationDelivery.objects.count(), 2)
 
     @patch("positions.profit_alerts.send_echobell")
     @patch("mobile.push.send_apns")
     def test_live_scope_freshness_and_version_independent_deduplication(self, apns, echo):
-        rows = [self.signal("3m"), self.signal("5m"), self.signal("15m"), self.signal("4h"),
-                self.signal("1d", delta=-NOTIFICATION_WINDOW_MS),
-                self.signal("15m", delta=-NOTIFICATION_WINDOW_MS - 1), self.signal("15m", delta=1),
+        rows = [self.signal("3m"), self.signal("5m"), self.signal("15m"), self.signal("4h"), self.signal("1d"),
+                self.signal("1h", delta=-NOTIFICATION_WINDOW_MS),
+                self.signal("1h", delta=-NOTIFICATION_WINDOW_MS - 1), self.signal("1h", delta=1),
                 self.signal("1h", signal_type=FIRST_TOUCH_TYPE), self.signal("1h", symbol="foreign contract")]
         self.sync(rows)
-        self.sync([{**row, "rule_version": "3"} for row in rows])
-        self.assertEqual(NotificationDelivery.objects.count(), 5)
+        self.sync([{**row, "rule_version": "2"} for row in rows])
+        self.assertEqual(NotificationDelivery.objects.count(), 1)
         self.assertEqual(set(NotificationDelivery.objects.exclude(target=MARKET_SIGNAL_ECHO_TARGET)
                              .values_list("device__user_id", flat=True)), {self.owner.pk})
         with patch("mobile.push.timezone.now", return_value=self.now):
-            self.assertEqual(dispatch_notifications(), 5)
+            self.assertEqual(dispatch_notifications(), 1)
             self.assertEqual(dispatch_notifications(), 0)
-        self.assertEqual({call.args[1]["interval"] for call in apns.call_args_list}, {"15m", "4h", "1d"})
-        self.assertEqual({call.args[1]["strategyName"] for call in apns.call_args_list}, {"EMA 双线穿越"})
-        self.assertEqual({call.args[0]["interval"] for call in echo.call_args_list}, {"4h", "1d"})
-        self.assertTrue(all(call.kwargs["channel_url"] == ECHO_URL for call in echo.call_args_list))
+        self.assertEqual({call.args[1]["interval"] for call in apns.call_args_list}, {"1h"})
+        self.assertEqual({call.args[1]["strategyName"] for call in apns.call_args_list}, {"EMA 排列回调"})
+        echo.assert_not_called()
 
     @patch("positions.profit_alerts.send_echobell")
     @patch("mobile.push.send_apns")
     def test_delivery_expires_by_trigger_time_even_if_outbox_is_new(self, apns, echo):
-        self.sync([self.signal("4h", delta=-NOTIFICATION_WINDOW_MS + 1)])
+        self.sync([self.signal("1h", delta=-NOTIFICATION_WINDOW_MS + 1)])
         with patch("mobile.push.timezone.now", return_value=self.now + timedelta(milliseconds=2)):
             self.assertEqual(dispatch_notifications(), 0)
         apns.assert_not_called()
         echo.assert_not_called()
-        self.assertEqual(NotificationDelivery.objects.filter(status="cancelled", attempts=0).count(), 2)
+        self.assertEqual(NotificationDelivery.objects.filter(status="cancelled", attempts=0).count(), 1)
 
     @patch("mobile.push.send_apns")
     def test_excluded_symbol_is_removed_from_scope_and_pending_apns_for_that_account(self, apns):
@@ -124,10 +102,10 @@ class MarketSignalNotificationTests(TestCase):
         config = WebSettings.objects.get(user=self.owner)
         config.settings["excludedSymbols"] = ["BTCUSDT"]
         config.save(update_fields=["settings"])
-        self.assertEqual(selected_symbols_by_user(EMA_CROSS_TYPE)[1], {
+        self.assertEqual(selected_symbols_by_user(ALIGN_MOMENTUM_TYPE)[1], {
             self.owner.pk: set(), self.other.pk: {"BTCUSDT", "ETHUSDT"},
         })
-        self.sync([self.signal("15m")])
+        self.sync([self.signal("1h", delta=-1000)])
         with patch("mobile.push.timezone.now", return_value=self.now):
             self.assertEqual(dispatch_notifications(), 2)
         self.assertEqual({call.args[0].user_id for call in apns.call_args_list}, {self.other.pk})
@@ -138,7 +116,7 @@ class MarketSignalNotificationTests(TestCase):
     @patch("mobile.push._provider_token", return_value="provider-fixture")
     @patch("httpx.Client")
     def test_apns_provider_expires_at_the_signal_deadline(self, client, token, path):
-        self.sync([self.signal("15m", delta=-5000)])
+        self.sync([self.signal("1h", delta=-5000)])
         item = NotificationDelivery.objects.get()
         http = client.return_value.__enter__.return_value
         http.post.return_value.status_code = 200
@@ -146,13 +124,3 @@ class MarketSignalNotificationTests(TestCase):
         headers = http.post.call_args.kwargs["headers"]
         self.assertEqual(headers["apns-expiration"], str((self.stamp - 5000 + NOTIFICATION_WINDOW_MS) // 1000))
         self.assertEqual(headers["apns-collapse-id"], item.event.payload["id"])
-
-    @patch("positions.profit_alerts.send_echobell", side_effect=TimeoutError("masked"))
-    @patch("mobile.push.send_apns")
-    def test_ambiguous_echo_receipt_is_not_retried(self, apns, echo):
-        self.sync([self.signal("4h")])
-        with patch("mobile.push.timezone.now", return_value=self.now):
-            self.assertEqual(dispatch_notifications(), 1)
-            self.assertEqual(dispatch_notifications(), 0)
-        echo.assert_called_once()
-        self.assertEqual(NotificationDelivery.objects.get(target=MARKET_SIGNAL_ECHO_TARGET).status, "unknown")

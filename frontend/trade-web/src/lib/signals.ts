@@ -36,6 +36,11 @@ export interface SignalRow {
 
 export const ST_EMA_WICK_TYPE = "st-ema-wick-pullback";
 export const MACD_REVERSAL_TYPE = "st-macd-reversal";
+export const ALIGN_MOMENTUM_TYPE = "ema-stoch10-macd";
+export const ALIGN_MOMENTUM_VERSION = "1";
+export const ALIGN_MOMENTUM_NAME = "1H 排列回调";
+export const ALIGN_MOMENTUM_COLOR = "#A855F7";
+export const ALIGN_MOMENTUM_INTERVALS = ["1h"] as const;
 export const EMA_CROSS_TYPE = "ema-dual-cross";
 export const EMA_CROSS_VERSION = "1";
 export const EMA_CROSS_NAME = "EMA 双线穿越";
@@ -52,41 +57,26 @@ export const ST_FLIP_INTERVALS = ["3m", "5m"] as const;
 export const ST_FLIP_PARAMS = { supertrendPeriod: 10, supertrendMultiplier: 6 } as const;
 export const SIGNAL_TYPES = [
   {
-    id: EMA_CROSS_TYPE, name: EMA_CROSS_NAME, version: EMA_CROSS_VERSION, color: "#385BC6",
-    trigger: "在 K 线收盘时确认，实体须同时穿过 EMA55 和 EMA144。",
-    long: "EMA21 > EMA144，阳线开盘价低于两条均线，收盘价高于两条均线。",
-    short: "EMA21 < EMA144，阴线开盘价高于两条均线，收盘价低于两条均线。",
-    note: "仅影线穿越、刚好碰线或只穿过一条均线均不触发。",
-  },
-  {
-    id: EMA55_TOUCH_TYPE, name: "EMA55/144 触线", version: EMA55_TOUCH_VERSION, color: EMA55_COLOR,
-    trigger: "K 线触及 EMA55 或 EMA144 任一条即可，影线刚好碰线也算。收盘时确认以下条件。",
-    long: "EMA21 > EMA144 或 EMA21 > EMA55 > EMA144（多头排列）。StochRSI %K < 20，MACD 水上死叉（0 < DIF < DEA）。",
-    short: "EMA21 < EMA144 或 EMA21 < EMA55 < EMA144（空头排列）。StochRSI %K > 80，MACD 水下金叉（DEA < DIF < 0）。",
-    note: "MACD 交叉可以发生在更早的 K 线上，触线时仍满足条件即可。同一标的、周期和方向下，EMA55 和 EMA144 分别计数。第 1 根触发后，第 11 根起才可再次触发同一条线。两线同根触发只记一次。参数为 StochRSI (14, 14, 3, 3) 和 MACD (12, 26, 9)。",
-  },
-  {
-    id: DAILY_TOUCH_TYPE, name: "日线双触", version: "1", color: DAILY_TOUCH_COLOR,
-    trigger: "仅看已收盘的日 K。同一根 K 线须同时触及 EMA55 和 EMA144，影线刚好碰到也算。",
-    long: "EMA21 > EMA144。",
-    short: "EMA21 < EMA144。",
-    note: "不限制阴阳和触线顺序。两条均线只碰到一条，或 EMA21 等于 EMA144 时不触发。",
-  },
-  {
-    id: ST_FLIP_TYPE, name: "ST6 翻转首触 EMA55", version: "1", color: ST_FLIP_COLOR,
-    trigger: "3m 和 5m 独立检测。超级趋势翻转后，从下一根已收盘 K 线开始，首次触及 EMA55 时提示。",
-    long: "ST6 由空翻多，首次触及 EMA55 时仍为多头。",
-    short: "ST6 由多翻空，首次触及 EMA55 时仍为空头。",
-    note: "实体或影线碰到均可。每次翻转只提示一次，再次翻转就重新计数。固定使用 ST6（ATR 10，倍数 6），不受主图设置影响。",
+    id: ALIGN_MOMENTUM_TYPE, name: ALIGN_MOMENTUM_NAME, version: ALIGN_MOMENTUM_VERSION, color: ALIGN_MOMENTUM_COLOR,
+    trigger: "仅在 1 小时（1h）K 线收盘时确认，须同时满足均线排列、StochRSI 极限位与 MACD 零轴侧交叉状态。",
+    long: "EMA21 > EMA55 > EMA144（多头排列），StochRSI %K < 10，MACD 在 0 轴上方处于死叉状态（0 < DIF < DEA）。",
+    short: "EMA21 < EMA55 < EMA144（空头排列），StochRSI %K > 90，MACD 在 0 轴下方处于金叉状态（DEA < DIF < 0）。",
+    note: "固定使用 EMA (21, 55, 144)、StochRSI (14, 14, 3, 3) 与 MACD (12, 26, 9)，不受主图指标参数影响。",
   },
 ].map(rule => ({
   ...rule,
   description: `${rule.trigger}做多要求 ${rule.long}做空要求 ${rule.short}${rule.note}`,
 }));
 export const signalRule = (id: string) => SIGNAL_TYPES.find((type) => type.id === id) ?? SIGNAL_TYPES[0];
-export const EMA_CROSS_DESCRIPTION = signalRule(EMA_CROSS_TYPE).description;
+export const EMA_CROSS_DESCRIPTION = signalRule(ALIGN_MOMENTUM_TYPE).description;
 
 // Use the same predicates for on-chart detection and validation of received signals.
+export function alignMomentumDirection(fast: number, mid: number, slow: number, k: number, dif: number, dea: number) {
+  if (fast > mid && mid > slow && k < 10 && dif > 0 && dif < dea) return "long";
+  if (fast < mid && mid < slow && k > 90 && dif < 0 && dif > dea) return "short";
+  return null;
+}
+
 export function crossDirection(open: number, close: number, fast: number, mid: number, slow: number) {
   if (fast > slow && open < Math.min(mid, slow) && close > Math.max(mid, slow)) return "long";
   if (fast < slow && open > Math.max(mid, slow) && close < Math.min(mid, slow)) return "short";
@@ -121,10 +111,14 @@ export function touchDirection(fast: number, slow: number, k: number, dif: numbe
 export const EMA_INTERVALS = ["15m", "1h", "4h", "1d"] as const;
 export const SIGNAL_INTERVALS = [...ST_FLIP_INTERVALS, ...EMA_INTERVALS] as const;
 export const signalIntervals = (kind: string): readonly (typeof SIGNAL_INTERVALS)[number][] =>
-  kind === DAILY_TOUCH_TYPE ? ["1d"] : kind === ST_FLIP_TYPE ? ST_FLIP_INTERVALS : EMA_INTERVALS;
+  kind === ALIGN_MOMENTUM_TYPE ? ALIGN_MOMENTUM_INTERVALS
+    : kind === DAILY_TOUCH_TYPE ? ["1d"]
+    : kind === ST_FLIP_TYPE ? ST_FLIP_INTERVALS
+    : EMA_INTERVALS;
 
-// The first two rules also run locally on short charts. The other rules never project across periods.
+// Only matching source intervals project the 1H alignment rule.
 export function chartSupportsRule(kind: string | undefined, interval: string, sourceInterval?: string) {
+  if (kind === ALIGN_MOMENTUM_TYPE) return interval === "1h" && (sourceInterval === undefined || sourceInterval === "1h");
   if (kind === DAILY_TOUCH_TYPE) return interval === "1d";
   if (kind === ST_FLIP_TYPE) return ST_FLIP_INTERVALS.some(period => period === interval)
     && (sourceInterval === undefined || sourceInterval === interval);
@@ -183,6 +177,17 @@ function validateRow(value: unknown, interval: string): SignalRow {
   }
   if (!finiteNumber(ema144) || ema144 <= 0) throw invalidResponse();
   result.ema144 = ema144;
+  if (row.signal_type === ALIGN_MOMENTUM_TYPE) {
+    const { stoch_k, previous_dif, previous_dea, macd_dif, macd_dea } = row;
+    if (row.level !== 144 || interval !== "1h"
+        || !finiteNumber(stoch_k) || stoch_k < 0 || stoch_k > 100
+        || !finiteNumber(previous_dif) || !finiteNumber(previous_dea) || !finiteNumber(macd_dif) || !finiteNumber(macd_dea)
+        || params.rsi !== 14 || params.stoch !== 14 || params.k !== 3
+        || params.macdFast !== 12 || params.macdSlow !== 26 || params.macdSignal !== 9) throw invalidResponse();
+    if (alignMomentumDirection(ema21, ema55, ema144, stoch_k, macd_dif, macd_dea) !== row.direction) throw invalidResponse();
+    return { ...result, stoch_k, previous_dif, previous_dea, macd_dif, macd_dea,
+      parameters: { ...result.parameters, rsi: 14, stoch: 14, k: 3, macdFast: 12, macdSlow: 26, macdSignal: 9 } };
+  }
   if (row.signal_type === DAILY_TOUCH_TYPE) {
     if (row.level !== 144 || dailyTouchDirection(interval, ohlc.low, ohlc.high, ema21, ema55, ema144) !== row.direction) {
       throw invalidResponse();
@@ -236,7 +241,7 @@ export function candleSignalMarker(details: SignalDetails): SignalMarker {
 
 export function signalRowToMarker(row: SignalRow): SignalMarker {
   const { trigger_open_time, ohlc, ema21, ema55, ema144, stoch_k, macd_dif, macd_dea } = row;
-  const touch = row.signal_type === EMA55_TOUCH_TYPE;
+  const touch = row.signal_type === EMA55_TOUCH_TYPE || row.signal_type === ALIGN_MOMENTUM_TYPE;
   if (row.signal_type === ST_FLIP_TYPE && trigger_open_time !== undefined && ohlc && finiteNumber(ema21)
       && finiteNumber(ema55) && finiteNumber(row.supertrend_flip_time)) {
     return candleSignalMarker({ signalType: ST_FLIP_TYPE, time: trigger_open_time / 1000, direction: row.direction,
