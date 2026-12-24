@@ -1,3 +1,7 @@
+## 1H EMA 排列回调信号替换上线（2026-12-24）
+
+北京时间 15:20，8.216.45.0（东京服务器）通过 `deploy/integrated/quick_deploy.py` 将后端从 `integrated-quick-5355acd` 切换至 `integrated-quick-8444703`，并将 Web 从 `trade-web-20261223-smstritone-92da421` 切换至 `trade-web-20261224-alignmomentum-8444703`（对应提交 `8444703`，无数据库迁移，保留原有 `MySQL` 与 `Redis` 容器）。切换前待处理、运行中、结果未知交易命令及活动持仓、待成交限价单均为 `0`；后端健康检查 `database / migrations / scheduler` 均为 `true`；Nginx 配置测试及重载通过（仍有原有 `listen ... http2` 指令弃用提示），`https://ba.wow211.com/integrated/v1/health`、`https://ba.wow211.com/integrated/market/`、`index-DbbssPit.js`、`index-DMfXkWU3.css`、`GET /integrated/v1/signal/notifications` 及 `GET /integrated/v1/signal/list?interval=1h` 均返回 HTTP 200（`items: []`，等待新规则在后续 `1h` 收盘后产出信号）。
+
 ## Web 信号提示音更换为经典三音短信提示音上线（2026-12-23）
 
 北京时间 18:42，8.216.45.0（东京服务器）将 Web 从 `trade-web-20261223-klinefullarea-0a490af` 切换至 `trade-web-20261223-smstritone-92da421`（对应提交 `92da421`）；后端保留 `integrated-quick-5355acd`。Nginx 配置测试及重载通过（仍有原有 `listen ... http2` 指令弃用提示），`https://ba.wow211.com/integrated/market/` 入口、新版构建资源（`index-ChuUHekB.js`、`index-DMfXkWU3.css` 与 `sms-tritone-DD9VifGH.m4a`，`content-type: audio/x-m4a`、`immutable` 均返回 HTTP 200）及 `/integrated/v1/health` 检查通过。本地 `npm test`、`npm run build`、`node tests/staticAssets.test.mjs` 通过。
