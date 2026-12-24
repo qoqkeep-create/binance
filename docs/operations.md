@@ -1,3 +1,7 @@
+## 1H 排列回调信号 v3（仅接触/接近 EMA144 + 发散度 ≤ 5%）上线（2026-12-24）
+
+北京时间 15:55，8.216.45.0（东京服务器）通过 `deploy/integrated/quick_deploy.py` 将后端从 `integrated-quick-38a15d5` 切换至 `integrated-quick-3d4e890`，并将 Web 从 `trade-web-20261224-alignmomentumv2-38a15d5` 切换至 `trade-web-20261224-alignmomentumv3-3d4e890`（对应提交 `3d4e890`，无数据库迁移，保留原有 `MySQL` 与 `Redis` 容器）。切换前待处理、运行中、结果未知交易命令及活动持仓、待成交限价单均为 `0`；后端健康检查 `database / migrations / scheduler` 均为 `true`；Nginx 配置测试与重载通过（仍有原有 `listen ... http2` 指令弃用提示），线上 `health`、`market`、`index-BkrwXsje.js` 与 `GET /integrated/v1/signal/list?interval=1h` 检查通过。
+
 ## 1H 排列回调信号 v2（EMA55/144 接触或接近 EMA144）上线（2026-12-24）
 
 北京时间 15:30，8.216.45.0（东京服务器）通过 `deploy/integrated/quick_deploy.py` 将后端从 `integrated-quick-8444703` 切换至 `integrated-quick-38a15d5`，并将 Web 从 `trade-web-20261224-alignmomentum-8444703` 切换至 `trade-web-20261224-alignmomentumv2-38a15d5`（对应提交 `38a15d5`，无数据库迁移，保留原有 `MySQL` 与 `Redis` 容器）。切换前待处理、运行中、结果未知交易命令及活动持仓、待成交限价单均为 `0`；后端健康检查 `database / migrations / scheduler` 均为 `true`；Nginx 配置测试与重载通过（仍有原有 `listen ... http2` 指令弃用提示），线上 `health`、`market`、`index-DRmw3bKQ.js` 与 `GET /integrated/v1/signal/list?interval=1h` 检查通过。
