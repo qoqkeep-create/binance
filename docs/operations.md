@@ -1,3 +1,7 @@
+## Web 练习模式切换周期保持时间对齐上线（2026-12-24）
+
+北京时间 17:00，8.216.45.0（东京服务器）将 Web 从 `trade-web-20261224-alignmomentumv3-3d4e890` 切换至 `trade-web-20261224-practicetimealign`（对应提交 `83c4501`；后端保留 `integrated-quick-3d4e890`）。Nginx 配置测试及重载通过（仍有原有 `listen ... http2` 指令弃用提示），线上 `health`、`market` 与 `index-BcnT-_Op.js` 检查通过。
+
 ## 1H 排列回调信号 v3（仅接触/接近 EMA144 + 发散度 ≤ 5%）上线（2026-12-24）
 
 北京时间 15:55，8.216.45.0（东京服务器）通过 `deploy/integrated/quick_deploy.py` 将后端从 `integrated-quick-38a15d5` 切换至 `integrated-quick-3d4e890`，并将 Web 从 `trade-web-20261224-alignmomentumv2-38a15d5` 切换至 `trade-web-20261224-alignmomentumv3-3d4e890`（对应提交 `3d4e890`，无数据库迁移，保留原有 `MySQL` 与 `Redis` 容器）。切换前待处理、运行中、结果未知交易命令及活动持仓、待成交限价单均为 `0`；后端健康检查 `database / migrations / scheduler` 均为 `true`；Nginx 配置测试与重载通过（仍有原有 `listen ... http2` 指令弃用提示），线上 `health`、`market`、`index-BkrwXsje.js` 与 `GET /integrated/v1/signal/list?interval=1h` 检查通过。
