@@ -14,16 +14,24 @@ from signal_engine.ema55_touch import (
 from signal_engine.ema_cross import EmaDetector
 from signal_engine.indicators import EMAState, finite
 
-RULE_VERSION = "1"
+RULE_VERSION = "2"
 STOCH_LOW = 10
 STOCH_HIGH = 90
+EMA144_NEAR_RATIO = 0.005
 
 
-def align_momentum_direction(ema21, ema55, ema144, k, dif, dea):
+def touches_or_near_ema(low, high, ema55, ema144, direction):
+    if low <= ema55 <= high or low <= ema144 <= high:
+        return True
+    extreme = low if direction == "long" else high
+    return abs(extreme - ema144) <= ema144 * EMA144_NEAR_RATIO
+
+
+def align_momentum_direction(low, high, ema21, ema55, ema144, k, dif, dea):
     if ema21 > ema55 > ema144 and k < STOCH_LOW and 0 < dif < dea:
-        return "long"
+        return "long" if touches_or_near_ema(low, high, ema55, ema144, "long") else None
     if ema21 < ema55 < ema144 and k > STOCH_HIGH and dea < dif < 0:
-        return "short"
+        return "short" if touches_or_near_ema(low, high, ema55, ema144, "short") else None
     return None
 
 
@@ -52,7 +60,7 @@ class AlignMomentumDetector(EmaDetector):
             return None
         if slow is None or k is None or dea is None:
             return None
-        direction = align_momentum_direction(fast, mid, slow, k, self.dif, dea)
+        direction = align_momentum_direction(candle.low, candle.high, fast, mid, slow, k, self.dif, dea)
         if direction is None:
             return None
         name = "EMA 排列回调做多" if direction == "long" else "EMA 排列反弹做空"

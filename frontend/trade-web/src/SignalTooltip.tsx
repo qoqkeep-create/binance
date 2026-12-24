@@ -75,6 +75,10 @@ export default memo(function SignalTooltip({ hit, symbol, interval }: { hit: Sig
         return <Condition key={period} icon={!cross ? CandlestickChart : long ? MoveUp : MoveDown}
           label={`${verb} EMA${period}`} value={values.format(price)} />;
       })}
+      {alignMomentum && ema144 !== undefined && !(ema55 >= low && ema55 <= high) && !(ema144 >= low && ema144 <= high) && (
+        <Condition icon={CandlestickChart} label={long ? "低点接近 EMA144" : "高点接近 EMA144"}
+          value={`距离 ${((Math.abs((long ? low : high) - ema144) / ema144) * 100).toFixed(2)}%`} />
+      )}
       {momentum && <>
         <Condition icon={Gauge} label="StochRSI %K" value={`${stochValue(momentum.k, long ? (alignMomentum ? 10 : 20) : (alignMomentum ? 90 : 80))} ${long ? (alignMomentum ? "< 10" : "< 20") : (alignMomentum ? "> 90" : "> 80")}`} />
         <Condition icon={Activity} label={long ? "MACD 水上死叉" : "MACD 水下金叉"} value={`DIF ${dif} ${long ? "<" : ">"} DEA ${dea}`} />

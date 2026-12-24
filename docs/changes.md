@@ -1,3 +1,12 @@
+## 2026-12-24 1H 排列回调信号新增 EMA55/144 接触或接近 EMA144 条件（v2）
+
+将 `ema-stoch10-macd` 规则版本由 `1` 升至 `2`，新增第 4 项准入条件（[align_momentum.py](server/signal_engine/align_momentum.py)、[signals.ts](frontend/trade-web/src/lib/signals.ts)、[chartSignals.ts](frontend/trade-web/src/lib/chartSignals.ts)）：
+- K 线与 `EMA55` 有接触（`low <= EMA55 <= high`），**或**
+- K 线与 `EMA144` 有接触（`low <= EMA144 <= high`），**或**
+- 极值距 `EMA144` 很近（做多 `|low - EMA144| / EMA144 <= 0.5%`，做空 `|high - EMA144| / EMA144 <= 0.5%`）。
+
+[SignalTooltip.tsx](frontend/trade-web/src/SignalTooltip.tsx) 同步在未触及 `EMA55/144` 时显示「低点/高点接近 EMA144」及百分比距离。见[验证记录](development.md#1h-排列回调信号新增-ema55144-接触或接近-ema144-条件2026-12-24)。
+
 ## 2026-12-24 替换现有 4 条信号为 1H EMA 排列 + StochRSI + MACD 零轴侧交叉信号
 
 移除原 4 条活跃信号（`ema-dual-cross`、`ema55-stoch-macd`、`ema-daily-dual-touch`、`st-flip-ema55`）的活跃注册、扫描与前端展示，保留历史常量与设置校验兼容性。新增唯一活跃规则 `ema-stoch10-macd`（`ALIGN_MOMENTUM_TYPE`，版本 `1`，名称「1H 排列回调」，颜色 `#A855F7`），仅在 `1h` 收盘 K 线上无冷却判定：

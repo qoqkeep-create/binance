@@ -46,7 +46,7 @@ export function detectChartSignals(candles: Candle[], symbol: string, interval: 
       const { dif, dea } = convergence[i];
       const k = oscillator[i].k;
       if (a === null || b === null || c === null || k === null || dif === null || dea === null) continue;
-      const direction = alignMomentumDirection(a, b, c, k, dif, dea);
+      const direction = alignMomentumDirection(low, high, a, b, c, k, dif, dea);
       if (!direction) continue;
       result.push({
         symbol, interval, direction, level: 144, signal_type: ALIGN_MOMENTUM_TYPE, rule_version: rule.version,

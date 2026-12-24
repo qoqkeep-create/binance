@@ -11,10 +11,12 @@ for (const sign of [1, -1]) {
   const k = sign > 0 ? 5 : 95;
   const dif = sign * 0.5;
   const dea = sign * 1.0;
-  check(alignMomentumDirection(fast, 100, slow, k, dif, dea) === (sign > 0 ? "long" : "short"), "align momentum predicate matches direction");
-  check(!alignMomentumDirection(fast, 100, slow, sign > 0 ? 10 : 90, dif, dea), "exact StochRSI boundary is excluded");
-  check(!alignMomentumDirection(fast, 100, slow, k, 0, dea), "dif=0 is excluded");
-  check(!alignMomentumDirection(fast, 100, slow, k, dea, dif), "wrong MACD side is excluded");
+  check(alignMomentumDirection(sign > 0 ? 98.4 : 99, sign > 0 ? 101 : 101.6, fast, 100, slow, k, dif, dea) === (sign > 0 ? "long" : "short"), "align momentum predicate matches direction near EMA144");
+  check(alignMomentumDirection(99.8, 100.2, fast, 100, slow, k, dif, dea) === (sign > 0 ? "long" : "short"), "align momentum predicate matches EMA55 touch");
+  check(!alignMomentumDirection(sign > 0 ? 99.0 : 100.2, sign > 0 ? 99.5 : 100.8, fast, 100, slow, k, dif, dea), "too far from EMA55/144 is excluded");
+  check(!alignMomentumDirection(99.8, 100.2, fast, 100, slow, sign > 0 ? 10 : 90, dif, dea), "exact StochRSI boundary is excluded");
+  check(!alignMomentumDirection(99.8, 100.2, fast, 100, slow, k, 0, dea), "dif=0 is excluded");
+  check(!alignMomentumDirection(99.8, 100.2, fast, 100, slow, k, dea, dif), "wrong MACD side is excluded");
 }
 
 for (const [interval, width] of [["3m", 180], ["5m", 300], ["15m", 900], ["1h", 3600], ["4h", 14400], ["1d", 86400]] as const) {
@@ -30,8 +32,8 @@ for (const [interval, width] of [["3m", 180], ["5m", 300], ["15m", 900], ["1h", 
       time: i * width,
       open: close - sign * 0.1,
       close,
-      high: close + 1,
-      low: close - 1,
+      high: close + (i >= 200 ? 15 : 1),
+      low: close - (i >= 200 ? 15 : 1),
       volume: 1,
     }));
     const last = candles[candles.length - 1];

@@ -66,12 +66,18 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
   const current = row("BTCUSDT", "1h", open + 3_600_000 - 1);
   current.trigger_open_time = open;
   equal(SIGNAL_TYPES.map(({ id }) => id), [ALIGN_MOMENTUM_TYPE], "only the new 1H rule is active");
-  equal(alignMomentumDirection(102, 100, 99, 9.99, 0.2, 0.5), "long", "long predicate");
-  equal(alignMomentumDirection(98, 100, 101, 90.01, -0.2, -0.5), "short", "short predicate");
-  equal(alignMomentumDirection(102, 100, 99, 10, 0.2, 0.5), null, "k=10 excluded");
-  equal(alignMomentumDirection(98, 100, 101, 90, -0.2, -0.5), null, "k=90 excluded");
-  equal(alignMomentumDirection(102, 100, 99, 5, 0, 0.5), null, "dif=0 excluded");
-  equal(alignMomentumDirection(98, 100, 101, 95, 0, -0.5), null, "dif=0 short excluded");
+  equal(alignMomentumDirection(99.3, 101, 102, 100, 99, 9.99, 0.2, 0.5), "long", "long near EMA144 predicate");
+  equal(alignMomentumDirection(99.8, 100.2, 102, 100, 99, 9.99, 0.2, 0.5), "long", "long touches EMA55 predicate");
+  equal(alignMomentumDirection(98.8, 99.2, 102, 100, 99, 9.99, 0.2, 0.5), "long", "long touches EMA144 predicate");
+  equal(alignMomentumDirection(99.6, 99.9, 102, 100, 99, 9.99, 0.2, 0.5), null, "long too far from EMA55/144 excluded");
+  equal(alignMomentumDirection(99, 101.4, 98, 100, 101, 90.01, -0.2, -0.5), "short", "short near EMA144 predicate");
+  equal(alignMomentumDirection(99.8, 100.2, 98, 100, 101, 90.01, -0.2, -0.5), "short", "short touches EMA55 predicate");
+  equal(alignMomentumDirection(100.8, 101.2, 98, 100, 101, 90.01, -0.2, -0.5), "short", "short touches EMA144 predicate");
+  equal(alignMomentumDirection(100.1, 100.4, 98, 100, 101, 90.01, -0.2, -0.5), null, "short too far from EMA55/144 excluded");
+  equal(alignMomentumDirection(99.3, 101, 102, 100, 99, 10, 0.2, 0.5), null, "k=10 excluded");
+  equal(alignMomentumDirection(99, 101.4, 98, 100, 101, 90, -0.2, -0.5), null, "k=90 excluded");
+  equal(alignMomentumDirection(99.3, 101, 102, 100, 99, 5, 0, 0.5), null, "dif=0 excluded");
+  equal(alignMomentumDirection(99, 101.4, 98, 100, 101, 95, 0, -0.5), null, "dif=0 short excluded");
   const retired = ["ema-pullback", ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, "st-ema144-touch",
     EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, DAILY_TOUCH_TYPE, ST_FLIP_TYPE]
     .map((type) => ({ ...current, signal_type: type, rule_version: "1" }));
