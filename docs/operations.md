@@ -1,3 +1,7 @@
+## 止损金额低于 10% 时允许保底 30 USDT 确认上线（2026-12-25）
+
+北京时间 11:28，8.216.45.0（东京服务器）通过 `deploy/integrated/quick_deploy.py` 将后端从 `integrated-quick-3d4e890` 切换至 `integrated-quick-5809dce`（对应提交 `5809dce`，无数据库迁移，保留原有 `MySQL` 与 `Redis` 容器；Web 保留 `trade-web-20261224-livecountdown`；iOS 倒计时标签代码已同步推送至 GitHub，未上传 TestFlight）。切换前待处理、运行中、结果未知交易命令与待成交限价单均为 `0`（活动持仓 `1`）；健康检查 `database / migrations / scheduler` 均为 `true`，线上 `health` 与 `market` 均返回 HTTP 200。
+
 ## Web 当前价格线右侧标签增加收盘倒计时上线（2026-12-24）
 
 北京时间 18:58，8.216.45.0（东京服务器）将 Web 从 `trade-web-20261224-practicetimealign` 切换至 `trade-web-20261224-livecountdown`（对应提交 `beec9e0`；后端保留 `integrated-quick-3d4e890`；iOS 改动已通过模拟器构建并按规则保留在本地）。Nginx 配置测试及重载通过（仍有原有 `listen ... http2` 指令弃用提示），线上 `health`、`market` 与 `index-CK4I3dRK.js` 检查通过。
