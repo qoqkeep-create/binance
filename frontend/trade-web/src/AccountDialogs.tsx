@@ -138,7 +138,7 @@ export function StopLossDialog({ open, onClose, onSaved }: { open: boolean; onCl
       </p>
       <div className="acct-notes">
         <span>1. 止损金额 {minimum}～50 USDT 必定可选；超过 50 USDT 时，最高不超过设置时合约总权益的 20%</span>
-        <span>2. 首次设置不限倍数；后续单次调高不超过当前金额的 2 倍，确认后立即生效并触发 7 天冷却</span>
+        <span>2. 首次设置不限倍数；后续单次调高不超过当前金额的 2 倍，确认后立即生效并触发 24 小时冷却</span>
         <span>3. 冷却期内不可再次调高，但可随时调低并立即生效（不解除原冷却）；设定后金额固定</span>
       </div>
       {state?.cooldown_active && raiseCooldown > 0 && <div className="acct-pending">
