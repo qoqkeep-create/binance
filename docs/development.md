@@ -15,6 +15,20 @@
 - 后端：`DB_ENGINE=sqlite DEBUG=true .venv/bin/python manage.py test accounts.test_fixed_stop_loss -v 2`（6/6 通过，覆盖权益 `200.00 USDT` 时 `can_update=True`、`maximum_amount=50`、`equity_max_amount=40.00`、提交 `51` 拒绝、提交 `50` 成功；权益 `2000.00` 时允许 `400` 拒绝 `400.01`；带单模式权益 `1500.00` 时允许 `300` 拒绝 `301`），`makemigrations --check --dry-run` 无新增迁移。
 - Web（`frontend/trade-web`）：`npm test`、`npm run build`、`node tests/staticAssets.test.mjs` 全部通过（构建产物：`index-D4QiK3Iy.js`、`index-CBO1pL5C.css`）。
 
+## 预估总手续费改用真实开仓手续费（2026-12-25）
+
+- 后端：`DB_ENGINE=sqlite DEBUG=true .venv/bin/python manage.py test positions.test_effective_fee -v 2`（4/4 通过，覆盖已确认 Maker 手续费、部分平仓实时标记价平仓费、未确认/非 USDT 回退、明确 `0` 手续费），`makemigrations --check --dry-run` 无新增迁移。
+
+## Web 时间周期选项与设置弹窗（2026-12-25）
+
+- 在 `frontend/trade-web` 执行 `npm test`、`npm run build`、`node tests/staticAssets.test.mjs` 全部通过（构建产物：`index-yoWc5uEn.js`、`index-BtjegiG3.css`）。
+- 已同步更新 [klineChart.test.mjs](frontend/trade-web/tests/klineChart.test.mjs) 与 [candleMerge.test.ts](frontend/trade-web/tests/candleMerge.test.ts) 覆盖 14 个数据库周期与设置面板接线。
+
+## 止盈策略增量扫描 1m 最新成交价极值（2026-12-25）
+
+- 后端：`makemigrations positions` 生成 `positions.0032_order_last_extreme_checked_open_time_and_more`；`makemigrations --check --dry-run` 无剩余未生成迁移。
+- 测试：`trading.test_strategy_extreme_scan`（4/4 通过）、`trading.test_closed_cleanup`（4/4 通过），以及更新替身后的 5 个既有策略回归用例（共 9/9 通过）。此前全量 `trading.tests` 124 例中仅上述 5 个旧 `get_mark_price_candles` / `_get_current_extreme` 替身用例受口径切换影响，其余 119 例通过。
+
 ## 止损金额低于 10% 时允许保底 30 USDT 确认（2026-12-25）
 
 - 后端：`DB_ENGINE=sqlite DEBUG=true .venv/bin/python manage.py test accounts.test_fixed_stop_loss -v 2`（6/6 通过，覆盖权益 `299.99 USDT` 时 `can_update=True`、`maximum_amount=30`、提交 `31` 拒绝、提交 `30` 成功保存），`makemigrations --check --dry-run` 无新增迁移。

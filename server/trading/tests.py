@@ -425,7 +425,8 @@ class TradingApiTests(APITestCase):
         rebuild_take_profit.assert_called_once()
         request.refresh_from_db()
         self.assertEqual(request.order_id, projected.pk)
-        exchange.get_mark_price_candles.return_value = {"data": [["0", "110", "112", "109", "111"]]}
+        next_minute_ms = (int(projected.created_at.timestamp() * 1000) // 60_000 + 1) * 60_000
+        exchange.get_candles.return_value = {"data": [[str(next_minute_ms), "110", "112", "109", "111"]]}
         with patch("trading.services._move_stop_loss", return_value=True) as move:
             _process_single_strategy_order(projected, exchange_context={
                 "client": exchange, "pos_mode": "long_short_mode", "positions": [],
@@ -2816,9 +2817,10 @@ class TradingApiTests(APITestCase):
     def test_strategy_engine_triggers_reduce_and_move_stop(self, mock_client_cls, mock_creds):
         mock_creds.return_value = object()
         mock_client = MagicMock()
-        mock_client.get_mark_price_candles.return_value = {
+        next_minute_ms = (int(timezone.now().timestamp() * 1000) // 60_000 + 1) * 60_000
+        mock_client.get_candles.return_value = {
             "code": "0",
-            "data": [["1700000000000", "109", "115", "108", "112", "0", "0", "1"]],
+            "data": [[str(next_minute_ms), "109", "115", "108", "112", "0", "0", "1"]],
         }
         mock_client.get_account_config.return_value = {"code": "0", "data": [{"posMode": "long_short_mode"}]}
         mock_client.get_positions.return_value = {
@@ -2876,8 +2878,8 @@ class TradingApiTests(APITestCase):
         self.assertGreater(order.current_stop_price, Decimal("90"))
         self.assertEqual(order.binance_stop_order_id, "")
         self.assertEqual(order.binance_stop_market_order_id, "sl-1")
-        mock_client.get_mark_price_candles.assert_called_once()
-        mock_client.get_candles.assert_not_called()
+        mock_client.get_candles.assert_called_once()
+        mock_client.get_mark_price_candles.assert_not_called()
         self.assertTrue(
             OrderStrategyLog.objects.filter(order=order, snapshot=snapshot, result=OrderStrategyLog.RESULT_SUCCESS).exists()
         )
@@ -2888,10 +2890,12 @@ class TradingApiTests(APITestCase):
         mock_creds.return_value = object()
         mock_client = MagicMock()
 
-        def candles_side_effect(inst_id, bar, limit):
+        next_minute_ms = (int(timezone.now().timestamp() * 1000) // 60_000 + 1) * 60_000
+
+        def candles_side_effect(inst_id, bar, limit, **_kwargs):
             if inst_id == "BTC-USDT-SWAP":
-                return {"code": "0", "data": [["1700000000000", "109", "115", "108", "112", "0", "0", "1"]]}
-            return {"code": "0", "data": [["1700000000000", "209", "215", "208", "212", "0", "0", "1"]]}
+                return {"code": "0", "data": [[str(next_minute_ms), "109", "115", "108", "112", "0", "0", "1"]]}
+            return {"code": "0", "data": [[str(next_minute_ms), "209", "215", "208", "212", "0", "0", "1"]]}
 
         def pending_algo_side_effect(ord_type=None, inst_type=None, inst_id=None, **_kwargs):
             if inst_id == "BTC-USDT-SWAP":
@@ -2926,7 +2930,7 @@ class TradingApiTests(APITestCase):
                 ],
             }
 
-        mock_client.get_mark_price_candles.side_effect = candles_side_effect
+        mock_client.get_candles.side_effect = candles_side_effect
         mock_client.get_account_config.return_value = {"code": "0", "data": [{"posMode": "long_short_mode"}]}
         mock_client.get_positions.return_value = {
             "code": "0",
@@ -2994,7 +2998,8 @@ class TradingApiTests(APITestCase):
         self.assertEqual(processed, 2)
         self.assertEqual(mock_client.get_account_config.call_count, 1)
         self.assertEqual(mock_client.get_positions.call_count, 1)
-        self.assertEqual(mock_client.get_mark_price_candles.call_count, 2)
+        self.assertEqual(mock_client.get_candles.call_count, 2)
+        mock_client.get_mark_price_candles.assert_not_called()
         order_btc.refresh_from_db()
         order_eth.refresh_from_db()
         self.assertGreater(order_btc.current_stop_price, Decimal("90"))
@@ -3016,9 +3021,10 @@ class TradingApiTests(APITestCase):
             "code": "0",
             "data": [{"instId": "ETC-USDT-SWAP", "posSide": "long", "pos": "100", "last": "7.29", "markPx": "7.29"}],
         }
-        mock_client.get_mark_price_candles.return_value = {
+        next_minute_ms = (int(timezone.now().timestamp() * 1000) // 60_000 + 1) * 60_000
+        mock_client.get_candles.return_value = {
             "code": "0",
-            "data": [["1700000000000", "7.28", "7.30337892", "7.27", "7.29", "0", "0", "1"]],
+            "data": [[str(next_minute_ms), "7.28", "7.30337892", "7.27", "7.29", "0", "0", "1"]],
         }
         mock_client_cls.return_value = mock_client
 
@@ -3626,14 +3632,14 @@ class TradingApiTests(APITestCase):
         }
 
         with patch(
-            "trading.services._get_current_extreme",
+            "trading.services._scan_order_extreme",
             side_effect=BinanceApiError("请求过于频繁", code="-1003"),
         ):
             with self.assertRaises(BinanceApiError):
                 _process_single_strategy_order(order, exchange_context=exchange_context)
 
         with patch(
-            "trading.services._get_current_extreme",
+            "trading.services._scan_order_extreme",
             side_effect=ValueError("single order data error"),
         ):
             _process_single_strategy_order(order, exchange_context=exchange_context)

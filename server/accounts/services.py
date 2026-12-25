@@ -18,7 +18,7 @@ MIN_STOP_LOSS_AMOUNT = Decimal("30")
 ALWAYS_ALLOWED_MAX_STOP_LOSS_AMOUNT = Decimal("50")
 MAX_STOP_LOSS_EQUITY_RATIO = Decimal("0.20")
 STOP_LOSS_RAISE_MULTIPLIER = Decimal("2")
-STOP_LOSS_RAISE_COOLDOWN = timedelta(days=7)
+STOP_LOSS_RAISE_COOLDOWN = timedelta(hours=24)
 
 
 def validate_stop_loss_amount(amount: Decimal) -> Decimal:
@@ -57,7 +57,7 @@ def round_up_stop_loss(value: Decimal) -> Decimal:
 
 
 def touch_pending_stop_loss(user) -> bool:
-    # 调高冷却已改为“立即生效 + 7 天内禁止再次调高”。
+    # 调高冷却已改为“立即生效 + 24 小时内禁止再次调高”。
     # 若数据库里还留有旧版本生成的待生效记录，先落地以兼容历史数据。
     if not user.pending_stop_loss_amount:
         return False
@@ -241,7 +241,7 @@ def validate_and_compute_stop_loss_mutation(
             target_amount,
             True,
             now + STOP_LOSS_RAISE_COOLDOWN,
-            "止损金额已调高并立即生效，7 天内不可再次调高",
+            "止损金额已调高并立即生效，24 小时内不可再次调高",
             True,
         )
 

@@ -118,6 +118,8 @@ class Order(models.Model):
     manual_take_profit_order_type = models.CharField(max_length=16, blank=True, default="")
     current_stop_price = models.DecimalField(max_digits=20, decimal_places=8, null=True, blank=True)
     last_extreme_price = models.DecimalField(max_digits=20, decimal_places=8, null=True, blank=True)
+    last_extreme_price_at = models.BigIntegerField(null=True, blank=True)
+    last_extreme_checked_open_time = models.BigIntegerField(null=True, blank=True)
 
     class Meta:
         db_table = "order"

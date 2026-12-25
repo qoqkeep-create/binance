@@ -12,6 +12,37 @@
 - **Web**：更新 [AccountDialogs.tsx](frontend/trade-web/src/AccountDialogs.tsx) 止损规则说明文案与后端对齐。
 - **iOS**：更新 [USDTAccountViews.swift](frontend/ios-app/TradeTool/Features/USDT/USDTAccountViews.swift) 止损规则说明文案与后端对齐。
 
+## 2026-12-25 持仓预估总手续费与含手续费保本改用真实开仓手续费 + 0.05% 预估平仓费（本地）
+
+在 [views.py](server/positions/views.py) 新增 `_effective_estimated_total_fee`（`EXIT_FEE_RATE = TOTAL_FEE_RATE / 2 = 0.0005`）：当开仓手续费已确认（`entry_fee_status == "confirmed"` 且为 `USDT` 或 `0`）时，持仓接口下发的 `estimated_total_fee` 与 `POST /v1/position/break-even`（含手续费保本）均改按「**真实开仓手续费（如 Maker 0.02%）+ 预估平仓手续费（0.05%）**」计算（含部分减仓按剩余仓位实时价 + 已平部分开仓价估算）；未确认或非 USDT 币种时仍回退至原 `0.05% + 0.05%` 预估值，同时保留数据库原始预估字段不被覆盖。Web、iOS 保本弹窗与接口消费方自动生效。见[验证记录](development.md#预估总手续费改用真实开仓手续费-2026-12-25)。
+
+## 2026-12-25 Web 工具栏防挤换行（提示文字空间不足时另起一行，再窄直接裁切）
+
+在 [styles.css](frontend/trade-web/src/styles.css) 为 `.chart-workspace` 启用 `container-type: inline-size` 并将桌面端 `.chart-toolbar` 改为 `flex-wrap: nowrap; overflow: hidden;`；在 [chart-note.css](frontend/trade-web/src/chart-note.css) 将含 `.chart-note` 的工具栏改为 CSS Grid：宽屏（`> 1320px`）保持单行，空间不足（`<= 1320px`）时将 `.chart-note` 放到第 2 行占满全宽，`.toolbar-left` 与 `.toolbar-right` 始终保持在第 1 行且视窗再窄时直接裁切，不再把右侧指标工具栏挤到下方。
+
+## 2026-12-25 调高止损金额冷却时间改为 24 小时（后端 + Web + iOS）
+
+- 后端 [services.py](server/accounts/services.py) 将 `STOP_LOSS_RAISE_COOLDOWN` 由 `timedelta(days=7)` 调整为 `timedelta(hours=24)`，提示文案同步改为「24 小时内不可再次调高」。
+- Web [AccountDialogs.tsx](frontend/trade-web/src/AccountDialogs.tsx) 与 iOS [USDTAccountViews.swift](frontend/ios-app/TradeTool/Features/USDT/USDTAccountViews.swift) 的规则说明及确认弹窗文案同步改为「24 小时冷却」。
+
+## 2026-12-25 Web 端增加时间周期快捷选项与设置弹窗（对齐 iOS）
+
+- 在 [analysisIndicators.ts](frontend/trade-web/src/lib/analysisIndicators.ts) 中将 `chartIntervals` 对齐到 `8.216.45.0（东京服务器）` `MarketCandle` 实际存在的全部 **14 个周期**（`1m`、`3m`、`5m`、`15m`、`30m`、`1h`、`2h`、`4h`、`8h`、`12h`、`16h`、`1d`、`3d`、`1w`），并补充中文标签 `chartIntervalLabels`（同步补齐 [priceZones.ts](frontend/trade-web/src/lib/priceZones.ts) 与 [candleMerge.test.ts](frontend/trade-web/tests/candleMerge.test.ts)）。
+- 新增 [intervalPreferences.ts](frontend/trade-web/src/lib/intervalPreferences.ts)（复用与 iOS 一致的 `integrated.chart.favoriteIntervals`、`默认 3m,5m,15m,1h,4h,1d`、`最多 7 个 / 至少 1 个`、按时间升序排列）。
+- 新增 [IntervalSettingsPanel.tsx](frontend/trade-web/src/IntervalSettingsPanel.tsx)，并在 [KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx) / [kline-chart.css](frontend/trade-web/src/kline-chart.css) 的时间周期区域末尾新增与「指标」按钮一致的设置按钮，点击弹出「图表周期 / 备选周期 / 恢复默认周期」面板。见[验证记录](development.md#web-时间周期选项与设置弹窗2026-12-25)。
+
+## 2026-12-25 止盈策略改为增量扫描 1m 最新成交价 K 线极值（本地，含迁移）
+
+- `Order` 模型（[models.py](server/positions/models.py)）新增可空字段 `last_extreme_price_at` 与 `last_extreme_checked_open_time`（迁移 [0032_order_last_extreme_checked_open_time_and_more.py](server/positions/migrations/0032_order_last_extreme_checked_open_time_and_more.py)）。
+- [binance.py](server/common/binance.py) 为 `get_candles` 增加可选 `start_time` / `end_time`（透传 `startTime` / `endTime`）。
+- [services.py](server/trading/services.py) 新增 `_scan_order_extreme` 替换原 `_get_current_extreme(..., limit=1)` 的标记价格单根读取：
+  - 改用**最新成交价 `1m` K 线**（`/fapi/v1/klines`）。
+  - **增量游标**：从 `last_extreme_checked_open_time` 起往后拉取（重叠 1 根，正常仅 `1~2` 根），不再重复拉取旧历史；`last_extreme_price_at` 单独记录极值发生时间。
+  - **收盘与未收盘一视同仁**：无论是否走完，只要 `high`（多）/ `low`（空）突破阈值即刻更新极值并触发移动止损；仅已收盘 K 线推进游标，并发下通过 `select_for_update()` 保持极值与游标单调。
+  - **开仓当分钟防误触**：跳过开仓当分钟开仓前的影线（当分钟未收盘时仅用实时成交价跟踪，从下一根完整 `1m` 起纳入 `high/low`）。
+
+见[验证记录](development.md#止盈策略增量扫描-1m-最新成交价极值2026-12-25)。
+
 ## 2026-12-25 权益 10% 低于 30 USDT 时允许设置保底 30 USDT 止损（本地）
 
 更新 [services.py](server/accounts/services.py)：在 `build_stop_loss_state` 与 `validate_and_compute_stop_loss_mutation` 中使用 `effective_equity_max = max(MIN_STOP_LOSS_AMOUNT, equity_max)`，当合约总权益的 `10%` 低于 `30 USDT`（即权益 `< 300 USDT`）时，不再禁用提交（`can_update = True`，`maximum_amount = 30`），允许普通模式与带单模式在 Web / iOS 端直接确认设置为保底 `30 USDT`（大于 `30` 仍会被拒绝）。见[验证记录](development.md#止损金额低于-10-时允许保底-30-usdt-确认2026-12-25)。

@@ -84,6 +84,49 @@ from trading.locks import serialized_exchange_mutation, user_trading_activity_lo
 
 logger = logging.getLogger(__name__)
 TOTAL_FEE_RATE = _TOTAL_FEE_RATE
+EXIT_FEE_RATE = _TOTAL_FEE_RATE / Decimal("2")
+
+
+def _effective_estimated_total_fee(
+    order: Order,
+    *,
+    current_price: Decimal = Decimal("0"),
+    contract_value: Decimal = Decimal("1"),
+    fallback_size: Optional[Decimal] = None,
+) -> Decimal:
+    """Use actual confirmed USDT entry fee + estimated 0.05% exit fee when available.
+
+    Falls back to the stored 0.05%+0.05% estimate when the entry fee is unconfirmed
+    or denominated in a non-USDT asset.
+    """
+    if (
+        order.entry_fee_status == Order.ENTRY_FEE_STATUS_CONFIRMED
+        and order.entry_realized_fee is not None
+    ):
+        asset = str(order.entry_fee_asset or "").strip().upper()
+        actual_entry = abs(_to_decimal(order.entry_realized_fee))
+        if actual_entry == 0 or asset == "USDT":
+            original_qty = abs(_to_decimal(order.size or "0"))
+            remaining_raw = (
+                fallback_size
+                if fallback_size is not None
+                else (order.exchange_size if order.exchange_size is not None else order.size or "0")
+            )
+            remaining_qty = abs(_to_decimal(remaining_raw))
+            if original_qty > 0 and remaining_qty > original_qty:
+                remaining_qty = original_qty
+            entry_price = _to_decimal(order.open_price or "0")
+            exit_price = current_price if current_price > 0 else entry_price
+            ct_val = contract_value if contract_value > 0 else Decimal("1")
+            remaining_exit = remaining_qty * exit_price * ct_val * EXIT_FEE_RATE
+            closed_exit = (
+                (original_qty - remaining_qty) * entry_price * ct_val * EXIT_FEE_RATE
+                if original_qty > remaining_qty
+                else Decimal("0")
+            )
+            return actual_entry + closed_exit + remaining_exit
+
+    return abs(_to_decimal(order.estimated_total_fee or "0"))
 POSITION_SIZE_TOLERANCE = Decimal("0.00000001")
 HISTORY_DEFAULT_PAGE_SIZE = 20
 HISTORY_MAX_PAGE_SIZE = 100
@@ -2527,6 +2570,12 @@ def _serialize_open_position(
         )
         order.estimated_total_fee = estimated_total_fee
         order.save(update_fields=["estimated_total_fee"])
+    effective_estimated_total_fee = _effective_estimated_total_fee(
+        order,
+        current_price=current_px,
+        contract_value=financials.contract_value,
+        fallback_size=pos,
+    )
 
     stop_price = order.current_stop_price or order.stop_loss_price
     limit_stop_set = bool(str(order.binance_stop_order_id or "").strip())
@@ -2662,7 +2711,7 @@ def _serialize_open_position(
         ),
         "close_type": "",
         "stop_loss_amount": format(order.stop_loss_amount, "f"),
-        "estimated_total_fee": format(estimated_total_fee or Decimal("0"), "f"),
+        "estimated_total_fee": format(effective_estimated_total_fee or Decimal("0"), "f"),
         "entry_realized_fee": (
             _format_fixed_decimal(order.entry_realized_fee)
             if order.entry_realized_fee is not None
@@ -3317,7 +3366,12 @@ class BreakEvenStopView(APIView):
                     if order.side == 0
                     else (avg_price - current_price) * position_scale
                 )
-            total_fee = abs(_to_decimal(order.estimated_total_fee or "0"))
+            total_fee = _effective_estimated_total_fee(
+                order,
+                current_price=current_price,
+                contract_value=ct_val if ct_val > 0 else Decimal("1"),
+                fallback_size=pos,
+            )
             if total_fee <= 0:
                 total_fee = avg_price * position_scale * TOTAL_FEE_RATE
 

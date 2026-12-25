@@ -107,12 +107,12 @@ class DynamicStopLossRuleTests(APITestCase):
         self.assertEqual(self.user.stop_loss_raise_cooldown_until, cooldown_deadline)
         self.assertTrue(lowered.data["data"]["cooldown_active"])
 
-        # Raising back (30 -> 50) while still inside 7-day cooldown remains blocked
+        # Raising back (30 -> 50) while still inside 24-hour cooldown remains blocked
         still_blocked = self.client.post("/v1/account/stop-loss", {"amount": "50"}, format="json")
         self.assertEqual(still_blocked.status_code, 400)
         self.assertIn("冷却中", still_blocked.data["message"])
 
-        # Once 7 days pass, raising from 30 is allowed up to 2x (60)
+        # Once 24 hours pass, raising from 30 is allowed up to 2x (60)
         self.user.stop_loss_raise_cooldown_until = timezone.now() - timedelta(seconds=1)
         self.user.save(update_fields=["stop_loss_raise_cooldown_until"])
         above_2x = self.client.post("/v1/account/stop-loss", {"amount": "61"}, format="json")
@@ -149,7 +149,7 @@ class DynamicStopLossRuleTests(APITestCase):
         self.assertEqual(over_lead.status_code, 400)
         self.assertIn("20%", over_lead.data["message"])
 
-        # Lowering lead (300 -> 50) works immediately, then subsequent raise (50 -> 100) triggers 7-day cooldown
+        # Lowering lead (300 -> 50) works immediately, then subsequent raise (50 -> 100) triggers 24-hour cooldown
         self.assertEqual(
             self.client.post("/v1/account/stop-loss", {"amount": "50"}, format="json", HTTP_X_TRADING_MODE="lead").status_code,
             200,

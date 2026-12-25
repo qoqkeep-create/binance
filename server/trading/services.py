@@ -1563,6 +1563,170 @@ def _calc_take_profit_trigger_price(order: Order, profit_rr: Decimal) -> Decimal
     return order.open_price - profit_rr * base_r
 
 
+ONE_MINUTE_MS = 60_000
+MAX_EXTREME_SCAN_PAGES = 20
+
+
+def _order_open_minute_ms(order: Order) -> int:
+    opened = order.created_at
+    if opened is None:
+        return (int(timezone.now().timestamp() * 1000) // ONE_MINUTE_MS) * ONE_MINUTE_MS
+    return (int(opened.timestamp() * 1000) // ONE_MINUTE_MS) * ONE_MINUTE_MS
+
+
+def _load_latest_candles_since(
+    client: BinanceFuturesClient,
+    inst_id: str,
+    start_ms: int,
+    end_ms: int,
+    *,
+    retry_label: str = "",
+    retry_context: Optional[dict[str, Any]] = None,
+) -> list[list[Any]]:
+    rows: list[list[Any]] = []
+    cursor = max(0, int(start_ms))
+    for _ in range(MAX_EXTREME_SCAN_PAGES):
+        payload = _retry_exchange_call(
+            client.get_candles,
+            inst_id,
+            "1m",
+            1000,
+            start_time=cursor,
+            end_time=int(end_ms),
+            retry_label=retry_label or "load_candles",
+            retry_context=retry_context,
+        )
+        batch = payload.get("data") or []
+        if not batch:
+            break
+        rows.extend(batch)
+        if len(batch) < 1000:
+            break
+        try:
+            last_open_ms = int(batch[-1][0])
+        except (TypeError, ValueError, IndexError):
+            break
+        next_cursor = last_open_ms + ONE_MINUTE_MS
+        if next_cursor <= cursor or next_cursor > end_ms:
+            break
+        cursor = next_cursor
+    return rows
+
+
+def _scan_order_extreme(
+    client: BinanceFuturesClient,
+    order: Order,
+    *,
+    retry_label: str = "",
+    retry_context: Optional[dict[str, Any]] = None,
+    now_ms: Optional[int] = None,
+) -> tuple[Decimal, Decimal]:
+    """Incrementally scan latest-price 1m klines from the stored cursor onward.
+
+    - Closed and currently forming (unclosed) 1m candles both contribute their
+      full wick (high for long, low for short) immediately — no waiting for close.
+    - The opening minute itself skips its pre-entry wick and only tracks live
+      close while that minute is still forming.
+    - Only closed candles advance ``last_extreme_checked_open_time``.
+    """
+    current_now_ms = int(timezone.now().timestamp() * 1000) if now_ms is None else int(now_ms)
+    open_minute_ms = _order_open_minute_ms(order)
+    checked_cursor = getattr(order, "last_extreme_checked_open_time", None)
+    start_ms = max(open_minute_ms, int(checked_cursor)) if checked_cursor is not None else open_minute_ms
+    inst_id = to_inst_id(order.symbol)
+    rows = _load_latest_candles_since(
+        client,
+        inst_id,
+        start_ms,
+        current_now_ms,
+        retry_label=retry_label or "strategy_engine_load_candles",
+        retry_context=retry_context,
+    )
+    if not rows:
+        raise BinanceApiError("未获取到K线数据")
+
+    best_extreme = order.last_extreme_price or Decimal("0")
+    best_extreme_at = getattr(order, "last_extreme_price_at", None)
+    new_checked = int(checked_cursor) if checked_cursor is not None else None
+    current_price = Decimal("0")
+    seen_open_times: set[int] = set()
+
+    for row in rows:
+        if not row or len(row) < 5:
+            continue
+        try:
+            open_time = int(row[0])
+        except (TypeError, ValueError):
+            continue
+        if open_time in seen_open_times:
+            continue
+        seen_open_times.add(open_time)
+        high = _parse_decimal(row[2])
+        low = _parse_decimal(row[3])
+        close = _parse_decimal(row[4])
+        if close > 0:
+            current_price = close
+        is_closed = open_time + ONE_MINUTE_MS <= current_now_ms
+
+        if open_time < open_minute_ms:
+            if is_closed:
+                new_checked = open_time if new_checked is None else max(new_checked, open_time)
+            continue
+
+        if open_time == open_minute_ms:
+            # 开仓当分钟跳过开仓前的影线；仅在当分钟未走完时用实时成交价跟踪。
+            candidate = close if (not is_closed and close > 0) else None
+        else:
+            candidate = high if order.side == 0 else low
+
+        if candidate is not None and candidate > 0:
+            is_better = (
+                best_extreme <= 0
+                or (order.side == 0 and candidate > best_extreme)
+                or (order.side == 1 and candidate < best_extreme)
+            )
+            if is_better:
+                best_extreme = candidate
+                best_extreme_at = open_time
+
+        if is_closed:
+            new_checked = open_time if new_checked is None else max(new_checked, open_time)
+
+    if current_price <= 0:
+        raise BinanceApiError("未获取到有效K线收盘价")
+    if best_extreme <= 0:
+        best_extreme = current_price
+        best_extreme_at = max(seen_open_times) if seen_open_times else open_minute_ms
+
+    # Monotonic atomic update so concurrent polls cannot regress extreme or cursor.
+    with transaction.atomic():
+        locked = Order.objects.select_for_update().get(pk=order.pk)
+        update_fields: list[str] = []
+        locked_extreme = locked.last_extreme_price or Decimal("0")
+        improved = (
+            locked_extreme <= 0
+            or (locked.side == 0 and best_extreme > locked_extreme)
+            or (locked.side == 1 and best_extreme < locked_extreme)
+        )
+        if improved:
+            locked.last_extreme_price = best_extreme
+            locked.last_extreme_price_at = best_extreme_at
+            update_fields.extend(["last_extreme_price", "last_extreme_price_at"])
+        if new_checked is not None and (
+            locked.last_extreme_checked_open_time is None
+            or new_checked > locked.last_extreme_checked_open_time
+        ):
+            locked.last_extreme_checked_open_time = new_checked
+            update_fields.append("last_extreme_checked_open_time")
+        if update_fields:
+            locked.save(update_fields=update_fields)
+        order.last_extreme_price = locked.last_extreme_price
+        order.last_extreme_price_at = locked.last_extreme_price_at
+        order.last_extreme_checked_open_time = locked.last_extreme_checked_open_time
+
+    return order.last_extreme_price or best_extreme, current_price
+
+
 def _get_current_extreme(
     client: BinanceFuturesClient,
     symbol: str,
@@ -1573,11 +1737,11 @@ def _get_current_extreme(
 ) -> tuple[Decimal, Decimal]:
     inst_id = to_inst_id(symbol)
     payload = _retry_exchange_call(
-        client.get_mark_price_candles,
+        client.get_candles,
         inst_id,
         "1m",
         1,
-        retry_label=retry_label or "load_mark_price_candles",
+        retry_label=retry_label or "load_candles",
         retry_context=retry_context,
     )
     rows = payload.get("data") or []
@@ -2334,21 +2498,12 @@ def _process_single_strategy_order(order: Order, exchange_context: Optional[dict
 
     try:
         retry_context = _build_retry_context(order=order)
-        minute_extreme_price, current_price = _get_current_extreme(
+        extreme_price, current_price = _scan_order_extreme(
             client,
-            order.symbol,
-            order.side,
-            retry_label="strategy_engine_load_mark_price_candles",
+            order,
+            retry_label="strategy_engine_load_candles",
             retry_context=retry_context,
         )
-        # 动态移动止损必须基于“持仓以来的单向极值”，避免回落后候选价倒退导致无法执行。
-        prev_extreme = order.last_extreme_price or Decimal("0")
-        if order.side == 0:
-            extreme_price = max(prev_extreme, minute_extreme_price) if prev_extreme > 0 else minute_extreme_price
-        else:
-            extreme_price = min(prev_extreme, minute_extreme_price) if prev_extreme > 0 else minute_extreme_price
-        order.last_extreme_price = extreme_price
-        order.save(update_fields=["last_extreme_price"])
 
         def trail_completed_fixed_rr_level() -> None:
             trailing = _latest_completed_fixed_rr_level(snapshot)

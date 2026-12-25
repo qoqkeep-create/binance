@@ -2756,12 +2756,26 @@ class BinanceFuturesClient:
             )
         return _ok(result)
 
-    def get_candles(self, inst_id: str, bar: str = "1m", limit: int = 1) -> dict[str, Any]:
+    def get_candles(
+        self,
+        inst_id: str,
+        bar: str = "1m",
+        limit: int = 1,
+        *,
+        start_time: Optional[int] = None,
+        end_time: Optional[int] = None,
+    ) -> dict[str, Any]:
         symbol = _exchange_symbol(inst_id)
-        payload = _public_json_request(
-            "/fapi/v1/klines",
-            {"symbol": symbol, "interval": _interval(bar), "limit": max(1, int(limit))},
-        )
+        params: dict[str, Any] = {
+            "symbol": symbol,
+            "interval": _interval(bar),
+            "limit": max(1, min(1000, int(limit))),
+        }
+        if start_time is not None:
+            params["startTime"] = int(start_time)
+        if end_time is not None:
+            params["endTime"] = int(end_time)
+        payload = _public_json_request("/fapi/v1/klines", params)
         result = []
         for row in payload:
             result.append(
