@@ -12,6 +12,10 @@
 - 后端：通过 `deploy/integrated/quick_deploy.py` 从 `integrated-quick-5809dce` 切换至 `integrated-quick-d49dac3`。切换前待处理、运行中、结果未知交易命令与待成交限价单均为 `0`（活动持仓 `1`）；健康检查 `database / migrations / scheduler` 均为 `true`。
 - Web：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 `trade-web-20261225-stoploss20`（`index-D4QiK3Iy.js`、`index-CBO1pL5C.css`），Nginx 配置测试与重载通过（仍有原有 `listen ... http2` 弃用提示）。
 
+## Web 时间周期选项与设置弹窗上线（2026-12-25）
+
+北京时间 13:44，8.216.45.0（东京服务器）将 Web 从 `trade-web-20261224-livecountdown` 切换至 `trade-web-20261225-intervalsettings`（对应提交 `964d3b3`；后端保留 `integrated-quick-5809dce`，止盈增量 `1m` 极值扫描及 `positions.0032` 迁移保留本地待确认后上线）。Nginx 配置测试及重载通过（仍有原有 `listen ... http2` 指令弃用提示），线上 `health`、`market` 与 `index-yoWc5uEn.js` 检查通过。
+
 ## 止损金额低于 10% 时允许保底 30 USDT 确认上线（2026-12-25）
 
 北京时间 11:28，8.216.45.0（东京服务器）通过 `deploy/integrated/quick_deploy.py` 将后端从 `integrated-quick-3d4e890` 切换至 `integrated-quick-5809dce`（对应提交 `5809dce`，无数据库迁移，保留原有 `MySQL` 与 `Redis` 容器；Web 保留 `trade-web-20261224-livecountdown`；iOS 倒计时标签代码已同步推送至 GitHub，未上传 TestFlight）。切换前待处理、运行中、结果未知交易命令与待成交限价单均为 `0`（活动持仓 `1`）；健康检查 `database / migrations / scheduler` 均为 `true`，线上 `health` 与 `market` 均返回 HTTP 200。
