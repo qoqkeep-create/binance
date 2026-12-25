@@ -12,6 +12,10 @@
 - 后端：通过 `deploy/integrated/quick_deploy.py` 从 `integrated-quick-5809dce` 切换至 `integrated-quick-d49dac3`。切换前待处理、运行中、结果未知交易命令与待成交限价单均为 `0`（活动持仓 `1`）；健康检查 `database / migrations / scheduler` 均为 `true`。
 - Web：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 `trade-web-20261225-stoploss20`（`index-D4QiK3Iy.js`、`index-CBO1pL5C.css`），Nginx 配置测试与重载通过（仍有原有 `listen ... http2` 弃用提示）。
 
+## Web 十字线右侧价格标签置顶上线（2026-12-25）
+
+北京时间 23:53，8.216.45.0（东京服务器）将 Web 从 `trade-web-20261225-toolbargrid` 切换至 `trade-web-20261225-crosshairztop`（对应提交 `7196368`；后端保留 `integrated-quick-3c5e19d`）。Nginx 配置测试及重载通过（仍有原有 `listen ... http2` 指令弃用提示），线上 `health`、`market` 与 `index-BTcAaody.js` 检查通过。
+
 ## 止盈增量 1m 最新成交价极值扫描、24h 调高冷却与真实开仓手续费上线（2026-12-25）
 
 北京时间 20:11，8.216.45.0（东京服务器）先通过临时容器应用 `positions.0032_order_last_extreme_checked_open_time_and_more`（新增可空字段 `last_extreme_price_at`、`last_extreme_checked_open_time`，向下兼容运行中服务），再通过 `deploy/integrated/quick_deploy.py` 将后端切换至 **`integrated-quick-3c5e19d`**（对应提交 `3c5e19d`，保留原有 `MySQL` 与 `Redis` 容器；Web 保留 `trade-web-20261225-toolbargrid`；iOS 24 小时冷却文案已同步推送至 GitHub，未上传 TestFlight）。切换前待处理、运行中、结果未知交易命令与待成交限价单均为 `0`（活动持仓 `1`）；后端健康检查 `database / migrations / scheduler` 均为 `true`，线上 `health` 与 `market` 均返回 HTTP 200。
