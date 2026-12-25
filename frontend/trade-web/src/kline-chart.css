@@ -563,7 +563,7 @@
 .kline-crosshair-tag {
   position: absolute;
   transform: translateY(calc(-.5em - 2.5px));
-  z-index: 3;
+  z-index: 12;
   display: flex;
   flex-direction: column;
   align-items: flex-start;

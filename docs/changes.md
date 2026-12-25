@@ -12,6 +12,10 @@
 - **Web**：更新 [AccountDialogs.tsx](frontend/trade-web/src/AccountDialogs.tsx) 止损规则说明文案与后端对齐。
 - **iOS**：更新 [USDTAccountViews.swift](frontend/ios-app/TradeTool/Features/USDT/USDTAccountViews.swift) 止损规则说明文案与后端对齐。
 
+## 2026-12-25 Web 十字线右侧价格标签置顶显示
+
+在 [kline-chart.css](frontend/trade-web/src/kline-chart.css) 将 `.kline-crosshair-tag` 的 `z-index` 由 `3` 提升至 `12`，确保十字光标对应的右侧价格标签始终位于当前价倒计时签、持仓/订单标签及「自动」按钮等图表浮层最顶层（仍低于弹窗/菜单等全局浮层）。
+
 ## 2026-12-25 持仓预估总手续费与含手续费保本改用真实开仓手续费 + 0.05% 预估平仓费（本地）
 
 在 [views.py](server/positions/views.py) 新增 `_effective_estimated_total_fee`（`EXIT_FEE_RATE = TOTAL_FEE_RATE / 2 = 0.0005`）：当开仓手续费已确认（`entry_fee_status == "confirmed"` 且为 `USDT` 或 `0`）时，持仓接口下发的 `estimated_total_fee` 与 `POST /v1/position/break-even`（含手续费保本）均改按「**真实开仓手续费（如 Maker 0.02%）+ 预估平仓手续费（0.05%）**」计算（含部分减仓按剩余仓位实时价 + 已平部分开仓价估算）；未确认或非 USDT 币种时仍回退至原 `0.05% + 0.05%` 预估值，同时保留数据库原始预估字段不被覆盖。Web、iOS 保本弹窗与接口消费方自动生效。见[验证记录](development.md#预估总手续费改用真实开仓手续费-2026-12-25)。
