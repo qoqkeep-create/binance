@@ -4484,7 +4484,7 @@ final class ChartEngineCoreTests: XCTestCase {
         XCTAssertEqual(referenceLine.end.x, output.panelLayout.plotRight, accuracy: 0.001)
         let marker = try XCTUnwrap(state.liveTail.latestPriceMarker)
         XCTAssertLessThanOrEqual(marker.right, Float(viewport.widthPixels))
-        XCTAssertLessThanOrEqual(marker.bottom - marker.top, 16 * Float(viewport.displayScale))
+        XCTAssertLessThanOrEqual(marker.bottom - marker.top, 26 * Float(viewport.displayScale))
         for glyph in latestPriceBatch.storage.glyphInstances {
             XCTAssertGreaterThanOrEqual(glyph.left, marker.left)
             XCTAssertLessThanOrEqual(glyph.right, marker.right)

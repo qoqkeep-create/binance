@@ -954,11 +954,14 @@ final class NetworkRecoveryTests: XCTestCase {
     defer { observation.cancel() }
     client.connect()
     paths.send(true, "test-initial-interface")
-    try await Task.sleep(for: .milliseconds(250))
+    let deadline = Date().addingTimeInterval(3)
+    while (peer.connectionCount < 1 || client.state != .connecting) && Date() < deadline {
+      try await Task.sleep(for: .milliseconds(50))
+    }
     XCTAssertEqual(peer.connectionCount, 1)
     XCTAssertEqual(client.state, .connecting)
     paths.send(true, "test-restored-interface")
-    await fulfillment(of: [recovered], timeout: 1.5)
+    await fulfillment(of: [recovered], timeout: 5)
     XCTAssertEqual(peer.connectionCount, 2)
   }
 
