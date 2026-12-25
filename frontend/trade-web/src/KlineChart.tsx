@@ -134,7 +134,7 @@ const formatCrosshairTime = (seconds: number) => {
   return `${crosshairWeekdays[d.getDay()]} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
-export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStochOverview = false, insightToggle, tradeToggle, tradeDrawer, showTradeLevels = true, tradeContextVisible = true, tradeRevision = 0, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalControls, signalAlerts, replayControls, signalInterval, focusTime, focusKey, onSignalFocused, replayCandles, replayKey, replayLoading = false, replayError = null, onReplayRetry, replayPosition = null, onIntervalChange }: {
+export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStochOverview = false, overviewTarget, insightToggle, tradeToggle, tradeDrawer, showTradeLevels = true, tradeContextVisible = true, tradeRevision = 0, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalControls, signalAlerts, replayControls, signalInterval, focusTime, focusKey, onSignalFocused, replayCandles, replayKey, replayLoading = false, replayError = null, onReplayRetry, replayPosition = null, onIntervalChange }: {
   symbol: string;
   symbolQuote?: ReactNode;
   toolbarNote?: ReactNode;
@@ -146,6 +146,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   tradeRevision?: number;
   theme?: "dark" | "light";
   showStochOverview?: boolean;
+  overviewTarget?: HTMLElement | null;
   onStopPrice?: (price: number) => void;
   onEditManualTakeProfit?: (row: PositionRow, price: number) => void;
   markPrice?: number;
@@ -1833,9 +1834,12 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
             </div>
           </div>
         </div>
-        {showStochOverview && <StochOverview settings={settings} interval={selectedInterval}
-          dailyBars={selectedInterval === "1d" && intervalRef.current === "1d" && candlesSymbolRef.current === symbol
-            && !historicalWindowRef.current ? candlesRef.current : undefined} />}
+        {showStochOverview && (() => {
+          const dailyBars = selectedInterval === "1d" && intervalRef.current === "1d" && candlesSymbolRef.current === symbol
+            && !historicalWindowRef.current ? candlesRef.current : undefined;
+          const node = <StochOverview settings={settings} interval={selectedInterval} dailyBars={dailyBars} inPanel={Boolean(overviewTarget)} />;
+          return overviewTarget ? createPortal(node, overviewTarget) : node;
+        })()}
         {status === "loading" && <div className="kline-loading" role="status" aria-label="K 线加载中"><span className="kline-bars" aria-hidden="true"><i /><i /><i /><i /></span></div>}
         {status === "ready" && signalFocusStatus !== "idle" && <div className="chart-widget-notice" role="status">
           <p>{signalFocusStatus === "loading" ? "正在定位信号 K 线…" : signalFocusStatus === "missing" ? "暂未取得信号对应的 K 线" : "信号 K 线加载失败"}</p>

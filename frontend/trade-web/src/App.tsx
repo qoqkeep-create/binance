@@ -159,6 +159,7 @@ function TerminalApp() {
   useEffect(() => { tickerSymbolsRef.current = tickerSymbolsKey ? tickerSymbolsKey.split(",") : []; }, [tickerSymbolsKey]);
   useEffect(() => { selectedSymbolRef.current = selectedSymbol; }, [selectedSymbol]);
   const [structuresContainer, setStructuresContainer] = useState<HTMLElement | null>(null);
+  const [overviewContainer, setOverviewContainer] = useState<HTMLElement | null>(null);
   const assistantOpener = useRef<HTMLElement | null>(null);
 
   function openAssistant() {
@@ -497,7 +498,7 @@ function TerminalApp() {
           </>}
         </aside>
         <main className="chart-workspace" ref={wsRef}>
-          <div className="chart-underlay" inert={showAssistant || undefined}><ErrorBoundary label="K 线图表"><KlineChart symbol={selectedSymbol} symbolQuote={symbolQuote} toolbarNote={<ChartNote />} showStochOverview tradeContextVisible={activeNav === "行情"} tradeRevision={tradeRevision}
+          <div className="chart-underlay" inert={showAssistant || undefined}><ErrorBoundary label="K 线图表"><KlineChart symbol={selectedSymbol} symbolQuote={symbolQuote} toolbarNote={<ChartNote />} showStochOverview overviewTarget={overviewContainer} tradeContextVisible={activeNav === "行情"} tradeRevision={tradeRevision}
             signalAlerts={chartActive && <ChartSignalAlerts source={selectedSymbol + "/" + chartPreference.interval}
               onOpen={openSignal} detected={chartSignals.detected} monitored={monitored} excluded={excluded} />}
             signalControls={{ ...chartSignals.controls, onShowRule: id => setExplainedRules([signalRule(id)]) }}
@@ -510,6 +511,7 @@ function TerminalApp() {
             <ContractQuote symbol={selectedSymbol} ticker={selected} />
             <div className="trade-controls">
               <div className="insight-card trade-card"><ErrorBoundary label="下单面板"><TradePanel symbol={selectedSymbol} price={selectedPrice} visible={activeNav === "行情"} stopPriceRequest={stopPriceRequest} onOpenSuccess={handleOpenSuccess} onViewPosition={handleViewPosition} onLimitSubmitted={refreshChartTrading} onNavigate={handleTradeNavigate} /></ErrorBoundary></div>
+              <div className="insight-overview-slot" ref={setOverviewContainer} />
               {false && <button className="assistant-entry panel-more" type="button" onClick={openAssistant} aria-expanded={showAssistant} aria-controls="contract-analysis-assistant">
                 合约分析助手 <ArrowUpRight size={16} aria-hidden="true" />
               </button>}

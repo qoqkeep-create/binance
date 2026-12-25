@@ -2,6 +2,10 @@
 
 > 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
 
+## Web StochRSI 与 MACD 移至右侧开仓模块下方（2026-12-25）
+
+- Web（`frontend/trade-web`）：`npm test`、`npm run build`、`node tests/staticAssets.test.mjs` 全部通过（构建产物：`index-CTBhYHR1.js`、`index-BMlrONcz.css`）。
+
 ## Web StochRSI 与 MACD 概览拆分并联动副图开关（2026-12-25）
 
 - Web（`frontend/trade-web`）：`npm test`、`npm run build`、`node tests/staticAssets.test.mjs` 全部通过（构建产物：`index-B-OWT4ee.js`、`index-2I8Nj6AY.css`）。

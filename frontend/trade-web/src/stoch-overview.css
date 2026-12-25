@@ -203,3 +203,52 @@
   .overview-readings td { letter-spacing: -0.35px; }
   .overview-readings .macd-values td { overflow: hidden; text-overflow: ellipsis; }
 }
+
+/* Right-side panel placement directly below the open-position (TradePanel) module */
+.insight-overview-slot:empty { display: none; }
+.stoch-overview.is-in-panel {
+  position: static;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  z-index: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  pointer-events: auto;
+  --label-width: 28px;
+  --reading-height: 17px;
+  --reading-gap: 2px;
+}
+.stoch-overview.is-in-panel .overview-card {
+  width: 100%;
+  flex: none;
+  pointer-events: auto;
+  box-shadow: none;
+  background: var(--bg-elevated);
+  border-color: var(--line);
+}
+.stoch-overview.is-in-panel .overview-card[data-collapsed="true"] {
+  width: 100%;
+}
+.stoch-overview.is-in-panel table {
+  font-size: 11px;
+}
+.stoch-overview.is-in-panel .macd-overview td {
+  font-size: 10.5px;
+}
+.stoch-overview.is-in-panel .macd-overview tr:not(.macd-values) td {
+  white-space: normal;
+  text-wrap: balance;
+}
+.stoch-overview.is-in-panel .macd-values td {
+  font-size: 10px;
+  letter-spacing: -0.3px;
+}
+.stoch-overview.is-in-panel [role="tooltip"] {
+  left: auto;
+  right: 0;
+  bottom: calc(100% + 6px);
+  width: min(272px, calc(100vw - 24px));
+}

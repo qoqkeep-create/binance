@@ -1,3 +1,7 @@
+## 2026-12-25 Web StochRSI 与 MACD 卡片移至右侧开仓模块下方
+
+更新 [App.tsx](frontend/trade-web/src/App.tsx)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[StochOverview.tsx](frontend/trade-web/src/StochOverview.tsx) 与 [stoch-overview.css](frontend/trade-web/src/stoch-overview.css)：主数字交易页在右侧 `.insight-panel` 的 `.trade-card`（开仓模块）下方新增 `.insight-overview-slot`，通过 `overviewTarget` + `createPortal` 将 StochRSI 与 MACD 两张独立卡片渲染到右侧面板内（宽度 100% 适配侧栏、说明浮层右对齐向上弹出、仍与副图开关实时联动）；无右侧开仓面板的页面（练习/美股永续）保持在副图上方 K 线区域。
+
 ## 2026-12-25 Web StochRSI 与 MACD 概览拆为 2 块置于副图上方并联动副图开关
 
 更新 [StochOverview.tsx](frontend/trade-web/src/StochOverview.tsx)、[stoch-overview.css](frontend/trade-web/src/stoch-overview.css) 与 [KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)：将原顶部合并面板拆分为 **StochRSI** 与 **MACD** 两张独立卡片，横向排列在底部副图之上的 K 线区域（通过 `--position-tool-main-height` 定位，各带独立折叠按钮与向上弹出的说明浮层）；关闭对应副图开关（`settings.stoch.enabled` / `settings.macd.enabled`）时同步移除对应指标卡片，两者均关闭时不渲染容器。

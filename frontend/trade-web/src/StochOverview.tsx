@@ -11,9 +11,10 @@ type OverviewProps = {
   settings: IndicatorSettings;
   interval: ChartInterval;
   dailyBars?: readonly Candle[];
+  inPanel?: boolean;
 };
 
-export default memo(function StochOverview({ ref, settings, interval, dailyBars }: OverviewProps & { ref?: Ref<HTMLElement> }) {
+export default memo(function StochOverview({ ref, settings, interval, dailyBars, inPanel = false }: OverviewProps & { ref?: Ref<HTMLElement> }) {
   const [stochCollapsed, setStochCollapsed] = useState(false);
   const [macdCollapsed, setMacdCollapsed] = useState(false);
   const showStoch = settings.stoch.enabled;
@@ -24,7 +25,7 @@ export default memo(function StochOverview({ ref, settings, interval, dailyBars 
   return (
     <section
       ref={ref}
-      className="stoch-overview"
+      className={`stoch-overview${inPanel ? " is-in-panel" : ""}`}
       data-period={interval}
       data-collapsed={(!showStoch || stochCollapsed) && (!showMacd || macdCollapsed)}
       aria-label="实时 StochRSI 与 MACD"
