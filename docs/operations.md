@@ -1,3 +1,9 @@
+## 止损金额 30～50 必定可选、超过 50 按权益 20% 封顶上线（2026-12-25）
+
+北京时间 12:14，8.216.45.0（东京服务器）完成后端与 Web 双端部署（对应提交 `d49dac3`，无数据库迁移，保留原有 `MySQL` 与 `Redis` 容器；iOS 文案改动已同步推送至 GitHub，未上传 TestFlight）：
+- 后端：通过 `deploy/integrated/quick_deploy.py` 从 `integrated-quick-5809dce` 切换至 `integrated-quick-d49dac3`。切换前待处理、运行中、结果未知交易命令与待成交限价单均为 `0`（活动持仓 `1`）；健康检查 `database / migrations / scheduler` 均为 `true`。
+- Web：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 `trade-web-20261225-stoploss20`（`index-D4QiK3Iy.js`、`index-CBO1pL5C.css`），Nginx 配置测试与重载通过（仍有原有 `listen ... http2` 弃用提示）。
+
 ## 止损金额低于 10% 时允许保底 30 USDT 确认上线（2026-12-25）
 
 北京时间 11:28，8.216.45.0（东京服务器）通过 `deploy/integrated/quick_deploy.py` 将后端从 `integrated-quick-3d4e890` 切换至 `integrated-quick-5809dce`（对应提交 `5809dce`，无数据库迁移，保留原有 `MySQL` 与 `Redis` 容器；Web 保留 `trade-web-20261224-livecountdown`；iOS 倒计时标签代码已同步推送至 GitHub，未上传 TestFlight）。切换前待处理、运行中、结果未知交易命令与待成交限价单均为 `0`（活动持仓 `1`）；健康检查 `database / migrations / scheduler` 均为 `true`，线上 `health` 与 `market` 均返回 HTTP 200。
