@@ -1831,11 +1831,11 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
                 chart={chartRef.current} series={candleRef.current} history={status === "ready" ? signalControls.history : undefined}
               />}
             </div>
-            {showStochOverview && <StochOverview settings={settings} interval={selectedInterval}
-              dailyBars={selectedInterval === "1d" && intervalRef.current === "1d" && candlesSymbolRef.current === symbol
-                && !historicalWindowRef.current ? candlesRef.current : undefined} />}
           </div>
         </div>
+        {showStochOverview && <StochOverview settings={settings} interval={selectedInterval}
+          dailyBars={selectedInterval === "1d" && intervalRef.current === "1d" && candlesSymbolRef.current === symbol
+            && !historicalWindowRef.current ? candlesRef.current : undefined} />}
         {status === "loading" && <div className="kline-loading" role="status" aria-label="K 线加载中"><span className="kline-bars" aria-hidden="true"><i /><i /><i /><i /></span></div>}
         {status === "ready" && signalFocusStatus !== "idle" && <div className="chart-widget-notice" role="status">
           <p>{signalFocusStatus === "loading" ? "正在定位信号 K 线…" : signalFocusStatus === "missing" ? "暂未取得信号对应的 K 线" : "信号 K 线加载失败"}</p>

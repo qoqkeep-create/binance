@@ -1,3 +1,7 @@
+## 2026-12-25 Web StochRSI 与 MACD 概览拆为 2 块置于副图上方并联动副图开关
+
+更新 [StochOverview.tsx](frontend/trade-web/src/StochOverview.tsx)、[stoch-overview.css](frontend/trade-web/src/stoch-overview.css) 与 [KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)：将原顶部合并面板拆分为 **StochRSI** 与 **MACD** 两张独立卡片，横向排列在底部副图之上的 K 线区域（通过 `--position-tool-main-height` 定位，各带独立折叠按钮与向上弹出的说明浮层）；关闭对应副图开关（`settings.stoch.enabled` / `settings.macd.enabled`）时同步移除对应指标卡片，两者均关闭时不渲染容器。
+
 ## 2026-12-25 止损金额调整为 30～50 USDT 必定可选，超过 50 按权益 20% 封顶
 
 - **后端**：更新 [services.py](server/accounts/services.py)，新增 `ALWAYS_ALLOWED_MAX_STOP_LOSS_AMOUNT = Decimal("50")` 并将 `MAX_STOP_LOSS_EQUITY_RATIO` 由 `0.10` 调整为 `0.20`；`build_stop_loss_state` 与 `validate_and_compute_stop_loss_mutation` 均使用 `effective_equity_max = max(Decimal("50"), equity_max)`，确保 `30～50 USDT` 始终可选，超过 `50 USDT` 时不超过合约总权益的 `20%`（并同步修正 `cap = min(single_raise_max, effective_equity_max)`）。

@@ -1,3 +1,7 @@
+## Web StochRSI 与 MACD 概览拆分上线（2026-12-25）
+
+北京时间 12:18，8.216.45.0（东京服务器）将 Web 从 `trade-web-20261225-stoploss20` 原子切换至 `trade-web-20261225-overviewsplit`（`index-B-OWT4ee.js`、`index-2I8Nj6AY.css`；后端保留 `integrated-quick-d49dac3`），Nginx 配置测试与重载通过（仍有原有 `listen ... http2` 弃用提示）。
+
 ## 止损金额 30～50 必定可选、超过 50 按权益 20% 封顶上线（2026-12-25）
 
 北京时间 12:14，8.216.45.0（东京服务器）完成后端与 Web 双端部署（对应提交 `d49dac3`，无数据库迁移，保留原有 `MySQL` 与 `Redis` 容器；iOS 文案改动已同步推送至 GitHub，未上传 TestFlight）：
