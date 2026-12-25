@@ -1,11 +1,17 @@
-.chart-toolbar:has(.chart-note) { column-gap: 8px; }
-.chart-toolbar:has(.chart-note) :is(.toolbar-left, .toolbar-right) { flex: none; max-width: 100%; }
+.chart-toolbar:has(.chart-note) {
+  display: grid;
+  grid-template-columns: auto minmax(208px, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 5px;
+  overflow: hidden;
+}
+.chart-toolbar:has(.chart-note) :is(.toolbar-left, .toolbar-right) { flex: none; white-space: nowrap; }
 .chart-note {
   position: relative;
   display: flex;
   align-items: center;
-  flex: 1 1 0;
-  min-width: min(208px, 100%);
+  min-width: 0;
   height: 34px;
   gap: 5px;
   padding: 3px 4px 3px 10px;
@@ -15,9 +21,30 @@
   color: var(--muted-dark);
   font: 12px var(--font-ui);
 }
-/* When both tool groups need all the space, use the remaining row for the note. */
-@container (max-width: 1160px) {
-  .chart-toolbar .chart-note { order: 1; }
+/* When container is too narrow for left + note(208px) + right on one row,
+   drop the note to its own row underneath while keeping row 1 single-line with clipping. */
+@container (max-width: 1320px) {
+  .chart-toolbar:has(.chart-note) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    height: auto;
+    min-height: 46px;
+    overflow: hidden;
+  }
+  .chart-toolbar:has(.chart-note) .toolbar-left {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .chart-toolbar:has(.chart-note) .toolbar-right {
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: end;
+  }
+  .chart-toolbar:has(.chart-note) .chart-note {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    min-width: 0;
+  }
 }
 .chart-note:focus-within { border-color: var(--action-bg); }
 .chart-note > svg { flex: none; }
