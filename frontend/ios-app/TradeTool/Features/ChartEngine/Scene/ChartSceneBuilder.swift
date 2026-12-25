@@ -1208,6 +1208,10 @@ actor ChartSceneBuilder {
       reference: latest.closePrice
     )
     let markerText = label
+    let countdownText = Self.formattedCountdown(
+      closeTimeMs: latest.closeTime,
+      nowMs: Int64(Date().timeIntervalSince1970 * 1000)
+    )
     let measuredMarkerText = alignedText(
       markerText,
       atlas: cache.atlas,
@@ -1216,7 +1220,15 @@ actor ChartSceneBuilder {
       alignment: .leading,
       color: .primaryText
     )
-    let markerHalfHeight = 8 * geometry.scale
+    let measuredCountdownText = alignedText(
+      countdownText,
+      atlas: cache.atlas,
+      x: 0,
+      baselineY: 0,
+      alignment: .leading,
+      color: .neutral
+    )
+    let markerHalfHeight = 13 * geometry.scale
     let markerTop = min(
       geometry.plotBottom - markerHalfHeight * 2,
       max(geometry.plotTop, latestY - markerHalfHeight)
@@ -1271,7 +1283,8 @@ actor ChartSceneBuilder {
       dashPhase: 0,
       color: .latestPriceLine
     )]
-    let markerBaseline = markerCenterY + Float(
+    let priceCenterY = markerCenterY - 5 * geometry.scale
+    let markerBaseline = priceCenterY + Float(
       (measuredMarkerText.ascent
         - measuredMarkerText.descent) / 2
     )
@@ -1284,17 +1297,40 @@ actor ChartSceneBuilder {
       color: .primaryText
     )
     let textAnchor = markerRight - 3 * geometry.scale
-    let textScale = min(1, (markerRight - markerLeft - 6 * geometry.scale)
-      / max(1, Float(measuredMarkerText.advance)))
-    let markerGlyphs = labelResult.instances.map { glyph in
+    let maxTextWidth = markerRight - markerLeft - 6 * geometry.scale
+    let textScale = min(1, maxTextWidth / max(1, Float(measuredMarkerText.advance)))
+    var markerGlyphs = labelResult.instances.map { glyph in
       ChartGlyphInstance(
         left: textAnchor + (glyph.left - textAnchor) * textScale,
-        top: markerCenterY + (glyph.top - markerCenterY) * textScale,
+        top: priceCenterY + (glyph.top - priceCenterY) * textScale,
         right: textAnchor + (glyph.right - textAnchor) * textScale,
-        bottom: markerCenterY + (glyph.bottom - markerCenterY) * textScale,
+        bottom: priceCenterY + (glyph.bottom - priceCenterY) * textScale,
         uvLeft: glyph.uvLeft, uvTop: glyph.uvTop,
         uvRight: glyph.uvRight, uvBottom: glyph.uvBottom, color: glyph.color)
     }
+    let countdownCenterY = markerCenterY + 6 * geometry.scale
+    let countdownBaseline = countdownCenterY + Float(
+      (measuredCountdownText.ascent
+        - measuredCountdownText.descent) / 2
+    )
+    let countdownResult = alignedText(
+      countdownText,
+      atlas: cache.atlas,
+      x: textAnchor,
+      baselineY: countdownBaseline,
+      alignment: .trailing,
+      color: .neutral
+    )
+    let countdownScale = min(0.82, maxTextWidth / max(1, Float(measuredCountdownText.advance)))
+    markerGlyphs.append(contentsOf: countdownResult.instances.map { glyph in
+      ChartGlyphInstance(
+        left: textAnchor + (glyph.left - textAnchor) * countdownScale,
+        top: countdownCenterY + (glyph.top - countdownCenterY) * countdownScale,
+        right: textAnchor + (glyph.right - textAnchor) * countdownScale,
+        bottom: countdownCenterY + (glyph.bottom - countdownCenterY) * countdownScale,
+        uvLeft: glyph.uvLeft, uvTop: glyph.uvTop,
+        uvRight: glyph.uvRight, uvBottom: glyph.uvBottom, color: glyph.color)
+    })
     let displayedLegends = displayIndicatorLegends(
       frame: frame,
       cache: cache
@@ -1353,6 +1389,17 @@ actor ChartSceneBuilder {
       ),
       displayedLegends: displayedLegends
     )
+  }
+
+  private static func formattedCountdown(closeTimeMs: Int64, nowMs: Int64) -> String {
+    let remainingSeconds = max(0, (closeTimeMs - nowMs) / 1000)
+    let hours = remainingSeconds / 3600
+    let minutes = (remainingSeconds % 3600) / 60
+    let seconds = remainingSeconds % 60
+    if hours > 0 {
+      return String(format: "%02lld:%02lld:%02lld", hours, minutes, seconds)
+    }
+    return String(format: "%02lld:%02lld", minutes, seconds)
   }
 
   private func visibleExtremaBatch(

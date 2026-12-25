@@ -102,6 +102,7 @@ final class KlineChartSceneController: ObservableObject {
     let priceViewport: ChartPriceViewport
     var signalFocusTime: Int64? = nil
     var automaticPriceGuides: [Double] = []
+    var countdownSecond: Int = 0
   }
 
   private struct RenderRequest {
@@ -418,6 +419,7 @@ struct KlineChartSceneView: View {
     KlineChartSceneController()
   @State private var presentedID: ChartPresentationID?
 
+  @State private var countdownSecond = Int(Date().timeIntervalSince1970)
   var body: some View {
     GeometryReader { proxy in
       let viewport = ChartSceneViewport(
@@ -543,6 +545,14 @@ struct KlineChartSceneView: View {
           automaticPriceGuides: automaticPriceGuides
         )
       }
+      .task(id: frame?.stream != nil) {
+        guard frame?.stream != nil else { return }
+        while !Task.isCancelled {
+          try? await Task.sleep(for: .seconds(1))
+          guard !Task.isCancelled else { break }
+          countdownSecond = Int(Date().timeIntervalSince1970)
+        }
+      }
       .onDisappear {
         controller.cancelPendingRenders()
       }
@@ -587,7 +597,8 @@ struct KlineChartSceneView: View {
       timelineViewport: timelineViewport,
       priceViewport: priceViewport,
       signalFocusTime: signalFocus?.timestamp,
-      automaticPriceGuides: automaticPriceGuides
+      automaticPriceGuides: automaticPriceGuides,
+      countdownSecond: countdownSecond
     )
   }
 

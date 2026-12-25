@@ -30,16 +30,25 @@ class DynamicStopLossRuleTests(APITestCase):
         self.assertIn("绑定", post_resp.data["message"])
 
     @patch("accounts.services.get_user_futures_equity", return_value=Decimal("299.99"))
-    def test_equity_below_300_blocks_even_minimum_30(self, _equity):
+    def test_equity_below_300_allows_floor_minimum_30(self, _equity):
         get_resp = self.client.get("/v1/account/stop-loss")
         self.assertEqual(get_resp.status_code, 200)
-        self.assertFalse(get_resp.data["data"]["can_update"])
-        self.assertIsNone(get_resp.data["data"]["maximum_amount"])
-        self.assertIn("低于最低 30", get_resp.data["data"]["status_message"])
+        data = get_resp.data["data"]
+        self.assertTrue(data["can_update"])
+        self.assertEqual(Decimal(data["minimum_amount"]), Decimal("30"))
+        self.assertEqual(Decimal(data["maximum_amount"]), Decimal("30"))
+        self.assertEqual(Decimal(data["equity_max_amount"]), Decimal("29.99"))
+        self.assertIn("保底 30", data["status_message"])
+
+        too_high = self.client.post("/v1/account/stop-loss", {"amount": "31"}, format="json")
+        self.assertEqual(too_high.status_code, 400)
+        self.assertIn("保底 30", too_high.data["message"])
 
         post_resp = self.client.post("/v1/account/stop-loss", {"amount": "30"}, format="json")
-        self.assertEqual(post_resp.status_code, 400)
-        self.assertIn("低于最低 30", post_resp.data["message"])
+        self.assertEqual(post_resp.status_code, 200, post_resp.data)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.stop_loss_amount, Decimal("30.00"))
+        self.assertTrue(self.user.stop_loss_initialized)
 
     @patch("accounts.services.get_user_futures_equity", return_value=Decimal("2000.00"))
     def test_initial_setup_allows_up_to_10_percent_without_2x_or_cooldown(self, _equity):

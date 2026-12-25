@@ -1,3 +1,7 @@
+## 2026-12-25 权益 10% 低于 30 USDT 时允许设置保底 30 USDT 止损（本地）
+
+更新 [services.py](server/accounts/services.py)：在 `build_stop_loss_state` 与 `validate_and_compute_stop_loss_mutation` 中使用 `effective_equity_max = max(MIN_STOP_LOSS_AMOUNT, equity_max)`，当合约总权益的 `10%` 低于 `30 USDT`（即权益 `< 300 USDT`）时，不再禁用提交（`can_update = True`，`maximum_amount = 30`），允许普通模式与带单模式在 Web / iOS 端直接确认设置为保底 `30 USDT`（大于 `30` 仍会被拒绝）。见[验证记录](development.md#止损金额低于-10-时允许保底-30-usdt-确认2026-12-25)。
+
 ## 2026-12-24 Web 与 iOS 当前价格线右侧标签增加周期收盘倒计时
 
 - **Web**：在 [analysisIndicators.ts](frontend/trade-web/src/lib/analysisIndicators.ts) 新增 `formatCandleCountdown`（`<1h` 显示 `MM:SS`，`>=1h` 显示 `HH:MM:SS`）；在 [KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx) 与 [kline-chart.css](frontend/trade-web/src/kline-chart.css) 中于实时模式下隐藏原生单行价格签（保留虚线价格线），改为双行 `.kline-live-tag`（上方价格、下方每秒刷新的收盘倒计时，随 K 线涨跌配色并低于十字线蓝底标签层级）；练习回放模式维持原单行价格签不显示倒计时。
