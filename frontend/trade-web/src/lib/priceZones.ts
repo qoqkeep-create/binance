@@ -21,7 +21,8 @@ export type ZoneLevels = Record<ZoneSide, PriceZone[]>;
 
 export const upperInterval = {
   "1m": "3m", "3m": "5m", "5m": "15m", "15m": "1h", "30m": "1h",
-  "1h": "4h", "2h": "4h", "4h": "1d", "1d": "1w",
+  "1h": "4h", "2h": "4h", "4h": "1d", "8h": "1d", "12h": "1d",
+  "16h": "1d", "1d": "1w", "3d": "1w", "1w": "1w",
 } as const satisfies Record<ChartInterval, KnownInterval>;
 
 // Timestamps identify candle opens. Compare their closes, even for 3m / 5m

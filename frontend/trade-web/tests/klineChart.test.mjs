@@ -52,8 +52,11 @@ if (!band.includes("a.direction !== b.direction") || !stline.includes("style_lin
 if (!source.includes("IndicatorSettingsPanel") || !source.includes("mergeIndicatorSettings(preference.indicators)")) {
   throw new Error("Indicator master settings panel must be wired to preferences");
 }
-if (!source.includes('const INTERVALS: readonly ChartInterval[] = ["3m", "5m", "15m", "1h", "4h", "1d"]')) {
-  throw new Error("Interval picker must mirror the iOS favorites");
+const intervalPrefs = readFileSync(new URL("../src/lib/intervalPreferences.ts", import.meta.url), "utf8");
+if (!source.includes("IntervalSettingsPanel") || !source.includes("readFavoriteIntervals()")
+    || !intervalPrefs.includes('DEFAULT_FAVORITE_INTERVALS: readonly ChartInterval[] = ["3m", "5m", "15m", "1h", "4h", "1d"]')
+    || !intervalPrefs.includes("MAX_FAVORITE_INTERVALS = 7")) {
+  throw new Error("Interval picker must mirror the iOS favorites and settings panel");
 }
 if (source.includes("?? 60") || !source.includes("const width = intervalSeconds[selectedInterval];")) {
   throw new Error("Bucket width must come from intervalSeconds; a silent 60s fallback appends 1m bars onto larger periods (3m overlap)");
@@ -373,7 +376,7 @@ if (!source.includes("chart-tool-group") || !source.includes("tool-sep") || !sou
   if (!(clearAt < toolbarRightAt && toolbarRightAt < tradeToggleAt && tradeToggleAt < indicatorGroupAt && indicatorGroupAt < indicatorMasterAt)) {
     throw new Error("交易 button must sit left of the indicator bar in toolbar-right; 指标 settings button must be the first item inside the indicator bar");
   }
-  if (!source.includes('className="timeframe-group"') || !klineCss.includes(".timeframe-group {") || !klineCss.includes("height: 34px") || !klineCss.includes(".timeframe-group .timeframe + .timeframe::before, .indicator-group .indicator-toggle + .indicator-toggle::before, .indicator-group .indicator-master + .indicator-toggle::before")) {
+  if (!source.includes('className="timeframe-group"') || !klineCss.includes(".timeframe-group {") || !klineCss.includes("height: 34px") || !klineCss.includes(".timeframe-group .timeframe + .timeframe::before, .timeframe-group .timeframe + .timeframe-settings-btn::before, .indicator-group .indicator-toggle + .indicator-toggle::before, .indicator-group .indicator-master + .indicator-toggle::before")) {
     throw new Error("Timeframe group must share the indicator-bar box (34px) with vertical dividers inside timeframe and indicator groups, including after the 指标 master");
   }
   if (positionToolsCss.includes(".chart-tool-group .indicator-master") || positionToolsCss.includes(".chart-tool-group .chart-trade-toggle")) {

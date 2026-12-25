@@ -60,7 +60,11 @@ if (ignored !== closed) throw new Error("old bucket must be ignored");
 if (taken[2].open !== taken[1].close) throw new Error("open/close continuity broken across bucket roll");
 
 // 桶宽必须由 intervalSeconds 派生：3m 曾因缺配静默回退 60 秒，把整段 1m 根追加进 3m 图＝蜡烛挤成一片。
-const minutes: Record<ChartInterval, number> = { "1m": 1, "3m": 3, "5m": 5, "15m": 15, "30m": 30, "1h": 60, "2h": 120, "4h": 240, "1d": 1440 };
+const minutes: Record<ChartInterval, number> = {
+  "1m": 1, "3m": 3, "5m": 5, "15m": 15, "30m": 30,
+  "1h": 60, "2h": 120, "4h": 240, "8h": 480, "12h": 720,
+  "16h": 960, "1d": 1440, "3d": 4320, "1w": 10080,
+};
 for (const interval of chartIntervals) {
   if (intervalSeconds[interval] !== minutes[interval] * 60) throw new Error(`${interval} must map to ${minutes[interval] * 60}s, got ${intervalSeconds[interval]}`);
 }

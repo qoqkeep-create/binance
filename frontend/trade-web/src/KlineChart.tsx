@@ -34,12 +34,13 @@ import SignalTooltip from "./SignalTooltip";
 import { chartSupportsRule } from "./lib/signals";
 import { ChartSignalLegend, type MainChartSignalControls } from "./ChartSignals";
 import IndicatorSettingsPanel from "./IndicatorSettingsPanel";
+import IntervalSettingsPanel from "./IntervalSettingsPanel";
+import { readFavoriteIntervals, writeFavoriteIntervals } from "./lib/intervalPreferences";
 import { PaneInfoPopover, type InfoPaneKey } from "./IndicatorInfoPopover";
 import PositionToolOverlay, { type ChartLineOrientation } from "./PositionToolOverlay";
 import type { PositionDirection } from "./lib/positionTools";
 import "./kline-chart.css";
 
-const INTERVALS: readonly ChartInterval[] = ["3m", "5m", "15m", "1h", "4h", "1d"];
 const HISTORY_LIMIT = 600;
 const OLDER_PAGE_LIMIT = 500;
 const PRELOAD_BARS_THRESHOLD = 200;
@@ -191,6 +192,12 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     ...settings[supertrendKey(activeTrend ?? 6)], enabled: activeTrend !== null,
   }), [settings, activeTrend]);
   const [showSettings, setShowSettings] = useState(false);
+  const [showIntervalSettings, setShowIntervalSettings] = useState(false);
+  const [favoriteIntervals, setFavoriteIntervals] = useState<ChartInterval[]>(() => readFavoriteIntervals());
+  const updateFavoriteIntervals = useCallback((next: ChartInterval[]) => {
+    setFavoriteIntervals(next);
+    writeFavoriteIntervals(next);
+  }, []);
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const bandRef = useRef<ISeriesApi<"Custom", Time, BandPoint | WhitespaceData<Time>> | null>(null);
@@ -1741,11 +1748,14 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
       <div className="chart-toolbar">
         <div className="toolbar-left">
           <div className="timeframe-group" role="group" aria-label="时间周期">
-            {INTERVALS.map((interval) => (
+            {favoriteIntervals.map((interval) => (
               <button key={interval} type="button" className={`timeframe ${selectedInterval === interval ? "active" : ""}`} aria-pressed={selectedInterval === interval} onClick={() => selectInterval(interval)}>
                 {interval.toUpperCase()}
               </button>
             ))}
+            <button type="button" className="timeframe-settings-btn" aria-label="时间周期设置" title="时间周期设置" aria-expanded={showIntervalSettings} onMouseDown={(e) => e.preventDefault()} onClick={(e) => { e.currentTarget.blur(); setShowIntervalSettings(true); }}>
+              <SlidersHorizontal size={13} aria-hidden="true" />
+            </button>
           </div>
           <span className="divider" aria-hidden="true" />
           <div className="chart-tool-group" role="group" aria-label="划线工具">
@@ -1921,6 +1931,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
         })()}
       </div>
       {showSettings && <IndicatorSettingsPanel settings={settings} selectedSupertrend={activeTrend} onSelectSupertrend={selectTrend} onChange={setIndicators} onClose={() => setShowSettings(false)} />}
+      {showIntervalSettings && <IntervalSettingsPanel favorites={favoriteIntervals} onChange={updateFavoriteIntervals} onClose={() => setShowIntervalSettings(false)} />}
     </>
   );
 }

@@ -203,7 +203,7 @@
 .timeframe-group .timeframe.active::after { left: 8px; right: 8px; bottom: 3px; }
 
 /* 时间周期与指标条内部沿用划线工具同款的竖线分割。 */
-.timeframe-group .timeframe + .timeframe::before, .indicator-group .indicator-toggle + .indicator-toggle::before, .indicator-group .indicator-master + .indicator-toggle::before {
+.timeframe-group .timeframe + .timeframe::before, .timeframe-group .timeframe + .timeframe-settings-btn::before, .indicator-group .indicator-toggle + .indicator-toggle::before, .indicator-group .indicator-master + .indicator-toggle::before {
   content: '';
   position: absolute;
   left: 0;
@@ -605,6 +605,111 @@
   font-size: 10px;
   opacity: 0.92;
 }
+
+.timeframe-settings-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.timeframe-settings-btn:hover { color: var(--text); }
+
+.interval-settings-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.52);
+}
+.interval-settings-dialog {
+  width: min(400px, 100%);
+  border: 1px solid var(--line-bright);
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  color: var(--text);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.36);
+}
+.interval-settings-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.interval-settings-header strong { font: 600 15px var(--font-ui); }
+.interval-settings-close {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.interval-settings-close:hover { color: var(--text); background: color-mix(in srgb, var(--line) 45%, transparent); }
+.interval-settings-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px 16px 16px;
+}
+.interval-settings-section h4 {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font: 500 12px var(--font-ui);
+}
+.interval-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.interval-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  height: 34px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--bg);
+  color: var(--muted);
+  font: 500 12px var(--font-ui);
+  cursor: pointer;
+}
+.interval-option:hover { color: var(--text); border-color: var(--line-bright); }
+.interval-option.is-active {
+  border-color: var(--accent, #f0b90b);
+  background: color-mix(in srgb, var(--accent, #f0b90b) 14%, var(--bg-elevated));
+  color: var(--accent, #f0b90b);
+}
+.interval-settings-notice {
+  margin: 0;
+  color: var(--accent, #f0b90b);
+  font: 12px var(--font-ui);
+}
+.interval-settings-reset {
+  align-self: center;
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--accent, #f0b90b);
+  font: 500 12px var(--font-ui);
+  cursor: pointer;
+}
+.interval-settings-reset:hover { text-decoration: underline; }
 
 .chart-refresh { display: grid; place-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--muted); }
 .chart-refresh:hover { color: var(--text); border-color: var(--line-bright); }
