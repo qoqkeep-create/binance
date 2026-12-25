@@ -1,3 +1,9 @@
+## 2026-12-25 止损金额调整为 30～50 USDT 必定可选，超过 50 按权益 20% 封顶
+
+- **后端**：更新 [services.py](server/accounts/services.py)，新增 `ALWAYS_ALLOWED_MAX_STOP_LOSS_AMOUNT = Decimal("50")` 并将 `MAX_STOP_LOSS_EQUITY_RATIO` 由 `0.10` 调整为 `0.20`；`build_stop_loss_state` 与 `validate_and_compute_stop_loss_mutation` 均使用 `effective_equity_max = max(Decimal("50"), equity_max)`，确保 `30～50 USDT` 始终可选，超过 `50 USDT` 时不超过合约总权益的 `20%`（并同步修正 `cap = min(single_raise_max, effective_equity_max)`）。
+- **Web**：更新 [AccountDialogs.tsx](frontend/trade-web/src/AccountDialogs.tsx) 止损规则说明文案与后端对齐。
+- **iOS**：更新 [USDTAccountViews.swift](frontend/ios-app/TradeTool/Features/USDT/USDTAccountViews.swift) 止损规则说明文案与后端对齐。
+
 ## 2026-12-25 权益 10% 低于 30 USDT 时允许设置保底 30 USDT 止损（本地）
 
 更新 [services.py](server/accounts/services.py)：在 `build_stop_loss_state` 与 `validate_and_compute_stop_loss_mutation` 中使用 `effective_equity_max = max(MIN_STOP_LOSS_AMOUNT, equity_max)`，当合约总权益的 `10%` 低于 `30 USDT`（即权益 `< 300 USDT`）时，不再禁用提交（`can_update = True`，`maximum_amount = 30`），允许普通模式与带单模式在 Web / iOS 端直接确认设置为保底 `30 USDT`（大于 `30` 仍会被拒绝）。见[验证记录](development.md#止损金额低于-10-时允许保底-30-usdt-确认2026-12-25)。

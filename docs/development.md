@@ -2,6 +2,11 @@
 
 > 本轮统一发布目标为 8.216.45.0（东京服务器）。生产切换进度及当前访问方式见 [东京迁移](operations.md#东京生产迁移2026-12-11)。下文按日期保留历史部署记录。
 
+## 止损金额 30～50 必定可选、超过 50 按 20% 封顶（2026-12-25）
+
+- 后端：`DB_ENGINE=sqlite DEBUG=true .venv/bin/python manage.py test accounts.test_fixed_stop_loss -v 2`（6/6 通过，覆盖权益 `200.00 USDT` 时 `can_update=True`、`maximum_amount=50`、`equity_max_amount=40.00`、提交 `51` 拒绝、提交 `50` 成功；权益 `2000.00` 时允许 `400` 拒绝 `400.01`；带单模式权益 `1500.00` 时允许 `300` 拒绝 `301`），`makemigrations --check --dry-run` 无新增迁移。
+- Web（`frontend/trade-web`）：`npm test`、`npm run build`、`node tests/staticAssets.test.mjs` 全部通过（构建产物：`index-D4QiK3Iy.js`、`index-CBO1pL5C.css`）。
+
 ## 止损金额低于 10% 时允许保底 30 USDT 确认（2026-12-25）
 
 - 后端：`DB_ENGINE=sqlite DEBUG=true .venv/bin/python manage.py test accounts.test_fixed_stop_loss -v 2`（6/6 通过，覆盖权益 `299.99 USDT` 时 `can_update=True`、`maximum_amount=30`、提交 `31` 拒绝、提交 `30` 成功保存），`makemigrations --check --dry-run` 无新增迁移。

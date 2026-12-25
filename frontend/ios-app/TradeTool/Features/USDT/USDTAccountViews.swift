@@ -447,7 +447,7 @@ struct USDTStopLossView: View {
             }.font(.system(size: 12)).foregroundStyle(WebTheme.secondary)
           }
           VStack(alignment: .leading, spacing: 8) {
-            Text("1. 止损金额最低 \(money(minimum)) USDT，最高不超过设置时合约总权益的 10%")
+            Text("1. 止损金额 \(money(minimum))～50 USDT 必定可选；超过 50 USDT 时，最高不超过设置时合约总权益的 20%")
             Text("2. 首次设置不限倍数；后续单次调高不超过当前金额的 2 倍，确认后立即生效并触发 7 天冷却")
             Text("3. 冷却期内不可再次调高，但可随时调低并立即生效（不解除原冷却）；设定后金额固定")
           }.font(.system(size: 12)).foregroundStyle(WebTheme.muted).lineSpacing(4)

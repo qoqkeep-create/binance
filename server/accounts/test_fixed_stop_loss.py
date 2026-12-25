@@ -29,44 +29,44 @@ class DynamicStopLossRuleTests(APITestCase):
         self.assertEqual(post_resp.status_code, 400)
         self.assertIn("绑定", post_resp.data["message"])
 
-    @patch("accounts.services.get_user_futures_equity", return_value=Decimal("299.99"))
-    def test_equity_below_300_allows_floor_minimum_30(self, _equity):
+    @patch("accounts.services.get_user_futures_equity", return_value=Decimal("200.00"))
+    def test_equity_below_250_always_allows_30_to_50(self, _equity):
         get_resp = self.client.get("/v1/account/stop-loss")
         self.assertEqual(get_resp.status_code, 200)
         data = get_resp.data["data"]
         self.assertTrue(data["can_update"])
         self.assertEqual(Decimal(data["minimum_amount"]), Decimal("30"))
-        self.assertEqual(Decimal(data["maximum_amount"]), Decimal("30"))
-        self.assertEqual(Decimal(data["equity_max_amount"]), Decimal("29.99"))
-        self.assertIn("保底 30", data["status_message"])
+        self.assertEqual(Decimal(data["maximum_amount"]), Decimal("50"))
+        self.assertEqual(Decimal(data["equity_max_amount"]), Decimal("40.00"))
+        self.assertIn("30～50", data["status_message"])
 
-        too_high = self.client.post("/v1/account/stop-loss", {"amount": "31"}, format="json")
+        too_high = self.client.post("/v1/account/stop-loss", {"amount": "51"}, format="json")
         self.assertEqual(too_high.status_code, 400)
-        self.assertIn("保底 30", too_high.data["message"])
+        self.assertIn("50", too_high.data["message"])
 
-        post_resp = self.client.post("/v1/account/stop-loss", {"amount": "30"}, format="json")
+        post_resp = self.client.post("/v1/account/stop-loss", {"amount": "50"}, format="json")
         self.assertEqual(post_resp.status_code, 200, post_resp.data)
         self.user.refresh_from_db()
-        self.assertEqual(self.user.stop_loss_amount, Decimal("30.00"))
+        self.assertEqual(self.user.stop_loss_amount, Decimal("50.00"))
         self.assertTrue(self.user.stop_loss_initialized)
 
     @patch("accounts.services.get_user_futures_equity", return_value=Decimal("2000.00"))
-    def test_initial_setup_allows_up_to_10_percent_without_2x_or_cooldown(self, _equity):
-        # Default 120 -> 200 (<= 10%), and 30 -> 200 on first setup has no 2x limit and starts no cooldown
+    def test_initial_setup_allows_up_to_20_percent_without_2x_or_cooldown(self, _equity):
+        # Default 120 -> 400 (<= 20%), and 50 -> 400 on first setup has no 2x limit and starts no cooldown
         self.user.stop_loss_amount = Decimal("50.00")
         self.user.save(update_fields=["stop_loss_amount"])
 
-        resp = self.client.post("/v1/account/stop-loss", {"amount": "200"}, format="json")
+        resp = self.client.post("/v1/account/stop-loss", {"amount": "400"}, format="json")
         self.assertEqual(resp.status_code, 200, resp.data)
         self.user.refresh_from_db()
-        self.assertEqual(self.user.stop_loss_amount, Decimal("200.00"))
+        self.assertEqual(self.user.stop_loss_amount, Decimal("400.00"))
         self.assertTrue(self.user.stop_loss_initialized)
         self.assertIsNone(self.user.stop_loss_raise_cooldown_until)
         self.assertFalse(resp.data["data"]["cooldown_active"])
 
     @patch("accounts.services.get_user_futures_equity", return_value=Decimal("2000.00"))
-    def test_outside_30_to_10_percent_and_percentage_inputs_are_rejected(self, _equity):
-        for payload in ({"amount": "29.99"}, {"amount": "200.01"}, {"amount": "NaN"}, {"percentage": 10}):
+    def test_outside_30_to_20_percent_and_percentage_inputs_are_rejected(self, _equity):
+        for payload in ({"amount": "29.99"}, {"amount": "400.01"}, {"amount": "NaN"}, {"percentage": 20}):
             with self.subTest(payload=payload):
                 response = self.client.post("/v1/account/stop-loss", payload, format="json")
                 self.assertEqual(response.status_code, 400)
@@ -131,11 +131,11 @@ class DynamicStopLossRuleTests(APITestCase):
     @patch("accounts.services.get_user_futures_equity", return_value=Decimal("2000.00"))
     @patch("accounts.mode_settings.lead_futures_equity", return_value=Decimal("1500.00"))
     def test_lead_stop_loss_uses_lead_futures_equity_and_stays_separate(self, _lead_equity, _ord_equity):
-        # First setup in lead mode (from 0 -> 150, <= 10% of 1500)
-        response = self.client.post("/v1/account/stop-loss", {"amount": "150"}, format="json", HTTP_X_TRADING_MODE="lead")
+        # First setup in lead mode (from 0 -> 300, <= 20% of 1500)
+        response = self.client.post("/v1/account/stop-loss", {"amount": "300"}, format="json", HTTP_X_TRADING_MODE="lead")
         self.assertEqual(response.status_code, 200, response.data)
         lead_row = LeadTradingSettings.objects.get(user=self.user)
-        self.assertEqual(lead_row.stop_loss_amount, Decimal("150.00"))
+        self.assertEqual(lead_row.stop_loss_amount, Decimal("300.00"))
         self.assertTrue(lead_row.stop_loss_initialized)
         self.assertIsNone(lead_row.stop_loss_raise_cooldown_until)
 
@@ -144,12 +144,12 @@ class DynamicStopLossRuleTests(APITestCase):
         self.assertEqual(self.user.stop_loss_amount, Decimal("120.00"))
         self.assertFalse(self.user.stop_loss_initialized)
 
-        # Lead raise > 10% (1500 * 10% = 150) is rejected
-        over_lead = self.client.post("/v1/account/stop-loss", {"amount": "151"}, format="json", HTTP_X_TRADING_MODE="lead")
+        # Lead raise > 20% (1500 * 20% = 300) is rejected
+        over_lead = self.client.post("/v1/account/stop-loss", {"amount": "301"}, format="json", HTTP_X_TRADING_MODE="lead")
         self.assertEqual(over_lead.status_code, 400)
-        self.assertIn("10%", over_lead.data["message"])
+        self.assertIn("20%", over_lead.data["message"])
 
-        # Lowering lead (150 -> 50) works immediately, then subsequent raise (50 -> 100) triggers 7-day cooldown
+        # Lowering lead (300 -> 50) works immediately, then subsequent raise (50 -> 100) triggers 7-day cooldown
         self.assertEqual(
             self.client.post("/v1/account/stop-loss", {"amount": "50"}, format="json", HTTP_X_TRADING_MODE="lead").status_code,
             200,

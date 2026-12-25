@@ -15,7 +15,8 @@ from common.binance import (
 from common.errors import safe_error_summary
 
 MIN_STOP_LOSS_AMOUNT = Decimal("30")
-MAX_STOP_LOSS_EQUITY_RATIO = Decimal("0.10")
+ALWAYS_ALLOWED_MAX_STOP_LOSS_AMOUNT = Decimal("50")
+MAX_STOP_LOSS_EQUITY_RATIO = Decimal("0.20")
 STOP_LOSS_RAISE_MULTIPLIER = Decimal("2")
 STOP_LOSS_RAISE_COOLDOWN = timedelta(days=7)
 
@@ -133,10 +134,11 @@ def build_stop_loss_state(
         futures_equity = Decimal(equity_reader()).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
         equity_max = compute_equity_max_stop_loss(futures_equity)
         can_update = True
-        if equity_max < MIN_STOP_LOSS_AMOUNT:
+        if equity_max < ALWAYS_ALLOWED_MAX_STOP_LOSS_AMOUNT:
             status_message = (
-                f"当前合约总权益 {format(futures_equity, 'f')} USDT 的 10%"
-                f"（{format(equity_max, 'f')} USDT）低于保底 {format(MIN_STOP_LOSS_AMOUNT, 'f')} USDT，当前可设置为保底 {format(MIN_STOP_LOSS_AMOUNT, 'f')} USDT"
+                f"当前合约总权益 {format(futures_equity, 'f')} USDT 的 20%"
+                f"（{format(equity_max, 'f')} USDT）低于 {format(ALWAYS_ALLOWED_MAX_STOP_LOSS_AMOUNT, 'f')} USDT，"
+                f"当前仍可选择 {format(MIN_STOP_LOSS_AMOUNT, 'f')}～{format(ALWAYS_ALLOWED_MAX_STOP_LOSS_AMOUNT, 'f')} USDT"
             )
     except BinanceApiError as exc:
         status_message = safe_error_summary(exc, include_type=False)
@@ -151,7 +153,7 @@ def build_stop_loss_state(
 
     maximum_amount: Optional[Decimal] = None
     if can_update and equity_max is not None:
-        effective_equity_max = max(MIN_STOP_LOSS_AMOUNT, equity_max)
+        effective_equity_max = max(ALWAYS_ALLOWED_MAX_STOP_LOSS_AMOUNT, equity_max)
         if is_initial:
             maximum_amount = effective_equity_max
         elif cooldown_active:
@@ -204,15 +206,15 @@ def validate_and_compute_stop_loss_mutation(
 ) -> tuple[Decimal, bool, Optional[datetime], str, bool]:
     """Return (new_amount, new_initialized, new_cooldown_until, message, changed)."""
     equity_max = compute_equity_max_stop_loss(futures_equity)
-    effective_equity_max = max(MIN_STOP_LOSS_AMOUNT, equity_max)
+    effective_equity_max = max(ALWAYS_ALLOWED_MAX_STOP_LOSS_AMOUNT, equity_max)
     if target_amount > effective_equity_max:
-        if equity_max < MIN_STOP_LOSS_AMOUNT:
+        if equity_max < ALWAYS_ALLOWED_MAX_STOP_LOSS_AMOUNT:
             raise BinanceApiError(
-                f"止损金额不能超过保底 {format(MIN_STOP_LOSS_AMOUNT, 'f')} USDT"
-                f"（当前合约总权益的 10% 为 {format(equity_max, 'f')} USDT）"
+                f"止损金额不能超过保底可选上限 {format(ALWAYS_ALLOWED_MAX_STOP_LOSS_AMOUNT, 'f')} USDT"
+                f"（当前合约总权益的 20% 为 {format(equity_max, 'f')} USDT）"
             )
         raise BinanceApiError(
-            f"止损金额不能超过当前合约总权益的 10%（最高 {format(equity_max, 'f')} USDT）"
+            f"止损金额不能超过当前合约总权益的 20%（最高 {format(equity_max, 'f')} USDT）"
         )
 
     normalized_current = Decimal(current_amount or 0).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
@@ -231,7 +233,7 @@ def validate_and_compute_stop_loss_mutation(
             Decimal("0.01"), rounding=ROUND_DOWN
         )
         if target_amount > single_raise_max:
-            cap = min(single_raise_max, equity_max)
+            cap = min(single_raise_max, effective_equity_max)
             raise BinanceApiError(
                 f"单次调高止损金额不能超过当前的 2 倍（本次最高可调至 {format(cap, 'f')} USDT）"
             )
