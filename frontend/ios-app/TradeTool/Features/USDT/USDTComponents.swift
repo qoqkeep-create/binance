@@ -591,19 +591,21 @@ struct WebForm<Content: View>: View {
 
 struct WebOrderTypeSelector: View {
   @Binding var selection: String
+  var height: CGFloat = 34
   var body: some View {
     HStack(spacing: 2) {
       ForEach([("market", "市价"), ("limit", "限价")], id: \.0) { value, label in
         Button { selection = value } label: {
           Text(label).font(.system(size: 13, weight: .semibold))
             .foregroundStyle(selection == value ? Color.black : WebTheme.secondary)
-            .frame(maxWidth: .infinity).frame(height: 30)
+            .frame(maxWidth: .infinity).frame(maxHeight: .infinity)
             .background(selection == value ? WebTheme.brand : Color.clear,
               in: RoundedRectangle(cornerRadius: 6))
             .contentShape(RoundedRectangle(cornerRadius: 6))
         }.buttonStyle(.plain).accessibilityAddTraits(selection == value ? .isSelected : [])
       }
-    }.padding(2).background(WebTheme.secondaryButton, in: RoundedRectangle(cornerRadius: 8))
+    }.padding(2).frame(height: height)
+      .background(WebTheme.secondaryButton, in: RoundedRectangle(cornerRadius: 8))
       .overlay { RoundedRectangle(cornerRadius: 8).stroke(WebTheme.border, lineWidth: 1) }
       .accessibilityElement(children: .contain)
   }

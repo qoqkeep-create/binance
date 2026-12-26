@@ -76,6 +76,7 @@
 		010000000000000000000040 /* PanelLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000046 /* PanelLayout.swift */; };
 		010000000000000000000041 /* ChartIndicatorSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000047 /* ChartIndicatorSelection.swift */; };
 		010000000000000000000042 /* ChartIndicatorSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000048 /* ChartIndicatorSettingsView.swift */; };
+		010000000000000000000A91 /* ChartPositionTool.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000A91 /* ChartPositionTool.swift */; };
 		010000000000000000000043 /* ChartIndicatorParameters.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020000000000000000000049 /* ChartIndicatorParameters.swift */; };
 		010000000000000000000044 /* ChartTimelineViewport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02000000000000000000004A /* ChartTimelineViewport.swift */; };
 		010000000000000000000045 /* ChartCrosshair.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02000000000000000000004B /* ChartCrosshair.swift */; };
@@ -241,6 +242,7 @@
 		020000000000000000000046 /* PanelLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanelLayout.swift; sourceTree = "<group>"; };
 		020000000000000000000047 /* ChartIndicatorSelection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChartIndicatorSelection.swift; sourceTree = "<group>"; };
 		020000000000000000000048 /* ChartIndicatorSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChartIndicatorSettingsView.swift; sourceTree = "<group>"; };
+		020000000000000000000A91 /* ChartPositionTool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChartPositionTool.swift; sourceTree = "<group>"; };
 		020000000000000000000049 /* ChartIndicatorParameters.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChartIndicatorParameters.swift; sourceTree = "<group>"; };
 		02000000000000000000004A /* ChartTimelineViewport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChartTimelineViewport.swift; sourceTree = "<group>"; };
 		02000000000000000000004B /* ChartCrosshair.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChartCrosshair.swift; sourceTree = "<group>"; };
@@ -514,6 +516,7 @@
 			isa = PBXGroup;
 			children = (
 				020000000000000000000048 /* ChartIndicatorSettingsView.swift */,
+				020000000000000000000A91 /* ChartPositionTool.swift */,
 				020000000000000000000051 /* ChartOrderDrawingView.swift */,
 				020000000000000000000026 /* MarketChartView.swift */,
 				020000000000000000000024 /* MarketChartViewModel.swift */,
@@ -972,6 +975,7 @@
 				010000000000000000000040 /* PanelLayout.swift in Sources */,
 				010000000000000000000041 /* ChartIndicatorSelection.swift in Sources */,
 				010000000000000000000042 /* ChartIndicatorSettingsView.swift in Sources */,
+				010000000000000000000A91 /* ChartPositionTool.swift in Sources */,
 				010000000000000000000043 /* ChartIndicatorParameters.swift in Sources */,
 				010000000000000000000036 /* MetalRendererFailurePolicy.swift in Sources */,
 				010000000000000000000037 /* ChartMetricKitSubscriber.swift in Sources */,

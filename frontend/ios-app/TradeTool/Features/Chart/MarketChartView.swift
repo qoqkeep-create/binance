@@ -156,6 +156,10 @@ private struct MarketChartDetailView: View {
     private var isFavorite: Bool { dashboard.containsInWatchlist(viewModel.market.symbol) }
     @State private var isIndicatorSettingsPresented = false
     @State private var isOrderSettingsPresented = false
+    @StateObject private var positionToolStore = ChartPositionToolStore()
+    @State private var showsMeasureMenu = false
+    @State private var activeMeasureTool: ChartPositionToolDirection?
+    @State private var selectedMeasureId: String?
     @State private var orderDrawing: ChartOrderDrawingState?
     @State private var submittedLimitDraft: USDTEntryDraft?
     @State private var chartPriceProjection: ChartPriceProjection?
@@ -284,8 +288,8 @@ private struct MarketChartDetailView: View {
                 viewModel.updateChartIndicatorParameters(parameters, forceRefresh: true)
             }
         }
-        .navigationDestination(isPresented: $isOrderSettingsPresented) {
-            USDTChartOrderSettingsView()
+        .largeTradingSheet(isPresented: $isOrderSettingsPresented, background: WebTheme.page) {
+            USDTChartOrderSettingsView(asSheet: true)
         }
         .largeTradingSheet(isPresented: $showsIntervalSettings) {
             ChartIntervalSettingsView(favorites: $favoriteIntervals)
@@ -348,6 +352,14 @@ private struct MarketChartDetailView: View {
                     tradeTool(title: "指标", action: { isIndicatorSettingsPresented = true }) {
                         indicatorSettingsIcon
                     }.accessibilityIdentifier("market-chart-indicator-settings-shortcut")
+                    tradeTool("ruler", title: "测量", action: {
+                        withAnimation(.easeOut(duration: 0.16)) {
+                            showsMeasureMenu.toggle()
+                            if !showsMeasureMenu { activeMeasureTool = nil }
+                        }
+                    })
+                    .foregroundStyle((showsMeasureMenu || activeMeasureTool != nil) ? WebTheme.brand : BinanceTheme.secondaryText)
+                    .accessibilityIdentifier("market-chart-measure-toggle")
                     tradeTool("gauge.with.dots.needle.67percent", title: usdt.displayedLeverage(for: viewModel.market.symbol).map { "杠杆 × \($0)" } ?? "杠杆 · 读取中", width: 62, action: { showsLeverage = true })
                         .accessibilityIdentifier("market-chart-leverage")
                 }
@@ -427,6 +439,52 @@ private struct MarketChartDetailView: View {
                 ChartPositionLinesOverlay(lines: readOnlyTradeLines, projection: projection, profitLoss: positionProfitLoss)
             }
 
+            if viewModel.chartDataFrame != nil, let projection = chartPriceProjection,
+               activeMeasureTool != nil || !positionToolStore.items.isEmpty {
+                ChartPositionToolOverlay(
+                    store: positionToolStore,
+                    projection: projection,
+                    currentPrice: viewModel.currentPrice,
+                    riskAmount: Double(usdt.riskAmount) ?? 100,
+                    activeTool: $activeMeasureTool,
+                    selectedId: $selectedMeasureId,
+                    formatPrice: formatPrice
+                )
+            }
+
+            if showsMeasureMenu || activeMeasureTool != nil {
+                VStack {
+                    HStack(spacing: 8) {
+                        measurePill("做多测量", direction: .long, activeColor: ChartTradingPalette.color(.positive, for: colorScheme))
+                        measurePill("做空测量", direction: .short, activeColor: ChartTradingPalette.color(.negative, for: colorScheme))
+                        if !positionToolStore.items.isEmpty {
+                            Button {
+                                positionToolStore.clearAll()
+                                selectedMeasureId = nil
+                            } label: {
+                                Label("清空", systemImage: "trash")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(ChartTradingPalette.color(.negative, for: colorScheme))
+                                    .padding(.horizontal, 10).padding(.vertical, 6)
+                                    .background(BinanceTheme.surface.opacity(0.92), in: Capsule())
+                            }.buttonStyle(.plain)
+                        }
+                        Spacer(minLength: 0)
+                        if let active = activeMeasureTool {
+                            Text("点图表放置\(active.shortTitle)")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(WebTheme.brand)
+                                .padding(.horizontal, 8).padding(.vertical, 5)
+                                .background(BinanceTheme.surface.opacity(0.92), in: Capsule())
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.top, 8)
+                    Spacer(minLength: 0)
+                }
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+
             if viewModel.chartDataFrame != nil, let projection = chartPriceProjection, heldPositions.isEmpty,
                pendingLimitLines.isEmpty, nativeOrderType == "limit", let drawing = displayedLimitDrawing {
                 ChartOrderDrawingOverlay(
@@ -444,6 +502,11 @@ private struct MarketChartDetailView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("market-chart-plot")
+        .task(id: viewModel.market.symbol) {
+            positionToolStore.load(symbol: viewModel.market.symbol)
+            selectedMeasureId = nil
+            activeMeasureTool = nil
+        }
         .task(id: viewModel.connectionMessage != nil) {
             showConnectionStatus = false
             guard viewModel.connectionMessage != nil else { return }
@@ -596,6 +659,24 @@ private struct MarketChartDetailView: View {
                 wheelPreview = nil
             }
         }
+    }
+
+    private func measurePill(_ title: String, direction: ChartPositionToolDirection, activeColor: Color) -> some View {
+        let isActive = activeMeasureTool == direction
+        return Button {
+            withAnimation(.easeOut(duration: 0.14)) {
+                activeMeasureTool = isActive ? nil : direction
+                selectedMeasureId = nil
+            }
+        } label: {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(isActive ? Color.white : activeColor)
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(isActive ? activeColor : BinanceTheme.surface.opacity(0.92), in: Capsule())
+                .overlay(Capsule().stroke(activeColor.opacity(isActive ? 0 : 0.45), lineWidth: 1))
+        }.buttonStyle(.plain)
+            .accessibilityIdentifier("market-chart-measure-\(direction.rawValue)")
     }
 
     private func tradeTool(

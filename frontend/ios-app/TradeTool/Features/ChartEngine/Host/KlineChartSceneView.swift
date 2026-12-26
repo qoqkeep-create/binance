@@ -7,6 +7,10 @@ struct ChartPriceProjection: Equatable, Sendable {
   let plotTop: Double
   let plotRight: Double
   let plotBottom: Double
+  let visibleSlotCount: Double?
+  let trailingOffsetSlots: Double?
+  let newestOpenTimeMs: Int64?
+  let intervalMs: Int64?
 
   init?(
     lowerBound: Double,
@@ -14,7 +18,11 @@ struct ChartPriceProjection: Equatable, Sendable {
     plotLeft: Double,
     plotTop: Double,
     plotRight: Double,
-    plotBottom: Double
+    plotBottom: Double,
+    visibleSlotCount: Double? = nil,
+    trailingOffsetSlots: Double? = nil,
+    newestOpenTimeMs: Int64? = nil,
+    intervalMs: Int64? = nil
   ) {
     guard [
       lowerBound, upperBound, plotLeft,
@@ -32,6 +40,10 @@ struct ChartPriceProjection: Equatable, Sendable {
     self.plotTop = plotTop
     self.plotRight = plotRight
     self.plotBottom = plotBottom
+    self.visibleSlotCount = visibleSlotCount
+    self.trailingOffsetSlots = trailingOffsetSlots
+    self.newestOpenTimeMs = newestOpenTimeMs
+    self.intervalMs = intervalMs
   }
 
   var priceRange: ClosedRange<Double> {
@@ -51,6 +63,40 @@ struct ChartPriceProjection: Equatable, Sendable {
     let ratio = (clampedY - plotTop) / (plotBottom - plotTop)
     let price = upperBound - ratio * (upperBound - lowerBound)
     return price.isFinite ? price : nil
+  }
+
+  var hasTimeProjection: Bool {
+    guard let visibleSlotCount, let trailingOffsetSlots,
+          let newestOpenTimeMs, let intervalMs else { return false }
+    return visibleSlotCount.isFinite && visibleSlotCount > 0
+      && trailingOffsetSlots.isFinite && newestOpenTimeMs > 0 && intervalMs > 0
+  }
+
+  func screenX(for timeMs: Int64) -> Double? {
+    guard let visibleSlotCount, let trailingOffsetSlots,
+          let newestOpenTimeMs, let intervalMs,
+          visibleSlotCount.isFinite, visibleSlotCount > 0,
+          trailingOffsetSlots.isFinite, intervalMs > 0
+    else { return nil }
+    let slotWidth = (plotRight - plotLeft) / visibleSlotCount
+    let offset = Double(timeMs - newestOpenTimeMs) / Double(intervalMs)
+    let localSlot = visibleSlotCount - 0.5 + trailingOffsetSlots + offset
+    let x = plotLeft + localSlot * slotWidth
+    return x.isFinite ? x : nil
+  }
+
+  func timeMs(atScreenX x: Double) -> Int64? {
+    guard x.isFinite,
+          let visibleSlotCount, let trailingOffsetSlots,
+          let newestOpenTimeMs, let intervalMs,
+          visibleSlotCount.isFinite, visibleSlotCount > 0,
+          trailingOffsetSlots.isFinite, intervalMs > 0
+    else { return nil }
+    let slotWidth = (plotRight - plotLeft) / visibleSlotCount
+    guard slotWidth > 0 else { return nil }
+    let localSlot = (x - plotLeft) / slotWidth
+    let offset = (localSlot - (visibleSlotCount - 0.5 + trailingOffsetSlots)).rounded()
+    return newestOpenTimeMs + Int64(offset) * intervalMs
   }
 }
 
@@ -268,6 +314,8 @@ final class KlineChartSceneController: ObservableObject {
       renderState = output.renderState
       let projection = Self.priceProjection(
         output: output,
+        frame: frame,
+        timeline: timeline,
         displayScale: viewport.displayScale
       )
       if priceProjection != projection {
@@ -337,6 +385,8 @@ final class KlineChartSceneController: ObservableObject {
 
   nonisolated private static func priceProjection(
     output: ChartSceneBuildOutput,
+    frame: ChartDataFrame,
+    timeline: ChartTimelineViewport,
     displayScale: Double
   ) -> ChartPriceProjection? {
     guard displayScale.isFinite,
@@ -345,13 +395,29 @@ final class KlineChartSceneController: ObservableObject {
     else {
       return nil
     }
+    let history = frame.candles.history.candles
+    let newest = Self.newestOpenTime(frame)
+    let intervalMs: Int64? = {
+      if history.count >= 2 {
+        let diff = history[history.count - 1].openTime - history[history.count - 2].openTime
+        if diff > 0 { return diff }
+      }
+      if let duration = MarketKlineInterval(rawValue: frame.stream.interval)?.duration {
+        return Int64((duration * 1000).rounded())
+      }
+      return nil
+    }()
     return ChartPriceProjection(
       lowerBound: output.priceLowerBound,
       upperBound: output.priceUpperBound,
       plotLeft: Double(plot.left) / displayScale,
       plotTop: Double(plot.top) / displayScale,
       plotRight: Double(plot.right) / displayScale,
-      plotBottom: Double(plot.bottom) / displayScale
+      plotBottom: Double(plot.bottom) / displayScale,
+      visibleSlotCount: timeline.visibleSlotCount,
+      trailingOffsetSlots: timeline.trailingOffsetSlots,
+      newestOpenTimeMs: newest,
+      intervalMs: intervalMs
     )
   }
 

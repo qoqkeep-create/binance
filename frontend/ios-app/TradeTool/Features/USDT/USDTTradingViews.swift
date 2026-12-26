@@ -270,6 +270,7 @@ struct USDTTradeView: View {
   @State private var heldPositionID = ""
   @State private var heldOperation: WebPositionOperation?
   @State private var heldOperationScope = ""
+  @State private var preferMakerClose = false
   var onShowPositions: ((PositionPage) -> Void)? = nil
   @StateObject private var positions = USDTChartPositionsModel()
   @State private var positionDestination: PositionPageRequest?
@@ -1104,48 +1105,65 @@ struct USDTTradeView: View {
       if hasPosition {
         let makerAlreadyPlaced = heldRow?["maker_close_price"] != nil
           && heldRow?.value("maker_close_price", fallback: "").isEmpty == false
-        VStack(spacing: 8) {
-          HStack(spacing: 10) {
-            Button("查看持仓") { showPositionPage(.positions) }
-              .buttonStyle(WebButtonStyle(kind: .secondary, height: 40, radius: 8, fontSize: 14))
-              .frame(maxWidth: .infinity).disabled(busy || heldOperation != nil)
-              .accessibilityIdentifier("chart-ticket.positions")
-            Button("设置止盈") { showHeldOperation("takeProfit") }
-              .buttonStyle(WebPositiveActionStyle(height: 40, radius: 8))
-              .frame(maxWidth: .infinity).disabled(holdingActionDisabled)
-              .accessibilityIdentifier("chart-ticket.take-profit")
-          }
-          HStack(spacing: 10) {
-            Button {
-              showHeldOperation("close")
-            } label: {
-              Text("市价平仓")
-                .font(.system(size: 15, weight: .semibold))
-                .lineLimit(1).minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity, minHeight: 42)
-                .foregroundStyle(Color.white)
-                .background(WebTheme.danger, in: RoundedRectangle(cornerRadius: 8))
-            }.buttonStyle(ChartTicketActionStyle()).disabled(holdingActionDisabled)
-              .accessibilityIdentifier("chart-ticket.submit")
-            Button {
-              showHeldOperation("makerClose")
-            } label: {
-              Text(makerAlreadyPlaced ? "已挂 Maker" : "Maker 平仓")
-                .font(.system(size: 15, weight: .semibold))
-                .lineLimit(1).minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity, minHeight: 42)
-                .foregroundStyle(makerAlreadyPlaced ? WebTheme.muted : WebTheme.brand)
-                .background(
-                  (makerAlreadyPlaced ? WebTheme.input : WebTheme.brand.opacity(0.14)),
-                  in: RoundedRectangle(cornerRadius: 8)
+        HStack(spacing: 10) {
+          Button("查看持仓") { showPositionPage(.positions) }
+            .buttonStyle(WebButtonStyle(kind: .secondary, height: 44, radius: 8, fontSize: 14))
+            .frame(width: 92)
+            .disabled(busy || heldOperation != nil)
+            .accessibilityIdentifier("chart-ticket.positions")
+          Button {
+            guard !makerAlreadyPlaced else { return }
+            preferMakerClose.toggle()
+          } label: {
+            VStack(spacing: 2) {
+              Image(systemName: preferMakerClose ? "checkmark.square.fill" : "square")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(
+                  makerAlreadyPlaced
+                    ? WebTheme.muted
+                    : (preferMakerClose ? WebTheme.brand : WebTheme.secondary)
                 )
-                .overlay {
+              Text("maker 平仓")
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(makerAlreadyPlaced ? WebTheme.muted : WebTheme.secondary)
+                .lineLimit(1)
+            }
+            .frame(width: 68, height: 44)
+            .contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+          .disabled(holdingActionDisabled || makerAlreadyPlaced)
+          .accessibilityLabel("使用 maker 平仓")
+          .accessibilityValue(preferMakerClose ? "已勾选" : "未勾选")
+          .accessibilityIdentifier("chart-ticket.maker-close-toggle")
+          Button {
+            showHeldOperation(preferMakerClose ? "makerClose" : "close")
+          } label: {
+            Text(preferMakerClose ? (makerAlreadyPlaced ? "已挂 Maker" : "maker 平仓") : "市价平仓")
+              .font(.system(size: 15, weight: .semibold))
+              .lineLimit(1).minimumScaleFactor(0.8)
+              .frame(maxWidth: .infinity).frame(height: 44)
+              .foregroundStyle(
+                preferMakerClose
+                  ? (makerAlreadyPlaced ? WebTheme.muted : WebTheme.brand)
+                  : Color.white
+              )
+              .background(
+                preferMakerClose
+                  ? (makerAlreadyPlaced ? WebTheme.input : WebTheme.brand.opacity(0.14))
+                  : WebTheme.danger,
+                in: RoundedRectangle(cornerRadius: 8)
+              )
+              .overlay {
+                if preferMakerClose {
                   RoundedRectangle(cornerRadius: 8)
                     .stroke(makerAlreadyPlaced ? WebTheme.border : WebTheme.brand.opacity(0.45), lineWidth: 1)
                 }
-            }.buttonStyle(ChartTicketActionStyle()).disabled(holdingActionDisabled || makerAlreadyPlaced)
-              .accessibilityIdentifier("chart-ticket.maker-close")
+              }
           }
+          .buttonStyle(ChartTicketActionStyle())
+          .disabled(holdingActionDisabled || (preferMakerClose && makerAlreadyPlaced))
+          .accessibilityIdentifier("chart-ticket.submit")
         }
       } else {
         HStack(spacing: 10) {
@@ -1169,7 +1187,7 @@ struct USDTTradeView: View {
             .accessibilityIdentifier("chart-ticket.order-settings")
           WebOrderTypeSelector(selection: Binding(get: { orderType }, set: { value in
             orderType = value; onChartOrderTypeChange?(value)
-          })).frame(width: 104).accessibilityIdentifier("chart-ticket.order-type")
+          }), height: 44).frame(width: 104).accessibilityIdentifier("chart-ticket.order-type")
             .disabled(busy || submitted || confirm)
           Button {
             advanceEntry()
@@ -1178,7 +1196,7 @@ struct USDTTradeView: View {
               Text(entryButtonText)
                 .font(.system(size: inputValid ? 16 : 12, weight: .semibold))
                 .lineLimit(1).minimumScaleFactor(0.75)
-            }.frame(maxWidth: .infinity, minHeight: 44)
+            }.frame(maxWidth: .infinity).frame(height: 44)
               .foregroundStyle(inputValid ? BinanceTheme.onTradeAction : Color.white)
               .background(inputValid ? chartActionColor : ChartTradingPalette.color(.positive, for: colorScheme),
                 in: RoundedRectangle(cornerRadius: 8))

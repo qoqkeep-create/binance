@@ -1,3 +1,16 @@
+## 2026-12-26 iOS 开仓栏等高、开仓设置底部弹框、杠杆含当前项、测量工具与持仓平仓栏简化
+
+- **持仓 K 线底部栏改为单行**：[USDTTradingViews.swift](frontend/ios-app/TradeTool/Features/USDT/USDTTradingViews.swift) 移除原 `设置止盈` 按钮，改为单行 `查看持仓`（92pt）+ 竖向勾选 `maker 平仓`（上勾下字）+ 右侧主平仓按钮（未勾选显示 `市价平仓`，勾选后切换为 `maker 平仓` 并调用 `/v1/position/close-maker`）。
+- **开仓栏高度统一**：[USDTComponents.swift](frontend/ios-app/TradeTool/Features/USDT/USDTComponents.swift) 为 `WebOrderTypeSelector` 增加可选 `height` 参数（默认保持 `34pt`）；[USDTTradingViews.swift](frontend/ios-app/TradeTool/Features/USDT/USDTTradingViews.swift) 将 K 线底部 `开仓设置`、`市价 / 限价` 与右侧开仓按钮统一为 `44pt` 高度。
+- **开仓设置底部弹出动画**：[MarketChartView.swift](frontend/ios-app/TradeTool/Features/Chart/MarketChartView.swift) 将 `USDTChartOrderSettingsView` 从 `navigationDestination` 改为 `.largeTradingSheet`（底部原生上滑弹出、下滑收起）；[USDTStrategyViews.swift](frontend/ios-app/TradeTool/Features/USDT/USDTStrategyViews.swift) 新增 `asSheet` 模式与标题关闭栏。
+- **杠杆档位始终包含当前选择**：[USDTStrategyViews.swift](frontend/ios-app/TradeTool/Features/USDT/USDTStrategyViews.swift) `USDTLeverageBracketsView.options` 在取可开金额前三档后，若当前 `displayedLeverage`（如 `125×`）不在其中，则从完整档位补入（无档位记录时构造兜底项并显示 `--`），并标注「当前」徽标。
+- **iOS 做多 / 做空测量工具（对齐 Web 逻辑并适配触控）**：
+  - 拆解 Web [positionTools.ts](frontend/trade-web/src/lib/positionTools.ts) 与 [PositionToolOverlay.tsx](frontend/trade-web/src/PositionToolOverlay.tsx) 的数据坐标锚定、RR/盈亏/仓位计算、边线夹紧（`clampEntryToEdges`）与拖拽缩放模型。
+  - [KlineChartSceneView.swift](frontend/ios-app/TradeTool/Features/ChartEngine/Host/KlineChartSceneView.swift) 为 `ChartPriceProjection` 补齐与 Metal 绘制一致的时间轴映射（`screenX(for:)` / `timeMs(atScreenX:)`）。
+  - 新增 [ChartPositionTool.swift](frontend/ios-app/TradeTool/Features/Chart/ChartPositionTool.swift) 并注册至 `TradeTool.xcodeproj`：支持按币种持久化（上限 12 个）、点击图表快速落点（宽约 22% 可视根数、高约 1/3 主图跨度）、大触控区手柄独立拖拽止盈/止损/入场/左右时间边、整体拖动平移、实时计算 RR 与盈亏金额（复用当前账户止损金额）、详情栏与删除/清空。
+  - [MarketChartView.swift](frontend/ios-app/TradeTool/Features/Chart/MarketChartView.swift) 顶部新增 `测量` 开关按钮，点击展开 `做多测量 / 做空测量 / 清空` 浮动胶囊。
+- **验证**：`xcodebuild` iOS Simulator Debug 构建通过；`git diff --check` 通过；已直接推送 `origin/codex/integrated-ios`（未上传 TestFlight / 未实机验证）。
+
 ## 2026-12-26 iOS StochRSI 颜色、真实杠杆、持仓卡片与 K 线底部按钮优化（本地）
 
 - **StochRSI 双线颜色设置**：在 [ChartIndicatorPlugin.swift](frontend/ios-app/TradeTool/Features/ChartEngine/Indicators/ChartIndicatorPlugin.swift) 新增 `StochasticRSIColorPreferences`（持久化 `integrated.chart.stochasticRSI.kColorHex` / `dColorHex`，默认 `#F0B90B` / `#8B68C4`）与 `.stochasticRSIK` / `.stochasticRSID` 色标；[TechnicalPanelIndicators.swift](frontend/ios-app/TradeTool/Features/ChartEngine/Indicators/TechnicalPanelIndicators.swift) 绑定图例与曲线颜色；[ChartIndicatorSettingsView.swift](frontend/ios-app/TradeTool/Features/Chart/ChartIndicatorSettingsView.swift) 增加 `K 线颜色` / `D 线颜色` 选择器与重置支持；[MarketChartViewModel.swift](frontend/ios-app/TradeTool/Features/Chart/MarketChartViewModel.swift) 增加 `forceRefresh` 确保仅改颜色也立即刷新图表。

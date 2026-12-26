@@ -387,13 +387,39 @@ enum ChartOrderExecutionPreferences {
   static let takeProfitMaker = "integrated.chart.order-settings.take-profit-maker"
 }
 
+private struct OptionalUSDTPageModifier: ViewModifier {
+  let enabled: Bool
+  let title: String
+  func body(content: Content) -> some View {
+    if enabled {
+      content.usdtPage(title)
+    } else {
+      content
+    }
+  }
+}
+
 struct USDTChartOrderSettingsView: View {
+  var asSheet = false
+  @Environment(\.webDismiss) private var dismiss
   @AppStorage(ChartOrderExecutionPreferences.marketEntryMaker) private var marketEntryMaker = false
   @AppStorage(ChartOrderExecutionPreferences.limitEntryMaker) private var limitEntryMaker = true
   @AppStorage(ChartOrderExecutionPreferences.takeProfitMaker) private var takeProfitMaker = false
 
   var body: some View {
-    ScrollView {
+    VStack(spacing: 0) {
+      if asSheet {
+        HStack {
+          Text("开仓设置").font(.system(size: 18, weight: .semibold))
+          Spacer()
+          Button { dismiss() } label: {
+            Image(systemName: "xmark").font(.system(size: 15, weight: .semibold))
+              .frame(width: 44, height: 44).contentShape(Rectangle())
+          }.buttonStyle(.plain).accessibilityLabel("关闭开仓设置")
+        }
+        .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 8)
+      }
+      ScrollView {
       VStack(alignment: .leading, spacing: 18) {
         sectionTitle("开仓方式")
         makerSettingCard(
@@ -436,8 +462,10 @@ struct USDTChartOrderSettingsView: View {
       .frame(maxWidth: .infinity, alignment: .top)
     }
     .scrollIndicators(.hidden)
+    }
+    .foregroundStyle(WebTheme.text)
     .background(WebTheme.page.ignoresSafeArea())
-    .usdtPage("设置")
+    .modifier(OptionalUSDTPageModifier(enabled: !asSheet, title: "设置"))
   }
 
   private func sectionTitle(_ title: String) -> some View {
@@ -512,13 +540,28 @@ struct USDTLeverageBracketsView: View {
   @StateObject private var model = USDTPageModel()
   @State private var selected: Int?
   private var options: [JSONValue] {
-    Array((model.value["brackets"]?.rows ?? []).filter {
+    let valid = (model.value["brackets"]?.rows ?? []).filter {
       guard let amount = $0["max_open_amount"]?.decimal else { return false }
       return !amount.isNaN && amount >= 0
     }.sorted {
       let lhs = $0["max_open_amount"]?.decimal ?? 0, rhs = $1["max_open_amount"]?.decimal ?? 0
       return lhs == rhs ? (Int($0.value("leverage")) ?? 0) < (Int($1.value("leverage")) ?? 0) : lhs > rhs
-    }.prefix(3))
+    }
+    var result = Array(valid.prefix(3))
+    if let current = store.displayedLeverage(for: symbol), current > 0 {
+      let alreadyIncluded = result.contains { Int($0.value("leverage")) == current }
+      if !alreadyIncluded {
+        if let matched = valid.first(where: { Int($0.value("leverage")) == current }) {
+          result.append(matched)
+        } else {
+          result.append(.object([
+            "leverage": .string("\(current)"),
+            "max_open_amount": .string("")
+          ]))
+        }
+      }
+    }
+    return result
   }
 
   var body: some View {
@@ -536,7 +579,7 @@ struct USDTLeverageBracketsView: View {
       }.padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 12)
       ScrollView {
         VStack(alignment: .leading, spacing: 16) {
-          Text("按可开金额显示前三档，选择后用于本币种下一次开仓。实际金额还受止损设置及成交时可用余额限制。")
+          Text("按可开金额显示前几档，并始终包含当前杠杆；选择后用于本币种下一次开仓。实际金额还受止损设置及成交时可用余额限制。")
             .font(.system(size: 13)).foregroundStyle(WebTheme.muted)
           if !store.isBound {
             USDTNotice(text: "请先绑定 Binance API 后查看当前账户的杠杆档位")
@@ -552,14 +595,24 @@ struct USDTLeverageBracketsView: View {
                   HStack(alignment: .center, spacing: 20) {
                     VStack(alignment: .leading, spacing: 6) {
                       Text("杠杆").font(.system(size: 12)).foregroundStyle(WebTheme.muted)
-                      Text(row.value("leverage") + "×")
-                        .font(.system(size: 20, weight: .semibold)).monospacedDigit()
-                        .foregroundStyle(WebTheme.brand)
+                      HStack(spacing: 6) {
+                        Text(row.value("leverage") + "×")
+                          .font(.system(size: 20, weight: .semibold)).monospacedDigit()
+                          .foregroundStyle(WebTheme.brand)
+                        if Int(row.value("leverage")) == store.displayedLeverage(for: symbol) {
+                          Text("当前")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(WebTheme.brand)
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(WebTheme.brand.opacity(0.14), in: Capsule())
+                        }
+                      }
                     }
                     Spacer(minLength: 0)
                     VStack(alignment: .trailing, spacing: 6) {
                       Text("可开金额").font(.system(size: 11)).foregroundStyle(WebTheme.muted)
-                      Text(DisplayNumber.text(row.value("max_open_amount")) + " USDT")
+                      let amountText = row.value("max_open_amount")
+                      Text(amountText.isEmpty ? "--" : DisplayNumber.text(amountText) + " USDT")
                         .font(.system(size: 16, weight: .semibold)).monospacedDigit()
                         .lineLimit(1).minimumScaleFactor(0.65)
                     }
