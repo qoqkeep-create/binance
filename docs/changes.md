@@ -1,3 +1,8 @@
+## 2026-12-26 Web 扩大交易抽屉底部高度调节热区
+
+- 更新 [PositionsDock.tsx](frontend/trade-web/src/PositionsDock.tsx)、[PracticePositionsDock.tsx](frontend/trade-web/src/PracticePositionsDock.tsx) 与 [styles.css](frontend/trade-web/src/styles.css)：为抽屉内容新增 `.positions-dock-content` 承接 `overflow: hidden` 与 `container: trading-dock / inline-size`，释放 `.positions-dock` 的 `overflow: visible`（仅 `.dock-closing` 时裁切），使 `.positions-dock-resize-handle` 可居中跨越底部边框线，热区高度由原抽屉内侧 `8px` 扩展为居中跨线 `22px`（`bottom: -11px; height: 22px; z-index: 15`），并在悬停、聚焦及拖拽态通过 `::after` 高亮 `2px` 提示线；同时为 `.positions-dock-list` / `.positions-dock-cards` 增加 `10px` 底部留白避免遮挡末行按钮。
+- 同步补充 [transactionDrawer.test.mjs](frontend/trade-web/tests/transactionDrawer.test.mjs) 契约断言；本地 `npm test`、`npm run build`、`node tests/staticAssets.test.mjs` 与无头 Chrome `elementFromPoint` 逐像素命中及浮层层级验证通过。
+
 ## 2026-12-26 Web 修复一键清除划线工具确认弹窗被工具栏裁切
 
 将 [KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx) 中的 `.chart-clear-confirm` 确认弹窗从 `.chart-toolbar` 内部移至 `.kline-stage` 顶部，并将 [styles.css](frontend/trade-web/src/styles.css) 定位调整为 `top: 6px; left: 12px; z-index: 30`，既保留 `.chart-toolbar { overflow: hidden }` 的防挤换行效果，又保证点击一键清除按钮时确认框完整显示。

@@ -90,6 +90,7 @@ export function PracticePositionsDock({
     const { min, max } = dockBounds();
     const startHeight = Math.round(Math.min(max, Math.max(min, currentHeight)));
     resizeRef.current = { pointerId: event.pointerId, startY: event.clientY, startHeight };
+    setDockHeight(startHeight);
     setResizing(true);
     event.currentTarget.setPointerCapture(event.pointerId);
   }, [open, dockBounds]);
@@ -129,6 +130,7 @@ export function PracticePositionsDock({
       role="dialog"
       aria-label="模拟交易抽屉"
     >
+      <div className="positions-dock-content">
       <div className="positions-dock-topbar">
         <div className="positions-dock-tabs" role="tablist" aria-label="模拟交易信息分类">
           {(["positions", "orders", "history"] as const).map((value) => (
@@ -256,6 +258,7 @@ export function PracticePositionsDock({
           </>
         )}
       </div>
+      </div>
       <div
         className="positions-dock-resize-handle"
         role="separator"
@@ -265,6 +268,7 @@ export function PracticePositionsDock({
         onPointerMove={moveResize}
         onPointerUp={finishResize}
         onPointerCancel={finishResize}
+        onLostPointerCapture={() => finishResize()}
       />
     </div>
   );

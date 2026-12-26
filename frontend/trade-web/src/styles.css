@@ -537,7 +537,7 @@ html[data-theme="light"] .pg-close-btn { color: var(--green); }
 :root[data-theme="light"] .chart-trade-toggle { border-color: color-mix(in srgb, var(--action-bg) 34%, transparent); background: color-mix(in srgb, var(--action-bg) 12%, var(--panel)); color: var(--action-bg); }
 :root[data-theme="light"] .chart-trade-toggle:hover { border-color: var(--action-bg); background: color-mix(in srgb, var(--action-bg) 20%, var(--panel)); }
 :root[data-theme="light"] .chart-trade-toggle.active, :root[data-theme="light"] .chart-trade-toggle.active:hover { background: var(--action-bg); border-color: var(--action-bg); color: var(--action-text); }
-.positions-dock { container: trading-dock / inline-size; }
+.positions-dock-content { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; container: trading-dock / inline-size; }
 .positions-dock-head:not(.positions-dock-card-head), .positions-dock .positions-dock-row {
   grid-template-columns: minmax(100px,1.4fr) minmax(0,1.4fr) minmax(0,1.55fr) minmax(0,1.6fr) minmax(70px,1fr) minmax(0,1fr) minmax(0,1fr) minmax(72px,.9fr) minmax(224px,2.4fr);
 }
@@ -567,8 +567,8 @@ html[data-theme="light"] .pg-close-btn { color: var(--green); }
   .positions-dock-row .pd-actions { grid-column: 3 / -1; }
 }
 .positions-dock-head > span:last-child { padding-left: 0; }
-.positions-dock { position: relative; flex: none; width: 100%; max-height: min(46vh, 430px); border-top: 0; border-bottom: 1px solid var(--line-bright); box-shadow: 0 8px 20px rgba(0,0,0,.24); transition: height .24s ease; overflow: hidden; }
-.positions-dock.dock-closing { height: 0; border-bottom-color: transparent; box-shadow: none; }
+.positions-dock { position: relative; flex: none; width: 100%; max-height: min(46vh, 430px); border-top: 0; border-bottom: 1px solid var(--line-bright); box-shadow: 0 8px 20px rgba(0,0,0,.24); transition: height .24s ease; overflow: visible; }
+.positions-dock.dock-closing { height: 0; border-bottom-color: transparent; box-shadow: none; overflow: hidden; }
 .positions-dock-topbar { min-height: 43px; align-items: center; justify-content: flex-start; padding: 4px 10px 4px 14px; border-bottom: 1px solid var(--line); background: var(--bg-elevated); }
 .positions-dock-tabs { display: flex; align-items: stretch; gap: 2px; height: 28px; }
 .positions-dock-overview { display: flex; align-items: center; justify-content: flex-end; gap: 12px; min-width: max-content; margin-left: auto; }
@@ -633,8 +633,8 @@ html[data-theme="light"] .pg-close-btn { color: var(--green); }
 .positions-dock-filter.active { color: var(--accent-strong); border-color: var(--line-bright); background: var(--panel-hover); font-weight: 600; }
 .positions-dock { height: min(182px, 58vh); max-height: none; }
 .positions-dock-body { flex: 1 1 auto; min-height: 0; height: auto; max-height: none; overflow: hidden; background: var(--panel); }
-.positions-dock-list { flex: 1; height: auto; }
-.positions-dock-cards { flex: 1; height: auto; padding: 0 12px; overflow: auto; }
+.positions-dock-list { flex: 1; height: auto; padding-bottom: 10px; }
+.positions-dock-cards { flex: 1; height: auto; padding: 0 12px 10px; overflow: auto; }
 .positions-dock-card { display: grid; grid-template-columns: minmax(150px, 1.15fr) repeat(6, minmax(80px, 1fr)) minmax(104px, .8fr); align-items: center; gap: 10px; padding: 7px 12px; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); color: var(--text); }
 .positions-dock-card.is-order { grid-template-columns: minmax(150px, 1.15fr) minmax(72px, .75fr) repeat(6, minmax(80px, 1fr)) minmax(128px, .8fr); }
 .positions-dock-card header { display: contents; }
@@ -727,8 +727,11 @@ html[data-theme="light"] .pg-close-btn { color: var(--green); }
 .positions-dock { min-height: 0; }
 @media (prefers-reduced-motion: reduce) { .positions-dock { transition: none; } }
 .positions-dock-body { flex: 1 1 auto; height: auto; min-height: 0; }
-.positions-dock-resize-handle { position: absolute; z-index: 2; bottom: 0; left: 0; right: 0; height: 8px; cursor: ns-resize; touch-action: none; }
-.positions-dock-resize-handle:focus-visible { outline: 1px solid var(--green); outline-offset: -1px; }
+.positions-dock-resize-handle { position: absolute; z-index: 15; bottom: -11px; left: 0; right: 0; height: 22px; cursor: ns-resize; touch-action: none; }
+.positions-dock-resize-handle::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 2px; transform: translateY(-50%); background: transparent; transition: background .12s ease; pointer-events: none; }
+.positions-dock-resize-handle:hover::after, .positions-dock-resize-handle:focus-visible::after, .positions-dock.is-resizing .positions-dock-resize-handle::after { background: var(--green); }
+.positions-dock-resize-handle:focus-visible { outline: none; }
+.positions-dock.dock-closing .positions-dock-resize-handle { pointer-events: none; }
 .positions-dock.is-resizing { transition: none; user-select: none; }
 
 /* ---- 信号模块（SignalPage） ---- */

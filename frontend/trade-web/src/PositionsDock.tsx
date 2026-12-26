@@ -460,6 +460,7 @@ export function PositionsDock({ active, tradeRevision, rows, prices, open, onTog
   const totalPnl = rows.reduce((total, row) => total + positionPnl(row, prices), 0);
 
   return <div ref={dockRef} className={`positions-dock${dockCollapsed ? " dock-closing" : ""}${resizing ? " is-resizing" : ""}`} style={dockCollapsed || dockHeight === null ? undefined : { height: `${dockHeight}px` }} role="dialog" aria-label="交易抽屉">
+    <div className="positions-dock-content">
     <div className="positions-dock-topbar">
       <div className="positions-dock-tabs" role="tablist" aria-label="交易信息分类">
         {(["positions", "orders", "history"] as const).map((value) => <button key={value} type="button" role="tab" aria-selected={tab === value} className={`positions-dock-tab ${tab === value ? "active" : ""}`} onClick={() => { setTab(value); setNotice(""); }}>
@@ -559,6 +560,7 @@ export function PositionsDock({ active, tradeRevision, rows, prices, open, onTog
         </div>
       </>}
       {notice && <p className="positions-dock-notice">{notice}</p>}
+    </div>
     </div>
     <div
       className="positions-dock-resize-handle"

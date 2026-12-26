@@ -1,3 +1,7 @@
+## Web 扩大交易抽屉底部高度调节热区上线（2026-12-26）
+
+北京时间 20:12，8.216.45.0（东京服务器）将 Web 从 `trade-web-20261226-clearconfirm` 原子切换至 `trade-web-20261226-dockresize`（`index-DQjMV0n9.js`、`index-ChCaX_0q.css`；后端保留 `integrated-quick-acbc2b1`），Nginx 配置测试与重载通过（仍有原有 `listen ... http2` 弃用提示）。
+
 ## Web 修复一键清除划线工具确认框裁切上线（2026-12-26）
 
 北京时间 19:42，8.216.45.0（东京服务器）将 Web 从 `trade-web-20261226-entryguard-acbc2b1` 原子切换至 `trade-web-20261226-clearconfirm`（`index-PbwWUie3.js`、`index-BGtkVBML.css`；后端保留 `integrated-quick-acbc2b1`），Nginx 配置测试与重载通过（仍有原有 `listen ... http2` 弃用提示）。
