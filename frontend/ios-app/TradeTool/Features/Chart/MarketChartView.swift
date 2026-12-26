@@ -209,8 +209,18 @@ private struct MarketChartDetailView: View {
 
             VStack(spacing: 0) {
                 fixedHeader
-                indicatorStrip
-                intervalStrip
+                VStack(spacing: 0) {
+                    indicatorStrip
+                    intervalStrip
+                }
+                .overlay(alignment: .top) {
+                    if showsMeasureMenu {
+                        measureDropdownStrip
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                    }
+                }
+                .clipped()
+                .zIndex(5)
                 GeometryReader { geometry in
                     ScrollView(showsIndicators: false) {
                         chart.frame(width: geometry.size.width,
@@ -218,6 +228,17 @@ private struct MarketChartDetailView: View {
                                 widthPoints: Double(geometry.size.width),
                                 indicatorPanelCount: viewModel.chartIndicatorPanelCount)))
                     }.accessibilityIdentifier("market-chart-detail-scroll")
+                }
+                .overlay {
+                    if showsMeasureMenu {
+                        Color.black.opacity(0.001)
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                withAnimation(.easeOut(duration: 0.16)) {
+                                    showsMeasureMenu = false
+                                }
+                            }
+                    }
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -352,13 +373,19 @@ private struct MarketChartDetailView: View {
                     tradeTool(title: "指标", action: { isIndicatorSettingsPresented = true }) {
                         indicatorSettingsIcon
                     }.accessibilityIdentifier("market-chart-indicator-settings-shortcut")
-                    tradeTool("ruler", title: "测量", action: {
-                        withAnimation(.easeOut(duration: 0.16)) {
+                    tradeTool(title: "测量", action: {
+                        withAnimation(.easeOut(duration: 0.18)) {
                             showsMeasureMenu.toggle()
-                            if !showsMeasureMenu { activeMeasureTool = nil }
                         }
-                    })
-                    .foregroundStyle((showsMeasureMenu || activeMeasureTool != nil) ? WebTheme.brand : BinanceTheme.secondaryText)
+                    }) {
+                        Image(systemName: "ruler")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundStyle((showsMeasureMenu || activeMeasureTool != nil) ? WebTheme.brand : BinanceTheme.secondaryText)
+                    }
+                    .background(
+                        (showsMeasureMenu || activeMeasureTool != nil) ? WebTheme.brand.opacity(0.14) : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 8)
+                    )
                     .accessibilityIdentifier("market-chart-measure-toggle")
                     tradeTool("gauge.with.dots.needle.67percent", title: usdt.displayedLeverage(for: viewModel.market.symbol).map { "杠杆 × \($0)" } ?? "杠杆 · 读取中", width: 62, action: { showsLeverage = true })
                         .accessibilityIdentifier("market-chart-leverage")
@@ -452,37 +479,27 @@ private struct MarketChartDetailView: View {
                 )
             }
 
-            if showsMeasureMenu || activeMeasureTool != nil {
+            if let active = activeMeasureTool {
                 VStack {
-                    HStack(spacing: 8) {
-                        measurePill("做多测量", direction: .long, activeColor: ChartTradingPalette.color(.positive, for: colorScheme))
-                        measurePill("做空测量", direction: .short, activeColor: ChartTradingPalette.color(.negative, for: colorScheme))
-                        if !positionToolStore.items.isEmpty {
-                            Button {
-                                positionToolStore.clearAll()
-                                selectedMeasureId = nil
-                            } label: {
-                                Label("清空", systemImage: "trash")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(ChartTradingPalette.color(.negative, for: colorScheme))
-                                    .padding(.horizontal, 10).padding(.vertical, 6)
-                                    .background(BinanceTheme.surface.opacity(0.92), in: Capsule())
-                            }.buttonStyle(.plain)
-                        }
-                        Spacer(minLength: 0)
-                        if let active = activeMeasureTool {
-                            Text("点图表放置\(active.shortTitle)")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(WebTheme.brand)
-                                .padding(.horizontal, 8).padding(.vertical, 5)
-                                .background(BinanceTheme.surface.opacity(0.92), in: Capsule())
-                        }
+                    HStack(spacing: 6) {
+                        Text("点击图表放置\(active.title)")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(WebTheme.brand)
+                        Button {
+                            withAnimation(.easeOut(duration: 0.14)) { activeMeasureTool = nil }
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 13))
+                                .foregroundStyle(WebTheme.muted)
+                        }.buttonStyle(.plain)
                     }
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(BinanceTheme.surface.opacity(0.94), in: Capsule())
+                    .overlay(Capsule().stroke(WebTheme.brand.opacity(0.35), lineWidth: 1))
                     .padding(.top, 8)
                     Spacer(minLength: 0)
                 }
-                .transition(.move(edge: .top).combined(with: .opacity))
+                .transition(.opacity)
             }
 
             if viewModel.chartDataFrame != nil, let projection = chartPriceProjection, heldPositions.isEmpty,
@@ -661,22 +678,115 @@ private struct MarketChartDetailView: View {
         }
     }
 
-    private func measurePill(_ title: String, direction: ChartPositionToolDirection, activeColor: Color) -> some View {
-        let isActive = activeMeasureTool == direction
-        return Button {
-            withAnimation(.easeOut(duration: 0.14)) {
-                activeMeasureTool = isActive ? nil : direction
-                selectedMeasureId = nil
+    private var measureDropdownStrip: some View {
+        let positive = ChartTradingPalette.color(.positive, for: colorScheme)
+        let negative = ChartTradingPalette.color(.negative, for: colorScheme)
+        return HStack(spacing: 6) {
+            measureActionButton("做多", systemImage: "arrow.up.right", active: activeMeasureTool == .long, tint: positive) {
+                withAnimation(.easeOut(duration: 0.14)) {
+                    activeMeasureTool = activeMeasureTool == .long ? nil : .long
+                    selectedMeasureId = nil
+                    showsMeasureMenu = false
+                }
             }
-        } label: {
-            Text(title)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(isActive ? Color.white : activeColor)
-                .padding(.horizontal, 12).padding(.vertical, 6)
-                .background(isActive ? activeColor : BinanceTheme.surface.opacity(0.92), in: Capsule())
-                .overlay(Capsule().stroke(activeColor.opacity(isActive ? 0 : 0.45), lineWidth: 1))
-        }.buttonStyle(.plain)
-            .accessibilityIdentifier("market-chart-measure-\(direction.rawValue)")
+            .accessibilityIdentifier("market-chart-measure-long")
+
+            measureActionButton("做空", systemImage: "arrow.down.right", active: activeMeasureTool == .short, tint: negative) {
+                withAnimation(.easeOut(duration: 0.14)) {
+                    activeMeasureTool = activeMeasureTool == .short ? nil : .short
+                    selectedMeasureId = nil
+                    showsMeasureMenu = false
+                }
+            }
+            .accessibilityIdentifier("market-chart-measure-short")
+
+            measureDivider
+
+            measurePlaceholderIcon(label: "横线") {
+                Image(systemName: "minus").font(.system(size: 15, weight: .semibold))
+            }
+            measurePlaceholderIcon(label: "竖线") {
+                Rectangle().frame(width: 1.5, height: 15)
+            }
+            measurePlaceholderIcon(label: "斐波那契") {
+                VStack(spacing: 3) {
+                    ForEach(0..<4, id: \.self) { _ in
+                        Rectangle().frame(width: 16, height: 1.2)
+                    }
+                }
+            }
+
+            measureDivider
+
+            Button {
+                positionToolStore.clearAll()
+                selectedMeasureId = nil
+                activeMeasureTool = nil
+                withAnimation(.easeOut(duration: 0.14)) { showsMeasureMenu = false }
+            } label: {
+                VStack(spacing: 2) {
+                    Image(systemName: "trash").font(.system(size: 14, weight: .medium))
+                    Text("清空").font(.system(size: 9, weight: .medium))
+                }
+                .foregroundStyle(positionToolStore.items.isEmpty ? WebTheme.muted.opacity(0.45) : negative)
+                .frame(width: 44, height: 42)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(positionToolStore.items.isEmpty)
+            .accessibilityLabel("清空测量工具")
+            .accessibilityIdentifier("market-chart-measure-clear")
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background(BinanceTheme.surface)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(WebTheme.brand.opacity(0.35)).frame(height: 1)
+        }
+        .shadow(color: .black.opacity(0.18), radius: 8, y: 4)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("market-chart-measure-bar")
+    }
+
+    private var measureDivider: some View {
+        Rectangle()
+            .fill(WebTheme.border)
+            .frame(width: 1, height: 24)
+            .padding(.horizontal, 2)
+    }
+
+    private func measureActionButton(
+        _ title: String,
+        systemImage: String,
+        active: Bool,
+        tint: Color,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: systemImage).font(.system(size: 13, weight: .bold))
+                Text(title).font(.system(size: 12, weight: .semibold))
+            }
+            .foregroundStyle(active ? Color.white : tint)
+            .padding(.horizontal, 10)
+            .frame(height: 36)
+            .background(active ? tint : tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(tint.opacity(active ? 0 : 0.35), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func measurePlaceholderIcon<Icon: View>(label: String, @ViewBuilder icon: () -> Icon) -> some View {
+        VStack(spacing: 2) {
+            icon()
+            Text(label).font(.system(size: 9, weight: .medium)).lineLimit(1)
+        }
+        .foregroundStyle(WebTheme.muted.opacity(0.65))
+        .frame(width: 44, height: 42)
+        .contentShape(Rectangle())
+        .accessibilityLabel("\(label)（暂未开放）")
     }
 
     private func tradeTool(

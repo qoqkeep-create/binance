@@ -1,3 +1,9 @@
+## 2026-12-26 iOS 测量工具栏改为标题栏下拉横条并支持点击空白取消选中
+
+- [MarketChartView.swift](frontend/ios-app/TradeTool/Features/Chart/MarketChartView.swift)：点击顶部 `测量` 按钮后该按钮进入选中态（品牌色底+图标），从标题栏向下平滑弹出横条，直接覆压在 `指标栏 + 周期栏` 区域（不挤压 K 线高度）；横条内展示 `做多`、`做空`、`横线`（占位图标）、`竖线`（占位图标）、`斐波那契`（占位图标）与 `清空`；再次点击 `测量` 或点击下方任意区域自动收起。
+- [ChartPositionTool.swift](frontend/ios-app/TradeTool/Features/Chart/ChartPositionTool.swift)：选中测量工具框后，点击图表其他空白区域自动取消选中（`selectedId = nil`）。
+- **验证**：`xcodebuild` iOS Simulator Debug 构建通过；`git diff --check` 通过；直接推送 `origin/codex/integrated-ios`（未上传 TestFlight / 未实机验证）。
+
 ## 2026-12-26 iOS 开仓栏等高、开仓设置底部弹框、杠杆含当前项、测量工具与持仓平仓栏简化
 
 - **持仓 K 线底部栏改为单行**：[USDTTradingViews.swift](frontend/ios-app/TradeTool/Features/USDT/USDTTradingViews.swift) 移除原 `设置止盈` 按钮，改为单行 `查看持仓`（92pt）+ 竖向勾选 `maker 平仓`（上勾下字）+ 右侧主平仓按钮（未勾选显示 `市价平仓`，勾选后切换为 `maker 平仓` 并调用 `/v1/position/close-maker`）。

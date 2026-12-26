@@ -144,6 +144,14 @@ struct ChartPositionToolOverlay: View {
     ZStack(alignment: .top) {
       // Plot-clipped drawings
       ZStack {
+        // Tap anywhere outside the selected box to deselect
+        if selectedId != nil && activeTool == nil {
+          Color.clear
+            .contentShape(Rectangle())
+            .onTapGesture {
+              self.selectedId = nil
+            }
+        }
         ForEach(store.items) { tool in
           toolView(tool)
         }
