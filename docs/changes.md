@@ -1,3 +1,13 @@
+## 2026-12-26 iOS 横线 / 竖线划线工具及样式设置（对齐 Web）
+
+- 新增 [ChartLineTool.swift](frontend/ios-app/TradeTool/Features/Chart/ChartLineTool.swift) 并注册至 `TradeTool.xcodeproj`：
+  - 按币种持久化（上限 48 条），并持久化默认样式（颜色、粗细、线型），新建线条自动沿用上次设置。
+  - 支持点击图表落点、点击选中（含 `28pt` 触控热区）、拖拽上下/左右平移、点击空白取消选中、与测量工具互斥选中。
+  - 选中后弹出顶部浮动编辑条：支持 `1~6px` 粗细、`实线 / 虚线 / 点线` 线型、7 种 Web 同款预设颜色与删除。
+  - 横线同步绘制右侧价格轴标签，并按 NTSC 亮度自动切换黑/白前景字色。
+- [MarketChartView.swift](frontend/ios-app/TradeTool/Features/Chart/MarketChartView.swift)：激活下拉栏中的 `横线` / `竖线` 工具按钮，`清空` 同步清除所有划线与测量工具。
+- **验证**：`xcodebuild` iOS Simulator Debug 构建通过；`git diff --check` 通过；直接推送 `origin/codex/integrated-ios`（未上传 TestFlight / 未实机验证）。
+
 ## 2026-12-26 iOS 测量工具栏改为 TradingView 风格矢量图标与实体按钮
 
 - [MarketChartView.swift](frontend/ios-app/TradeTool/Features/Chart/MarketChartView.swift)：下拉横条改为以图标为主、文字为辅的 6 枚等宽实体卡片按钮（增强底色、描边与轻阴影），并绘制 TradingView 风格 `做多`、`做空`（红绿收益/亏损色块+入场中线+空心节点）、`横线`、`竖线` 与 `斐波那契` 矢量图标。

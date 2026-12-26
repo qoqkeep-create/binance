@@ -157,9 +157,12 @@ private struct MarketChartDetailView: View {
     @State private var isIndicatorSettingsPresented = false
     @State private var isOrderSettingsPresented = false
     @StateObject private var positionToolStore = ChartPositionToolStore()
+    @StateObject private var lineToolStore = ChartLineStore()
     @State private var showsMeasureMenu = false
     @State private var activeMeasureTool: ChartPositionToolDirection?
     @State private var selectedMeasureId: String?
+    @State private var activeLineTool: ChartLineOrientation?
+    @State private var selectedLineId: String?
     @State private var orderDrawing: ChartOrderDrawingState?
     @State private var submittedLimitDraft: USDTEntryDraft?
     @State private var chartPriceProjection: ChartPriceProjection?
@@ -380,10 +383,10 @@ private struct MarketChartDetailView: View {
                     }) {
                         Image(systemName: "ruler")
                             .font(.system(size: 16, weight: .medium))
-                            .foregroundStyle((showsMeasureMenu || activeMeasureTool != nil) ? WebTheme.brand : BinanceTheme.secondaryText)
+                            .foregroundStyle((showsMeasureMenu || activeMeasureTool != nil || activeLineTool != nil) ? WebTheme.brand : BinanceTheme.secondaryText)
                     }
                     .background(
-                        (showsMeasureMenu || activeMeasureTool != nil) ? WebTheme.brand.opacity(0.14) : Color.clear,
+                        (showsMeasureMenu || activeMeasureTool != nil || activeLineTool != nil) ? WebTheme.brand.opacity(0.14) : Color.clear,
                         in: RoundedRectangle(cornerRadius: 8)
                     )
                     .accessibilityIdentifier("market-chart-measure-toggle")
@@ -467,6 +470,18 @@ private struct MarketChartDetailView: View {
             }
 
             if viewModel.chartDataFrame != nil, let projection = chartPriceProjection,
+               activeLineTool != nil || !lineToolStore.items.isEmpty {
+                ChartLineOverlay(
+                    store: lineToolStore,
+                    projection: projection,
+                    activeLineTool: $activeLineTool,
+                    selectedLineId: $selectedLineId,
+                    onSelectLine: { selectedMeasureId = nil },
+                    formatPrice: formatPrice
+                )
+            }
+
+            if viewModel.chartDataFrame != nil, let projection = chartPriceProjection,
                activeMeasureTool != nil || !positionToolStore.items.isEmpty {
                 ChartPositionToolOverlay(
                     store: positionToolStore,
@@ -479,14 +494,17 @@ private struct MarketChartDetailView: View {
                 )
             }
 
-            if let active = activeMeasureTool {
+            if let activeLabel = activeMeasureTool?.title ?? activeLineTool?.title {
                 VStack {
                     HStack(spacing: 6) {
-                        Text("点击图表放置\(active.title)")
+                        Text("点击图表放置\(activeLabel)")
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(WebTheme.brand)
                         Button {
-                            withAnimation(.easeOut(duration: 0.14)) { activeMeasureTool = nil }
+                            withAnimation(.easeOut(duration: 0.14)) {
+                                activeMeasureTool = nil
+                                activeLineTool = nil
+                            }
                         } label: {
                             Image(systemName: "xmark.circle.fill")
                                 .font(.system(size: 13))
@@ -519,10 +537,16 @@ private struct MarketChartDetailView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("market-chart-plot")
+        .onChange(of: selectedMeasureId) { _, id in
+            if id != nil { selectedLineId = nil }
+        }
         .task(id: viewModel.market.symbol) {
             positionToolStore.load(symbol: viewModel.market.symbol)
+            lineToolStore.load(symbol: viewModel.market.symbol)
             selectedMeasureId = nil
             activeMeasureTool = nil
+            selectedLineId = nil
+            activeLineTool = nil
         }
         .task(id: viewModel.connectionMessage != nil) {
             showConnectionStatus = false
@@ -681,7 +705,7 @@ private struct MarketChartDetailView: View {
     private var measureDropdownStrip: some View {
         let positive = ChartTradingPalette.color(.positive, for: colorScheme)
         let negative = ChartTradingPalette.color(.negative, for: colorScheme)
-        let hasItems = !positionToolStore.items.isEmpty
+        let hasItems = !positionToolStore.items.isEmpty || !lineToolStore.items.isEmpty
         return HStack(spacing: 7) {
             measureToolCard(
                 label: "做多",
@@ -690,6 +714,8 @@ private struct MarketChartDetailView: View {
                 enabled: true,
                 action: {
                     withAnimation(.easeOut(duration: 0.14)) {
+                        activeLineTool = nil
+                        selectedLineId = nil
                         activeMeasureTool = activeMeasureTool == .long ? nil : .long
                         selectedMeasureId = nil
                         showsMeasureMenu = false
@@ -712,6 +738,8 @@ private struct MarketChartDetailView: View {
                 enabled: true,
                 action: {
                     withAnimation(.easeOut(duration: 0.14)) {
+                        activeLineTool = nil
+                        selectedLineId = nil
                         activeMeasureTool = activeMeasureTool == .short ? nil : .short
                         selectedMeasureId = nil
                         showsMeasureMenu = false
@@ -727,15 +755,43 @@ private struct MarketChartDetailView: View {
             }
             .accessibilityIdentifier("market-chart-measure-short")
 
-            measureToolCard(label: "横线", active: false, tint: WebTheme.text, enabled: false) {
-                TradingViewHorizontalLineIcon()
+            measureToolCard(
+                label: "横线",
+                active: activeLineTool == .horizontal,
+                tint: WebTheme.brand,
+                enabled: true,
+                action: {
+                    withAnimation(.easeOut(duration: 0.14)) {
+                        activeMeasureTool = nil
+                        selectedMeasureId = nil
+                        activeLineTool = activeLineTool == .horizontal ? nil : .horizontal
+                        selectedLineId = nil
+                        showsMeasureMenu = false
+                    }
+                }
+            ) {
+                TradingViewHorizontalLineIcon(active: activeLineTool == .horizontal)
             }
-            .accessibilityLabel("横线（暂未开放）")
+            .accessibilityIdentifier("market-chart-measure-hline")
 
-            measureToolCard(label: "竖线", active: false, tint: WebTheme.text, enabled: false) {
-                TradingViewVerticalLineIcon()
+            measureToolCard(
+                label: "竖线",
+                active: activeLineTool == .vertical,
+                tint: WebTheme.brand,
+                enabled: true,
+                action: {
+                    withAnimation(.easeOut(duration: 0.14)) {
+                        activeMeasureTool = nil
+                        selectedMeasureId = nil
+                        activeLineTool = activeLineTool == .vertical ? nil : .vertical
+                        selectedLineId = nil
+                        showsMeasureMenu = false
+                    }
+                }
+            ) {
+                TradingViewVerticalLineIcon(active: activeLineTool == .vertical)
             }
-            .accessibilityLabel("竖线（暂未开放）")
+            .accessibilityIdentifier("market-chart-measure-vline")
 
             measureToolCard(label: "斐波那契", active: false, tint: WebTheme.text, enabled: false) {
                 TradingViewFibIcon()
@@ -749,8 +805,11 @@ private struct MarketChartDetailView: View {
                 enabled: hasItems,
                 action: {
                     positionToolStore.clearAll()
+                    lineToolStore.clearAll()
                     selectedMeasureId = nil
                     activeMeasureTool = nil
+                    selectedLineId = nil
+                    activeLineTool = nil
                     withAnimation(.easeOut(duration: 0.14)) { showsMeasureMenu = false }
                 }
             ) {
@@ -882,33 +941,37 @@ private struct MarketChartDetailView: View {
     }
 
     private struct TradingViewHorizontalLineIcon: View {
+        var active = false
         var body: some View {
             Canvas { context, size in
                 let y = size.height / 2
+                let strokeColor: Color = active ? .white : WebTheme.text.opacity(0.88)
                 var line = Path()
                 line.move(to: CGPoint(x: 1.5, y: y))
                 line.addLine(to: CGPoint(x: size.width - 1.5, y: y))
-                context.stroke(line, with: .color(WebTheme.text.opacity(0.75)), lineWidth: 1.6)
-                let r: CGFloat = 2.5
+                context.stroke(line, with: .color(strokeColor), lineWidth: 1.7)
+                let r: CGFloat = 2.6
                 let dot = CGRect(x: size.width / 2 - r, y: y - r, width: r * 2, height: r * 2)
-                context.fill(Path(ellipseIn: dot), with: .color(WebTheme.page))
-                context.stroke(Path(ellipseIn: dot), with: .color(WebTheme.text.opacity(0.85)), lineWidth: 1.5)
+                context.fill(Path(ellipseIn: dot), with: .color(active ? WebTheme.brand : WebTheme.page))
+                context.stroke(Path(ellipseIn: dot), with: .color(strokeColor), lineWidth: 1.5)
             }
         }
     }
 
     private struct TradingViewVerticalLineIcon: View {
+        var active = false
         var body: some View {
             Canvas { context, size in
                 let x = size.width / 2
+                let strokeColor: Color = active ? .white : WebTheme.text.opacity(0.88)
                 var line = Path()
                 line.move(to: CGPoint(x: x, y: 1.5))
                 line.addLine(to: CGPoint(x: x, y: size.height - 1.5))
-                context.stroke(line, with: .color(WebTheme.text.opacity(0.75)), lineWidth: 1.6)
-                let r: CGFloat = 2.5
+                context.stroke(line, with: .color(strokeColor), lineWidth: 1.7)
+                let r: CGFloat = 2.6
                 let dot = CGRect(x: x - r, y: size.height / 2 - r, width: r * 2, height: r * 2)
-                context.fill(Path(ellipseIn: dot), with: .color(WebTheme.page))
-                context.stroke(Path(ellipseIn: dot), with: .color(WebTheme.text.opacity(0.85)), lineWidth: 1.5)
+                context.fill(Path(ellipseIn: dot), with: .color(active ? WebTheme.brand : WebTheme.page))
+                context.stroke(Path(ellipseIn: dot), with: .color(strokeColor), lineWidth: 1.5)
             }
         }
     }
