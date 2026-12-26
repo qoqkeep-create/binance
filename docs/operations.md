@@ -1,3 +1,7 @@
+## Web 修复一键清除划线工具确认框裁切上线（2026-12-26）
+
+北京时间 19:42，8.216.45.0（东京服务器）将 Web 从 `trade-web-20261226-entryguard-acbc2b1` 原子切换至 `trade-web-20261226-clearconfirm`（`index-PbwWUie3.js`、`index-BGtkVBML.css`；后端保留 `integrated-quick-acbc2b1`），Nginx 配置测试与重载通过（仍有原有 `listen ... http2` 弃用提示）。
+
 ## 开仓单一敞口防重、单活跃 Order 不变量、Maker 超时自动撤单及杠杆档位上线（2026-12-26）
 
 北京时间 18:33，8.216.45.0（东京服务器）完成后端与 Web 完整同源发布（对应提交 `acbc2b1`，同步纳入 `182b65b` 的 `include_leverage` 杠杆档位接口，无数据库迁移，保留原有 `MySQL` 与 `Redis` 容器；iOS 改动已同步推送至 GitHub，未上传 TestFlight）：

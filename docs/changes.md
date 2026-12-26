@@ -1,3 +1,7 @@
+## 2026-12-26 Web 修复一键清除划线工具确认弹窗被工具栏裁切
+
+将 [KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx) 中的 `.chart-clear-confirm` 确认弹窗从 `.chart-toolbar` 内部移至 `.kline-stage` 顶部，并将 [styles.css](frontend/trade-web/src/styles.css) 定位调整为 `top: 6px; left: 12px; z-index: 30`，既保留 `.chart-toolbar { overflow: hidden }` 的防挤换行效果，又保证点击一键清除按钮时确认框完整显示。
+
 ## 2026-12-26 开仓防重复、单活动订单不变量、Maker 超时自动撤单与端侧自动核对重构（已上线）
 
 - **统一单币种敞口闸门**（[views.py](server/trading/views.py)）：重构 `check_duplicate_order(..., exclude_open_request_id=...)` 为市价 / Maker / 限价 / 追单共用入口，除原有本地持仓、交易所持仓与本地限价单外，新增拦截（1）同账户范围＋同币种未终态 `TradeOpenRequest`（支持只读核对交易所终态自动收敛，不误杀已撤单）与（2）交易所实时未成交开仓委托（自动排除 `reduceOnly` 与双向模式平仓单）。

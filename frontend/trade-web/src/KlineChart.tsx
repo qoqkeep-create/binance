@@ -1804,14 +1804,14 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
           </div>
           {insightToggle}
         </div>
+      </div>
+      {tradeDrawer}
+      <div className={`kline-stage${activePositionTool || activeLineTool || activeFibTool ? " is-drawing" : ""}`} data-chart-theme={theme} style={{ "--position-tool-main-height": mainPaneHeight > 0 ? `${mainPaneHeight}px` : "100%", "--kline-axis-width": `${axisW || 70}px` } as CSSProperties}>
         {clearConfirmOpen && <div className="chart-clear-confirm" role="dialog" aria-label="确认清除所有划线工具">
           <span>清除全部横线、竖线与测量工具？</span>
           <button type="button" className="is-danger" onClick={() => { setClearToolsTick((tick) => tick + 1); setClearConfirmOpen(false); }}>确认</button>
           <button type="button" onClick={() => setClearConfirmOpen(false)}>取消</button>
         </div>}
-      </div>
-      {tradeDrawer}
-      <div className={`kline-stage${activePositionTool || activeLineTool || activeFibTool ? " is-drawing" : ""}`} data-chart-theme={theme} style={{ "--position-tool-main-height": mainPaneHeight > 0 ? `${mainPaneHeight}px` : "100%", "--kline-axis-width": `${axisW || 70}px` } as CSSProperties}>
         {signalAlerts}
         {replayControls}
         <div className="kline-main-overlays">
