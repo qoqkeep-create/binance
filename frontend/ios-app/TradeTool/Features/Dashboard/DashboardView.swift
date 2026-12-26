@@ -192,9 +192,22 @@ struct DashboardView: View {
 
     private var marketHeader: some View {
         HStack(spacing: 0) {
-            Text("合约自选")
-                .font(BinanceTheme.Typography.selectedTab)
-                .foregroundStyle(BinanceTheme.primaryText)
+            Button {
+                isShowingMarketSettings = true
+            } label: {
+                HStack(spacing: 6) {
+                    Text("合约自选")
+                        .font(BinanceTheme.Typography.selectedTab)
+                        .foregroundStyle(BinanceTheme.primaryText)
+                    MarketEditSymbol()
+                        .fill(BinanceTheme.primaryText)
+                        .frame(width: 18, height: 18)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("编辑合约自选列表")
 
             Spacer()
 
@@ -202,17 +215,6 @@ struct DashboardView: View {
                 isRefreshing: realtimeClient.isTestingLatency) {
                 realtimeClient.requestLatencyTest()
             }
-            Button {
-                isShowingMarketSettings = true
-            } label: {
-                MarketEditSymbol()
-                    .fill(BinanceTheme.primaryText)
-                    .frame(width: 20, height: 20)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("编辑行情列表")
         }
     }
 

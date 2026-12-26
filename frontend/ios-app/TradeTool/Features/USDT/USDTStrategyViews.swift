@@ -548,18 +548,10 @@ struct USDTLeverageBracketsView: View {
       return lhs == rhs ? (Int($0.value("leverage")) ?? 0) < (Int($1.value("leverage")) ?? 0) : lhs > rhs
     }
     var result = Array(valid.prefix(3))
-    if let current = store.displayedLeverage(for: symbol), current > 0 {
-      let alreadyIncluded = result.contains { Int($0.value("leverage")) == current }
-      if !alreadyIncluded {
-        if let matched = valid.first(where: { Int($0.value("leverage")) == current }) {
-          result.append(matched)
-        } else {
-          result.append(.object([
-            "leverage": .string("\(current)"),
-            "max_open_amount": .string("")
-          ]))
-        }
-      }
+    if let current = store.displayedLeverage(for: symbol), current > 0,
+       !result.contains(where: { Int($0.value("leverage")) == current }),
+       let matched = valid.first(where: { Int($0.value("leverage")) == current }) {
+      result.append(matched)
     }
     return result
   }
@@ -579,7 +571,7 @@ struct USDTLeverageBracketsView: View {
       }.padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 12)
       ScrollView {
         VStack(alignment: .leading, spacing: 16) {
-          Text("按可开金额显示前几档，并始终包含当前杠杆；选择后用于本币种下一次开仓。实际金额还受止损设置及成交时可用余额限制。")
+          Text("按可开金额显示前三档（若当前杠杆不在其中则一并带出），默认选中保证金最少的一档。")
             .font(.system(size: 13)).foregroundStyle(WebTheme.muted)
           if !store.isBound {
             USDTNotice(text: "请先绑定 Binance API 后查看当前账户的杠杆档位")
@@ -645,18 +637,17 @@ struct USDTLeverageBracketsView: View {
   private func load() async {
     selected = nil
     guard store.isBound else { model.reset(); return }
-    await model.load(store, path: "/v1/trade/leverage-brackets", query: [.init(name: "symbol", value: symbol)])
-    let available = options.compactMap { Int($0.value("leverage")) }
     await store.loadDefaultLeverage(for: symbol)
     let real = store.displayedLeverage(for: symbol)
-    if let real, available.contains(real) {
-      selected = real
-    } else if let real, let closest = available.min(by: { abs($0 - real) < abs($1 - real) }) {
-      selected = real
-      _ = closest
-    } else {
-      selected = available.max()
+    var query = [URLQueryItem(name: "symbol", value: symbol)]
+    if let real, real > 0 {
+      query.append(URLQueryItem(name: "include_leverage", value: String(real)))
     }
+    await model.load(store, path: "/v1/trade/leverage-brackets", query: query)
+    let available = options.compactMap { Int($0.value("leverage")) }
+    // 默认选中保证金最少的一档（可开金额前三档中杠杆倍数最高的那一档）
+    let topThreeLeverages = Array(options.prefix(3)).compactMap { Int($0.value("leverage")) }
+    selected = topThreeLeverages.max() ?? available.max()
   }
 }
 

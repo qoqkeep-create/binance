@@ -47,7 +47,7 @@ def opening_leverage(client, inst_id, requested, *, size, entry_price, instrumen
     return requested
 
 
-def available_capacity(client, tiers):
+def available_capacity(client, tiers, *, include_leverage=None):
     payload = client.get_balance('USDT', fresh=True)
     try:
         available = Decimal(str(payload['data'][0]['details'][0]['availEq']))
@@ -57,7 +57,13 @@ def available_capacity(client, tiers):
         raise BinanceApiError('暂时无法取得可用保证金，请稍后重试') from None
     options = [{**row, 'max_open_amount': format(min(Decimal(row['max_notional']),
         available * row['leverage']), 'f')} for row in tiers]
-    return sorted(options, key=lambda row: (-Decimal(row['max_open_amount']), row['leverage']))[:3]
+    ranked = sorted(options, key=lambda row: (-Decimal(row['max_open_amount']), row['leverage']))
+    top = ranked[:3]
+    if include_leverage and all(row['leverage'] != include_leverage for row in top):
+        extra = next((row for row in ranked if row['leverage'] == include_leverage), None)
+        if extra is not None:
+            top.append(extra)
+    return top
 
 
 class LeverageBracketsView(APIView):
@@ -65,6 +71,12 @@ class LeverageBracketsView(APIView):
         symbol = str(request.query_params.get("symbol") or "").strip().upper()
         if not symbol.endswith("USDT") or not symbol.isalnum() or len(symbol) > 40:
             return fail("请选择有效的 USDT 交易对")
+        raw_include = str(request.query_params.get("include_leverage") or "").strip()
+        include_leverage = None
+        if raw_include.isdigit():
+            parsed = int(raw_include)
+            if 1 <= parsed <= 200:
+                include_leverage = parsed
         mode = request_trading_mode(request)
         account = get_user_trading_account(request.user, active_only=True, trading_mode=mode)
         if account is None:
@@ -80,7 +92,7 @@ class LeverageBracketsView(APIView):
                 tiers = cached
             else:
                 tiers = _tiers(client.get_leverage_bracket(inst_id), inst_id)
-            options = available_capacity(client, tiers)
+            options = available_capacity(client, tiers, include_leverage=include_leverage)
             if not tiers:
                 return fail("暂时无法取得杠杆档位，请稍后重试")
         except BinanceApiError as exc:
