@@ -1,4 +1,4 @@
-## 2026-12-26 开仓防重复、单活动订单不变量、Maker 超时自动撤单与端侧自动核对重构（本地）
+## 2026-12-26 开仓防重复、单活动订单不变量、Maker 超时自动撤单与端侧自动核对重构（已上线）
 
 - **统一单币种敞口闸门**（[views.py](server/trading/views.py)）：重构 `check_duplicate_order(..., exclude_open_request_id=...)` 为市价 / Maker / 限价 / 追单共用入口，除原有本地持仓、交易所持仓与本地限价单外，新增拦截（1）同账户范围＋同币种未终态 `TradeOpenRequest`（支持只读核对交易所终态自动收敛，不误杀已撤单）与（2）交易所实时未成交开仓委托（自动排除 `reduceOnly` 与双向模式平仓单）。
 - **单活跃本地 Order 所有者不变量**（[services.py](server/trading/services.py)）：`adopt_entry_execution` 在 `select_for_update` 事务内校验同 `(account_scope, symbol, side)` 是否已有活动 `Order`，若存在则合并仓位数量与加权均价并仅收紧止损价，不再新建第二个竞争 `Order`；`reconcile_open_orders_protection` 按 `(symbol, side)` 去重主单并告警，根治重复订单互删止损单死循环。

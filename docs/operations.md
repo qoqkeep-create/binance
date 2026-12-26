@@ -1,3 +1,9 @@
+## 开仓单一敞口防重、单活跃 Order 不变量、Maker 超时自动撤单及杠杆档位上线（2026-12-26）
+
+北京时间 18:33，8.216.45.0（东京服务器）完成后端与 Web 完整同源发布（对应提交 `acbc2b1`，同步纳入 `182b65b` 的 `include_leverage` 杠杆档位接口，无数据库迁移，保留原有 `MySQL` 与 `Redis` 容器；iOS 改动已同步推送至 GitHub，未上传 TestFlight）：
+- 后端：通过 `deploy/integrated/quick_deploy.py` 切换至 `integrated-quick-acbc2b1`。切换前待处理、运行中、结果未知交易命令、活动持仓与待成交限价单均为 `0`；健康检查 `database / migrations / scheduler` 均为 `true`。
+- Web：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 `trade-web-20261226-entryguard-acbc2b1`（`index-BOnZbQgJ.js`、`index-c7LWdmos.css`），Nginx 配置测试与重载通过（仍有原有 `listen ... http2` 弃用提示）。
+
 ## Web StochRSI 与 MACD 移至右侧开仓模块下方上线（2026-12-25）
 
 北京时间 12:20，8.216.45.0（东京服务器）将 Web 从 `trade-web-20261225-overviewsplit` 原子切换至 `trade-web-20261225-overviewpanel`（`index-CTBhYHR1.js`、`index-BMlrONcz.css`；后端保留 `integrated-quick-d49dac3`），Nginx 配置测试与重载通过（仍有原有 `listen ... http2` 弃用提示）。
