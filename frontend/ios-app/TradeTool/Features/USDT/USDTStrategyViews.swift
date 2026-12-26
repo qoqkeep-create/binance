@@ -595,7 +595,15 @@ struct USDTLeverageBracketsView: View {
     await model.load(store, path: "/v1/trade/leverage-brackets", query: [.init(name: "symbol", value: symbol)])
     let available = options.compactMap { Int($0.value("leverage")) }
     await store.loadDefaultLeverage(for: symbol)
-    selected = store.displayedLeverage(for: symbol) ?? available.max()
+    let real = store.displayedLeverage(for: symbol)
+    if let real, available.contains(real) {
+      selected = real
+    } else if let real, let closest = available.min(by: { abs($0 - real) < abs($1 - real) }) {
+      selected = real
+      _ = closest
+    } else {
+      selected = available.max()
+    }
   }
 }
 

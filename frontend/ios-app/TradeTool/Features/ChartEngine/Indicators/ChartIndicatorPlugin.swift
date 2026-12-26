@@ -1,4 +1,69 @@
 import Foundation
+import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
+
+enum StochasticRSIColorPreferences {
+  static let kColorKey = "integrated.chart.stochasticRSI.kColorHex"
+  static let dColorKey = "integrated.chart.stochasticRSI.dColorHex"
+  static let defaultKHex = "#F0B90B"
+  static let defaultDHex = "#8B68C4"
+
+  static var kColorHex: String {
+    get { normalizedHex(UserDefaults.standard.string(forKey: kColorKey)) ?? defaultKHex }
+    set { UserDefaults.standard.set(normalizedHex(newValue) ?? defaultKHex, forKey: kColorKey) }
+  }
+
+  static var dColorHex: String {
+    get { normalizedHex(UserDefaults.standard.string(forKey: dColorKey)) ?? defaultDHex }
+    set { UserDefaults.standard.set(normalizedHex(newValue) ?? defaultDHex, forKey: dColorKey) }
+  }
+
+  static var kChartColor: ChartColor {
+    chartColor(from: kColorHex, fallback: .ema21)
+  }
+
+  static var dChartColor: ChartColor {
+    chartColor(from: dColorHex, fallback: .ema144)
+  }
+
+  static func normalizedHex(_ raw: String?) -> String? {
+    guard let raw else { return nil }
+    var text = raw.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+    if text.hasPrefix("#") { text.removeFirst() }
+    guard text.count == 6, Int(text, radix: 16) != nil else { return nil }
+    return "#" + text
+  }
+
+  static func chartColor(from hex: String, fallback: ChartColor) -> ChartColor {
+    guard let normalized = normalizedHex(hex) else { return fallback }
+    let value = UInt32(normalized.dropFirst(), radix: 16) ?? 0
+    let r = Float((value >> 16) & 0xFF) / 255
+    let g = Float((value >> 8) & 0xFF) / 255
+    let b = Float(value & 0xFF) / 255
+    return ChartColor(red: r, green: g, blue: b, alpha: 1) ?? fallback
+  }
+
+  static func swiftUIColor(from hex: String) -> Color {
+    let c = chartColor(from: hex, fallback: .ema21)
+    return Color(red: Double(c.red), green: Double(c.green), blue: Double(c.blue))
+  }
+
+  static func hex(from color: Color, fallback: String) -> String {
+    #if canImport(UIKit)
+    let uiColor = UIColor(color)
+    var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+    guard uiColor.getRed(&r, green: &g, blue: &b, alpha: &a) else { return fallback }
+    let ri = max(0, min(255, Int((r * 255).rounded())))
+    let gi = max(0, min(255, Int((g * 255).rounded())))
+    let bi = max(0, min(255, Int((b * 255).rounded())))
+    return String(format: "#%02X%02X%02X", ri, gi, bi)
+    #else
+    return fallback
+    #endif
+  }
+}
 
 enum ChartIndicatorPlacement: Equatable, Sendable {
   case priceOverlay
@@ -53,6 +118,8 @@ enum ChartIndicatorColorToken: String, Equatable, Sendable {
   case emaLong
   case macdHistogram
   case orange
+  case stochasticRSIK
+  case stochasticRSID
 
   var color: ChartColor {
     switch self {
@@ -78,6 +145,10 @@ enum ChartIndicatorColorToken: String, Equatable, Sendable {
       return .neutral
     case .orange:
       return .orange
+    case .stochasticRSIK:
+      return StochasticRSIColorPreferences.kChartColor
+    case .stochasticRSID:
+      return StochasticRSIColorPreferences.dChartColor
     }
   }
 }

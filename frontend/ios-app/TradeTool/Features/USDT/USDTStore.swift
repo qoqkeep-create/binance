@@ -60,7 +60,15 @@ final class USDTStore: ObservableObject {
     @Published private(set) var defaultLeverages: [String: Int] = [:]
     func selectedLeverage(for symbol: String) -> Int? { selectedLeverages[symbol.uppercased()] }
     func displayedLeverage(for symbol: String) -> Int? {
-        selectedLeverage(for: symbol) ?? defaultLeverages[symbol.uppercased()]
+        let key = symbol.uppercased()
+        if let selected = selectedLeverages[key], selected > 0 {
+            return selected
+        }
+        if let held = positionSnapshots.rows.first(where: { $0.value("symbol").uppercased() == key }),
+           let raw = held["leverage"]?.decimal, !raw.isNaN, raw >= 1 {
+            return NSDecimalNumber(decimal: raw).intValue
+        }
+        return defaultLeverages[key]
     }
     func selectLeverage(_ leverage: Int, for symbol: String) { selectedLeverages[symbol.uppercased()] = leverage }
     func loadDefaultLeverage(for symbol: String) async {

@@ -537,10 +537,10 @@ private struct TechnicalPanelChartIndicatorCalculator:
     return ChartIndicatorPluginComputation(
       points: ["k": kPoint, "d": dPoint],
       legendValue: k,
-      legendColorToken: .ema21,
+      legendColorToken: .stochasticRSIK,
       legendComponents: [
-        component("k", "K%:", k, .ema21, 0),
-        component("d", "D%:", d, .ema144, 1),
+        component("k", "K%:", k, .stochasticRSIK, 0),
+        component("d", "D%:", d, .stochasticRSID, 1),
       ]
     )
   }

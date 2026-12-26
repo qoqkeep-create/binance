@@ -266,6 +266,7 @@ struct USDTTradeView: View {
   var chartPositionsError = ""
   var chartPositionRows: [JSONValue] = []
   var onChartPositionChange: (() -> Void)? = nil
+  var onOpenOrderSettings: (() -> Void)? = nil
   @State private var heldPositionID = ""
   @State private var heldOperation: WebPositionOperation?
   @State private var heldOperationScope = ""
@@ -1100,35 +1101,90 @@ struct USDTTradeView: View {
         }
       }.monospacedDigit().padding(.horizontal, 10).padding(.vertical, 12)
         .background(WebTheme.color(0xF3F5F7, 0x202731), in: RoundedRectangle(cornerRadius: 10))
-      HStack(spacing: 10) {
-        if hasPosition {
-          Button("查看持仓") { showPositionPage(.positions) }
-            .buttonStyle(WebButtonStyle(kind: .secondary, height: 44, radius: 8, fontSize: 14))
-            .frame(width: 88).disabled(busy || heldOperation != nil)
-            .accessibilityIdentifier("chart-ticket.positions")
-          Button("设置止盈") { showHeldOperation("takeProfit") }
-            .buttonStyle(WebPositiveActionStyle(height: 44, radius: 8))
-            .frame(width: 88).disabled(holdingActionDisabled)
-            .accessibilityIdentifier("chart-ticket.take-profit")
-        } else {
+      if hasPosition {
+        let makerAlreadyPlaced = heldRow?["maker_close_price"] != nil
+          && heldRow?.value("maker_close_price", fallback: "").isEmpty == false
+        VStack(spacing: 8) {
+          HStack(spacing: 10) {
+            Button("查看持仓") { showPositionPage(.positions) }
+              .buttonStyle(WebButtonStyle(kind: .secondary, height: 40, radius: 8, fontSize: 14))
+              .frame(maxWidth: .infinity).disabled(busy || heldOperation != nil)
+              .accessibilityIdentifier("chart-ticket.positions")
+            Button("设置止盈") { showHeldOperation("takeProfit") }
+              .buttonStyle(WebPositiveActionStyle(height: 40, radius: 8))
+              .frame(maxWidth: .infinity).disabled(holdingActionDisabled)
+              .accessibilityIdentifier("chart-ticket.take-profit")
+          }
+          HStack(spacing: 10) {
+            Button {
+              showHeldOperation("close")
+            } label: {
+              Text("市价平仓")
+                .font(.system(size: 15, weight: .semibold))
+                .lineLimit(1).minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, minHeight: 42)
+                .foregroundStyle(Color.white)
+                .background(WebTheme.danger, in: RoundedRectangle(cornerRadius: 8))
+            }.buttonStyle(ChartTicketActionStyle()).disabled(holdingActionDisabled)
+              .accessibilityIdentifier("chart-ticket.submit")
+            Button {
+              showHeldOperation("makerClose")
+            } label: {
+              Text(makerAlreadyPlaced ? "已挂 Maker" : "Maker 平仓")
+                .font(.system(size: 15, weight: .semibold))
+                .lineLimit(1).minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, minHeight: 42)
+                .foregroundStyle(makerAlreadyPlaced ? WebTheme.muted : WebTheme.brand)
+                .background(
+                  (makerAlreadyPlaced ? WebTheme.input : WebTheme.brand.opacity(0.14)),
+                  in: RoundedRectangle(cornerRadius: 8)
+                )
+                .overlay {
+                  RoundedRectangle(cornerRadius: 8)
+                    .stroke(makerAlreadyPlaced ? WebTheme.border : WebTheme.brand.opacity(0.45), lineWidth: 1)
+                }
+            }.buttonStyle(ChartTicketActionStyle()).disabled(holdingActionDisabled || makerAlreadyPlaced)
+              .accessibilityIdentifier("chart-ticket.maker-close")
+          }
+        }
+      } else {
+        HStack(spacing: 10) {
+          Button {
+            onOpenOrderSettings?()
+          } label: {
+            Text("开仓\n设置")
+              .font(.system(size: 11, weight: .semibold))
+              .multilineTextAlignment(.center)
+              .lineSpacing(1)
+              .frame(width: 48, height: 44)
+              .foregroundStyle(WebTheme.brand)
+              .background(WebTheme.brand.opacity(0.14), in: RoundedRectangle(cornerRadius: 10))
+              .overlay {
+                RoundedRectangle(cornerRadius: 10)
+                  .stroke(WebTheme.brand.opacity(0.38), lineWidth: 1)
+              }
+          }.buttonStyle(.plain)
+            .disabled(busy || submitted || confirm)
+            .accessibilityLabel("开仓设置")
+            .accessibilityIdentifier("chart-ticket.order-settings")
           WebOrderTypeSelector(selection: Binding(get: { orderType }, set: { value in
             orderType = value; onChartOrderTypeChange?(value)
-          })).frame(width: 112).accessibilityIdentifier("chart-ticket.order-type")
+          })).frame(width: 104).accessibilityIdentifier("chart-ticket.order-type")
             .disabled(busy || submitted || confirm)
+          Button {
+            advanceEntry()
+          } label: {
+            HStack(spacing: 6) {
+              Text(entryButtonText)
+                .font(.system(size: inputValid ? 16 : 12, weight: .semibold))
+                .lineLimit(1).minimumScaleFactor(0.75)
+            }.frame(maxWidth: .infinity, minHeight: 44)
+              .foregroundStyle(inputValid ? BinanceTheme.onTradeAction : Color.white)
+              .background(inputValid ? chartActionColor : ChartTradingPalette.color(.positive, for: colorScheme),
+                in: RoundedRectangle(cornerRadius: 8))
+          }.buttonStyle(ChartTicketActionStyle()).disabled(entryDisabled)
+            .accessibilityIdentifier("chart-ticket.submit")
         }
-        Button {
-          if hasPosition { showHeldOperation("close") } else { advanceEntry() }
-        } label: {
-          HStack(spacing: 6) {
-          Text(hasPosition ? "立即平仓" : entryButtonText)
-            .font(.system(size: inputValid || hasPosition ? 16 : 12, weight: .semibold))
-            .lineLimit(1).minimumScaleFactor(0.75)
-          }.frame(maxWidth: .infinity, minHeight: 44)
-            .foregroundStyle(hasPosition ? Color.white : inputValid ? BinanceTheme.onTradeAction : Color.white)
-            .background(hasPosition ? WebTheme.danger : inputValid ? chartActionColor : ChartTradingPalette.color(.positive, for: colorScheme),
-              in: RoundedRectangle(cornerRadius: 8))
-        }.buttonStyle(ChartTicketActionStyle()).disabled(hasPosition ? holdingActionDisabled : entryDisabled)
-          .accessibilityIdentifier("chart-ticket.submit")
       }
     }.padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 12)
       .frame(maxWidth: .infinity)
@@ -1715,18 +1771,19 @@ struct USDTPositionsView: View {
           inline("开仓价格：", DisplayNumber.text(row.value("open_price")))
           inline("当前价格：", valuation.map { DisplayNumber.text($0.price) } ?? "--")
         }
-        inline(
-          "市价止损：", row["market_stop_set"]?.flag == true ? DisplayNumber.text(row.value("market_stop_price")) : "未设置")
         HStack(spacing: 16) {
+          inline(
+            "市价止损：", row["market_stop_set"]?.flag == true ? DisplayNumber.text(row.value("market_stop_price")) : "未设置")
           inline("保证金：", PositionCardPresentation.marginText(row))
-          inline("杠杆：", PositionCardPresentation.leverageDisplayText(row))
         }
         HStack(spacing: 6) {
+          let hasManualTP = row["manual_take_profit_set"]?.flag == true
+          let autoRunning = row.value("strategy_status") == "1" && !hasManualTP
           inline(
-            "手动止盈：",
+            "市价止盈：",
             PositionCardPresentation.takeProfitText(row),
             expands: false)
-          Button(row.value("strategy_status") == "1" ? "切换手动止盈" : "设置止盈") { show("takeProfit", row) }
+          Button(autoRunning ? "切换手动止盈" : hasManualTP ? "修改止盈" : "设置止盈") { show("takeProfit", row) }
             .font(.system(size: 12, weight: .medium))
             .foregroundStyle(WebTheme.brand)
             .padding(.horizontal, 8).padding(.vertical, 3)
@@ -1757,14 +1814,19 @@ struct USDTPositionsView: View {
       }
       Rectangle().fill(WebTheme.border).frame(height: 1)
       HStack(spacing: 8) {
+        let hasManualTP = row["manual_take_profit_set"]?.flag == true
+        let autoRunning = row.value("strategy_status") == "1" && !hasManualTP
         if row.value("position_origin") != "exchange_external" {
           Button(
-            row.value("strategy_status") == "1"
-              ? "自动止盈中" : row["can_bind_strategy"]?.flag == true ? "添加自动止盈" : "手动止盈"
+            autoRunning
+              ? "自动止盈中"
+              : hasManualTP
+                ? "已设手动止盈"
+                : row["can_bind_strategy"]?.flag == true ? "添加自动止盈" : "手动止盈"
           ) { show("strategy", row) }.lineLimit(1).minimumScaleFactor(0.8).buttonStyle(
-            WebPositionStrategyStyle(running: row.value("strategy_status") == "1")
-          ).disabled(row.value("strategy_status") != "1" && row["can_bind_strategy"]?.flag != true)
-          if row.value("strategy_status") != "1" {
+            WebPositionStrategyStyle(running: autoRunning)
+          ).disabled(!autoRunning && (hasManualTP || row["can_bind_strategy"]?.flag != true))
+          if !autoRunning {
             Button("设置保本损") { show("breakEven", row) }.lineLimit(1).minimumScaleFactor(0.8)
               .buttonStyle(WebPositiveActionStyle())
           }
@@ -2271,6 +2333,16 @@ private struct USDTPositionControls: View {
             Button("关闭") { dismiss() }
               .buttonStyle(WebButtonStyle(kind: .secondary, radius: 14))
               .accessibilityIdentifier("position-strategy.close")
+          } else if action == "makerClose" {
+            Text("将以当前盘口最优 Maker 价格挂只做 Maker 平仓单（Reduce-Only），未成交前仍可在 K 线或持仓中市价平仓。")
+              .font(.system(size: 14)).foregroundStyle(WebTheme.secondary).lineSpacing(4)
+            HStack(spacing: 12) {
+              Button("取消") { dismiss() }.buttonStyle(WebButtonStyle(kind: .secondary, radius: 14))
+                .disabled(busy).accessibilityIdentifier("position-maker-close.cancel")
+              Button(busy ? "挂单中..." : pending ? "查询结果" : "确认挂单") { execute("position-close-maker") }
+                .buttonStyle(WebButtonStyle(radius: 14)).disabled(busy || !canStart)
+                .accessibilityIdentifier("position-maker-close.confirm")
+            }
           } else {
             (Text("预估收益 ")
               + Text(DisplayNumber.text(position.value("pnl")) + " USDT").foregroundColor(
@@ -2325,7 +2397,7 @@ private struct USDTPositionControls: View {
     if action == "takeProfit" && running {
       return "切换手动止盈"
     }
-    return ["takeProfit": "设置止盈", "breakEven": "设置保本损", "strategy": "止盈止损策略", "close": "立即平仓"][action]
+    return ["takeProfit": "设置止盈", "breakEven": "设置保本损", "strategy": "止盈止损策略", "close": "市价平仓", "makerClose": "Maker 平仓"][action]
       ?? "持仓"
   }
   private func execute(_ action: String, extra: [String: JSONValue] = [:]) {

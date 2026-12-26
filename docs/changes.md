@@ -1,3 +1,11 @@
+## 2026-12-26 iOS StochRSI 颜色、真实杠杆、持仓卡片与 K 线底部按钮优化（本地）
+
+- **StochRSI 双线颜色设置**：在 [ChartIndicatorPlugin.swift](frontend/ios-app/TradeTool/Features/ChartEngine/Indicators/ChartIndicatorPlugin.swift) 新增 `StochasticRSIColorPreferences`（持久化 `integrated.chart.stochasticRSI.kColorHex` / `dColorHex`，默认 `#F0B90B` / `#8B68C4`）与 `.stochasticRSIK` / `.stochasticRSID` 色标；[TechnicalPanelIndicators.swift](frontend/ios-app/TradeTool/Features/ChartEngine/Indicators/TechnicalPanelIndicators.swift) 绑定图例与曲线颜色；[ChartIndicatorSettingsView.swift](frontend/ios-app/TradeTool/Features/Chart/ChartIndicatorSettingsView.swift) 增加 `K 线颜色` / `D 线颜色` 选择器与重置支持；[MarketChartViewModel.swift](frontend/ios-app/TradeTool/Features/Chart/MarketChartViewModel.swift) 增加 `forceRefresh` 确保仅改颜色也立即刷新图表。
+- **顶部杠杆显示与预选真实倍数**：[USDTStore.swift](frontend/ios-app/TradeTool/Features/USDT/USDTStore.swift) `displayedLeverage(for:)` 优先使用 `selectedLeverages` → 当前持仓真实 `leverage` → `defaultLeverages`；[USDTStrategyViews.swift](frontend/ios-app/TradeTool/Features/USDT/USDTStrategyViews.swift) 进入杠杆页时按该真实倍数预选。
+- **持仓卡片调整**：[USDTTradingViews.swift](frontend/ios-app/TradeTool/Features/USDT/USDTTradingViews.swift) 移除卡片主体冗余的 `杠杆：` 项，将 `保证金：` 移至 `市价止损：` 同行右侧；`手动止盈：` 更名为 `市价止盈：` 并保留手动设置入口，设置后底部 `自动止盈中` 按钮同步切换为 `已设手动止盈`（`autoRunning = strategy_status == "1" && !manual_take_profit_set`）。
+- **K 线底部操作区调整**：[USDTTradingViews.swift](frontend/ios-app/TradeTool/Features/USDT/USDTTradingViews.swift) 持仓状态下将原 `立即平仓` 拆为 `市价平仓` 与 `Maker 平仓`（复用后端 `/v1/position/close-maker`）；未开仓状态下在 `市价 / 限价` 左侧新增圆角方形 `开仓设置` 按钮，并从 [MarketChartView.swift](frontend/ios-app/TradeTool/Features/Chart/MarketChartView.swift) 顶部栏移除原齿轮 `设置` 按钮。
+- **验证**：`xcodebuild` iOS Simulator Debug 构建通过（未推送 GitHub、未上传 TestFlight、未实机验证）。
+
 ## 2026-12-25 Web StochRSI 与 MACD 卡片移至右侧开仓模块下方
 
 更新 [App.tsx](frontend/trade-web/src/App.tsx)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[StochOverview.tsx](frontend/trade-web/src/StochOverview.tsx) 与 [stoch-overview.css](frontend/trade-web/src/stoch-overview.css)：主数字交易页在右侧 `.insight-panel` 的 `.trade-card`（开仓模块）下方新增 `.insight-overview-slot`，通过 `overviewTarget` + `createPortal` 将 StochRSI 与 MACD 两张独立卡片渲染到右侧面板内（宽度 100% 适配侧栏、说明浮层右对齐向上弹出、仍与副图开关实时联动）；无右侧开仓面板的页面（练习/美股永续）保持在副图上方 K 线区域。

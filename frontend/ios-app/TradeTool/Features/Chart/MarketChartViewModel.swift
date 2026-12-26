@@ -547,9 +547,13 @@ final class MarketChartViewModel: ObservableObject {
     }
 
     func updateChartIndicatorParameters(
-        _ parameters: ChartIndicatorParameters
+        _ parameters: ChartIndicatorParameters,
+        forceRefresh: Bool = false
     ) {
-        guard parameters != chartIndicatorParameters else {
+        if parameters == chartIndicatorParameters {
+            if forceRefresh {
+                applyChartIndicatorConfiguration()
+            }
             return
         }
         chartIndicatorParameters = parameters

@@ -43,6 +43,8 @@ struct ChartIndicatorSettingsView: View {
     @State private var stochasticRSIWindow: String
     @State private var stochasticRSIKSmoothing: String
     @State private var stochasticRSIDSmoothing: String
+    @State private var stochasticRSIKColor: Color
+    @State private var stochasticRSIDColor: Color
     @State private var atrPeriod: String
 
     private let onApply: (ChartIndicatorParameters) -> Void
@@ -131,6 +133,12 @@ struct ChartIndicatorSettingsView: View {
         )
         _stochasticRSIDSmoothing = State(
             initialValue: String(parameters.stochasticRSIDSmoothing)
+        )
+        _stochasticRSIKColor = State(
+            initialValue: StochasticRSIColorPreferences.swiftUIColor(from: StochasticRSIColorPreferences.kColorHex)
+        )
+        _stochasticRSIDColor = State(
+            initialValue: StochasticRSIColorPreferences.swiftUIColor(from: StochasticRSIColorPreferences.dColorHex)
         )
         _atrPeriod = State(initialValue: String(parameters.atrPeriod))
         self.onApply = onApply
@@ -315,12 +323,14 @@ struct ChartIndicatorSettingsView: View {
                     if selectedIndicator == "StochRSI" {
                         settingsSection(
                             title: "StochRSI",
-                            subtitle: "RSI / 随机窗口 / K / D"
+                            subtitle: "RSI / 随机窗口 / K / D / 线条颜色"
                         ) {
                             integerRow("RSI 周期", value: $stochasticRSIPeriod)
                             integerRow("随机窗口", value: $stochasticRSIWindow)
                             integerRow("K 平滑", value: $stochasticRSIKSmoothing)
                             integerRow("D 平滑", value: $stochasticRSIDSmoothing)
+                            colorRow("K 线颜色", color: $stochasticRSIKColor, fallbackHex: StochasticRSIColorPreferences.defaultKHex)
+                            colorRow("D 线颜色", color: $stochasticRSIDColor, fallbackHex: StochasticRSIColorPreferences.defaultDHex)
                         }
                     }
 
@@ -422,6 +432,14 @@ struct ChartIndicatorSettingsView: View {
             guard let resolvedParameters else {
                 return
             }
+            StochasticRSIColorPreferences.kColorHex = StochasticRSIColorPreferences.hex(
+                from: stochasticRSIKColor,
+                fallback: StochasticRSIColorPreferences.defaultKHex
+            )
+            StochasticRSIColorPreferences.dColorHex = StochasticRSIColorPreferences.hex(
+                from: stochasticRSIDColor,
+                fallback: StochasticRSIColorPreferences.defaultDHex
+            )
             onApply(resolvedParameters)
             dismiss()
         } label: {
@@ -709,7 +727,25 @@ struct ChartIndicatorSettingsView: View {
         stochasticRSIDSmoothing = String(
             defaults.stochasticRSIDSmoothing
         )
+        stochasticRSIKColor = StochasticRSIColorPreferences.swiftUIColor(from: StochasticRSIColorPreferences.defaultKHex)
+        stochasticRSIDColor = StochasticRSIColorPreferences.swiftUIColor(from: StochasticRSIColorPreferences.defaultDHex)
         atrPeriod = String(defaults.atrPeriod)
+    }
+
+    private func colorRow(_ title: String, color: Binding<Color>, fallbackHex: String) -> some View {
+        let hex = StochasticRSIColorPreferences.hex(from: color.wrappedValue, fallback: fallbackHex)
+        return HStack(spacing: 12) {
+            Text(title)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(IndicatorSettingsPalette.primaryText)
+            Spacer()
+            Text(hex)
+                .font(.system(size: 12, design: .monospaced))
+                .foregroundStyle(IndicatorSettingsPalette.secondaryText)
+            ColorPicker(title, selection: color, supportsOpacity: false)
+                .labelsHidden()
+        }
+        .padding(.vertical, 6)
     }
 
     private func parsedInteger(_ value: String) -> Int? {
