@@ -187,6 +187,36 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
     ...(strategy ? { strategy_id: strategy.id, strategy_name: strategy.name, strategy_config: strategy.levels } : {}),
   }), [symbol, stopInput, risk, strategy, orderType, limitInput, maker.market, includeFee]);
 
+  async function recoverPendingMaker(targetSymbol: string, signal?: AbortSignal): Promise<boolean> {
+    try {
+      const res = await tradeApi.activeSymbolOrders(targetSymbol, signal);
+      const makerRow = (res.items ?? []).find((item) => item.order_kind === "maker" || item.id?.startsWith("maker:"));
+      if (makerRow && makerRow.client_request_id) {
+        setMakerPending({
+          requestId: makerRow.client_request_id,
+          makerPrice: String(makerRow.limit_price ?? ""),
+          marketPrice: "",
+          filledSize: String(makerRow.filled_size ?? "0"),
+          totalSize: String(makerRow.size ?? ""),
+          status: "pending",
+          positionId: makerRow.position_id ?? undefined,
+        });
+        setSubmitError("");
+        return true;
+      }
+    } catch {
+      // Ignore transient lookup errors; backend guard still protects against duplicate opens.
+    }
+    return false;
+  }
+
+  useEffect(() => {
+    if (!symbol || makerPending) return;
+    const controller = new AbortController();
+    void recoverPendingMaker(symbol, controller.signal);
+    return () => controller.abort();
+  }, [symbol]);
+
   async function submitOpen() {
     if (!checkedEntry) {
       setConfirmOpen(false);
@@ -228,11 +258,13 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
         setSubmitError(result.result?.message ?? "开仓失败，请稍后重试");
       } else {
         setConfirmOpen(false);
-        setSubmitError("提交结果待确认，请查看订单状态，勿重复提交");
+        const resumed = await recoverPendingMaker(symbol);
+        if (!resumed) setSubmitError("提交结果待确认，请先核对委托列表，勿重复提交");
       }
     } catch (err) {
       setConfirmOpen(false);
-      setSubmitError(err instanceof Error ? err.message : "开仓失败，请稍后重试");
+      const resumed = await recoverPendingMaker(symbol);
+      if (!resumed) setSubmitError(err instanceof Error ? `${err.message}（正在核对委托，请勿盲目重下）` : "开仓结果未知，请先核对委托列表");
     } finally {
       setSubmitting(false);
     }

@@ -407,6 +407,10 @@ struct USDTTradeView: View {
         guard chartInput == nil, scenePhase == .active else { return }
         await positions.monitor(store)
       }
+      .task(id: "active-symbol:\(store.scope):\(symbol):\(hasPosition)") {
+        guard !hasPosition, store.isBound, !makerPending, !busy else { return }
+        await reconcileActiveSymbolOrders(scope: store.scope, symbol: symbol, unlockIfClean: false)
+      }
       .task(id: "maker-status:\(store.scope):\(makerPending):\(makerRequestID)") {
         guard makerPending, !makerRequestID.isEmpty, store.isBound else { return }
         await monitorMaker()
@@ -803,7 +807,13 @@ struct USDTTradeView: View {
             style: status == "SUCCEEDED" ? .success : status == "FAILED" ? .error : .warning,
             duration: status == "SUCCEEDED" ? 1.5 : 4)
         }
-      } catch { if scope == store.scope { presentEntryError(error, suffix: "。请先核对命令记录。") } }
+      } catch {
+        if scope == store.scope {
+          entryNeedsReconcile = true
+          presentEntryError(error, suffix: "。正在自动核对委托状态，请勿重复下单。")
+          reconcileEntry()
+        }
+      }
     }
   }
 
@@ -860,7 +870,11 @@ struct USDTTradeView: View {
           requestIdentity = UUID().uuidString
         }
       } catch {
-        if scope == store.scope { submitted = false; presentEntryError(error, suffix: "。请先核对命令记录。") }
+        if scope == store.scope {
+          entryNeedsReconcile = true
+          presentEntryError(error, suffix: "。正在自动核对 Maker 委托状态，请勿重复下单。")
+          reconcileEntry()
+        }
       }
     }
   }
@@ -940,55 +954,106 @@ struct USDTTradeView: View {
   }
 
   private func reconcileEntry() {
-    guard !busy, !entryCommandID.isEmpty, store.isBound else { return }
+    guard !busy, store.isBound else { return }
     let scope = store.scope
     let originalCommandID = entryCommandID
+    let targetSymbol = symbol
     busy = true
     Task {
       defer { busy = false }
-      do {
-        let result = try await store.command(
-          "entry-status",
-          payload: ["client_request_id": .string(originalCommandID)],
-          key: "entry-status-" + originalCommandID + "-" + UUID().uuidString
-        )
-        guard scope == store.scope else { return }
-        let data = result["result"]?["data"]
-        let state = data?.value("state") ?? "UNKNOWN"
-        if state == "SUCCEEDED" {
-          entryNeedsReconcile = false
-          submitted = true
-          if data?.value("position_id") != "" {
-            openSuccess = true
-          } else {
+      if !originalCommandID.isEmpty {
+        do {
+          let result = try await store.command(
+            "entry-status",
+            payload: ["client_request_id": .string(originalCommandID)],
+            key: "entry-status-" + originalCommandID + "-" + UUID().uuidString
+          )
+          guard scope == store.scope else { return }
+          let data = result["result"]?["data"]
+          let state = data?.value("state") ?? "UNKNOWN"
+          if state == "SUCCEEDED" {
+            entryNeedsReconcile = false
+            submitted = true
+            if data?.value("position_id") != "" {
+              openSuccess = true
+            } else {
+              showPositionPage(.limits)
+            }
+            return
+          } else if state == "PENDING_MAKER" {
+            entryNeedsReconcile = false
+            submitted = true
+            makerPending = true
+            makerPendingVisible = true
+            makerDraft = makerDraft ?? currentDraft
+            makerRequestID = data?.value("client_request_id", fallback: originalCommandID) ?? originalCommandID
+            makerOrderID = data?.value("maker_order_id", fallback: "") ?? ""
+            makerPrice = data?.value("maker_price", fallback: "") ?? ""
+            makerMarketPrice = data?.value("market_price", fallback: data?.value("maker_market_price", fallback: "") ?? "") ?? ""
+            makerFilledSize = data?.value("filled_size", fallback: "") ?? ""
+            return
+          } else if state == "PENDING_LIMIT" {
+            entryNeedsReconcile = false
+            submitted = true
             showPositionPage(.limits)
+            return
+          } else if ["FAILED", "CANCELLED", "EXPIRED", "REJECTED"].contains(state) {
+            entryNeedsReconcile = false
+            submitted = false
+            requestIdentity = UUID().uuidString
+            container.toastCenter.error(store.commandMessage(result))
+            return
           }
-        } else if state == "PENDING_MAKER" {
+        } catch {
+          // Fall through to read-only active_symbol check below.
+        }
+      }
+      await reconcileActiveSymbolOrders(scope: scope, symbol: targetSymbol, unlockIfClean: true)
+    }
+  }
+
+  private func reconcileActiveSymbolOrders(scope: String, symbol: String, unlockIfClean: Bool) async {
+    guard !symbol.isEmpty, store.isBound else { return }
+    do {
+      let value = try await store.get(
+        "/v1/trade/order/list",
+        query: [.init(name: "active_symbol", value: symbol)]
+      )
+      guard scope == store.scope else { return }
+      let rows = value["items"]?.rows ?? []
+      if let makerRow = rows.first(where: { $0.value("order_kind") == "maker" || $0.value("id").hasPrefix("maker:") }) {
+        let reqID = makerRow.value("client_request_id")
+        if !reqID.isEmpty {
           entryNeedsReconcile = false
           submitted = true
           makerPending = true
           makerPendingVisible = true
           makerDraft = makerDraft ?? currentDraft
-          makerRequestID = data?.value("client_request_id", fallback: originalCommandID) ?? originalCommandID
-          makerOrderID = data?.value("maker_order_id", fallback: "") ?? ""
-          makerPrice = data?.value("maker_price", fallback: "") ?? ""
-          makerMarketPrice = data?.value("market_price", fallback: data?.value("maker_market_price", fallback: "") ?? "") ?? ""
-          makerFilledSize = data?.value("filled_size", fallback: "") ?? ""
-        } else if state == "PENDING_LIMIT" {
-          entryNeedsReconcile = false
-          submitted = true
-          showPositionPage(.limits)
-        } else if ["FAILED", "CANCELLED", "EXPIRED", "REJECTED"].contains(state) {
-          entryNeedsReconcile = false
-          submitted = false
-          requestIdentity = UUID().uuidString
-          container.toastCenter.error(store.commandMessage(result))
-        } else {
-          entryNeedsReconcile = true
-          container.toastCenter.error(store.commandMessage(result))
+          makerRequestID = reqID
+          makerOrderID = makerRow.value("exchange_order_id", fallback: makerRow.value("maker_order_id"))
+          makerPrice = makerRow.value("limit_price")
+          makerFilledSize = makerRow.value("filled_size", fallback: "0")
+          return
         }
-      } catch {
-        if scope == store.scope { container.toastCenter.error(APIError.map(error).userMessage) }
+      }
+      if !rows.isEmpty {
+        entryNeedsReconcile = false
+        submitted = true
+        if unlockIfClean { showPositionPage(.limits) }
+        return
+      }
+      if unlockIfClean {
+        onChartPositionChange?()
+        entryNeedsReconcile = false
+        submitted = false
+        entryCommandID = ""
+        requestIdentity = UUID().uuidString
+        container.toastCenter.present("核对完成，当前无在途委托，可重新开仓", style: .info, duration: 2)
+      }
+    } catch {
+      if unlockIfClean && scope == store.scope {
+        entryNeedsReconcile = true
+        container.toastCenter.error(APIError.map(error).userMessage)
       }
     }
   }

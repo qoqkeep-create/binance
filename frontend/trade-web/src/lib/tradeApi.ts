@@ -100,6 +100,8 @@ export const tradeApi = {
     get<{ items: OrderRow[]; active_count: number }>("/trade/order/list?dock=1", signal),
   pendingLimits: (symbol: string, signal: AbortSignal) =>
     get<{ items: OrderRow[] }>(`/trade/order/list?pending_limit_symbol=${encodeURIComponent(symbol)}`, signal),
+  activeSymbolOrders: (symbol: string, signal?: AbortSignal) =>
+    get<{ items: OrderRow[] }>(`/trade/order/list?active_symbol=${encodeURIComponent(symbol)}`, signal),
   accountInfo: (fresh: boolean, signal?: AbortSignal) => get<AccountInfo>(`/account/info${fresh ? "?fresh=1" : ""}`, signal),
   profile: (signal?: AbortSignal) => get<Profile>("/account/profile", signal),
   apiInfo: (signal?: AbortSignal) => get<ApiInfo | null>("/api/info", signal),

@@ -400,6 +400,66 @@ def adopt_entry_execution(
             )
             .first()
         )
+        merged_into_existing = False
+        if order is None:
+            # Single-owner invariant: never create a second competing active
+            # Order for the same (account, symbol, side). Merge into the
+            # canonical active owner so protection reconcile never fights.
+            existing_active = (
+                Order.objects.select_for_update()
+                .filter(
+                    account_scope,
+                    user=user,
+                    trading_mode=trading_mode,
+                    symbol=normalized_symbol,
+                    side=side,
+                    status=0,
+                )
+                .order_by("id")
+                .first()
+            )
+            if existing_active is not None:
+                order = existing_active
+                merged_into_existing = True
+                old_size = order.size or Decimal("0")
+                new_size = old_size + fill_size
+                if new_size > 0:
+                    weighted_entry = (
+                        (order.open_price * old_size + average_price * fill_size) / new_size
+                    ).quantize(Decimal("0.00000001"))
+                else:
+                    weighted_entry = average_price
+                from trading.external_positions import tighter_price
+
+                current_stop = order.current_stop_price or order.stop_loss_price
+                tighter = tighter_price(side, stop_loss_price, current_stop) or current_stop
+                order.size = new_size
+                order.exchange_size = max(order.exchange_size or Decimal("0"), new_size)
+                order.open_price = weighted_entry
+                order.has_manual_addition = True
+                update_fields = ["size", "exchange_size", "open_price", "has_manual_addition"]
+                if tighter and tighter > 0 and tighter != current_stop:
+                    order.current_stop_price = tighter
+                    update_fields.append("current_stop_price")
+                if order.position_origin == Order.ORIGIN_EXTERNAL:
+                    order.position_origin = Order.ORIGIN_WEB
+                    order.external_active_key = None
+                    update_fields.extend(["position_origin", "external_active_key"])
+                order.save(update_fields=update_fields)
+                size_changed = True
+                logger.warning(
+                    "adopt_entry_execution merged duplicate fill into active order=%s symbol=%s side=%s "
+                    "incoming_exchange_order=%s added_size=%s new_size=%s",
+                    order.id, normalized_symbol, side, binance_order_id, fill_size, new_size,
+                )
+                existing_snapshot = OrderStrategySnapshot.objects.filter(order=order).first()
+                if existing_snapshot is not None:
+                    OrderStrategyLog.objects.create(
+                        order=order,
+                        snapshot=existing_snapshot,
+                        behavior_desc=f"{source_label}合并同向成交（订单 {binance_order_id}，+{format(fill_size, 'f')}）",
+                        result=OrderStrategyLog.RESULT_SUCCESS,
+                    )
         if order is None:
             order = Order.objects.create(
                 user=user,
@@ -422,9 +482,9 @@ def adopt_entry_execution(
             )
             created = True
             size_changed = True
-        elif order.status != 0:
+        elif not merged_into_existing and order.status != 0:
             raise BinanceApiError("成交订单已在本地关闭，拒绝重复接管")
-        elif fill_size > order.size + POSITION_SIZE_TOLERANCE:
+        elif not merged_into_existing and fill_size > order.size + POSITION_SIZE_TOLERANCE:
             order.size = fill_size
             order.exchange_size = fill_size
             order.open_price = average_price
@@ -476,7 +536,7 @@ def adopt_entry_execution(
             client,
             order,
             exchange_size=effective_fill_size,
-            stop_price=stop_loss_price,
+            stop_price=order.current_stop_price or stop_loss_price,
             pos_mode=resolved_pos_mode,
             current_price=average_price,
             action="entry_fill_protection",
@@ -3371,7 +3431,49 @@ def reconcile_open_orders_protection(*, trading_mode=TradingMode.ORDINARY, user_
                         continue
                     if snapshot is None:
                         continue
+                    # Deduplicate by (symbol, side): if legacy duplicate active rows
+                    # exist for the same exchange position, reconcile protection ONLY
+                    # on one canonical primary owner so siblings never cancel each
+                    # other's stop-loss orders in a loop.
+                    groups: dict[tuple[str, int], list[Order]] = {}
                     for order in account_orders:
+                        key = (to_symbol(to_inst_id(order.symbol)), int(order.side))
+                        groups.setdefault(key, []).append(order)
+                    canonical_orders: list[Order] = []
+                    for (sym, side_val), group in groups.items():
+                        if len(group) == 1:
+                            canonical_orders.append(group[0])
+                            continue
+                        ranked = sorted(
+                            group,
+                            key=lambda o: (
+                                1 if (o.binance_stop_market_order_id or o.binance_stop_order_id) else 0,
+                                int(o.id or 0),
+                            ),
+                            reverse=True,
+                        )
+                        primary = ranked[0]
+                        skipped_ids = [o.id for o in ranked[1:]]
+                        logger.error(
+                            "duplicate active orders detected for user=%s symbol=%s side=%s primary=%s skipped=%s",
+                            user_id, sym, side_val, primary.id, skipped_ids,
+                        )
+                        try:
+                            from positions.protection_alerts import send_protection_alert
+
+                            send_protection_alert(
+                                user_id,
+                                kind=f"duplicate-active-order:{user_id}:{trading_mode}:{sym}:{side_val}",
+                                title=f"{sym} 存在重复活动订单记录",
+                                body=(
+                                    f"检测到 {sym} 同向存在多条活动订单（保留 #{primary.id} 统一维护总仓位止损，"
+                                    f"已跳过冲突订单 {skipped_ids} 防止互删止损），请核对持仓。"
+                                ),
+                            )
+                        except Exception:
+                            pass
+                        canonical_orders.append(primary)
+                    for order in canonical_orders:
                         try:
                             repaired += _reconcile_single_order_protection(order, snapshot)
                         except Exception as exc:  # noqa: BLE001

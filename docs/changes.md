@@ -1,3 +1,11 @@
+## 2026-12-26 开仓防重复、单活动订单不变量、Maker 超时自动撤单与端侧自动核对重构（本地）
+
+- **统一单币种敞口闸门**（[views.py](server/trading/views.py)）：重构 `check_duplicate_order(..., exclude_open_request_id=...)` 为市价 / Maker / 限价 / 追单共用入口，除原有本地持仓、交易所持仓与本地限价单外，新增拦截（1）同账户范围＋同币种未终态 `TradeOpenRequest`（支持只读核对交易所终态自动收敛，不误杀已撤单）与（2）交易所实时未成交开仓委托（自动排除 `reduceOnly` 与双向模式平仓单）。
+- **单活跃本地 Order 所有者不变量**（[services.py](server/trading/services.py)）：`adopt_entry_execution` 在 `select_for_update` 事务内校验同 `(account_scope, symbol, side)` 是否已有活动 `Order`，若存在则合并仓位数量与加权均价并仅收紧止损价，不再新建第二个竞争 `Order`；`reconcile_open_orders_protection` 按 `(symbol, side)` 去重主单并告警，根治重复订单互删止损单死循环。
+- **Maker 开仓有界生命周期**（[views.py](server/trading/views.py)）：`reconcile_open_requests` 对零成交在途 Maker 单新增冲突撤单（同币种已有活动持仓即撤）与超时自动撤单（默认 `MAKER_OPEN_AUTO_CANCEL_SECONDS=300` 秒），撤单后回查终态，撤单瞬间成交仍立即接管。
+- **只读活动委托查询与客户端自动恢复**：[order_views.py](server/trading/order_views.py) 新增 `GET /v1/trade/order/list?active_symbol=<SYMBOL>`；[USDTTradingViews.swift](frontend/ios-app/TradeTool/Features/USDT/USDTTradingViews.swift) 与 [TradePanel.tsx](frontend/trade-web/src/TradePanel.tsx) / [tradeApi.ts](frontend/trade-web/src/lib/tradeApi.ts) 在网络异常 / `UNKNOWN` 或重进页面时不再盲目解锁允许重下，而是自动核对并恢复挂起的 Maker 委托弹窗。
+- **验证**：新增 [test_duplicate_open_guard.py](server/trading/test_duplicate_open_guard.py)；后端 71 项 + 81 项定向测试全绿，Web `npm test` 与 `npm run build` 通过，iOS 模拟器 Debug 构建通过，`git diff --check` 通过（暂留本地，待确认后推送并部署至 `8.216.45.0（东京服务器）`）。
+
 ## 2026-12-26 iOS 横线 / 竖线划线工具及样式设置（对齐 Web）
 
 - 新增 [ChartLineTool.swift](frontend/ios-app/TradeTool/Features/Chart/ChartLineTool.swift) 并注册至 `TradeTool.xcodeproj`：

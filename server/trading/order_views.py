@@ -344,6 +344,32 @@ class OrderListView(APIView):
         binding = ApiBinding.objects.filter(user=request.user, trading_mode=mode, status=1).first()
         if binding is None:
             return fail("请先绑定 Binance API")
+        active_symbol = request.query_params.get("active_symbol")
+        if active_symbol is not None:
+            active_symbol = active_symbol.strip().upper()
+            if not is_market_symbol(active_symbol):
+                return fail("交易对格式不正确")
+            limit_rows = list(_scoped(LimitOrder.objects.filter(
+                symbol=active_symbol, status=LimitOrder.STATUS_PENDING), request.user, mode, binding))
+            maker_rows = list(_scoped(TradeOpenRequest.objects.filter(
+                symbol=active_symbol,
+                order_id__isnull=True,
+                status__in=[
+                    TradeOpenRequest.STATUS_PENDING,
+                    TradeOpenRequest.STATUS_SUBMITTED,
+                    TradeOpenRequest.STATUS_RECOVERED,
+                ],
+                request_payload___execution_intent__execution_mode="maker",
+            ), request.user, mode, binding).order_by("-id")[:10])
+            projected = _project_orders(request.user, mode, binding, limit_rows, maker_rows)
+            active_items = [
+                row for row in projected
+                if row.get("status") not in {1, 2, 3}
+                and row.get("status_text") not in {"已成交", "已撤销", "已过期", "已拒绝", "已完成"}
+            ]
+            response = ok(data={"items": active_items})
+            response["Cache-Control"] = "private, no-store"
+            return response
         pending_symbol = request.query_params.get("pending_limit_symbol")
         if pending_symbol is not None:
             pending_symbol = pending_symbol.strip().upper()

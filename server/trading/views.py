@@ -595,6 +595,30 @@ def _exchange_has_symbol_position(pos_rows: list[dict], inst_id: str) -> bool:
     return False
 
 
+_EXCHANGE_TERMINAL_ORDER_STATES = {
+    "canceled", "cancelled", "expired", "expired_in_match", "rejected", "failed", "filled",
+}
+
+
+def _exchange_has_symbol_opening_order(order_rows: list[dict] | tuple[dict, ...], inst_id: str) -> bool:
+    """Return True if Binance has any live non-reducing opening order on inst_id."""
+    for row in order_rows or ():
+        if not isinstance(row, dict) or str(row.get("instId") or "") != inst_id:
+            continue
+        state = str(row.get("state") or "").strip().lower()
+        if state in _EXCHANGE_TERMINAL_ORDER_STATES:
+            continue
+        if bool(row.get("reduceOnly")):
+            continue
+        pos_side = str(row.get("positionSide") or "BOTH").strip().upper()
+        side = str(row.get("side") or "").strip().lower()
+        # Hedge-mode close orders do not carry reduceOnly=True; exclude them.
+        if (pos_side == "LONG" and side == "sell") or (pos_side == "SHORT" and side == "buy"):
+            continue
+        return True
+    return False
+
+
 def _set_opening_leverage(
     client: BinanceFuturesClient,
     *,
@@ -690,9 +714,15 @@ def check_duplicate_order(
     binding_created_at=None,
     exchange_activity: Optional[ExchangeActivitySnapshot] = None,
     trading_mode=TradingMode.ORDINARY,
+    exclude_open_request_id: Optional[int] = None,
 ) -> Optional[str]:
     """
-    T022: 检查同一交易对是否已有活跃订单
+    T022: 统一单币种敞口闸门（同一交易对仅允许 1 笔在途/活动风险）：
+    1. 本地活动持仓 Order(status=0)
+    2. 交易所实时活动持仓
+    3. 本地待成交限价委托 LimitOrder(PENDING)
+    4. 本地未终态开仓/Maker 请求 TradeOpenRequest(PENDING/SUBMITTED/RECOVERED, order_id IS NULL)
+    5. 交易所实时未成交开仓委托（排除 reduceOnly 与双向平仓单）
     返回错误信息，无冲突返回 None
     """
     inst_id = to_inst_id(symbol)
@@ -711,9 +741,10 @@ def check_duplicate_order(
     )
     has_position = open_qs.exists()
     exchange_has_position = False
+    activity: Optional[ExchangeActivitySnapshot] = exchange_activity
     if client is not None:
         try:
-            activity = exchange_activity or load_exchange_activity(client)
+            activity = activity or load_exchange_activity(client)
             pos_rows = activity.positions
             exchange_has_position = _exchange_has_symbol_position(pos_rows, inst_id)
             if has_position and not exchange_has_position:
@@ -779,6 +810,67 @@ def check_duplicate_order(
     ).exists()
     if has_pending_limit:
         return f"您在 {normalized_symbol} 已有待成交委托，同一交易对仅允许1个订单"
+
+    # 检查是否有同币种未终态的在途开仓/Maker 请求（跨 client_request_id 强去重）
+    active_open_requests_qs = _apply_api_key_scope(
+        TradeOpenRequest.objects.filter(
+            user=user,
+            symbol=normalized_symbol,
+            order_id__isnull=True,
+            status__in=[
+                TradeOpenRequest.STATUS_PENDING,
+                TradeOpenRequest.STATUS_SUBMITTED,
+                TradeOpenRequest.STATUS_RECOVERED,
+            ],
+        ),
+        api_key_fingerprint=api_key_fingerprint,
+        binding_created_at=binding_created_at,
+        trading_mode=trading_mode,
+    )
+    if exclude_open_request_id is not None:
+        active_open_requests_qs = active_open_requests_qs.exclude(pk=exclude_open_request_id)
+
+    open_order_ids = {
+        str(row.get("ordId") or "").strip()
+        for row in ((activity.regular_orders if activity else None) or ())
+        if isinstance(row, dict) and str(row.get("instId") or "") == inst_id
+    }
+    for req in active_open_requests_qs.order_by("-id"):
+        req_order_id = str(req.binance_order_id or "").strip()
+        if req_order_id and req_order_id in open_order_ids:
+            return f"您在 {normalized_symbol} 已有未成交的开仓/Maker委托，请先在委托页查看或撤销后再开新单"
+        if client is not None and req_order_id:
+            try:
+                payload = client.get_order(inst_id=inst_id, order_id=req_order_id)
+                rows = payload.get("data") or []
+                row = rows[0] if rows else {}
+                if not row:
+                    mark_open_request_failed(req, "exchange_order_absent")
+                    continue
+                execution = parse_entry_execution(row)
+                if (
+                    execution.raw_state in _OPEN_REQUEST_TERMINAL_STATES
+                    and not execution.has_fill
+                    and execution.filled_size <= 0
+                ):
+                    mark_open_request_failed(req, f"order_{execution.raw_state}")
+                    continue
+            except BinanceApiError as exc:
+                if is_order_absent_error(exc):
+                    mark_open_request_failed(req, "exchange_order_absent")
+                    continue
+                logger.warning(
+                    "duplicate-check open-request verify failed user=%s req=%s symbol=%s err=%s",
+                    getattr(user, "id", None),
+                    req.id,
+                    normalized_symbol,
+                    safe_error_summary(exc),
+                )
+        return f"您在 {normalized_symbol} 已有未完成的开仓/Maker委托正在等待确认或成交，请先在委托页查看或撤销"
+
+    # 检查交易所实时未成交开仓委托（含外部/孤儿 Maker 挂单）
+    if activity is not None and _exchange_has_symbol_opening_order(activity.regular_orders, inst_id):
+        return f"检测到您在 Binance 的 {normalized_symbol} 已有未成交开仓委托，请先撤销后再开新单"
 
     return None
 
@@ -2079,6 +2171,7 @@ class TradeOpenView(APIView):
                         binding_created_at=binding_created_at,
                         trading_mode=request_trading_mode(request),
                         exchange_activity=activity,
+                        exclude_open_request_id=open_request.id,
                     )
                     if dup_error:
                         mark_open_request_failed(open_request, dup_error)
@@ -2629,6 +2722,77 @@ _OPEN_REQUEST_TERMINAL_STATES = {
 # A request without an exchange order id is only declared absent after the
 # submission window has durably closed; younger ones stay with command recovery.
 OPEN_REQUEST_ABSENT_MIN_AGE_SECONDS = 120
+# Resting Maker market-entry orders auto-cancel after 5 minutes (configurable)
+# so a disconnected/forgotten Maker order can never ambush-fill long after entry.
+MAKER_OPEN_AUTO_CANCEL_SECONDS = max(60, int(os.getenv("MAKER_OPEN_AUTO_CANCEL_SECONDS", "300")))
+
+
+def _cancel_stale_maker_open_request(
+    open_request,
+    account,
+    client,
+    *,
+    inst_id: str,
+    order_id: str,
+    intent: dict,
+    requested_size,
+    trading_mode,
+    reason: str,
+) -> str:
+    """Safely cancel an expired or conflicting Maker order and re-verify exact state."""
+    try:
+        client.cancel_order(inst_id=inst_id, order_id=order_id)
+    except BinanceApiError as exc:
+        if not is_order_absent_error(exc):
+            logger.warning(
+                "auto-cancel stale maker failed request=%s user=%s symbol=%s reason=%s err=%s",
+                open_request.id, open_request.user_id, open_request.symbol, reason, safe_error_summary(exc),
+            )
+    try:
+        recheck = client.get_order(inst_id=inst_id, order_id=order_id)
+    except BinanceApiError as exc:
+        if is_order_absent_error(exc):
+            mark_open_request_failed(open_request, reason)
+            logger.info(
+                "auto-cancelled stale maker confirmed absent request=%s user=%s symbol=%s reason=%s",
+                open_request.id, open_request.user_id, open_request.symbol, reason,
+            )
+            return "auto_cancelled"
+        logger.warning(
+            "auto-cancel stale maker recheck failed request=%s user=%s symbol=%s err=%s",
+            open_request.id, open_request.user_id, open_request.symbol, safe_error_summary(exc),
+        )
+        return "waiting"
+    rows = recheck.get("data") or []
+    row = rows[0] if rows else {}
+    if not row:
+        mark_open_request_failed(open_request, reason)
+        return "auto_cancelled"
+    after = parse_entry_execution(row, requested_size=requested_size)
+    if after.has_fill:
+        _adopt_maker_fill(
+            user=open_request.user,
+            trading_mode=trading_mode,
+            account=account,
+            open_request=open_request,
+            intent=intent,
+            client=client,
+            execution=after,
+            source_label="Maker开仓",
+        )
+        logger.info(
+            "stale maker filled during auto-cancel adopted request=%s user=%s symbol=%s filled=%s",
+            open_request.id, open_request.user_id, open_request.symbol, after.filled_size,
+        )
+        return "adopted"
+    if after.raw_state in _OPEN_REQUEST_TERMINAL_STATES and after.filled_size <= 0:
+        mark_open_request_failed(open_request, reason)
+        logger.info(
+            "auto-cancelled stale maker confirmed terminal request=%s user=%s symbol=%s reason=%s state=%s",
+            open_request.id, open_request.user_id, open_request.symbol, reason, after.raw_state,
+        )
+        return "auto_cancelled"
+    return "waiting"
 
 
 def _reconcile_one_open_request(open_request, account, client, *, trading_mode):
@@ -2743,6 +2907,47 @@ def _reconcile_one_open_request(open_request, account, client, *, trading_mode):
             open_request.id, open_request.user_id, open_request.symbol, execution.filled_size,
         )
         return "adopted"
+
+    # Zero-fill resting Maker orders must not linger indefinitely or ambush-add
+    # onto an already-open position on the same symbol.
+    if (
+        order_id
+        and str(intent.get("execution_mode") or "") == "maker"
+        and not intent.get("fallback_client_order_id")
+        and execution.filled_size <= 0
+    ):
+        symbol = to_symbol(open_request.symbol)
+        has_local_active = _apply_api_key_scope(
+            Order.objects.filter(user=open_request.user, symbol=symbol, status=0),
+            api_key_fingerprint=account.api_key_fingerprint,
+            binding_created_at=account.binding_created_at,
+            trading_mode=trading_mode,
+        ).exists()
+        if has_local_active:
+            return _cancel_stale_maker_open_request(
+                open_request,
+                account,
+                client,
+                inst_id=inst_id,
+                order_id=order_id,
+                intent=intent,
+                requested_size=requested_size,
+                trading_mode=trading_mode,
+                reason="maker_cancelled_existing_position",
+            )
+        request_age = (timezone.now() - open_request.created_at).total_seconds()
+        if request_age >= MAKER_OPEN_AUTO_CANCEL_SECONDS:
+            return _cancel_stale_maker_open_request(
+                open_request,
+                account,
+                client,
+                inst_id=inst_id,
+                order_id=order_id,
+                intent=intent,
+                requested_size=requested_size,
+                trading_mode=trading_mode,
+                reason="maker_timeout_auto_cancelled",
+            )
     return "waiting"
 
 
@@ -3390,6 +3595,7 @@ class LimitOrderCreateView(APIView):
                         binding_created_at=binding_created_at,
                         trading_mode=request_trading_mode(request),
                         exchange_activity=activity,
+                        exclude_open_request_id=open_request.id,
                     )
                     if dup_error:
                         mark_open_request_failed(open_request, dup_error)
@@ -4055,6 +4261,7 @@ class LimitOrderChaseView(APIView):
                         api_key_fingerprint=api_key_fingerprint,
                         binding_created_at=binding_created_at,
                         trading_mode=request_trading_mode(request),
+                        exclude_open_request_id=open_request.id,
                     )
                     if dup_error:
                         return fail(dup_error)
