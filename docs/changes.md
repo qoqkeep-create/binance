@@ -1,3 +1,8 @@
+## 2026-12-26 iOS 测量工具栏改为 TradingView 风格矢量图标与实体按钮
+
+- [MarketChartView.swift](frontend/ios-app/TradeTool/Features/Chart/MarketChartView.swift)：下拉横条改为以图标为主、文字为辅的 6 枚等宽实体卡片按钮（增强底色、描边与轻阴影），并绘制 TradingView 风格 `做多`、`做空`（红绿收益/亏损色块+入场中线+空心节点）、`横线`、`竖线` 与 `斐波那契` 矢量图标。
+- **验证**：`xcodebuild` iOS Simulator Debug 构建通过；`git diff --check` 通过；直接推送 `origin/codex/integrated-ios`（未上传 TestFlight / 未实机验证）。
+
 ## 2026-12-26 iOS 测量工具栏改为标题栏下拉横条并支持点击空白取消选中
 
 - [MarketChartView.swift](frontend/ios-app/TradeTool/Features/Chart/MarketChartView.swift)：点击顶部 `测量` 按钮后该按钮进入选中态（品牌色底+图标），从标题栏向下平滑弹出横条，直接覆压在 `指标栏 + 周期栏` 区域（不挤压 K 线高度）；横条内展示 `做多`、`做空`、`横线`（占位图标）、`竖线`（占位图标）、`斐波那契`（占位图标）与 `清空`；再次点击 `测量` 或点击下方任意区域自动收起。

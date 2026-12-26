@@ -681,112 +681,256 @@ private struct MarketChartDetailView: View {
     private var measureDropdownStrip: some View {
         let positive = ChartTradingPalette.color(.positive, for: colorScheme)
         let negative = ChartTradingPalette.color(.negative, for: colorScheme)
-        return HStack(spacing: 6) {
-            measureActionButton("做多", systemImage: "arrow.up.right", active: activeMeasureTool == .long, tint: positive) {
-                withAnimation(.easeOut(duration: 0.14)) {
-                    activeMeasureTool = activeMeasureTool == .long ? nil : .long
-                    selectedMeasureId = nil
-                    showsMeasureMenu = false
+        let hasItems = !positionToolStore.items.isEmpty
+        return HStack(spacing: 7) {
+            measureToolCard(
+                label: "做多",
+                active: activeMeasureTool == .long,
+                tint: positive,
+                enabled: true,
+                action: {
+                    withAnimation(.easeOut(duration: 0.14)) {
+                        activeMeasureTool = activeMeasureTool == .long ? nil : .long
+                        selectedMeasureId = nil
+                        showsMeasureMenu = false
+                    }
                 }
+            ) {
+                TradingViewPositionIcon(
+                    isLong: true,
+                    active: activeMeasureTool == .long,
+                    positive: positive,
+                    negative: negative
+                )
             }
             .accessibilityIdentifier("market-chart-measure-long")
 
-            measureActionButton("做空", systemImage: "arrow.down.right", active: activeMeasureTool == .short, tint: negative) {
-                withAnimation(.easeOut(duration: 0.14)) {
-                    activeMeasureTool = activeMeasureTool == .short ? nil : .short
-                    selectedMeasureId = nil
-                    showsMeasureMenu = false
+            measureToolCard(
+                label: "做空",
+                active: activeMeasureTool == .short,
+                tint: negative,
+                enabled: true,
+                action: {
+                    withAnimation(.easeOut(duration: 0.14)) {
+                        activeMeasureTool = activeMeasureTool == .short ? nil : .short
+                        selectedMeasureId = nil
+                        showsMeasureMenu = false
+                    }
                 }
+            ) {
+                TradingViewPositionIcon(
+                    isLong: false,
+                    active: activeMeasureTool == .short,
+                    positive: positive,
+                    negative: negative
+                )
             }
             .accessibilityIdentifier("market-chart-measure-short")
 
-            measureDivider
+            measureToolCard(label: "横线", active: false, tint: WebTheme.text, enabled: false) {
+                TradingViewHorizontalLineIcon()
+            }
+            .accessibilityLabel("横线（暂未开放）")
 
-            measurePlaceholderIcon(label: "横线") {
-                Image(systemName: "minus").font(.system(size: 15, weight: .semibold))
+            measureToolCard(label: "竖线", active: false, tint: WebTheme.text, enabled: false) {
+                TradingViewVerticalLineIcon()
             }
-            measurePlaceholderIcon(label: "竖线") {
-                Rectangle().frame(width: 1.5, height: 15)
+            .accessibilityLabel("竖线（暂未开放）")
+
+            measureToolCard(label: "斐波那契", active: false, tint: WebTheme.text, enabled: false) {
+                TradingViewFibIcon()
             }
-            measurePlaceholderIcon(label: "斐波那契") {
-                VStack(spacing: 3) {
-                    ForEach(0..<4, id: \.self) { _ in
-                        Rectangle().frame(width: 16, height: 1.2)
-                    }
+            .accessibilityLabel("斐波那契回撤（暂未开放）")
+
+            measureToolCard(
+                label: "清空",
+                active: false,
+                tint: negative,
+                enabled: hasItems,
+                action: {
+                    positionToolStore.clearAll()
+                    selectedMeasureId = nil
+                    activeMeasureTool = nil
+                    withAnimation(.easeOut(duration: 0.14)) { showsMeasureMenu = false }
                 }
+            ) {
+                Image(systemName: "trash")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(hasItems ? negative : WebTheme.muted.opacity(0.45))
             }
-
-            measureDivider
-
-            Button {
-                positionToolStore.clearAll()
-                selectedMeasureId = nil
-                activeMeasureTool = nil
-                withAnimation(.easeOut(duration: 0.14)) { showsMeasureMenu = false }
-            } label: {
-                VStack(spacing: 2) {
-                    Image(systemName: "trash").font(.system(size: 14, weight: .medium))
-                    Text("清空").font(.system(size: 9, weight: .medium))
-                }
-                .foregroundStyle(positionToolStore.items.isEmpty ? WebTheme.muted.opacity(0.45) : negative)
-                .frame(width: 44, height: 42)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(positionToolStore.items.isEmpty)
             .accessibilityLabel("清空测量工具")
             .accessibilityIdentifier("market-chart-measure-clear")
-
-            Spacer(minLength: 0)
         }
         .padding(.horizontal, 10)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .background(BinanceTheme.surface)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(WebTheme.page)
         .overlay(alignment: .bottom) {
-            Rectangle().fill(WebTheme.brand.opacity(0.35)).frame(height: 1)
+            Rectangle().fill(WebTheme.brand.opacity(0.4)).frame(height: 1)
         }
-        .shadow(color: .black.opacity(0.18), radius: 8, y: 4)
+        .shadow(color: .black.opacity(0.24), radius: 10, y: 4)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("market-chart-measure-bar")
     }
 
-    private var measureDivider: some View {
-        Rectangle()
-            .fill(WebTheme.border)
-            .frame(width: 1, height: 24)
-            .padding(.horizontal, 2)
-    }
-
-    private func measureActionButton(
-        _ title: String,
-        systemImage: String,
+    private func measureToolCard<Icon: View>(
+        label: String,
         active: Bool,
         tint: Color,
-        action: @escaping () -> Void
+        enabled: Bool,
+        action: (() -> Void)? = nil,
+        @ViewBuilder icon: () -> Icon
     ) -> some View {
-        Button(action: action) {
-            HStack(spacing: 4) {
-                Image(systemName: systemImage).font(.system(size: 13, weight: .bold))
-                Text(title).font(.system(size: 12, weight: .semibold))
+        let cardSurface = active
+            ? tint
+            : WebTheme.color(0xFFFFFF, 0x262E39)
+        let borderColor = active
+            ? tint
+            : (enabled ? WebTheme.color(0xCBD2DC, 0x455061) : WebTheme.border.opacity(0.75))
+        let labelColor: Color = active
+            ? .white
+            : (enabled ? WebTheme.text.opacity(0.88) : WebTheme.muted.opacity(0.7))
+
+        return Button {
+            action?()
+        } label: {
+            VStack(spacing: 4) {
+                icon()
+                    .frame(width: 24, height: 22)
+                Text(label)
+                    .font(.system(size: 10, weight: active ? .bold : .medium))
+                    .foregroundStyle(labelColor)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
-            .foregroundStyle(active ? Color.white : tint)
-            .padding(.horizontal, 10)
-            .frame(height: 36)
-            .background(active ? tint : tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(tint.opacity(active ? 0 : 0.35), lineWidth: 1))
+            .frame(maxWidth: .infinity)
+            .frame(height: 50)
+            .background(cardSurface, in: RoundedRectangle(cornerRadius: 9))
+            .overlay {
+                RoundedRectangle(cornerRadius: 9)
+                    .stroke(borderColor, lineWidth: active ? 1.2 : 1)
+            }
+            .shadow(color: .black.opacity(active ? 0.18 : 0.10), radius: 2, y: 1)
+            .opacity(enabled ? 1 : 0.72)
+            .contentShape(RoundedRectangle(cornerRadius: 9))
         }
         .buttonStyle(.plain)
+        .disabled(!enabled || action == nil)
     }
 
-    private func measurePlaceholderIcon<Icon: View>(label: String, @ViewBuilder icon: () -> Icon) -> some View {
-        VStack(spacing: 2) {
-            icon()
-            Text(label).font(.system(size: 9, weight: .medium)).lineLimit(1)
+    private struct TradingViewPositionIcon: View {
+        let isLong: Bool
+        let active: Bool
+        let positive: Color
+        let negative: Color
+
+        var body: some View {
+            Canvas { context, size in
+                let w = size.width
+                let h = size.height
+                let padX: CGFloat = 2
+                let topY: CGFloat = 2
+                let midY = h * 0.5
+                let botY = h - 2
+
+                let topColor = active ? Color.white : (isLong ? positive : negative)
+                let botColor = active ? Color.white : (isLong ? negative : positive)
+                let fillOpacity = active ? 0.32 : 0.24
+
+                // Top profit/loss zone
+                let topRect = CGRect(x: padX, y: topY, width: w - padX * 2, height: midY - topY)
+                context.fill(Path(topRect), with: .color(topColor.opacity(fillOpacity)))
+                // Bottom loss/profit zone
+                let botRect = CGRect(x: padX, y: midY, width: w - padX * 2, height: botY - midY)
+                context.fill(Path(botRect), with: .color(botColor.opacity(fillOpacity)))
+
+                // Entry midline
+                var mid = Path()
+                mid.move(to: CGPoint(x: padX, y: midY))
+                mid.addLine(to: CGPoint(x: w - padX, y: midY))
+                context.stroke(mid, with: .color(active ? .white : WebTheme.text), lineWidth: 1.5)
+
+                // Top & bottom edge lines
+                var topLine = Path()
+                topLine.move(to: CGPoint(x: padX, y: topY))
+                topLine.addLine(to: CGPoint(x: w - padX, y: topY))
+                context.stroke(topLine, with: .color(topColor), lineWidth: 1.4)
+
+                var botLine = Path()
+                botLine.move(to: CGPoint(x: padX, y: botY))
+                botLine.addLine(to: CGPoint(x: w - padX, y: botY))
+                context.stroke(botLine, with: .color(botColor), lineWidth: 1.4)
+
+                // Anchor nodes matching TradingView
+                let r: CGFloat = 2.0
+                let nodes: [(CGPoint, Color)] = [
+                    (CGPoint(x: padX + 2, y: topY), topColor),
+                    (CGPoint(x: w - padX - 2, y: midY), active ? .white : WebTheme.text),
+                    (CGPoint(x: padX + 2, y: botY), botColor),
+                ]
+                for (pt, color) in nodes {
+                    let dot = CGRect(x: pt.x - r, y: pt.y - r, width: r * 2, height: r * 2)
+                    context.fill(Path(ellipseIn: dot), with: .color(active ? tintBg(color) : WebTheme.page))
+                    context.stroke(Path(ellipseIn: dot), with: .color(color), lineWidth: 1.3)
+                }
+            }
         }
-        .foregroundStyle(WebTheme.muted.opacity(0.65))
-        .frame(width: 44, height: 42)
-        .contentShape(Rectangle())
-        .accessibilityLabel("\(label)（暂未开放）")
+
+        private func tintBg(_ color: Color) -> Color {
+            isLong ? positive : negative
+        }
+    }
+
+    private struct TradingViewHorizontalLineIcon: View {
+        var body: some View {
+            Canvas { context, size in
+                let y = size.height / 2
+                var line = Path()
+                line.move(to: CGPoint(x: 1.5, y: y))
+                line.addLine(to: CGPoint(x: size.width - 1.5, y: y))
+                context.stroke(line, with: .color(WebTheme.text.opacity(0.75)), lineWidth: 1.6)
+                let r: CGFloat = 2.5
+                let dot = CGRect(x: size.width / 2 - r, y: y - r, width: r * 2, height: r * 2)
+                context.fill(Path(ellipseIn: dot), with: .color(WebTheme.page))
+                context.stroke(Path(ellipseIn: dot), with: .color(WebTheme.text.opacity(0.85)), lineWidth: 1.5)
+            }
+        }
+    }
+
+    private struct TradingViewVerticalLineIcon: View {
+        var body: some View {
+            Canvas { context, size in
+                let x = size.width / 2
+                var line = Path()
+                line.move(to: CGPoint(x: x, y: 1.5))
+                line.addLine(to: CGPoint(x: x, y: size.height - 1.5))
+                context.stroke(line, with: .color(WebTheme.text.opacity(0.75)), lineWidth: 1.6)
+                let r: CGFloat = 2.5
+                let dot = CGRect(x: x - r, y: size.height / 2 - r, width: r * 2, height: r * 2)
+                context.fill(Path(ellipseIn: dot), with: .color(WebTheme.page))
+                context.stroke(Path(ellipseIn: dot), with: .color(WebTheme.text.opacity(0.85)), lineWidth: 1.5)
+            }
+        }
+    }
+
+    private struct TradingViewFibIcon: View {
+        var body: some View {
+            Canvas { context, size in
+                let ys: [CGFloat] = [3, 8.2, 13.4, 18.6]
+                for y in ys {
+                    var line = Path()
+                    line.move(to: CGPoint(x: 1.5, y: y))
+                    line.addLine(to: CGPoint(x: size.width - 1.5, y: y))
+                    context.stroke(line, with: .color(WebTheme.text.opacity(0.75)), lineWidth: 1.4)
+                }
+                let r: CGFloat = 2.0
+                for pt in [CGPoint(x: 6, y: 3), CGPoint(x: size.width - 6, y: 18.6)] {
+                    let dot = CGRect(x: pt.x - r, y: pt.y - r, width: r * 2, height: r * 2)
+                    context.fill(Path(ellipseIn: dot), with: .color(WebTheme.page))
+                    context.stroke(Path(ellipseIn: dot), with: .color(WebTheme.text.opacity(0.85)), lineWidth: 1.3)
+                }
+            }
+        }
     }
 
     private func tradeTool(
