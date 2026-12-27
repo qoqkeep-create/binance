@@ -1,3 +1,12 @@
+## 2026-12-27 Bitget 黄金 K 线 MySQL 持久化缓存、左滚补载与画布塌陷修复
+
+- **独立黄金 K 线持久化缓存表**（[models.py](server/bitget_cfd/models.py)、迁移 [0002_bitgetgoldcandle.py](server/bitget_cfd/migrations/0002_bitgetgoldcandle.py)、[candles.py](server/bitget_cfd/candles.py)）：
+  - 新增隔离表 `bitget_cfd_candle`（不碰币安 `MarketCandle`），采用 MySQL/SQLite 自适应 `bulk_create(update_conflicts=True)` 批量落库；默认全周期预热深度为 `1m` 3,000 根、`15m` 2,000 根、`1h` 2,000 根、`4h` 1,500 根、`1d` 全量 1,148 根（约 4.2 年历史），`5m / 30m` 由本地库秒级聚合合成。
+  - `/v1/bitget-cfd/market/klines` 改为优先读本地库并支持 `limit`（默认 500、最高 1500）与 `before` 向左翻页补载；新增预热命令 [sync_bitget_gold_candles.py](server/bitget_cfd/management/commands/sync_bitget_gold_candles.py) 与 [scheduler.py](server/trading/scheduler.py) 60 秒轻量增量尾根同步任务。
+- **Web 黄金 K 线可见性与左滚历史补载修复**（[BitgetGoldWorkspace.tsx](frontend/trade-web/src/BitgetGoldWorkspace.tsx)、[bitget-gold.css](frontend/trade-web/src/bitget-gold.css)、[bitgetCfdApi.ts](frontend/trade-web/src/lib/bitgetCfdApi.ts)）：
+  - 修复 `.bg-gold-main` 缺少 `grid-template-rows: minmax(0, 1fr)`、顶部栏缺少 `flex: none` 导致的画布高度塌陷；改用绝对定位 `.bg-gold-chart-canvas` + `lightweight-charts` `autoSize: true`。
+  - 修复 `createChart` 重建后 `setData` 未重灌的空白缺陷（引入 `chartVersion` 依赖）；首屏默认拉取 `500` 根并按最新 140 根定位视口，监听左滚边界自动按 `before` 无缝续载更早历史并在工具栏实时显示已加载与本地库缓存根数。
+
 ## 2026-12-27 Bitget 黄金 TradFi 对标主流黄金 CFD 终端的全面体检与修补
 
 - **实盘接口字段与必填参数修正**（[client.py](server/bitget_cfd/client.py)、[services.py](server/bitget_cfd/services.py)）：

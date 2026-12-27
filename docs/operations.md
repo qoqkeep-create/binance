@@ -1,3 +1,10 @@
+## Bitget 黄金 K 线持久化缓存与画布修复上线（2026-12-27）
+
+北京时间 22:21–22:26，8.216.45.0（东京服务器）完成后端与 Web 更新（提交 `3d4dc60`、`b25ee6f`，保留原有 `MySQL` 与 `Redis` 容器零停机）：
+- **迁移与后端**：先应用纯新增表迁移 `bitget_cfd.0002_bitgetgoldcandle`（新建 `bitget_cfd_candle`），再通过 `deploy/integrated/quick_deploy.py` 切换至 **`integrated-quick-b25ee6f`**；健康检查 `database / migrations / scheduler` 全 `true`。
+- **线上预热实测**：在 `tradetools-integrated-api-1` 执行 `python manage.py sync_bitget_gold_candles --symbol XAUUSD --side buy`，已一次性落库 **`9,648` 根**历史黄金 K 线（`1m: 3,000`、`15m: 2,000`、`1h: 2,000`、`4h: 1,500`、`1d: 1,148`），后续由调度器每 60 秒增量同步尾根。
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261227-bitgetkline-3d4dc60`**（`index-SkWEM-uB.js`、`BitgetGoldWorkspace-B4G0r0zi.js` `12.4 KB gz`），公网校验均返回 HTTP 200。
+
 ## Bitget 黄金 TradFi 完备性修补与 Web 切换修复上线（2026-12-27）
 
 北京时间 22:00–22:13，8.216.45.0（东京服务器）完成后端与 Web 同步更新（提交 `b9f1e17`、`2b12974`，无新增数据库迁移，保留原有 `MySQL` 与 `Redis` 容器零停机）：
