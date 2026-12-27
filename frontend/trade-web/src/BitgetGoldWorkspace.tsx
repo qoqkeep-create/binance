@@ -919,6 +919,17 @@ export default function BitgetGoldWorkspace({
   const hasManualTp = tpInput.trim() !== "" && Number(tpInput) > 0;
   const riskPerStep = dual ? dual.stopDistance * contractSize * qtyStep : null;
   const stopRatioPct = dual && dual.entryPrice > 0 ? (dual.stopDistance / dual.entryPrice) * 100 : null;
+  const recommendedVariant: "conservative" | "aggressive" | null = dual
+    ? !dual.conservative.valid
+      ? dual.aggressive.valid
+        ? "aggressive"
+        : null
+      : !dual.aggressive.valid
+        ? "conservative"
+        : Math.abs(dual.conservative.actualRisk - dual.riskAmount) <= Math.abs(dual.aggressive.actualRisk - dual.riskAmount)
+          ? "conservative"
+          : "aggressive"
+    : null;
   const effectiveVariant: "conservative" | "aggressive" =
     dual && selectedVariant === "conservative" && !dual.conservative.valid && dual.aggressive.valid
       ? "aggressive"
@@ -1233,8 +1244,8 @@ export default function BitgetGoldWorkspace({
                         </div>
                       </div>
 
-                      {/* 2 selectable sizing info cards: Conservative vs Non-Conservative */}
-                      <div className="bg-sizing-cards" role="radiogroup" aria-label="手数档位选择">
+                      {/* 2 selectable sizing info cards: 方案 1 / 方案 2 */}
+                      <div className="bg-sizing-cards" role="radiogroup" aria-label="手数方案选择">
                         <button
                           type="button"
                           role="radio"
@@ -1244,7 +1255,10 @@ export default function BitgetGoldWorkspace({
                           onClick={() => setSelectedVariant("conservative")}
                         >
                           <div className="bg-sizing-card-head">
-                            <span>保守</span>
+                            <span className="bg-sizing-card-title">
+                              <span>方案 1</span>
+                              {recommendedVariant === "conservative" && <em className="bg-rec-badge">推荐</em>}
+                            </span>
                             <strong>{dual?.conservative.valid ? `${dual.conservative.qtyText} 手` : "—"}</strong>
                           </div>
                           <div className="bg-sizing-card-row">
@@ -1272,7 +1286,10 @@ export default function BitgetGoldWorkspace({
                           onClick={() => setSelectedVariant("aggressive")}
                         >
                           <div className="bg-sizing-card-head">
-                            <span>非保守</span>
+                            <span className="bg-sizing-card-title">
+                              <span>方案 2</span>
+                              {recommendedVariant === "aggressive" && <em className="bg-rec-badge">推荐</em>}
+                            </span>
                             <strong>{dual?.aggressive.valid ? `${dual.aggressive.qtyText} 手` : "—"}</strong>
                           </div>
                           <div className="bg-sizing-card-row">
@@ -1338,7 +1355,7 @@ export default function BitgetGoldWorkspace({
                   </button>
                 </header>
                 <p>
-                  {activeSymbol} {actionVerb}（{effectiveVariant === "conservative" ? "保守" : "非保守"}）{" "}
+                  {activeSymbol} {actionVerb}（{effectiveVariant === "conservative" ? "方案 1" : "方案 2"}）{" "}
                   <strong>{activeOption.qtyText} 手</strong>
                   {orderType === "limit" && limitInput.trim() !== "" ? `，限价 ${limitInput.trim()}` : ""}，止损价{" "}
                   {stopInput.trim()}，实损 <strong>${fmt(activeOption.actualRisk)}</strong>，保证金 $

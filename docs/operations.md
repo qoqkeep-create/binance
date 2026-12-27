@@ -8,6 +8,11 @@
   - 美股永续：`equity_perps.quotes()` 返回 `60` 个活跃美股与 ETF 合约（`NVDAUSDT #1`、`AAPLUSDT #2`、`MSFTUSDT #3`、`AMZNUSDT #4`、`GOOGLUSDT #5` 等），`equity_perps.klines('TSLAUSDT', '15m', 300)` 返回 `300` 根实时 K 线，消除 503「行情同步失败」。
   - 公网 `staticAssets.test.mjs https://ba.wow211.com/integrated/market/` 全部分包及 `.gz` 校验通过。
 
+## Bitget 黄金「方案 1 / 方案 2」与推荐标志上线（2026-12-27）
+
+北京时间 23:05，8.216.45.0（东京服务器）完成 Web 原子更新（后端保留 `integrated-quick-0d5de13`）：
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261227-bitgetplans`**（`index-wJk_OpTH.js`、`BitgetGoldWorkspace-DQI3Liqo.js` `19.1 KB gz`），公网 `staticAssets.test.mjs` 18 分包及 `.gz` 校验全部通过。
+
 ## Bitget 黄金双档可选信息框 + 独立开仓按钮与订单页修复整仓上线（2026-12-27）
 
 北京时间 22:57–22:59，8.216.45.0（东京服务器）完成后端与 Web 完整同源发布（提交 `0d5de13`，含并行会话的美股永续更新及订单页修复，无新增数据库迁移，保留原有 `MySQL` 与 `Redis` 容器零停机）：

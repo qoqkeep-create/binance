@@ -264,15 +264,36 @@
 
 .bg-sizing-card-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 4px;
   font-size: 12px;
 }
 
+.bg-sizing-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.bg-rec-badge {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 3px;
+  background: rgba(240, 185, 11, 0.2);
+  color: #f0b90b;
+  border: 1px solid rgba(240, 185, 11, 0.45);
+  white-space: nowrap;
+}
+
 .bg-sizing-card-head span {
   color: var(--muted);
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .bg-sizing-card.is-selected .bg-sizing-card-head span {

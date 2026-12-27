@@ -13,6 +13,10 @@
     - **Bitget黄金**：独立 `BitgetGoldShell`（独立 `行情 | 订单` 导航与底部状态栏），新增 `BitgetGoldOrdersPage` 全页管理黄金当前持仓、当前委托、历史订单与操作审计日志，与右侧双档下单卡及 `BitgetPositionsDock` 共享实时状态、与币安数据完全隔离。
 - **验证**：后端 `market_stream.test_equity_perps`、`bitget_cfd`、`web` 共 75 项测试（74 通过，1 跳过需 Redis）；前端 `npm test`、`npm run build`、`staticAssets.test.mjs` 全绿；`8.216.45.0`（东京服务器）线上实测 `BTCUSDT 15m`（600 根）、美股行情池（60 个合约，含 `NVDAUSDT / AAPLUSDT / MSFTUSDT / AMZNUSDT / GOOGLUSDT`）、`TSLAUSDT 15m`（300 根）及公网静态资源均正常。
 
+## 2026-12-27 Bitget 黄金手数档位文案改为「方案 1 / 方案 2」并标注接近止损额的「推荐」标志
+
+- 更新 [BitgetGoldWorkspace.tsx](frontend/trade-web/src/BitgetGoldWorkspace.tsx) 与 [bitget-gold.css](frontend/trade-web/src/bitget-gold.css)：移除「保守 / 非保守」文案，统一改为 **`方案 1`** / **`方案 2`**；自动比较两档实际止损金额与预设止损额的差值，给更接近预设的那一项添加金色 **`推荐`** 徽标（若两档差值相等则优先标注 `方案 1`）。
+
 ## 2026-12-27 Bitget 黄金右侧交易区改为双档可选信息框 + 独立开仓按钮并精简文案
 
 - **交互与信息密度精简**（[BitgetGoldWorkspace.tsx](frontend/trade-web/src/BitgetGoldWorkspace.tsx)、[bitget-gold.css](frontend/trade-web/src/bitget-gold.css)）：
