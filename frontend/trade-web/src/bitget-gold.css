@@ -221,13 +221,15 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
+  margin-top: 4px;
 }
 
 .bg-sizing-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 8px 10px;
+  padding: 10px 10px 8px;
   border-radius: 6px;
   border: 1px solid var(--line);
   background: var(--bg);
@@ -270,24 +272,22 @@
   font-size: 12px;
 }
 
-.bg-sizing-card-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-
 .bg-rec-badge {
+  position: absolute;
+  top: -8px;
+  right: 8px;
   font-style: normal;
   font-size: 10px;
   font-weight: 700;
   line-height: 1;
-  padding: 2px 4px;
-  border-radius: 3px;
-  background: rgba(240, 185, 11, 0.2);
-  color: #f0b90b;
-  border: 1px solid rgba(240, 185, 11, 0.45);
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: #f0b90b;
+  color: #14161a;
+  letter-spacing: 0.02em;
   white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
 }
 
 .bg-sizing-card-head span {
@@ -303,6 +303,7 @@
 .bg-sizing-card-head strong {
   font-size: 13px;
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .bg-sizing-card-row {

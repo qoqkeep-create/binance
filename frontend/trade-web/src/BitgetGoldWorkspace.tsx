@@ -1254,11 +1254,9 @@ export default function BitgetGoldWorkspace({
                           className={`bg-sizing-card${effectiveVariant === "conservative" ? " is-selected" : ""} ${sideToneClass}`}
                           onClick={() => setSelectedVariant("conservative")}
                         >
+                          {recommendedVariant === "conservative" && <em className="bg-rec-badge">推荐</em>}
                           <div className="bg-sizing-card-head">
-                            <span className="bg-sizing-card-title">
-                              <span>方案 1</span>
-                              {recommendedVariant === "conservative" && <em className="bg-rec-badge">推荐</em>}
-                            </span>
+                            <span>方案 1</span>
                             <strong>{dual?.conservative.valid ? `${dual.conservative.qtyText} 手` : "—"}</strong>
                           </div>
                           <div className="bg-sizing-card-row">
@@ -1285,11 +1283,9 @@ export default function BitgetGoldWorkspace({
                           className={`bg-sizing-card${effectiveVariant === "aggressive" ? " is-selected" : ""} ${sideToneClass}`}
                           onClick={() => setSelectedVariant("aggressive")}
                         >
+                          {recommendedVariant === "aggressive" && <em className="bg-rec-badge">推荐</em>}
                           <div className="bg-sizing-card-head">
-                            <span className="bg-sizing-card-title">
-                              <span>方案 2</span>
-                              {recommendedVariant === "aggressive" && <em className="bg-rec-badge">推荐</em>}
-                            </span>
+                            <span>方案 2</span>
                             <strong>{dual?.aggressive.valid ? `${dual.aggressive.qtyText} 手` : "—"}</strong>
                           </div>
                           <div className="bg-sizing-card-row">
