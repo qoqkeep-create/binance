@@ -90,6 +90,78 @@
   color: var(--down, #f6465d);
 }
 
+.bg-gold-quote-item strong.is-warn {
+  color: #f59e0b;
+}
+
+.bg-gold-account-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-elevated);
+  flex-wrap: wrap;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.bg-gold-account-metrics {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.bg-gold-metric {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.bg-gold-metric span {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.bg-gold-metric strong {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.bg-gold-exposure-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.bg-gold-exposure-bar b {
+  color: var(--text);
+}
+
+.bg-gold-subval {
+  display: block;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.bg-gold-subval.is-up {
+  color: var(--up, #0ecb81);
+}
+
+.bg-gold-subval.is-down {
+  color: var(--down, #f6465d);
+}
+
+.bg-gold-mini-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .bg-gold-fund-bar {
   display: flex;
   align-items: center;

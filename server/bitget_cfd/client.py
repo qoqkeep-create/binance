@@ -36,6 +36,7 @@ KLINE_CACHE_TTL = {
     "1d": 45,
 }
 WRITE_MIN_INTERVAL_SECONDS = 1.12
+FUND_CACHE_TTL_SECONDS = 2
 
 _local = threading.local()
 _write_locks_guard = threading.Lock()
@@ -76,6 +77,13 @@ def first_present(mapping: dict, *keys, default=None):
         if key in mapping and mapping[key] not in (None, ""):
             return mapping[key]
     return default
+
+
+def precision_from_tick(tick_size: Decimal | None, fallback: int = 2) -> int:
+    if tick_size is None or tick_size <= 0:
+        return fallback
+    exp = tick_size.normalize().as_tuple().exponent
+    return max(0, min(6, -exp if isinstance(exp, int) and exp < 0 else 0))
 
 
 def normalize_gold_symbol(symbol: str | None) -> str:
@@ -270,6 +278,10 @@ def _acquire_write_slot(user_id: int) -> None:
         cache.set(cache_key, time.time() + WRITE_MIN_INTERVAL_SECONDS, timeout=10)
 
 
+def invalidate_fund_cache(user_id: int) -> None:
+    cache.delete(f"bitget_cfd:fund:{user_id}")
+
+
 class BitgetCfdClient:
     """Authenticated Bitget CFD v3 REST client."""
 
@@ -317,6 +329,8 @@ class BitgetCfdClient:
             if resp.status_code == 429 or code == "429":
                 raise BitgetCfdError("触发 Bitget CFD 限频，请稍候 1 秒再试", code=code, status_code=429, rate_limited=True)
             raise BitgetCfdError(f"Bitget CFD 错误 ({code})：{msg}", code=code, status_code=400)
+        if write:
+            invalidate_fund_cache(self.creds.user_id)
         return data.get("data")
 
     def get_instruments(self, symbol: str | None = None) -> list[dict]:
@@ -337,34 +351,49 @@ class BitgetCfdClient:
         if gold_row is None:
             for item in rows:
                 sym = str(item.get("symbol", "")).strip()
-                if sym.upper().startswith("XAUUSD"):
+                cat = str(item.get("symbolCategory", "")).strip().upper()
+                if sym.upper().startswith("XAUUSD") or cat == "XAUUSD":
                     gold_row = item
                     break
         if gold_row is None:
             raise BitgetCfdError("当前 Bitget 账号下未找到黄金（XAUUSD）CFD 品种，请确认已在 Bitget 开通 TradFi 账户")
 
         sym = str(gold_row.get("symbol", "XAUUSD")).strip()
-        contract_size = to_decimal(
+        tick_size = to_decimal(first_present(gold_row, "tickSize", "priceStep"), default=Decimal("0.01"))
+        tick_value = to_decimal(first_present(gold_row, "tickValue"), default=None)
+        explicit_contract = to_decimal(
             first_present(gold_row, "contractSize", "sizeMultiplier", "lotSize", "unitSize"),
-            default=Decimal("100"),
+            default=None,
         )
+        if explicit_contract is not None and explicit_contract > 0:
+            contract_size = explicit_contract
+        elif tick_value is not None and tick_size is not None and tick_size > 0:
+            # Standard MT5/CFD relation: tickValue = contractSize * tickSize (e.g., 1 / 0.01 = 100 oz/lot)
+            contract_size = (tick_value / tick_size).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        else:
+            contract_size = Decimal("100")
+
         min_qty = to_decimal(
-            first_present(gold_row, "minOrderQty", "minTradeNum", "minQty", "minLot"),
+            first_present(gold_row, "minVolume", "minOrderQty", "minTradeNum", "minQty", "minLot"),
             default=Decimal("0.01"),
         )
         max_qty = to_decimal(
-            first_present(gold_row, "maxOrderQty", "maxTradeNum", "maxQty", "maxLot"),
+            first_present(gold_row, "maxVolume", "maxOrderQty", "maxTradeNum", "maxQty", "maxLot"),
             default=Decimal("100"),
         )
         qty_step = to_decimal(
-            first_present(gold_row, "qtyStep", "sizeStep", "lotStep", "volumeStep", "minTradeNum"),
+            first_present(gold_row, "stepVolume", "qtyStep", "sizeStep", "lotStep", "volumeStep", "minVolume"),
             default=Decimal("0.01"),
         )
         price_precision_raw = first_present(gold_row, "pricePlace", "pricePrecision", "digits")
         try:
-            price_precision = int(price_precision_raw) if price_precision_raw is not None else 2
+            price_precision = (
+                int(price_precision_raw)
+                if price_precision_raw is not None
+                else precision_from_tick(tick_size, fallback=2)
+            )
         except (TypeError, ValueError):
-            price_precision = 2
+            price_precision = precision_from_tick(tick_size, fallback=2)
 
         return {
             "symbol": sym,
@@ -373,25 +402,46 @@ class BitgetCfdClient:
             "minQty": str(min_qty),
             "maxQty": str(max_qty),
             "qtyStep": str(qty_step),
+            "tickSize": str(tick_size),
+            "tickValue": str(tick_value) if tick_value is not None else str((contract_size * tick_size).quantize(Decimal("0.01"))),
             "pricePrecision": max(0, min(6, price_precision)),
+            "leverage": str(first_present(gold_row, "leverage", "maxLeverage", default="")),
+            "commissionType": str(first_present(gold_row, "commissionType", default="")),
+            "commissionRate": str(first_present(gold_row, "commissionRate", default="")),
+            "tradeTime": str(first_present(gold_row, "tradeTime", default="")),
+            "currentTimezone": str(first_present(gold_row, "currentTimezone", default="")),
+            "priceCurrency": str(first_present(gold_row, "priceCurrency", default="USD")),
             "raw": gold_row,
         }
 
-    def get_fund_detail(self) -> dict:
+    def get_fund_detail(self, *, use_cache: bool = True) -> dict:
+        cache_key = f"bitget_cfd:fund:{self.creds.user_id}"
+        if use_cache:
+            cached = cache.get(cache_key)
+            if cached is not None:
+                return cached
+
         raw = self.call("/api/v3/cfd/account/fund-detail", write=False)
         row = raw[0] if isinstance(raw, list) and raw else (raw if isinstance(raw, dict) else {})
-        return {
+        parsed = {
             "balance": str(first_present(row, "balance", "accountBalance", "walletBalance", default="0")),
             "equity": str(first_present(row, "equity", "accountEquity", "netEquity", default="0")),
-            "available": str(first_present(row, "freeMargin", "available", "availableMargin", "canUseMargin", default="0")),
-            "marginUsed": str(first_present(row, "usedMargin", "marginUsed", "occupiedMargin", default="0")),
-            "unrealizedPnl": str(first_present(row, "unrealizedPL", "unrealizedPnl", "floatingPnl", "profit", default="0")),
+            "available": str(first_present(row, "marginFree", "freeMargin", "available", "availableMargin", default="0")),
+            "marginUsed": str(first_present(row, "marginUsed", "usedMargin", "occupiedMargin", default="0")),
+            "unrealizedPnl": str(first_present(row, "pnl", "unrealizedPL", "unrealizedPnl", "floatingPnl", "profit", default="0")),
             "marginLevel": str(first_present(row, "marginLevel", "marginRatio", "riskRate", default="")),
+            "marginCall": str(first_present(row, "marginCall", default="")),
+            "marginStopOut": str(first_present(row, "marginStopOut", default="")),
+            "credit": str(first_present(row, "credit", default="0")),
+            "frozen": str(first_present(row, "frozen", default="0")),
             "leverage": str(first_present(row, "leverage", "lever", default="")),
             "swap": str(first_present(row, "swap", "overnightFee", default="0")),
-            "currency": str(first_present(row, "currency", "coin", "marginCoin", default="USDT")),
+            "status": str(first_present(row, "status", default="normal")),
+            "currency": str(first_present(row, "currency", "coin", "marginCoin", default="USD")),
             "raw": row,
         }
+        cache.set(cache_key, parsed, timeout=FUND_CACHE_TTL_SECONDS)
+        return parsed
 
     def get_positions(self, symbol: str | None = None) -> list[dict]:
         raw = self.call("/api/v3/cfd/trade/current-positions", {"symbol": symbol} if symbol else None, write=False)
@@ -403,17 +453,19 @@ class BitgetCfdClient:
             sym = str(first_present(item, "symbol", default=""))
             if symbol and sym and sym != symbol:
                 continue
+            pos_id = str(first_present(item, "positionId", "orderId", "id", default=""))
             normalized.append({
-                "positionId": str(first_present(item, "positionId", "orderId", "id", default="")),
+                "positionId": pos_id,
+                "orderId": str(first_present(item, "orderId", "positionId", "id", default=pos_id)),
                 "symbol": sym or (symbol or "XAUUSD"),
                 "side": str(first_present(item, "side", "holdSide", "direction", default="")).lower(),
-                "qty": str(first_present(item, "qty", "size", "volume", "holdVol", "available", default="0")),
+                "qty": str(first_present(item, "qty", "volume", "size", "holdVol", "available", default="0")),
                 "openPrice": str(first_present(item, "openPrice", "openPriceAvg", "avgOpenPrice", "entryPrice", default="0")),
                 "currentPrice": str(first_present(item, "currentPrice", "markPrice", "marketPrice", default="")),
-                "unrealizedPnl": str(first_present(item, "unrealizedPL", "unrealizedPnl", "profit", "floatingPnl", default="0")),
+                "unrealizedPnl": str(first_present(item, "pnl", "unrealizedPL", "unrealizedPnl", "profit", "floatingPnl", default="")),
                 "stopLoss": str(first_present(item, "stopLoss", "slPrice", "stopLossPrice", default="")),
                 "takeProfit": str(first_present(item, "takeProfit", "tpPrice", "takeProfitPrice", default="")),
-                "margin": str(first_present(item, "margin", "marginSize", "usedMargin", default="")),
+                "margin": str(first_present(item, "margin", "marginUsed", "marginSize", "usedMargin", default="")),
                 "swap": str(first_present(item, "swap", "overnightFee", default="0")),
                 "openTime": str(first_present(item, "openTime", "cTime", "createTime", default="")),
                 "raw": item,
@@ -435,7 +487,7 @@ class BitgetCfdClient:
                 "symbol": sym or (symbol or "XAUUSD"),
                 "side": str(first_present(item, "side", default="")).lower(),
                 "orderType": str(first_present(item, "orderType", "type", default="limit")).lower(),
-                "qty": str(first_present(item, "qty", "size", "volume", default="0")),
+                "qty": str(first_present(item, "qty", "volume", "size", default="0")),
                 "price": str(first_present(item, "price", default="0")),
                 "stopLoss": str(first_present(item, "stopLoss", "slPrice", default="")),
                 "takeProfit": str(first_present(item, "takeProfit", "tpPrice", default="")),
@@ -459,9 +511,9 @@ class BitgetCfdClient:
                 "symbol": str(first_present(item, "symbol", default=symbol or "XAUUSD")),
                 "side": str(first_present(item, "side", default="")).lower(),
                 "orderType": str(first_present(item, "orderType", "type", default="")).lower(),
-                "qty": str(first_present(item, "qty", "size", "filledQty", default="0")),
+                "qty": str(first_present(item, "qty", "volume", "size", "filledQty", default="0")),
                 "price": str(first_present(item, "avgPrice", "fillPrice", "price", default="0")),
-                "pnl": str(first_present(item, "realizedPL", "profit", "pnl", default="")),
+                "pnl": str(first_present(item, "pnl", "realizedPL", "profit", default="")),
                 "status": str(first_present(item, "status", "state", default="")),
                 "time": str(first_present(item, "uTime", "cTime", "updateTime", "createTime", default="")),
             })
@@ -495,18 +547,14 @@ class BitgetCfdClient:
     def modify_order(
         self,
         *,
-        order_id: str | None = None,
-        position_id: str | None = None,
+        order_id: str,
         price: str | None = None,
         qty: str | None = None,
         stop_loss: str | None = None,
         take_profit: str | None = None,
     ):
-        payload: dict[str, object] = {}
-        if order_id:
-            payload["orderId"] = order_id
-        if position_id:
-            payload["positionId"] = position_id
+        """Bitget CFD v3 modify-order always requires `orderId`."""
+        payload: dict[str, object] = {"orderId": order_id}
         if price:
             payload["price"] = price
         if qty:
@@ -520,13 +568,21 @@ class BitgetCfdClient:
     def cancel_order(self, order_id: str):
         return self.call("/api/v3/cfd/trade/cancel-order", {"orderId": order_id}, write=True)
 
-    def close_position(self, *, position_id: str, symbol: str | None = None, qty: str | None = None):
-        payload: dict[str, object] = {"positionId": position_id}
-        if symbol:
-            payload["symbol"] = symbol
-        if qty:
-            payload["qty"] = qty
-        return self.call("/api/v3/cfd/trade/close-positions", payload, write=True)
+    def cancel_all_orders(self, symbol: str | None = None):
+        payload = {"symbol": symbol} if symbol else {}
+        return self.call("/api/v3/cfd/trade/cancel-all", payload, write=True)
+
+    def close_position(self, *, position_id: str, qty: str):
+        """Bitget CFD v3 close-positions requires both `positionId` and `qty`."""
+        return self.call(
+            "/api/v3/cfd/trade/close-positions",
+            {"positionId": position_id, "qty": qty},
+            write=True,
+        )
+
+    def close_all_positions(self, symbol: str | None = None):
+        payload = {"symbol": symbol} if symbol else {}
+        return self.call("/api/v3/cfd/trade/close-all-positions", payload, write=True)
 
 
 def quantize_price(value: Decimal, precision: int = 2) -> Decimal:
@@ -554,8 +610,12 @@ def calculate_gold_order_preview(
     max_qty: Decimal = Decimal("100"),
     qty_step: Decimal = Decimal("0.01"),
     price_precision: int = 2,
+    leverage: Decimal | None = None,
+    commission_type: str = "",
+    commission_rate: Decimal | None = None,
+    available_margin_usd: Decimal | None = None,
 ) -> dict:
-    """Pure Decimal position-sizing calculator tailored for XAUUSD CFD lots."""
+    """Pure Decimal position-sizing & margin calculator tailored for XAUUSD CFD lots."""
     if side not in {"buy", "sell"}:
         raise BitgetCfdError("下单方向必须为 buy（做多）或 sell（做空）")
     if entry_price <= 0:
@@ -616,6 +676,21 @@ def calculate_gold_order_preview(
         else None
     )
 
+    estimated_margin = None
+    if leverage is not None and leverage > 0:
+        estimated_margin = (notional / leverage).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+    margin_sufficient = True
+    if estimated_margin is not None and available_margin_usd is not None:
+        margin_sufficient = available_margin_usd >= estimated_margin
+
+    estimated_commission = None
+    if commission_rate is not None and commission_rate > 0:
+        if commission_type == "1":
+            estimated_commission = (notional * commission_rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        else:
+            estimated_commission = (qty * commission_rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
     return {
         "side": side,
         "sizingMode": sizing_mode,
@@ -625,7 +700,11 @@ def calculate_gold_order_preview(
         "qty": str(qty),
         "ounces": str(oz.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
         "contractSize": str(contract_size),
+        "pointValueUsd": str(oz.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
         "notionalUsd": str(notional),
+        "estimatedMarginUsd": str(estimated_margin) if estimated_margin is not None else None,
+        "marginSufficient": margin_sufficient,
+        "estimatedCommissionUsd": str(estimated_commission) if estimated_commission is not None else None,
         "stopDistanceUsd": str(stop_distance) if stop_distance is not None else None,
         "actualRiskUsd": str(actual_risk) if actual_risk is not None else None,
         "expectedProfitUsd": str(expected_profit) if expected_profit is not None else None,

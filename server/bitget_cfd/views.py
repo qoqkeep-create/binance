@@ -66,6 +66,12 @@ def binding_view(request):
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
+def binding_refresh_view(request):
+    return _handle(lambda: services.refresh_instrument_meta(request.user))
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
 def stop_loss_setting_view(request):
     body = request.data or {}
     return _handle(lambda: services.update_stop_loss_amount(request.user, body.get("amount")))
@@ -74,7 +80,8 @@ def stop_loss_setting_view(request):
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def account_summary_view(request):
-    return _handle(lambda: services.get_account_summary(request.user))
+    fresh = request.query_params.get("fresh") in {"1", "true", "True"}
+    return _handle(lambda: services.get_account_summary(request.user, fresh=fresh))
 
 
 @api_view(["POST"])
@@ -109,8 +116,20 @@ def trade_close_view(request):
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
+def trade_close_all_view(request):
+    return _handle(lambda: services.close_all_positions(request.user))
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
 def trade_cancel_view(request):
     return _handle(lambda: services.cancel_order(request.user, request.data or {}))
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def trade_cancel_all_view(request):
+    return _handle(lambda: services.cancel_all_orders(request.user))
 
 
 @api_view(["GET"])

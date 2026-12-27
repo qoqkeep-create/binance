@@ -89,7 +89,15 @@ export interface GoldInstrument {
   minQty: string;
   maxQty: string;
   qtyStep: string;
+  tickSize: string;
+  tickValue: string;
   pricePrecision: number;
+  leverage: string;
+  commissionType: string;
+  commissionRate: string;
+  tradeTime: string;
+  currentTimezone: string;
+  priceCurrency: string;
 }
 
 export interface GoldBinding {
@@ -110,19 +118,28 @@ export interface GoldFund {
   marginUsed: string;
   unrealizedPnl: string;
   marginLevel: string;
+  marginCall: string;
+  marginStopOut: string;
+  credit: string;
+  frozen: string;
   leverage: string;
   swap: string;
+  status: string;
   currency: string;
 }
 
 export interface GoldPosition {
   positionId: string;
+  orderId: string;
   symbol: string;
   side: "buy" | "sell" | string;
   qty: string;
   openPrice: string;
   currentPrice: string;
   unrealizedPnl: string;
+  livePnlUsd: string;
+  slPnlUsd: string | null;
+  tpPnlUsd: string | null;
   stopLoss: string;
   takeProfit: string;
   margin: string;
@@ -142,12 +159,20 @@ export interface GoldOrder {
   createTime: string;
 }
 
+export interface GoldExposure {
+  longLots: string;
+  shortLots: string;
+  netLots: string;
+  totalPnl: string;
+}
+
 export interface GoldSummary {
   binding: GoldBinding;
   ticker: GoldTicker;
   fund: GoldFund | null;
   positions: GoldPosition[];
   orders: GoldOrder[];
+  exposure: GoldExposure;
 }
 
 export interface GoldOrderPreview {
@@ -161,7 +186,11 @@ export interface GoldOrderPreview {
   qty: string;
   ounces: string;
   contractSize: string;
+  pointValueUsd: string;
   notionalUsd: string;
+  estimatedMarginUsd: string | null;
+  marginSufficient: boolean;
+  estimatedCommissionUsd: string | null;
   stopDistanceUsd: string | null;
   actualRiskUsd: string | null;
   expectedProfitUsd: string | null;
@@ -206,9 +235,11 @@ export const bitgetCfdApi = {
   binding: (signal?: AbortSignal) => get<GoldBinding>("/bitget-cfd/binding", signal),
   bind: (body: { apiKey: string; secretKey: string; passphrase: string; alias?: string }) =>
     post<{ binding: GoldBinding; fund: GoldFund }>("/bitget-cfd/binding", body),
+  refreshBinding: () => post<GoldBinding>("/bitget-cfd/binding/refresh", {}),
   unbind: () => del<{ unbound: boolean }>("/bitget-cfd/binding"),
   saveStopLoss: (amount: string | number) => post<GoldBinding>("/bitget-cfd/settings/stop-loss", { amount }),
-  summary: (signal?: AbortSignal) => get<GoldSummary>("/bitget-cfd/account/summary", signal),
+  summary: (fresh = false, signal?: AbortSignal) =>
+    get<GoldSummary>(`/bitget-cfd/account/summary${fresh ? "?fresh=1" : ""}`, signal),
   preview: (body: {
     side: "buy" | "sell";
     orderType: "market" | "limit";
@@ -227,13 +258,15 @@ export const bitgetCfdApi = {
     riskAmountUsd?: string;
     qty?: string;
   }) => post<{ preview: GoldOrderPreview; exchange: unknown }>("/bitget-cfd/trade/open", body),
-  modify: (body: { positionId?: string; orderId?: string; stopLoss?: string; takeProfit?: string; price?: string }) =>
-    post<{ stopLoss: string | null; takeProfit: string | null }>("/bitget-cfd/trade/modify", body),
+  modify: (body: { positionId?: string; orderId?: string; stopLoss?: string; takeProfit?: string; price?: string; qty?: string }) =>
+    post<{ orderId: string; price: string | null; stopLoss: string | null; takeProfit: string | null }>("/bitget-cfd/trade/modify", body),
   breakEven: (positionId: string, offsetUsd = "0") =>
     post<{ positionId: string; stopLoss: string }>("/bitget-cfd/trade/break-even", { positionId, offsetUsd }),
   closePosition: (positionId: string, qty?: string) =>
-    post<{ positionId: string }>("/bitget-cfd/trade/close", { positionId, ...(qty ? { qty } : {}) }),
+    post<{ positionId: string; qty: string }>("/bitget-cfd/trade/close", { positionId, ...(qty ? { qty } : {}) }),
+  closeAll: () => post<{ symbol: string }>("/bitget-cfd/trade/close-all", {}),
   cancelOrder: (orderId: string) => post<{ orderId: string }>("/bitget-cfd/trade/cancel", { orderId }),
+  cancelAll: () => post<{ symbol: string }>("/bitget-cfd/trade/cancel-all", {}),
   history: (limit = 30, signal?: AbortSignal) =>
     get<{ orders: GoldHistoryOrder[]; logs: GoldActionLog[] }>(`/bitget-cfd/trade/history?limit=${limit}`, signal),
 };

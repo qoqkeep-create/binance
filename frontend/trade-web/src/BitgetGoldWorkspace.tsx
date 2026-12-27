@@ -12,12 +12,13 @@ import {
   type LineData,
   type Time as ChartTime,
 } from "lightweight-charts";
-import { Crosshair, KeyRound, RefreshCw, ShieldCheck, X } from "lucide-react";
+import { AlertTriangle, Crosshair, KeyRound, RefreshCw, ShieldCheck, X } from "lucide-react";
 import {
   bitgetCfdApi,
   type GoldActionLog,
   type GoldBinding,
   type GoldCandle,
+  type GoldExposure,
   type GoldFund,
   type GoldHistoryOrder,
   type GoldInterval,
@@ -32,6 +33,15 @@ interface Props {
 }
 
 const INTERVALS: GoldInterval[] = ["1m", "5m", "15m", "30m", "1h", "4h", "1d"];
+const INTERVAL_SEC: Record<GoldInterval, number> = {
+  "1m": 60,
+  "5m": 300,
+  "15m": 900,
+  "30m": 1800,
+  "1h": 3600,
+  "4h": 14400,
+  "1d": 86400,
+};
 const ACCOUNT_MODE_LABEL: Record<string, string> = {
   ecn: "ECN 模式",
   zero_fee: "零手续费模式",
@@ -59,6 +69,13 @@ function fmtNum(val: string | number | null | undefined, digits = 2): string {
   return num.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
+function fmtSigned(val: string | number | null | undefined, digits = 2): string {
+  if (val === null || val === undefined || val === "") return "—";
+  const num = Number(val);
+  if (!Number.isFinite(num)) return "—";
+  return `${num >= 0 ? "+" : ""}${num.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+}
+
 export default function BitgetGoldWorkspace({ theme }: Props) {
   const [interval, setIntervalState] = useState<GoldInterval>("15m");
   const [quoteSide, setQuoteSide] = useState<"buy" | "sell">("buy");
@@ -69,6 +86,7 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
   const [fund, setFund] = useState<GoldFund | null>(null);
   const [positions, setPositions] = useState<GoldPosition[]>([]);
   const [orders, setOrders] = useState<GoldOrder[]>([]);
+  const [exposure, setExposure] = useState<GoldExposure>({ longLots: "0.00", shortLots: "0.00", netLots: "0.00", totalPnl: "0.00" });
   const [candles, setCandles] = useState<GoldCandle[]>([]);
   const [historyOrders, setHistoryOrders] = useState<GoldHistoryOrder[]>([]);
   const [actionLogs, setActionLogs] = useState<GoldActionLog[]>([]);
@@ -76,6 +94,7 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
   const [bottomTab, setBottomTab] = useState<"positions" | "orders" | "history">("positions");
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<{ kind: "error" | "success" | "info"; text: string } | null>(null);
+  const [actionBusyId, setActionBusyId] = useState<string | null>(null);
 
   // Order ticket state
   const [orderType, setOrderType] = useState<"market" | "limit">("market");
@@ -89,15 +108,26 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
   const [submitting, setSubmitting] = useState(false);
   const [pickTarget, setPickTarget] = useState<null | "sl" | "tp" | "limit">(null);
 
-  // Modals
+  // Modals: Bind API, Modify Position SL/TP, Modify Pending Order, Partial Close, Break-Even with offset
   const [bindModalOpen, setBindModalOpen] = useState(false);
   const [bindForm, setBindForm] = useState({ apiKey: "", secretKey: "", passphrase: "", alias: "Bitget 黄金 TradFi" });
   const [bindBusy, setBindBusy] = useState(false);
-  const [modifyTarget, setModifyTarget] = useState<GoldPosition | null>(null);
-  const [modifyForm, setModifyForm] = useState({ stopLoss: "", takeProfit: "" });
+
+  const [modifyPosTarget, setModifyPosTarget] = useState<GoldPosition | null>(null);
+  const [modifyPosForm, setModifyPosForm] = useState({ stopLoss: "", takeProfit: "" });
+  const [modifyOrderTarget, setModifyOrderTarget] = useState<GoldOrder | null>(null);
+  const [modifyOrderForm, setModifyOrderForm] = useState({ price: "", stopLoss: "", takeProfit: "" });
   const [modifyBusy, setModifyBusy] = useState(false);
 
-  // Chart refs
+  const [closeTarget, setCloseTarget] = useState<GoldPosition | null>(null);
+  const [closeQty, setCloseQty] = useState("");
+  const [closeBusy, setCloseBusy] = useState(false);
+
+  const [beTarget, setBeTarget] = useState<GoldPosition | null>(null);
+  const [beOffset, setBeOffset] = useState("0.30");
+  const [beBusy, setBeBusy] = useState(false);
+
+  // Chart refs & abort controllers
   const chartContainerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const candleSeriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
@@ -105,41 +135,59 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
   const ema55Ref = useRef<ISeriesApi<"Line"> | null>(null);
   const ema144Ref = useRef<ISeriesApi<"Line"> | null>(null);
   const priceLinesRef = useRef<IPriceLine[]>([]);
+  const lastCandleRef = useRef<GoldCandle | null>(null);
   const pickTargetRef = useRef(pickTarget);
   pickTargetRef.current = pickTarget;
+  const klineAbortRef = useRef<AbortController | null>(null);
+  const summaryAbortRef = useRef<AbortController | null>(null);
 
   const activeSymbol = binding?.symbol || ticker?.symbol || "XAUUSD";
   const contractSize = Number(binding?.instrument?.contractSize || 100);
   const qtyStep = Number(binding?.instrument?.qtyStep || 0.01);
   const minQty = Number(binding?.instrument?.minQty || 0.01);
   const pricePrecision = binding?.instrument?.pricePrecision ?? 2;
+  const effectiveLeverage = Number(binding?.instrument?.leverage || fund?.leverage || 0);
+  const commissionRate = Number(binding?.instrument?.commissionRate || 0);
+  const commissionType = binding?.instrument?.commissionType || "0";
 
-  const refreshSummary = useCallback(async (silent = false) => {
+  const refreshSummary = useCallback(async (silent = false, fresh = false) => {
+    summaryAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    summaryAbortRef.current = ctrl;
     try {
-      const data = await bitgetCfdApi.summary();
+      const data = await bitgetCfdApi.summary(fresh, ctrl.signal);
+      if (ctrl.signal.aborted) return;
       setBinding(data.binding);
       setTicker(data.ticker);
       setFund(data.fund);
       setPositions(data.positions);
       setOrders(data.orders);
+      if (data.exposure) setExposure(data.exposure);
       if (data.binding.bound && !silent) {
         setRiskAmountUsd((prev) => (prev === "50" ? data.binding.stopLossAmount : prev));
       }
     } catch (err) {
+      if (ctrl.signal.aborted) return;
       if (!silent) {
         setFeedback({ kind: "error", text: err instanceof Error ? err.message : "加载 Bitget 黄金账户失败" });
       }
     } finally {
-      setLoading(false);
+      if (!ctrl.signal.aborted) setLoading(false);
     }
   }, []);
 
   const refreshKlines = useCallback(
     async (silent = false) => {
+      klineAbortRef.current?.abort();
+      const ctrl = new AbortController();
+      klineAbortRef.current = ctrl;
       try {
-        const res = await bitgetCfdApi.klines(interval, quoteSide, 220, activeSymbol);
+        const res = await bitgetCfdApi.klines(interval, quoteSide, 220, activeSymbol, ctrl.signal);
+        if (ctrl.signal.aborted) return;
         setCandles(res.items);
+        lastCandleRef.current = res.items.length ? res.items[res.items.length - 1] : null;
       } catch (err) {
+        if (ctrl.signal.aborted) return;
         if (!silent) {
           setFeedback({ kind: "error", text: err instanceof Error ? err.message : "加载黄金 K 线失败" });
         }
@@ -159,37 +207,81 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
   }, []);
 
   useEffect(() => {
-    void refreshSummary(false);
+    void refreshSummary(false, true);
+    return () => summaryAbortRef.current?.abort();
   }, [refreshSummary]);
 
   useEffect(() => {
     void refreshKlines(false);
+    return () => klineAbortRef.current?.abort();
   }, [refreshKlines]);
 
   useEffect(() => {
     if (bottomTab === "history") void refreshHistory();
   }, [bottomTab, refreshHistory]);
 
-  // Live ticker + kline polling (lightweight, cached on backend)
+  // Visibility-aware polling (pauses when browser tab is hidden, refreshes immediately on focus)
   useEffect(() => {
-    const tickTimer = window.setInterval(() => {
+    const tick = () => {
+      if (document.visibilityState !== "visible") return;
       bitgetCfdApi
         .ticker(activeSymbol)
-        .then((t) => setTicker(t))
+        .then((t) => {
+          setTicker(t);
+          // Smooth real-time tick on the rightmost candle without waiting for full kline fetch
+          const livePrice = quoteSide === "sell" ? t.ask : t.bid;
+          const last = lastCandleRef.current;
+          const series = candleSeriesRef.current;
+          if (livePrice && last && series && !t.marketClosed) {
+            const widthSec = INTERVAL_SEC[interval];
+            const quoteSec = Math.floor((t.quoteTime || Date.now()) / 1000);
+            const bucketSec = Math.floor(quoteSec / widthSec) * widthSec;
+            const lastSec = Math.floor(last.openTime / 1000);
+            if (bucketSec === lastSec) {
+              const updated: GoldCandle = {
+                ...last,
+                high: Math.max(last.high, livePrice),
+                low: Math.min(last.low, livePrice),
+                close: livePrice,
+              };
+              lastCandleRef.current = updated;
+              series.update({
+                time: lastSec as ChartTime,
+                open: updated.open,
+                high: updated.high,
+                low: updated.low,
+                close: updated.close,
+              });
+            }
+          }
+        })
         .catch(() => undefined);
-    }, 2500);
+    };
+
+    const tickTimer = window.setInterval(tick, 2500);
     const klineTimer = window.setInterval(() => {
-      void refreshKlines(true);
-    }, interval === "1m" ? 4000 : 10000);
+      if (document.visibilityState === "visible") void refreshKlines(true);
+    }, interval === "1m" ? 5000 : 12000);
     const acctTimer = window.setInterval(() => {
-      void refreshSummary(true);
+      if (document.visibilityState === "visible") void refreshSummary(true, false);
     }, 6000);
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        tick();
+        void refreshSummary(true, true);
+        void refreshKlines(true);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
     return () => {
       window.clearInterval(tickTimer);
       window.clearInterval(klineTimer);
       window.clearInterval(acctTimer);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [activeSymbol, interval, refreshKlines, refreshSummary]);
+  }, [activeSymbol, interval, quoteSide, refreshKlines, refreshSummary]);
 
   // Initialize lightweight-charts v5
   useEffect(() => {
@@ -224,7 +316,7 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
       borderDownColor: "#f6465d",
       wickUpColor: "#0ecb81",
       wickDownColor: "#f6465d",
-      priceFormat: { type: "price", precision: 2, minMove: 0.01 },
+      priceFormat: { type: "price", precision: pricePrecision, minMove: Number((10 ** -pricePrecision).toFixed(pricePrecision)) },
     });
 
     const ema20 = chart.addSeries(LineSeries, { color: "#f0b90b", lineWidth: 1, priceLineVisible: false, lastValueVisible: false });
@@ -283,7 +375,7 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
     ema144Ref.current?.setData(showEma ? computeEma(candles, 144) : []);
   }, [candles, showEma]);
 
-  // Sync position & draft price lines onto chart
+  // Sync open positions, pending limit orders, and draft SL/TP lines onto chart
   useEffect(() => {
     const series = candleSeriesRef.current;
     if (!series) return;
@@ -306,7 +398,7 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
             lineWidth: 2,
             lineStyle: 0,
             axisLabelVisible: true,
-            title: `${pos.side === "buy" ? "多" : "空"} ${pos.qty}手`,
+            title: `持仓${pos.side === "buy" ? "多" : "空"} ${pos.qty}手`,
           }),
         );
       }
@@ -319,7 +411,7 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
             lineWidth: 1,
             lineStyle: 2,
             axisLabelVisible: true,
-            title: "持仓止损",
+            title: pos.slPnlUsd ? `止损 (${fmtSigned(pos.slPnlUsd)}$)` : "持仓止损",
           }),
         );
       }
@@ -332,12 +424,67 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
             lineWidth: 1,
             lineStyle: 2,
             axisLabelVisible: true,
-            title: "持仓止盈",
+            title: pos.tpPnlUsd ? `止盈 (${fmtSigned(pos.tpPnlUsd)}$)` : "持仓止盈",
           }),
         );
       }
     }
 
+    for (const ord of orders) {
+      const limP = Number(ord.price);
+      if (Number.isFinite(limP) && limP > 0) {
+        created.push(
+          series.createPriceLine({
+            price: limP,
+            color: "#f0b90b",
+            lineWidth: 1,
+            lineStyle: 1,
+            axisLabelVisible: true,
+            title: `挂单${ord.side === "buy" ? "多" : "空"} ${ord.qty}手`,
+          }),
+        );
+      }
+      const ordSl = Number(ord.stopLoss);
+      if (Number.isFinite(ordSl) && ordSl > 0) {
+        created.push(
+          series.createPriceLine({
+            price: ordSl,
+            color: "#f97316",
+            lineWidth: 1,
+            lineStyle: 3,
+            axisLabelVisible: true,
+            title: "挂单止损",
+          }),
+        );
+      }
+      const ordTp = Number(ord.takeProfit);
+      if (Number.isFinite(ordTp) && ordTp > 0) {
+        created.push(
+          series.createPriceLine({
+            price: ordTp,
+            color: "#22d3ee",
+            lineWidth: 1,
+            lineStyle: 3,
+            axisLabelVisible: true,
+            title: "挂单止盈",
+          }),
+        );
+      }
+    }
+
+    const draftLimit = orderType === "limit" ? Number(limitPrice) : NaN;
+    if (Number.isFinite(draftLimit) && draftLimit > 0) {
+      created.push(
+        series.createPriceLine({
+          price: draftLimit,
+          color: "#eab308",
+          lineWidth: 1,
+          lineStyle: 3,
+          axisLabelVisible: true,
+          title: "预设限价",
+        }),
+      );
+    }
     const draftSl = Number(stopLoss);
     if (Number.isFinite(draftSl) && draftSl > 0) {
       created.push(
@@ -365,9 +512,9 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
       );
     }
     priceLinesRef.current = created;
-  }, [positions, stopLoss, takeProfit]);
+  }, [positions, orders, orderType, limitPrice, stopLoss, takeProfit]);
 
-  // Client-side instant sizing preview (authoritative Decimal sizing still runs on backend!)
+  // Client-side instant sizing & margin preview
   const refEntryPrice = useMemo(() => {
     if (orderType === "limit") {
       const p = Number(limitPrice);
@@ -405,20 +552,70 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
       return { error: `计算手数 ${qty || 0} 小于最小手数 ${minQty}` };
     }
     const oz = qty * contractSize;
+    const notional = oz * refEntryPrice;
+    const estMargin = effectiveLeverage > 0 ? notional / effectiveLeverage : null;
+    const availMargin = fund ? Number(fund.available) : null;
+    const marginSufficient = estMargin === null || availMargin === null || !Number.isFinite(availMargin) || availMargin >= estMargin;
+    const estFee = commissionRate > 0 ? (commissionType === "1" ? notional * commissionRate : qty * commissionRate) : null;
     const actualRisk = stopDist ? stopDist * oz : null;
     const expectedProfit = hasTp ? Math.abs(tp - refEntryPrice) * oz : null;
     const rr = hasTp && stopDist ? Math.abs(tp - refEntryPrice) / stopDist : null;
     return {
       qty,
       oz,
-      notional: oz * refEntryPrice,
+      notional,
+      estMargin,
+      marginSufficient,
+      estFee,
       stopDist,
       actualRisk,
       expectedProfit,
       rr,
       error: null as string | null,
     };
-  }, [refEntryPrice, stopLoss, takeProfit, side, sizingMode, manualQty, riskAmountUsd, contractSize, qtyStep, minQty]);
+  }, [
+    refEntryPrice,
+    stopLoss,
+    takeProfit,
+    side,
+    sizingMode,
+    manualQty,
+    riskAmountUsd,
+    contractSize,
+    qtyStep,
+    minQty,
+    effectiveLeverage,
+    fund,
+    commissionRate,
+    commissionType,
+  ]);
+
+  // Live position PnL recomputed against latest Bid/Ask tick
+  const livePositions = useMemo(() => {
+    return positions.map((pos) => {
+      const mark = pos.side === "buy" ? ticker?.bid : ticker?.ask;
+      const openP = Number(pos.openPrice);
+      const qtyNum = Number(pos.qty);
+      const oz = qtyNum * contractSize;
+      const livePnl =
+        mark && Number.isFinite(openP) && openP > 0 && oz > 0
+          ? (pos.side === "buy" ? mark - openP : openP - mark) * oz
+          : Number(pos.livePnlUsd || pos.unrealizedPnl || 0);
+      return { ...pos, displayMark: mark ?? (Number(pos.currentPrice) || null), displayPnl: livePnl };
+    });
+  }, [positions, ticker, contractSize]);
+
+  const marginLevelNum = fund?.marginLevel ? Number(fund.marginLevel) : null;
+  const marginCallNum = fund?.marginCall ? Number(fund.marginCall) : 100;
+  const marginStopOutNum = fund?.marginStopOut ? Number(fund.marginStopOut) : 50;
+  const marginTone =
+    marginLevelNum !== null && Number.isFinite(marginLevelNum) && marginLevelNum > 0
+      ? marginLevelNum <= marginStopOutNum * 1.4
+        ? "is-down"
+        : marginLevelNum <= marginCallNum * 1.5
+          ? "is-warn"
+          : "is-up"
+      : "";
 
   function applyQuickRR(ratio: number) {
     const sl = Number(stopLoss);
@@ -441,6 +638,10 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
       setFeedback({ kind: "error", text: localPreview.error });
       return;
     }
+    if (localPreview.marginSufficient === false) {
+      setFeedback({ kind: "error", text: `可用保证金不足（预计需 $${fmtNum(localPreview.estMargin)}）` });
+      return;
+    }
     setSubmitting(true);
     setFeedback(null);
     try {
@@ -454,9 +655,9 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
       });
       setFeedback({
         kind: "success",
-        text: `${side === "buy" ? "做多" : "做空"} ${res.preview.symbol} ${res.preview.qty} 手已提交（实际风险约 $${res.preview.actualRiskUsd ?? "—"}）`,
+        text: `${orderType === "market" ? "市价" : "限价"}${side === "buy" ? "做多" : "做空"} ${res.preview.symbol} ${res.preview.qty} 手已提交（预计风险 $${res.preview.actualRiskUsd ?? "—"}）`,
       });
-      await refreshSummary(true);
+      await refreshSummary(true, true);
       if (bottomTab === "history") void refreshHistory();
     } catch (err) {
       setFeedback({ kind: "error", text: err instanceof Error ? err.message : "下单失败" });
@@ -476,6 +677,21 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
     }
   }
 
+  async function handleRefreshInstrument() {
+    if (!binding?.bound) return;
+    setActionBusyId("refresh-inst");
+    try {
+      const updated = await bitgetCfdApi.refreshBinding();
+      setBinding(updated);
+      setFeedback({ kind: "success", text: `已同步最新合约规格：${updated.symbol}（1手=${updated.instrument.contractSize}oz，杠杆 ${updated.instrument.leverage || "—"}x）` });
+      await refreshSummary(true, true);
+    } catch (err) {
+      setFeedback({ kind: "error", text: err instanceof Error ? err.message : "同步合约规格失败" });
+    } finally {
+      setActionBusyId(null);
+    }
+  }
+
   async function handleBindSubmit(e: React.FormEvent) {
     e.preventDefault();
     setBindBusy(true);
@@ -491,7 +707,7 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
         kind: "success",
         text: `Bitget TradFi 绑定成功，已自动识别品种 ${res.binding.symbol}（${ACCOUNT_MODE_LABEL[res.binding.accountMode] ?? res.binding.accountMode}）`,
       });
-      await refreshSummary(true);
+      await refreshSummary(true, true);
     } catch (err) {
       setFeedback({ kind: "error", text: err instanceof Error ? err.message : "绑定失败" });
     } finally {
@@ -506,7 +722,7 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
       await bitgetCfdApi.unbind();
       setBindModalOpen(false);
       setFeedback({ kind: "info", text: "已解除 Bitget TradFi API 绑定" });
-      await refreshSummary(true);
+      await refreshSummary(true, true);
     } catch (err) {
       setFeedback({ kind: "error", text: err instanceof Error ? err.message : "解绑失败" });
     } finally {
@@ -514,55 +730,128 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
     }
   }
 
-  async function handleBreakEven(pos: GoldPosition) {
+  async function handleBreakEvenSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!beTarget) return;
+    setBeBusy(true);
     try {
-      const res = await bitgetCfdApi.breakEven(pos.positionId, "0");
-      setFeedback({ kind: "success", text: `已将 ${pos.symbol} 止损推至保本价 ${res.stopLoss}` });
-      await refreshSummary(true);
+      const res = await bitgetCfdApi.breakEven(beTarget.positionId, beOffset.trim() || "0");
+      setBeTarget(null);
+      setFeedback({ kind: "success", text: `已将 ${beTarget.symbol} 止损推至保本价 ${res.stopLoss}` });
+      await refreshSummary(true, true);
     } catch (err) {
       setFeedback({ kind: "error", text: err instanceof Error ? err.message : "推保本失败" });
+    } finally {
+      setBeBusy(false);
     }
   }
 
-  async function handleClosePosition(pos: GoldPosition) {
-    if (!window.confirm(`确认市价平仓 ${pos.symbol} ${pos.side === "buy" ? "多单" : "空单"} ${pos.qty} 手？`)) return;
+  async function handleCloseSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!closeTarget) return;
+    setCloseBusy(true);
     try {
-      await bitgetCfdApi.closePosition(pos.positionId);
-      setFeedback({ kind: "success", text: `已提交平仓 ${pos.symbol} ${pos.qty} 手` });
-      await refreshSummary(true);
+      const res = await bitgetCfdApi.closePosition(closeTarget.positionId, closeQty.trim() || undefined);
+      setCloseTarget(null);
+      setFeedback({ kind: "success", text: `已提交平仓 ${closeTarget.symbol} ${res.qty} 手` });
+      await refreshSummary(true, true);
     } catch (err) {
       setFeedback({ kind: "error", text: err instanceof Error ? err.message : "平仓失败" });
+    } finally {
+      setCloseBusy(false);
     }
   }
 
-  async function handleModifySubmit(e: React.FormEvent) {
+  async function handleCloseAll() {
+    if (!positions.length) return;
+    if (!window.confirm(`确认一键市价全平当前全部 ${positions.length} 笔 ${activeSymbol} 持仓？`)) return;
+    setActionBusyId("close-all");
+    try {
+      await bitgetCfdApi.closeAll();
+      setFeedback({ kind: "success", text: `已提交 ${activeSymbol} 一键全平` });
+      await refreshSummary(true, true);
+    } catch (err) {
+      setFeedback({ kind: "error", text: err instanceof Error ? err.message : "一键全平失败" });
+    } finally {
+      setActionBusyId(null);
+    }
+  }
+
+  async function handleModifyPosSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!modifyTarget) return;
+    if (!modifyPosTarget) return;
     setModifyBusy(true);
     try {
       await bitgetCfdApi.modify({
-        positionId: modifyTarget.positionId,
-        ...(modifyForm.stopLoss.trim() ? { stopLoss: modifyForm.stopLoss.trim() } : {}),
-        ...(modifyForm.takeProfit.trim() ? { takeProfit: modifyForm.takeProfit.trim() } : {}),
+        orderId: modifyPosTarget.orderId || modifyPosTarget.positionId,
+        positionId: modifyPosTarget.positionId,
+        ...(modifyPosForm.stopLoss.trim() ? { stopLoss: modifyPosForm.stopLoss.trim() } : {}),
+        ...(modifyPosForm.takeProfit.trim() ? { takeProfit: modifyPosForm.takeProfit.trim() } : {}),
       });
-      setModifyTarget(null);
-      setFeedback({ kind: "success", text: "止盈止损已更新" });
-      await refreshSummary(true);
+      setModifyPosTarget(null);
+      setFeedback({ kind: "success", text: "持仓止盈止损已更新" });
+      await refreshSummary(true, true);
     } catch (err) {
-      setFeedback({ kind: "error", text: err instanceof Error ? err.message : "修改止盈止损失败" });
+      setFeedback({ kind: "error", text: err instanceof Error ? err.message : "修改持仓止盈止损失败" });
+    } finally {
+      setModifyBusy(false);
+    }
+  }
+
+  async function handleModifyOrderSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!modifyOrderTarget) return;
+    setModifyBusy(true);
+    try {
+      await bitgetCfdApi.modify({
+        orderId: modifyOrderTarget.orderId,
+        price: modifyOrderForm.price.trim() || modifyOrderTarget.price,
+        ...(modifyOrderForm.stopLoss.trim() ? { stopLoss: modifyOrderForm.stopLoss.trim() } : {}),
+        ...(modifyOrderForm.takeProfit.trim() ? { takeProfit: modifyOrderForm.takeProfit.trim() } : {}),
+      });
+      setModifyOrderTarget(null);
+      setFeedback({ kind: "success", text: `挂单 ${modifyOrderTarget.orderId} 已修改` });
+      await refreshSummary(true, true);
+    } catch (err) {
+      setFeedback({ kind: "error", text: err instanceof Error ? err.message : "修改挂单失败" });
     } finally {
       setModifyBusy(false);
     }
   }
 
   async function handleCancelOrder(orderId: string) {
+    setActionBusyId(`cancel-${orderId}`);
     try {
       await bitgetCfdApi.cancelOrder(orderId);
       setFeedback({ kind: "success", text: `挂单 ${orderId} 已撤单` });
-      await refreshSummary(true);
+      await refreshSummary(true, true);
     } catch (err) {
       setFeedback({ kind: "error", text: err instanceof Error ? err.message : "撤单失败" });
+    } finally {
+      setActionBusyId(null);
     }
+  }
+
+  async function handleCancelAll() {
+    if (!orders.length) return;
+    if (!window.confirm(`确认一键撤销当前全部 ${orders.length} 笔 ${activeSymbol} 挂单？`)) return;
+    setActionBusyId("cancel-all");
+    try {
+      await bitgetCfdApi.cancelAll();
+      setFeedback({ kind: "success", text: `已提交 ${activeSymbol} 一键全撤` });
+      await refreshSummary(true, true);
+    } catch (err) {
+      setFeedback({ kind: "error", text: err instanceof Error ? err.message : "一键全撤失败" });
+    } finally {
+      setActionBusyId(null);
+    }
+  }
+
+  function applyCloseFraction(pos: GoldPosition, fraction: number) {
+    const held = Number(pos.qty);
+    if (!Number.isFinite(held) || held <= 0) return;
+    const raw = fraction >= 1 ? held : Math.max(minQty, Math.floor((held * fraction) / qtyStep) * qtyStep);
+    setCloseQty(Math.min(held, raw).toFixed(2));
   }
 
   return (
@@ -605,23 +894,7 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
         </div>
 
         <div className="bg-gold-fund-bar">
-          {binding?.bound && fund && (
-            <div className="bg-gold-quotes">
-              <div className="bg-gold-quote-item">
-                <span>账户净值 ({fund.currency})</span>
-                <strong>{fmtNum(fund.equity)}</strong>
-              </div>
-              <div className="bg-gold-quote-item">
-                <span>可用保证金</span>
-                <strong>{fmtNum(fund.available)}</strong>
-              </div>
-              <div className="bg-gold-quote-item">
-                <span>实时浮盈</span>
-                <strong className={Number(fund.unrealizedPnl) >= 0 ? "is-up" : "is-down"}>{fmtNum(fund.unrealizedPnl)}</strong>
-              </div>
-            </div>
-          )}
-          <button type="button" className="bg-gold-btn" onClick={() => void refreshSummary(false)} title="刷新账户与行情">
+          <button type="button" className="bg-gold-btn" onClick={() => void refreshSummary(false, true)} title="强制刷新账户与行情">
             <RefreshCw size={13} /> 刷新
           </button>
           <button
@@ -634,6 +907,57 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
           </button>
         </div>
       </div>
+
+      {binding?.bound && fund && (
+        <div className="bg-gold-account-strip">
+          <div className="bg-gold-account-metrics">
+            <div className="bg-gold-metric">
+              <span>余额 ({fund.currency})</span>
+              <strong>{fmtNum(fund.balance)}</strong>
+            </div>
+            <div className="bg-gold-metric">
+              <span>净值</span>
+              <strong>{fmtNum(fund.equity)}</strong>
+            </div>
+            <div className="bg-gold-metric">
+              <span>实时浮盈</span>
+              <strong className={Number(fund.unrealizedPnl) >= 0 ? "is-up" : "is-down"}>{fmtSigned(fund.unrealizedPnl)}</strong>
+            </div>
+            <div className="bg-gold-metric">
+              <span>已用 / 可用保证金</span>
+              <strong>
+                {fmtNum(fund.marginUsed)} / {fmtNum(fund.available)}
+              </strong>
+            </div>
+            <div
+              className="bg-gold-metric"
+              title={`预警线 ${fund.marginCall || "—"}% · 强平线 ${fund.marginStopOut || "—"}%`}
+            >
+              <span>保证金水平</span>
+              <strong className={marginTone}>
+                {fund.marginLevel ? `${fmtNum(fund.marginLevel, 1)}%` : "—"}
+              </strong>
+            </div>
+            <div className="bg-gold-metric">
+              <span>杠杆</span>
+              <strong>{effectiveLeverage ? `${effectiveLeverage}x` : "—"}</strong>
+            </div>
+            <div className="bg-gold-metric">
+              <span>隔夜费</span>
+              <strong>{fmtNum(fund.swap)}</strong>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="bg-gold-mini-btn"
+            disabled={actionBusyId === "refresh-inst"}
+            onClick={() => void handleRefreshInstrument()}
+            title="如你在 Bitget 切换了 ECN / 零手续费 / Pro 模式，点此重新拉取合约后缀与乘数"
+          >
+            {actionBusyId === "refresh-inst" ? "同步中…" : "同步合约规格"}
+          </button>
+        </div>
+      )}
 
       <div className="bg-gold-main">
         <div className="bg-gold-left">
@@ -655,7 +979,7 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
                 type="button"
                 className={`bg-gold-chip ${quoteSide === "buy" ? "active" : ""}`}
                 onClick={() => setQuoteSide("buy")}
-                title="按 Bid 报价绘制 K 线"
+                title="按 Bid（做多平仓价）绘制 K 线"
               >
                 Bid K线
               </button>
@@ -663,7 +987,7 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
                 type="button"
                 className={`bg-gold-chip ${quoteSide === "sell" ? "active" : ""}`}
                 onClick={() => setQuoteSide("sell")}
-                title="按 Ask 报价绘制 K 线"
+                title="按 Ask（做空平仓价）绘制 K 线"
               >
                 Ask K线
               </button>
@@ -716,64 +1040,126 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
                   成交与操作日志
                 </button>
               </div>
-              <span style={{ fontSize: 11, color: "var(--muted)" }}>
-                合约乘数 1 手 = {contractSize} oz · 写接口自动 1.1s 节流保护
-              </span>
+
+              <div className="bg-gold-exposure-bar">
+                {bottomTab === "positions" && positions.length > 0 && (
+                  <>
+                    <span>
+                      多 <b>{exposure.longLots}</b> / 空 <b>{exposure.shortLots}</b> · 净 <b>{exposure.netLots}</b> 手
+                    </span>
+                    <button
+                      type="button"
+                      className="bg-gold-mini-btn danger"
+                      disabled={actionBusyId === "close-all"}
+                      onClick={() => void handleCloseAll()}
+                    >
+                      {actionBusyId === "close-all" ? "全平中…" : "一键全平"}
+                    </button>
+                  </>
+                )}
+                {bottomTab === "orders" && orders.length > 0 && (
+                  <button
+                    type="button"
+                    className="bg-gold-mini-btn danger"
+                    disabled={actionBusyId === "cancel-all"}
+                    onClick={() => void handleCancelAll()}
+                  >
+                    {actionBusyId === "cancel-all" ? "撤单中…" : "一键全撤"}
+                  </button>
+                )}
+                <span>1手 = {contractSize} oz</span>
+              </div>
             </div>
 
             <div className="bg-gold-table-wrap">
               {bottomTab === "positions" && (
-                positions.length === 0 ? (
+                livePositions.length === 0 ? (
                   <div className="bg-gold-empty">
-                    {binding?.bound ? "当前无黄金持仓" : "绑定 Bitget TradFi API 后在此管理实时持仓、改止盈止损、一键推保本与平仓"}
+                    {binding?.bound ? "当前无黄金持仓" : "绑定 Bitget TradFi API 后在此管理实时持仓、改止盈止损、带偏移推保本与分批平仓"}
                   </div>
                 ) : (
                   <table className="bg-gold-table">
                     <thead>
                       <tr>
-                        <th>品种</th>
-                        <th>方向</th>
+                        <th>品种 / 方向</th>
                         <th>手数</th>
-                        <th>开仓价</th>
-                        <th>止损 / 止盈</th>
-                        <th>浮盈</th>
+                        <th>开仓 / 平仓参考价</th>
+                        <th>止损 SL</th>
+                        <th>止盈 TP</th>
+                        <th>实时浮盈</th>
                         <th>操作</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {positions.map((pos) => (
+                      {livePositions.map((pos) => (
                         <tr key={pos.positionId}>
-                          <td><strong>{pos.symbol}</strong></td>
                           <td>
+                            <strong>{pos.symbol}</strong>{" "}
                             <span className={`bg-gold-side ${pos.side === "buy" ? "buy" : "sell"}`}>
                               {pos.side === "buy" ? "做多" : "做空"}
                             </span>
                           </td>
-                          <td>{pos.qty} 手</td>
-                          <td>{fmtNum(pos.openPrice, pricePrecision)}</td>
                           <td>
-                            SL {pos.stopLoss || "—"} / TP {pos.takeProfit || "—"}
+                            <strong>{pos.qty} 手</strong>
+                            <span className="bg-gold-subval">{fmtNum(Number(pos.qty) * contractSize, 1)} oz</span>
                           </td>
-                          <td className={Number(pos.unrealizedPnl) >= 0 ? "is-up" : "is-down"}>
-                            <strong>{fmtNum(pos.unrealizedPnl)}</strong>
+                          <td>
+                            {fmtNum(pos.openPrice, pricePrecision)}
+                            <span className="bg-gold-subval">
+                              {pos.side === "buy" ? "Bid" : "Ask"} {fmtNum(pos.displayMark, pricePrecision)}
+                            </span>
+                          </td>
+                          <td>
+                            {pos.stopLoss || "—"}
+                            {pos.slPnlUsd && (
+                              <span className={`bg-gold-subval ${Number(pos.slPnlUsd) >= 0 ? "is-up" : "is-down"}`}>
+                                {fmtSigned(pos.slPnlUsd)} $
+                              </span>
+                            )}
+                          </td>
+                          <td>
+                            {pos.takeProfit || "—"}
+                            {pos.tpPnlUsd && (
+                              <span className={`bg-gold-subval ${Number(pos.tpPnlUsd) >= 0 ? "is-up" : "is-down"}`}>
+                                {fmtSigned(pos.tpPnlUsd)} $
+                              </span>
+                            )}
+                          </td>
+                          <td className={pos.displayPnl >= 0 ? "is-up" : "is-down"}>
+                            <strong>{fmtSigned(pos.displayPnl)} $</strong>
+                            {Number(pos.swap) !== 0 && <span className="bg-gold-subval">息 {fmtNum(pos.swap)}</span>}
                           </td>
                           <td>
                             <div className="bg-gold-actions-cell">
-                              <button type="button" className="bg-gold-mini-btn" onClick={() => void handleBreakEven(pos)}>
+                              <button
+                                type="button"
+                                className="bg-gold-mini-btn"
+                                onClick={() => {
+                                  setBeTarget(pos);
+                                  setBeOffset(ticker?.spread ? Math.max(0.2, ticker.spread).toFixed(2) : "0.30");
+                                }}
+                              >
                                 推保本
                               </button>
                               <button
                                 type="button"
                                 className="bg-gold-mini-btn"
                                 onClick={() => {
-                                  setModifyTarget(pos);
-                                  setModifyForm({ stopLoss: pos.stopLoss || "", takeProfit: pos.takeProfit || "" });
+                                  setModifyPosTarget(pos);
+                                  setModifyPosForm({ stopLoss: pos.stopLoss || "", takeProfit: pos.takeProfit || "" });
                                 }}
                               >
                                 改 SL/TP
                               </button>
-                              <button type="button" className="bg-gold-mini-btn danger" onClick={() => void handleClosePosition(pos)}>
-                                市价平仓
+                              <button
+                                type="button"
+                                className="bg-gold-mini-btn danger"
+                                onClick={() => {
+                                  setCloseTarget(pos);
+                                  setCloseQty(pos.qty);
+                                }}
+                              >
+                                平仓
                               </button>
                             </div>
                           </td>
@@ -791,10 +1177,9 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
                   <table className="bg-gold-table">
                     <thead>
                       <tr>
-                        <th>品种</th>
-                        <th>方向</th>
+                        <th>品种 / 方向</th>
                         <th>手数</th>
-                        <th>委托价</th>
+                        <th>委托限价</th>
                         <th>预设 SL / TP</th>
                         <th>操作</th>
                       </tr>
@@ -802,21 +1187,42 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
                     <tbody>
                       {orders.map((ord) => (
                         <tr key={ord.orderId}>
-                          <td><strong>{ord.symbol}</strong></td>
                           <td>
+                            <strong>{ord.symbol}</strong>{" "}
                             <span className={`bg-gold-side ${ord.side === "buy" ? "buy" : "sell"}`}>
-                              {ord.side === "buy" ? "买入" : "卖出"}
+                              {ord.side === "buy" ? "买入限价" : "卖出限价"}
                             </span>
                           </td>
                           <td>{ord.qty} 手</td>
-                          <td>{fmtNum(ord.price, pricePrecision)}</td>
+                          <td><strong>{fmtNum(ord.price, pricePrecision)}</strong></td>
                           <td>
                             SL {ord.stopLoss || "—"} / TP {ord.takeProfit || "—"}
                           </td>
                           <td>
-                            <button type="button" className="bg-gold-mini-btn danger" onClick={() => void handleCancelOrder(ord.orderId)}>
-                              撤单
-                            </button>
+                            <div className="bg-gold-actions-cell">
+                              <button
+                                type="button"
+                                className="bg-gold-mini-btn"
+                                onClick={() => {
+                                  setModifyOrderTarget(ord);
+                                  setModifyOrderForm({
+                                    price: ord.price || "",
+                                    stopLoss: ord.stopLoss || "",
+                                    takeProfit: ord.takeProfit || "",
+                                  });
+                                }}
+                              >
+                                改单
+                              </button>
+                              <button
+                                type="button"
+                                className="bg-gold-mini-btn danger"
+                                disabled={actionBusyId === `cancel-${ord.orderId}`}
+                                onClick={() => void handleCancelOrder(ord.orderId)}
+                              >
+                                {actionBusyId === `cancel-${ord.orderId}` ? "撤单中…" : "撤单"}
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -894,6 +1300,18 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
               </button>
             </div>
           </div>
+
+          {ticker?.marketClosed && (
+            <div className="bg-gold-alert info">
+              <AlertTriangle size={13} style={{ verticalAlign: "-2px", marginRight: 5 }} />
+              当前黄金 TradFi 处于休市时段（周末或每日结算），下单可能会被 Bitget 拒绝。
+              {binding?.instrument?.tradeTime && (
+                <div style={{ marginTop: 4, fontSize: 11, color: "var(--muted)" }}>
+                  交易时段：{binding.instrument.tradeTime} (UTC{binding.instrument.currentTimezone || "+0"})
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="bg-gold-side-grid">
             <button
@@ -1047,18 +1465,37 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
               </strong>
             </div>
             <div>
-              <span>名义合约价值</span>
-              <strong>{localPreview.error ? "—" : `$${fmtNum(localPreview.notional, 0)}`}</strong>
+              <span>预计占用保证金</span>
+              <strong style={{ color: localPreview.marginSufficient === false ? "#f6465d" : undefined }}>
+                {localPreview.error || !localPreview.estMargin
+                  ? "—"
+                  : `$${fmtNum(localPreview.estMargin)}${localPreview.marginSufficient === false ? " (不足)" : ""}`}
+              </strong>
+            </div>
+            <div>
+              <span>每 $1 波动盈亏</span>
+              <strong>{localPreview.error ? "—" : `$${fmtNum(localPreview.oz, 2)}`}</strong>
+            </div>
+            <div>
+              <span>名义价值{localPreview.estFee ? " / 估算费" : ""}</span>
+              <strong>
+                {localPreview.error
+                  ? "—"
+                  : `$${fmtNum(localPreview.notional, 0)}${localPreview.estFee ? ` / $${fmtNum(localPreview.estFee)}` : ""}`}
+              </strong>
             </div>
           </div>
 
           {localPreview.error && <div className="bg-gold-alert info">{localPreview.error}</div>}
+          {!localPreview.error && localPreview.marginSufficient === false && (
+            <div className="bg-gold-alert error">可用保证金不足，请降低风险额或向 Bitget CFD 账户划转资金。</div>
+          )}
           {feedback && <div className={`bg-gold-alert ${feedback.kind}`}>{feedback.text}</div>}
 
           <button
             type="button"
             className={`bg-gold-submit ${side}`}
-            disabled={submitting || loading || (binding?.bound && Boolean(localPreview.error))}
+            disabled={submitting || loading || (binding?.bound && (Boolean(localPreview.error) || localPreview.marginSufficient === false))}
             onClick={() => void handleOpenOrder()}
           >
             {!binding?.bound
@@ -1070,11 +1507,12 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
 
           <div style={{ fontSize: 11, color: "var(--muted)", lineHeight: 1.5 }}>
             <ShieldCheck size={12} style={{ verticalAlign: "-2px", marginRight: 4 }} />
-            独立于币安体系运行：API 密钥单独加密存储，写接口内置 1.1s 限频锁，不干扰币安合约的任何仓位与策略。
+            独立于币安体系运行：API 密钥单独加密存储，写接口内置 1.12s 限频锁，不干扰币安合约的任何仓位与策略。
           </div>
         </aside>
       </div>
 
+      {/* Bind Bitget API Modal */}
       {bindModalOpen && (
         <div className="bg-gold-modal-backdrop" onClick={() => setBindModalOpen(false)}>
           <div className="bg-gold-modal" onClick={(e) => e.stopPropagation()}>
@@ -1085,7 +1523,7 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
               </button>
             </header>
             <div className="bg-gold-alert info">
-              请在 Bitget 创建具备 <strong>UTA Trade（读写）</strong> 权限并绑定服务器 IP 白名单的 API，同时确保已在 Bitget App/Web 开通 TradFi 账户。绑定时会自动识别账户品种后缀（<code>XAUUSD</code> / <code>XAUUSD.s</code> / <code>XAUUSD.pro</code>）。
+              请在 Bitget 创建具备 <strong>UTA Trade（读写）</strong> 权限并绑定服务器 IP 白名单的 API，同时确保已在 Bitget App/Web 开通 TradFi 账户。绑定时会自动识别品种后缀（<code>XAUUSD</code> / <code>XAUUSD.s</code> / <code>XAUUSD.pro</code>）、合约乘数与杠杆。
             </div>
             {binding?.bound && (
               <div style={{ fontSize: 12, color: "var(--muted)" }}>
@@ -1137,29 +1575,30 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
         </div>
       )}
 
-      {modifyTarget && (
-        <div className="bg-gold-modal-backdrop" onClick={() => setModifyTarget(null)}>
+      {/* Modify Open Position SL/TP Modal */}
+      {modifyPosTarget && (
+        <div className="bg-gold-modal-backdrop" onClick={() => setModifyPosTarget(null)}>
           <div className="bg-gold-modal" onClick={(e) => e.stopPropagation()}>
             <header>
               <h3>
-                修改止盈止损 · {modifyTarget.symbol} ({modifyTarget.side === "buy" ? "多" : "空"} {modifyTarget.qty}手)
+                修改持仓 SL/TP · {modifyPosTarget.symbol} ({modifyPosTarget.side === "buy" ? "多" : "空"} {modifyPosTarget.qty}手)
               </h3>
-              <button type="button" className="icon-btn" onClick={() => setModifyTarget(null)}>
+              <button type="button" className="icon-btn" onClick={() => setModifyPosTarget(null)}>
                 <X size={16} />
               </button>
             </header>
-            <form onSubmit={(e) => void handleModifySubmit(e)} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <form onSubmit={(e) => void handleModifyPosSubmit(e)} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               <div className="bg-gold-field">
                 <div className="bg-gold-field-head">
                   <span>新止损价 Stop Loss</span>
-                  <span>开仓价 {modifyTarget.openPrice}</span>
+                  <span>开仓价 {modifyPosTarget.openPrice}</span>
                 </div>
                 <input
                   className="bg-gold-input"
                   type="number"
                   step="0.01"
-                  value={modifyForm.stopLoss}
-                  onChange={(e) => setModifyForm((s) => ({ ...s, stopLoss: e.target.value }))}
+                  value={modifyPosForm.stopLoss}
+                  onChange={(e) => setModifyPosForm((s) => ({ ...s, stopLoss: e.target.value }))}
                   placeholder="留空则不修改止损"
                 />
               </div>
@@ -1171,17 +1610,196 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
                   className="bg-gold-input"
                   type="number"
                   step="0.01"
-                  value={modifyForm.takeProfit}
-                  onChange={(e) => setModifyForm((s) => ({ ...s, takeProfit: e.target.value }))}
+                  value={modifyPosForm.takeProfit}
+                  onChange={(e) => setModifyPosForm((s) => ({ ...s, takeProfit: e.target.value }))}
                   placeholder="留空则不修改止盈"
                 />
               </div>
               <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-                <button type="button" className="bg-gold-btn" onClick={() => setModifyTarget(null)}>
+                <button type="button" className="bg-gold-btn" onClick={() => setModifyPosTarget(null)}>
                   取消
                 </button>
                 <button type="submit" className="bg-gold-btn is-primary" disabled={modifyBusy}>
                   {modifyBusy ? "提交中…" : "确认修改"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modify Pending Limit Order Modal */}
+      {modifyOrderTarget && (
+        <div className="bg-gold-modal-backdrop" onClick={() => setModifyOrderTarget(null)}>
+          <div className="bg-gold-modal" onClick={(e) => e.stopPropagation()}>
+            <header>
+              <h3>
+                修改挂单 · {modifyOrderTarget.symbol} ({modifyOrderTarget.side === "buy" ? "买" : "卖"} {modifyOrderTarget.qty}手)
+              </h3>
+              <button type="button" className="icon-btn" onClick={() => setModifyOrderTarget(null)}>
+                <X size={16} />
+              </button>
+            </header>
+            <form onSubmit={(e) => void handleModifyOrderSubmit(e)} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              <div className="bg-gold-field">
+                <div className="bg-gold-field-head">
+                  <span>新限价委托价 Price</span>
+                </div>
+                <input
+                  className="bg-gold-input"
+                  type="number"
+                  step="0.01"
+                  required
+                  value={modifyOrderForm.price}
+                  onChange={(e) => setModifyOrderForm((s) => ({ ...s, price: e.target.value }))}
+                />
+              </div>
+              <div className="bg-gold-field">
+                <div className="bg-gold-field-head">
+                  <span>新预设止损 Stop Loss</span>
+                </div>
+                <input
+                  className="bg-gold-input"
+                  type="number"
+                  step="0.01"
+                  value={modifyOrderForm.stopLoss}
+                  onChange={(e) => setModifyOrderForm((s) => ({ ...s, stopLoss: e.target.value }))}
+                  placeholder="留空则不修改"
+                />
+              </div>
+              <div className="bg-gold-field">
+                <div className="bg-gold-field-head">
+                  <span>新预设止盈 Take Profit</span>
+                </div>
+                <input
+                  className="bg-gold-input"
+                  type="number"
+                  step="0.01"
+                  value={modifyOrderForm.takeProfit}
+                  onChange={(e) => setModifyOrderForm((s) => ({ ...s, takeProfit: e.target.value }))}
+                  placeholder="留空则不修改"
+                />
+              </div>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+                <button type="button" className="bg-gold-btn" onClick={() => setModifyOrderTarget(null)}>
+                  取消
+                </button>
+                <button type="submit" className="bg-gold-btn is-primary" disabled={modifyBusy}>
+                  {modifyBusy ? "提交中…" : "确认改单"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Break-Even with Spread Offset Modal */}
+      {beTarget && (
+        <div className="bg-gold-modal-backdrop" onClick={() => setBeTarget(null)}>
+          <div className="bg-gold-modal" onClick={(e) => e.stopPropagation()}>
+            <header>
+              <h3>
+                推保本止损 · {beTarget.symbol} ({beTarget.side === "buy" ? "多" : "空"})
+              </h3>
+              <button type="button" className="icon-btn" onClick={() => setBeTarget(null)}>
+                <X size={16} />
+              </button>
+            </header>
+            <form onSubmit={(e) => void handleBreakEvenSubmit(e)} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              <div className="bg-gold-field">
+                <div className="bg-gold-field-head">
+                  <span>盈利侧补偿点数（覆盖点差/手续费，单位 $）</span>
+                  <span>开仓价 {beTarget.openPrice}</span>
+                </div>
+                <div className="bg-gold-input-row">
+                  <input
+                    className="bg-gold-input"
+                    type="number"
+                    step="0.05"
+                    min="0"
+                    value={beOffset}
+                    onChange={(e) => setBeOffset(e.target.value)}
+                  />
+                  {["0", "0.30", "0.50", "1.00"].map((v) => (
+                    <button key={v} type="button" className="bg-gold-mini-btn" onClick={() => setBeOffset(v)}>
+                      +{v}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div style={{ fontSize: 12, color: "var(--muted)" }}>
+                目标保本止损价：
+                <strong>
+                  {(
+                    Number(beTarget.openPrice) +
+                    (beTarget.side === "buy" ? 1 : -1) * (Number(beOffset) || 0)
+                  ).toFixed(pricePrecision)}
+                </strong>
+                （原有止盈 {beTarget.takeProfit || "未设"} 将保持不变）
+              </div>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+                <button type="button" className="bg-gold-btn" onClick={() => setBeTarget(null)}>
+                  取消
+                </button>
+                <button type="submit" className="bg-gold-btn is-primary" disabled={beBusy}>
+                  {beBusy ? "提交中…" : "确认推保本"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Partial / Full Close Modal */}
+      {closeTarget && (
+        <div className="bg-gold-modal-backdrop" onClick={() => setCloseTarget(null)}>
+          <div className="bg-gold-modal" onClick={(e) => e.stopPropagation()}>
+            <header>
+              <h3>
+                市价平仓 · {closeTarget.symbol} ({closeTarget.side === "buy" ? "多" : "空"} {closeTarget.qty}手)
+              </h3>
+              <button type="button" className="icon-btn" onClick={() => setCloseTarget(null)}>
+                <X size={16} />
+              </button>
+            </header>
+            <form onSubmit={(e) => void handleCloseSubmit(e)} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              <div className="bg-gold-field">
+                <div className="bg-gold-field-head">
+                  <span>平仓手数（最小 {minQty}，步进 {qtyStep}）</span>
+                  <div className="bg-gold-seg">
+                    {[
+                      [0.25, "25%"],
+                      [0.5, "50%"],
+                      [1, "100%"],
+                    ].map(([frac, label]) => (
+                      <button
+                        key={String(label)}
+                        type="button"
+                        className="bg-gold-mini-btn"
+                        onClick={() => applyCloseFraction(closeTarget, Number(frac))}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <input
+                  className="bg-gold-input"
+                  type="number"
+                  step={qtyStep}
+                  min={minQty}
+                  max={closeTarget.qty}
+                  required
+                  value={closeQty}
+                  onChange={(e) => setCloseQty(e.target.value)}
+                />
+              </div>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+                <button type="button" className="bg-gold-btn" onClick={() => setCloseTarget(null)}>
+                  取消
+                </button>
+                <button type="submit" className="bg-gold-btn is-danger" disabled={closeBusy}>
+                  {closeBusy ? "平仓中…" : `确认市价平 ${closeQty || closeTarget.qty} 手`}
                 </button>
               </div>
             </form>

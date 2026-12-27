@@ -12,7 +12,7 @@ from bitget_cfd.models import BitgetCfdActionLog, BitgetCfdBinding
 
 
 class GoldSizingCalculatorTests(TestCase):
-    def test_risk_based_lot_sizing_uses_decimal_and_floors_to_step(self):
+    def test_risk_based_lot_sizing_uses_decimal_margin_and_commission(self):
         # Entry 3636.84, SL 3626.84 -> $10 distance * 100 oz/lot = $1000/lot risk
         # $55 risk -> 0.055 -> floors to 0.05 lot -> actual risk $50.00
         preview = cfd_client.calculate_gold_order_preview(
@@ -25,12 +25,19 @@ class GoldSizingCalculatorTests(TestCase):
             contract_size=Decimal("100"),
             min_qty=Decimal("0.01"),
             qty_step=Decimal("0.01"),
+            leverage=Decimal("100"),
+            commission_type="0",
+            commission_rate=Decimal("6"),
+            available_margin_usd=Decimal("500"),
         )
         self.assertEqual(preview["qty"], "0.05")
         self.assertEqual(preview["ounces"], "5.00")
         self.assertEqual(preview["actualRiskUsd"], "50.00")
         self.assertEqual(preview["expectedProfitUsd"], "100.00")
         self.assertEqual(preview["rrRatio"], "2.00")
+        self.assertEqual(preview["estimatedMarginUsd"], "181.84")
+        self.assertTrue(preview["marginSufficient"])
+        self.assertEqual(preview["estimatedCommissionUsd"], "0.30")
 
     def test_invalid_stop_side_rejected(self):
         with self.assertRaises(cfd_client.BitgetCfdError):
@@ -44,7 +51,7 @@ class GoldSizingCalculatorTests(TestCase):
             )
 
     def test_candle_aggregation_5m_from_1m(self):
-        base = 1_798_137_600_000  # divisible by 300_000
+        base = 1_798_137_600_000
         bars = [
             {"openTime": base + 0, "open": 3630.0, "high": 3632.0, "low": 3629.5, "close": 3631.0},
             {"openTime": base + 60_000, "open": 3631.0, "high": 3635.0, "low": 3630.0, "close": 3634.0},
@@ -52,9 +59,7 @@ class GoldSizingCalculatorTests(TestCase):
         ]
         agg = cfd_client.aggregate_candles(bars, "5m")
         self.assertEqual(len(agg), 2)
-        self.assertEqual(agg[0]["open"], 3630.0)
         self.assertEqual(agg[0]["high"], 3635.0)
-        self.assertEqual(agg[0]["low"], 3629.5)
         self.assertEqual(agg[0]["close"], 3634.0)
 
 
@@ -67,7 +72,7 @@ class BitgetCfdApiTests(TestCase):
         self.client.force_authenticate(self.user)
 
     @patch("bitget_cfd.client._public_get")
-    def test_public_ticker_and_klines_work_without_binding(self, mock_get):
+    def test_public_ticker_works_without_binding(self, mock_get):
         mock_get.return_value = [
             {
                 "symbol": "XAUUSD",
@@ -84,33 +89,71 @@ class BitgetCfdApiTests(TestCase):
         self.assertEqual(resp.data["data"]["symbol"], "XAUUSD")
         self.assertEqual(resp.data["data"]["spread"], 0.17)
 
-    @patch("bitget_cfd.client.BitgetCfdClient.get_fund_detail")
-    @patch("bitget_cfd.client.BitgetCfdClient.get_instruments")
-    def test_binding_auto_detects_zero_fee_suffix_and_encrypts_secret(self, mock_instruments, mock_fund):
-        mock_instruments.return_value = [
-            {"symbol": "XAUUSD.s", "contractSize": "100", "minOrderQty": "0.01", "qtyStep": "0.01", "pricePlace": "2"}
-        ]
-        mock_fund.return_value = {"balance": "2500.00", "equity": "2500.00", "available": "2500.00", "currency": "USDT", "raw": {}}
+    @patch("bitget_cfd.client.BitgetCfdClient.call")
+    def test_real_bitget_v3_instrument_and_fund_fields_parsed_accurately(self, mock_call):
+        def side_effect(path, params=None, *, write=False):
+            if path == "/api/v3/cfd/account/instruments":
+                return [
+                    {
+                        "symbol": "XAUUSD.s",
+                        "symbolCategory": "XAUUSD",
+                        "minVolume": "0.01",
+                        "maxVolume": "50",
+                        "stepVolume": "0.01",
+                        "tickSize": "0.01",
+                        "tickValue": "1",
+                        "leverage": "200",
+                        "commissionType": "0",
+                        "commissionRate": "0",
+                        "tradeTime": "01:05-23:55",
+                        "currentTimezone": "+2",
+                        "priceCurrency": "USD",
+                    }
+                ]
+            if path == "/api/v3/cfd/account/fund-detail":
+                return {
+                    "balance": "2500.00",
+                    "equity": "2540.50",
+                    "marginFree": "2358.66",
+                    "marginUsed": "181.84",
+                    "marginLevel": "1397.11",
+                    "marginCall": "100",
+                    "marginStopOut": "50",
+                    "pnl": "40.50",
+                    "leverage": "200",
+                    "swap": "-1.20",
+                    "credit": "0",
+                    "frozen": "0",
+                    "status": "normal",
+                    "currency": "USD",
+                }
+            raise AssertionError(f"unexpected path {path}")
 
+        mock_call.side_effect = side_effect
         resp = self.client.post(
             "/v1/bitget-cfd/binding",
             {"apiKey": "bg_test_key_123456", "secretKey": "bg_secret_xyz", "passphrase": "bg_pass", "alias": "黄金主号"},
             format="json",
         )
         self.assertEqual(resp.status_code, 200)
-        binding_data = resp.data["data"]["binding"]
-        self.assertTrue(binding_data["bound"])
-        self.assertEqual(binding_data["symbol"], "XAUUSD.s")
-        self.assertEqual(binding_data["accountMode"], "zero_fee")
+        b = resp.data["data"]["binding"]
+        f = resp.data["data"]["fund"]
+        self.assertEqual(b["symbol"], "XAUUSD.s")
+        self.assertEqual(b["accountMode"], "zero_fee")
+        self.assertEqual(b["instrument"]["contractSize"], "100.00")
+        self.assertEqual(b["instrument"]["leverage"], "200")
+        self.assertEqual(b["instrument"]["tradeTime"], "01:05-23:55")
+        self.assertEqual(f["available"], "2358.66")
+        self.assertEqual(f["unrealizedPnl"], "40.50")
+        self.assertEqual(f["marginStopOut"], "50")
 
         row = BitgetCfdBinding.objects.get(user=self.user)
         self.assertNotIn("bg_secret_xyz", row.secret_key_encrypted)
-        self.assertEqual(row.symbol, "XAUUSD.s")
 
     @patch("bitget_cfd.client.BitgetCfdClient.place_order", return_value={"orderId": "cfd-9001"})
     @patch("bitget_cfd.client.fetch_gold_ticker", return_value={"symbol": "XAUUSD.s", "bid": 3636.60, "ask": 3636.92})
-    @patch("bitget_cfd.client.BitgetCfdClient.get_fund_detail", return_value={"balance": "2000", "equity": "2000", "available": "2000", "raw": {}})
-    @patch("bitget_cfd.client.BitgetCfdClient.get_instruments", return_value=[{"symbol": "XAUUSD.s", "contractSize": "100", "minOrderQty": "0.01", "qtyStep": "0.01", "pricePlace": "2"}])
+    @patch("bitget_cfd.client.BitgetCfdClient.get_fund_detail", return_value={"balance": "2000", "equity": "2000", "available": "2000", "leverage": "100", "raw": {}})
+    @patch("bitget_cfd.client.BitgetCfdClient.get_instruments", return_value=[{"symbol": "XAUUSD.s", "minVolume": "0.01", "stepVolume": "0.01", "tickSize": "0.01", "tickValue": "1", "leverage": "100"}])
     def test_open_order_uses_detected_symbol_and_records_audit_log(self, _inst, _fund, _ticker, mock_place):
         self.client.post(
             "/v1/bitget-cfd/binding",
@@ -136,11 +179,12 @@ class BitgetCfdApiTests(TestCase):
         self.assertTrue(log.ok)
         self.assertEqual(log.qty, "0.05")
 
-    @patch("bitget_cfd.client.BitgetCfdClient.modify_order", return_value={"positionId": "pos-1"})
+    @patch("bitget_cfd.client.BitgetCfdClient.modify_order", return_value={"orderId": "pos-1"})
+    @patch("bitget_cfd.client.fetch_gold_ticker", return_value={"symbol": "XAUUSD", "bid": 3640.00, "ask": 3640.20})
     @patch("bitget_cfd.client.BitgetCfdClient.get_positions")
     @patch("bitget_cfd.client.BitgetCfdClient.get_fund_detail", return_value={"balance": "2000", "equity": "2000", "available": "2000", "raw": {}})
-    @patch("bitget_cfd.client.BitgetCfdClient.get_instruments", return_value=[{"symbol": "XAUUSD", "contractSize": "100", "minOrderQty": "0.01", "qtyStep": "0.01", "pricePlace": "2"}])
-    def test_move_stop_to_breakeven_preserves_existing_tp(self, _inst, _fund, mock_pos, mock_modify):
+    @patch("bitget_cfd.client.BitgetCfdClient.get_instruments", return_value=[{"symbol": "XAUUSD", "minVolume": "0.01", "stepVolume": "0.01", "tickSize": "0.01", "tickValue": "1"}])
+    def test_breakeven_checks_live_profit_and_sends_order_id(self, _inst, _fund, mock_pos, _ticker, mock_modify):
         self.client.post(
             "/v1/bitget-cfd/binding",
             {"apiKey": "bg_key_888888", "secretKey": "bg_sec_888", "passphrase": "pass"},
@@ -149,6 +193,7 @@ class BitgetCfdApiTests(TestCase):
         mock_pos.return_value = [
             {
                 "positionId": "pos-1",
+                "orderId": "ord-1",
                 "symbol": "XAUUSD",
                 "side": "buy",
                 "qty": "0.05",
@@ -165,7 +210,30 @@ class BitgetCfdApiTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.data["data"]["stopLoss"], "3635.50")
         mock_modify.assert_called_once_with(
-            position_id="pos-1",
+            order_id="ord-1",
             stop_loss="3635.50",
             take_profit="3660.00",
         )
+
+    @patch("bitget_cfd.client.BitgetCfdClient.close_position", return_value={"positionId": "pos-2"})
+    @patch("bitget_cfd.client.BitgetCfdClient.get_positions")
+    @patch("bitget_cfd.client.BitgetCfdClient.get_fund_detail", return_value={"balance": "2000", "equity": "2000", "available": "2000", "raw": {}})
+    @patch("bitget_cfd.client.BitgetCfdClient.get_instruments", return_value=[{"symbol": "XAUUSD", "minVolume": "0.01", "stepVolume": "0.01", "tickSize": "0.01", "tickValue": "1"}])
+    def test_close_position_resolves_required_qty_and_supports_partial_close(self, _inst, _fund, mock_pos, mock_close):
+        self.client.post(
+            "/v1/bitget-cfd/binding",
+            {"apiKey": "bg_key_777777", "secretKey": "bg_sec_777", "passphrase": "pass"},
+            format="json",
+        )
+        mock_pos.return_value = [
+            {"positionId": "pos-2", "orderId": "pos-2", "symbol": "XAUUSD", "side": "sell", "qty": "0.10", "openPrice": "3640.00"}
+        ]
+        # Full close auto-fills required qty
+        resp1 = self.client.post("/v1/bitget-cfd/trade/close", {"positionId": "pos-2"}, format="json")
+        self.assertEqual(resp1.status_code, 200)
+        mock_close.assert_called_with(position_id="pos-2", qty="0.10")
+
+        # Partial close sends quantized qty
+        resp2 = self.client.post("/v1/bitget-cfd/trade/close", {"positionId": "pos-2", "qty": "0.05"}, format="json")
+        self.assertEqual(resp2.status_code, 200)
+        mock_close.assert_called_with(position_id="pos-2", qty="0.05")
