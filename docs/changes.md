@@ -1,3 +1,10 @@
+## 2026-12-27 Bitget 黄金右侧交易面板像素级对齐数字货币样式与双档手数步进提示
+
+- **右侧下单区完全复刻数字货币 `TradePanel` 格式**（[BitgetGoldWorkspace.tsx](frontend/trade-web/src/BitgetGoldWorkspace.tsx)、[bitget-gold.css](frontend/trade-web/src/bitget-gold.css)）：
+  - 右侧面板宽度对齐至 `292px`，完全采用数字货币 `.insight-card.trade-card` → `.trade-panel` 的原生 DOM 与样式（`.trade-type-row` 下划线切换「市价开仓 / 限价挂单」、`.trade-field.trade-static` 当前价格行、`.trade-field` 限价/止损价/止损金额、`.trade-paste-icon` 粘贴图标、`.trade-strategy-link` 止盈策略入口、`.trade-info` 汇总卡片与 `.pg-confirm` 下单确认弹窗）。
+  - 在 `.trade-info` 卡片内直观展示**最小手数步进与每跳止损额**（如 `0.01 手 · $14.00/跳`）、止损距离/回撤与最高杠杆；底部改为两枚全宽堆叠的 `.trade-submit` 按钮（**保守开仓 `≤` 预设** vs **非保守开仓 `>` 预设**），清晰标注向下/向上一跳对应的手数、实损金额、与预设止损额的差额（`少 $X` / `超 $Y`）及预计保证金，供用户自主选择下单。
+- **验证**：`npm test`（38 组测试）、`npm run build`（`tsc -b && vite build`）、`staticAssets.test.mjs` 与 `git diff --check` 全绿。
+
 ## 2026-12-27 Bitget 黄金工作区对齐数字货币终端（全套图表/指标/划线、自动判多空双档手数、止损规则、服务端策略守护与交易抽屉）
 
 - **后端全周期合成、双档手数计算、止损纪律与 5 秒策略守护引擎**（[models.py](server/bitget_cfd/models.py)、迁移 [0003_bitgetcfdbinding_active_strategy_id_and_more.py](server/bitget_cfd/migrations/0003_bitgetcfdbinding_active_strategy_id_and_more.py)、[client.py](server/bitget_cfd/client.py)、[candles.py](server/bitget_cfd/candles.py)、[strategy_engine.py](server/bitget_cfd/strategy_engine.py)、[services.py](server/bitget_cfd/services.py)、[views.py](server/bitget_cfd/views.py)、[urls.py](server/bitget_cfd/urls.py)、[scheduler.py](server/trading/scheduler.py)）：

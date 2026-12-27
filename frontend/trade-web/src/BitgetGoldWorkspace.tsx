@@ -560,6 +560,7 @@ export default function BitgetGoldWorkspace({
   const [limitInput, setLimitInput] = useState("");
   const [stopInput, setStopInput] = useState("");
   const [tpInput, setTpInput] = useState("");
+  const [confirmVariant, setConfirmVariant] = useState<"conservative" | "aggressive" | null>(null);
   const [submittingVariant, setSubmittingVariant] = useState<"conservative" | "aggressive" | null>(null);
   const [notice, setNotice] = useState<{ tone: "info" | "success" | "error"; text: string } | null>(null);
 
@@ -780,6 +781,7 @@ export default function BitgetGoldWorkspace({
         useStrategy: !hasManualTp && activeStrategyId !== null,
         strategyId: !hasManualTp ? activeStrategyId : null,
       });
+      setConfirmVariant(null);
       setNotice({
         tone: "success",
         text: `${variant === "conservative" ? "保守" : "非保守"}${dual.side === "buy" ? "做多" : "做空"} ${option.qtyText} 手已提交（实损约 $${fmt(option.actualRisk)}）`,
@@ -788,6 +790,7 @@ export default function BitgetGoldWorkspace({
       setDockOpen(true);
       await loadSummary(true);
     } catch (err) {
+      setConfirmVariant(null);
       setNotice({ tone: "error", text: err instanceof Error ? err.message : "下单失败，请检查止损价与保证金" });
     } finally {
       setSubmittingVariant(null);
@@ -905,9 +908,14 @@ export default function BitgetGoldWorkspace({
   );
 
   const isLongInferred = dual?.side === "buy";
-  const sideLabel = dual ? (isLongInferred ? "做多" : "做空") : "下单";
+  const actionVerb = orderType === "market" ? (isLongInferred ? "市价开多" : "市价开空") : (isLongInferred ? "限价挂多" : "限价挂空");
   const sideToneClass = dual ? (isLongInferred ? "is-long" : "is-short") : "";
   const hasManualTp = tpInput.trim() !== "" && Number(tpInput) > 0;
+  const riskPerStep = dual ? dual.stopDistance * contractSize * qtyStep : null;
+  const stopRatioPct = dual && dual.entryPrice > 0 ? (dual.stopDistance / dual.entryPrice) * 100 : null;
+  const conservativeDelta = dual && dual.conservative.valid ? dual.conservative.actualRisk - dual.riskAmount : null;
+  const aggressiveDelta = dual && dual.aggressive.valid ? dual.aggressive.actualRisk - dual.riskAmount : null;
+  const confirmOption = confirmVariant && dual ? (confirmVariant === "conservative" ? dual.conservative : dual.aggressive) : null;
 
   return (
     <MarketData.Provider value={goldMarket}>
@@ -1038,239 +1046,285 @@ export default function BitgetGoldWorkspace({
             {showInsightPanel && (
               <aside className="insight-panel digital-insight bg-gold-insight" aria-label="黄金下单与指标面板">
                 <div className="trade-controls">
-                  <div className="insight-card trade-card bg-gold-order-card">
-                    <div className="bg-order-head">
-                      <div className="trade-mode-tabs" role="tablist" aria-label="下单类型">
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={orderType === "market"}
-                          className={orderType === "market" ? "active" : ""}
-                          onClick={() => { setOrderType("market"); setNotice(null); }}
-                        >
-                          市价开仓
+                  <div className="insight-card trade-card">
+                    <div className="trade-panel">
+                      {ticker?.marketClosed && (
+                        <div className="trade-hint">
+                          当前黄金休市，仅可查看行情与演算手数。{instrument.tradeTime ? `交易时段：${instrument.tradeTime}` : ""}
+                        </div>
+                      )}
+
+                      <div className="trade-type-row bg-gold-type-row" role="group" aria-label="开仓方式">
+                        <div className="trade-type-row">
+                          <button
+                            type="button"
+                            className={orderType === "market" ? "active" : ""}
+                            onClick={() => { setOrderType("market"); setNotice(null); }}
+                          >
+                            市价开仓
+                          </button>
+                          <button
+                            type="button"
+                            className={orderType === "limit" ? "active" : ""}
+                            onClick={() => {
+                              setOrderType("limit");
+                              if (!limitInput && ticker?.mid) setLimitInput(ticker.mid.toFixed(pricePrecision));
+                              setNotice(null);
+                            }}
+                          >
+                            限价挂单
+                          </button>
+                        </div>
+                        <span className="bg-lev-tag" title="自动采用品种允许的最高杠杆">
+                          {maxLeverage}x
+                        </span>
+                      </div>
+
+                      <div className="trade-field trade-static">
+                        <span>当前价格</span>
+                        <strong>
+                          {ticker?.bid ? fmt(ticker.bid, pricePrecision) : "—"}
+                          {ticker?.ask ? ` / ${fmt(ticker.ask, pricePrecision)}` : ""}
+                        </strong>
+                      </div>
+
+                      {orderType === "limit" && (
+                        <label className="trade-field">
+                          <span className="bg-field-label-row">
+                            <span>限价</span>
+                            <span className="bg-inline-picks">
+                              {ticker?.bid && (
+                                <button type="button" onClick={() => setLimitInput(ticker.bid!.toFixed(pricePrecision))}>
+                                  Bid
+                                </button>
+                              )}
+                              {ticker?.ask && (
+                                <button type="button" onClick={() => setLimitInput(ticker.ask!.toFixed(pricePrecision))}>
+                                  Ask
+                                </button>
+                              )}
+                            </span>
+                          </span>
+                          <input
+                            value={limitInput}
+                            inputMode="decimal"
+                            placeholder="输入挂单价格"
+                            onChange={(e) => { setLimitInput(e.target.value.replace(/[^\d.]/g, "")); setNotice(null); }}
+                          />
+                        </label>
+                      )}
+
+                      <label className="trade-field">
+                        <span className="bg-field-label-row">
+                          <span>止损价</span>
+                          {dual ? (
+                            <em className={`bg-dir-badge ${isLongInferred ? "is-buy" : "is-sell"}`}>
+                              {isLongInferred ? "自动做多" : "自动做空"}
+                            </em>
+                          ) : (
+                            <small className="bg-dir-hint">右键 K 线可快速填入</small>
+                          )}
+                        </span>
+                        <span className="trade-input-wrap">
+                          <input
+                            value={stopInput}
+                            inputMode="decimal"
+                            placeholder="输入止损价"
+                            onChange={(e) => { setStopInput(e.target.value.replace(/[^\d.]/g, "")); setNotice(null); }}
+                          />
+                          <button
+                            type="button"
+                            className="trade-paste-icon"
+                            title="粘贴"
+                            aria-label="粘贴止损价"
+                            onClick={() => void pasteStopLoss()}
+                          >
+                            <ClipboardPaste size={13} aria-hidden="true" />
+                          </button>
+                        </span>
+                      </label>
+
+                      <div className="trade-strategy">
+                        <span>止盈策略</span>
+                        <button type="button" className="trade-strategy-link" onClick={() => setStrategyDialogOpen(true)}>
+                          <strong>
+                            {hasManualTp
+                              ? "本次改用手动止盈"
+                              : activeStrategy
+                                ? activeStrategy.name
+                                : "未启用"}
+                          </strong>
+                          <ChevronRight size={13} aria-hidden="true" />
                         </button>
+                      </div>
+
+                      <div className="trade-field">
+                        <span>止损金额</span>
                         <button
                           type="button"
-                          role="tab"
-                          aria-selected={orderType === "limit"}
-                          className={orderType === "limit" ? "active" : ""}
+                          className="trade-risk-box"
+                          onClick={() => setStopDialogOpen(true)}
+                          aria-label="设置黄金止损金额"
+                        >
+                          <span>{fmt(presetRisk, 0)} USD</span>
+                          <ChevronRight size={13} aria-hidden="true" />
+                        </button>
+                      </div>
+
+                      <label className="trade-field">
+                        <span className="bg-field-label-row">
+                          <span>手动止盈（可选）</span>
+                          {dual && (
+                            <span className="bg-inline-picks">
+                              {[1.5, 2, 3].map((r) => (
+                                <button key={r} type="button" onClick={() => applyQuickTp(r)}>
+                                  {r}R
+                                </button>
+                              ))}
+                            </span>
+                          )}
+                        </span>
+                        <span className="trade-input-wrap">
+                          <input
+                            value={tpInput}
+                            inputMode="decimal"
+                            placeholder={activeStrategy ? `留空启用「${activeStrategy.name}」` : "留空不设硬止盈"}
+                            onChange={(e) => setTpInput(e.target.value.replace(/[^\d.]/g, ""))}
+                          />
+                          {tpInput && (
+                            <button
+                              type="button"
+                              className="trade-paste-icon"
+                              title="清除手动止盈"
+                              aria-label="清除手动止盈"
+                              onClick={() => setTpInput("")}
+                            >
+                              <X size={13} aria-hidden="true" />
+                            </button>
+                          )}
+                        </span>
+                      </label>
+
+                      <div className="trade-info">
+                        <div>
+                          <span>最小步进 / 每跳止损</span>
+                          <strong>
+                            {qtyStep} 手{riskPerStep !== null ? ` · $${fmt(riskPerStep)}/跳` : ""}
+                          </strong>
+                        </div>
+                        <div>
+                          <span>止损距离 / 回撤</span>
+                          <strong>
+                            {dual && stopRatioPct !== null
+                              ? `$${fmt(dual.stopDistance, pricePrecision)} (${fmt(stopRatioPct)}%)`
+                              : "—"}
+                          </strong>
+                        </div>
+                        <div>
+                          <span>最高杠杆 / 合约乘数</span>
+                          <strong>
+                            {maxLeverage}x · {contractSize} oz/手
+                          </strong>
+                        </div>
+                      </div>
+
+                      {notice && (
+                        <p className={notice.tone === "error" ? "trade-submit-error" : "bg-trade-notice"} role="status">
+                          {notice.text}
+                        </p>
+                      )}
+
+                      {/* Two stacked digital-crypto-style .trade-submit buttons: Conservative (<= risk) vs Non-Conservative (> risk) */}
+                      <div className="bg-dual-stack">
+                        <button
+                          type="button"
+                          className={`trade-submit bg-dual-submit is-conservative ${sideToneClass}`}
+                          disabled={
+                            submittingVariant !== null ||
+                            !dual ||
+                            !dual.conservative.valid ||
+                            Boolean(ticker?.marketClosed)
+                          }
                           onClick={() => {
-                            setOrderType("limit");
-                            if (!limitInput && ticker?.mid) setLimitInput(ticker.mid.toFixed(pricePrecision));
-                            setNotice(null);
+                            if (!bound) { setBindModalOpen(true); return; }
+                            setConfirmVariant("conservative");
                           }}
                         >
-                          限价挂单
-                        </button>
-                      </div>
-                      <span className="bg-lev-tag">最高杠杆 {maxLeverage}x</span>
-                    </div>
-
-                    {ticker?.marketClosed && (
-                      <div className="bg-gold-alert info">
-                        当前黄金处于休市时段，仅支持查看行情与演算手数。{instrument.tradeTime ? ` 交易时段：${instrument.tradeTime}` : ""}
-                      </div>
-                    )}
-
-                    {/* Limit Price (Limit mode only) */}
-                    {orderType === "limit" && (
-                      <div className="bg-gold-field">
-                        <div className="bg-gold-field-head">
-                          <span>限价入场价</span>
-                          <div className="bg-inline-picks">
-                            {ticker?.bid && (
-                              <button type="button" onClick={() => setLimitInput(ticker.bid!.toFixed(pricePrecision))}>
-                                Bid {fmt(ticker.bid, pricePrecision)}
-                              </button>
-                            )}
-                            {ticker?.ask && (
-                              <button type="button" onClick={() => setLimitInput(ticker.ask!.toFixed(pricePrecision))}>
-                                Ask {fmt(ticker.ask, pricePrecision)}
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                        <input
-                          className="bg-gold-input"
-                          inputMode="decimal"
-                          placeholder={`例如 ${ticker?.mid ? ticker.mid.toFixed(pricePrecision) : "3200.00"}`}
-                          value={limitInput}
-                          onChange={(e) => { setLimitInput(e.target.value.replace(/[^\d.]/g, "")); setNotice(null); }}
-                        />
-                      </div>
-                    )}
-
-                    {/* Stop Loss Input -> Auto Direction Inference */}
-                    <div className="bg-gold-field">
-                      <div className="bg-gold-field-head">
-                        <span>止损价（右键 K 线快速填入）</span>
-                        {dual ? (
-                          <span className={`bg-dir-badge ${isLongInferred ? "is-buy" : "is-sell"}`}>
-                            自动判定：{isLongInferred ? "做多 (Buy)" : "做空 (Sell)"}
+                          <span className="bg-dual-submit-main">
+                            <span>
+                              {submittingVariant === "conservative"
+                                ? "提交中…"
+                                : dual
+                                  ? `保守${actionVerb}`
+                                  : "保守开仓（≤ 预设）"}
+                            </span>
+                            {dual?.conservative.valid && <strong>{dual.conservative.qtyText} 手</strong>}
                           </span>
-                        ) : (
-                          <span className="bg-dir-hint">按与现价/限价关系自动判多空</span>
-                        )}
-                      </div>
-                      <div className="bg-gold-input-row">
-                        <input
-                          className="bg-gold-input"
-                          inputMode="decimal"
-                          placeholder="右键 K 线选「设为止损价」或输入"
-                          value={stopInput}
-                          onChange={(e) => { setStopInput(e.target.value.replace(/[^\d.]/g, "")); setNotice(null); }}
-                        />
+                          <small className="bg-dual-submit-sub">
+                            {dual ? (
+                              dual.conservative.valid ? (
+                                `实损 $${fmt(dual.conservative.actualRisk)}（${
+                                  conservativeDelta !== null && Math.abs(conservativeDelta) < 0.01
+                                    ? "等于预设"
+                                    : `少 $${fmt(Math.abs(conservativeDelta ?? 0))}`
+                                }）· 保 $${fmt(dual.conservative.margin)}`
+                              ) : (
+                                `不可用：最小 ${minQty} 手已超预设 $${fmt(presetRisk, 0)}`
+                              )
+                            ) : (
+                              "输入止损价后向下取整至最小步进"
+                            )}
+                          </small>
+                        </button>
+
                         <button
                           type="button"
-                          className="bg-paste-btn"
-                          title="粘贴复制的价格"
-                          aria-label="粘贴止损价"
-                          onClick={() => void pasteStopLoss()}
+                          className={`trade-submit bg-dual-submit is-aggressive ${sideToneClass}`}
+                          disabled={
+                            submittingVariant !== null ||
+                            !dual ||
+                            !dual.aggressive.valid ||
+                            Boolean(ticker?.marketClosed)
+                          }
+                          onClick={() => {
+                            if (!bound) { setBindModalOpen(true); return; }
+                            setConfirmVariant("aggressive");
+                          }}
                         >
-                          <ClipboardPaste size={14} />
+                          <span className="bg-dual-submit-main">
+                            <span>
+                              {submittingVariant === "aggressive"
+                                ? "提交中…"
+                                : dual
+                                  ? `非保守${actionVerb}`
+                                  : "非保守开仓（> 预设）"}
+                            </span>
+                            {dual?.aggressive.valid && <strong>{dual.aggressive.qtyText} 手</strong>}
+                          </span>
+                          <small className="bg-dual-submit-sub">
+                            {dual ? (
+                              dual.aggressive.valid ? (
+                                `实损 $${fmt(dual.aggressive.actualRisk)}（超 $${fmt(Math.max(0, aggressiveDelta ?? 0))}）· 保 $${fmt(dual.aggressive.margin)}`
+                              ) : (
+                                dual.aggressive.reason || "超出单笔最大手数"
+                              )
+                            ) : (
+                              "输入止损价后向上取整一跳（+1 步进）"
+                            )}
+                          </small>
                         </button>
                       </div>
+
+                      {!bound && (
+                        <button
+                          type="button"
+                          className="trade-settings-btn bg-bind-btn-inline"
+                          onClick={() => setBindModalOpen(true)}
+                        >
+                          <KeyRound size={13} /> 绑定 Bitget TradFi API 后可实盘下单
+                        </button>
+                      )}
                     </div>
-
-                    {/* Settings Rows matching Binance TradePanel */}
-                    <div className="bg-settings-rows">
-                      <button
-                        type="button"
-                        className="bg-setting-row"
-                        onClick={() => setStopDialogOpen(true)}
-                      >
-                        <span>单笔止损金额</span>
-                        <strong>
-                          ${fmt(presetRisk, 2)} USD <ChevronRight size={14} />
-                        </strong>
-                      </button>
-
-                      <button
-                        type="button"
-                        className="bg-setting-row"
-                        onClick={() => setStrategyDialogOpen(true)}
-                      >
-                        <span>自动止盈策略</span>
-                        <strong>
-                          {hasManualTp
-                            ? "本次改用手动止盈"
-                            : activeStrategy
-                              ? activeStrategy.name
-                              : "未启用"}{" "}
-                          <ChevronRight size={14} />
-                        </strong>
-                      </button>
-                    </div>
-
-                    {/* Optional Manual Take Profit */}
-                    <div className="bg-gold-field">
-                      <div className="bg-gold-field-head">
-                        <span>手动止盈价（可选，填入则覆盖策略）</span>
-                        {dual && (
-                          <div className="bg-inline-picks">
-                            {[1.5, 2, 3].map((r) => (
-                              <button key={r} type="button" onClick={() => applyQuickTp(r)}>
-                                {r}R
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                      <div className="bg-gold-input-row">
-                        <input
-                          className="bg-gold-input"
-                          inputMode="decimal"
-                          placeholder={activeStrategy ? `留空将自动启用「${activeStrategy.name}」` : "留空不设硬止盈"}
-                          value={tpInput}
-                          onChange={(e) => setTpInput(e.target.value.replace(/[^\d.]/g, ""))}
-                        />
-                        {tpInput && (
-                          <button type="button" className="bg-paste-btn" title="清除手动止盈" onClick={() => setTpInput("")}>
-                            <X size={13} />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Dual Order Buttons: Conservative (<= preset risk) vs Aggressive (> preset risk) */}
-                    <div className="bg-dual-submit-grid">
-                      <button
-                        type="button"
-                        className={`bg-dual-btn ${sideToneClass} is-conservative`}
-                        disabled={
-                          submittingVariant !== null ||
-                          !dual ||
-                          !dual.conservative.valid ||
-                          Boolean(ticker?.marketClosed)
-                        }
-                        onClick={() => void submitOrder("conservative")}
-                      >
-                        <div className="bg-dual-btn-top">
-                          <strong>{submittingVariant === "conservative" ? "提交中…" : `保守${sideLabel}`}</strong>
-                          <span className="bg-dual-chip">≤ ${fmt(presetRisk, 0)}</span>
-                        </div>
-                        {dual ? (
-                          dual.conservative.valid ? (
-                            <>
-                              <div className="bg-dual-lots">{dual.conservative.qtyText} 手</div>
-                              <div className="bg-dual-meta">
-                                实损 ${fmt(dual.conservative.actualRisk)} · 保 ${fmt(dual.conservative.margin)}
-                              </div>
-                            </>
-                          ) : (
-                            <div className="bg-dual-meta">{dual.conservative.reason || "手数不足最小步进"}</div>
-                          )
-                        ) : (
-                          <div className="bg-dual-meta">请先设置止损价</div>
-                        )}
-                      </button>
-
-                      <button
-                        type="button"
-                        className={`bg-dual-btn ${sideToneClass} is-aggressive`}
-                        disabled={
-                          submittingVariant !== null ||
-                          !dual ||
-                          !dual.aggressive.valid ||
-                          Boolean(ticker?.marketClosed)
-                        }
-                        onClick={() => void submitOrder("aggressive")}
-                      >
-                        <div className="bg-dual-btn-top">
-                          <strong>{submittingVariant === "aggressive" ? "提交中…" : `非保守${sideLabel}`}</strong>
-                          <span className="bg-dual-chip">&gt; ${fmt(presetRisk, 0)}</span>
-                        </div>
-                        {dual ? (
-                          dual.aggressive.valid ? (
-                            <>
-                              <div className="bg-dual-lots">{dual.aggressive.qtyText} 手</div>
-                              <div className="bg-dual-meta">
-                                实损 ${fmt(dual.aggressive.actualRisk)} · 保 ${fmt(dual.aggressive.margin)}
-                              </div>
-                            </>
-                          ) : (
-                            <div className="bg-dual-meta">{dual.aggressive.reason || "超出单笔最大手数"}</div>
-                          )
-                        ) : (
-                          <div className="bg-dual-meta">请先设置止损价</div>
-                        )}
-                      </button>
-                    </div>
-
-                    {dual && (
-                      <div className="bg-calc-footnote">
-                        入场参考 {fmt(dual.entryPrice, pricePrecision)} · 止损距 ${fmt(dual.stopDistance, pricePrecision)} · 合约乘数 {contractSize} oz/手
-                      </div>
-                    )}
-
-                    {!bound && (
-                      <button type="button" className="bg-gold-btn is-primary bg-bind-cta" onClick={() => setBindModalOpen(true)}>
-                        <KeyRound size={14} /> 绑定 Bitget TradFi API 后可实盘下单
-                      </button>
-                    )}
-
-                    {notice && <div className={`bg-gold-alert ${notice.tone}`}>{notice.text}</div>}
                   </div>
 
                   {/* StochRSI & MACD Overview Cards injected by KlineChart */}
@@ -1279,6 +1333,49 @@ export default function BitgetGoldWorkspace({
               </aside>
             )}
           </div>
+
+          {/* Order Confirmation Dialog (matching digital crypto TradePanel) */}
+          {confirmVariant && dual && confirmOption && (
+            <div className="pg-confirm-backdrop" onClick={() => setConfirmVariant(null)}>
+              <div className="pg-confirm" role="dialog" aria-modal="true" aria-label="确认黄金开仓" onClick={(e) => e.stopPropagation()}>
+                <header>
+                  <strong>
+                    确认{confirmVariant === "conservative" ? "保守" : "非保守"}
+                    {orderType === "market" ? "开仓" : "挂单"}
+                  </strong>
+                  <button type="button" aria-label="关闭" onClick={() => setConfirmVariant(null)}>
+                    <X size={15} />
+                  </button>
+                </header>
+                <p>
+                  {activeSymbol} {isLongInferred ? "做多" : "做空"}（{confirmVariant === "conservative" ? "保守档 ≤ 预设" : "非保守档 > 预设"}），下单{" "}
+                  <strong>{confirmOption.qtyText} 手</strong>
+                  {orderType === "limit" && limitInput.trim() !== "" ? `，限价 ${limitInput.trim()}` : `，参考入场价 ${fmt(dual.entryPrice, pricePrecision)}`}
+                  ，止损价 {stopInput.trim()}，预计实际止损{" "}
+                  <strong>${fmt(confirmOption.actualRisk)}</strong>（预设 ${fmt(presetRisk, 2)}），预计保证金 ${fmt(confirmOption.margin)}（最高杠杆 {maxLeverage}x），
+                  {hasManualTp
+                    ? `手动止盈价 ${tpInput.trim()}`
+                    : activeStrategy
+                      ? `自动止盈策略「${activeStrategy.name}」`
+                      : "未启用自动止盈策略"}
+                  。实际成交以 Bitget 为准，确认继续？
+                </p>
+                <footer>
+                  <button type="button" disabled={submittingVariant !== null} onClick={() => setConfirmVariant(null)}>
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    className={isLongInferred ? "is-long" : "is-danger"}
+                    disabled={submittingVariant !== null}
+                    onClick={() => void submitOrder(confirmVariant)}
+                  >
+                    {submittingVariant !== null ? "提交中…" : "确认下单"}
+                  </button>
+                </footer>
+              </div>
+            </div>
+          )}
 
           {/* API Bind Modal */}
           {bindModalOpen && (

@@ -1,3 +1,8 @@
+## Bitget 黄金右侧交易面板对齐数字货币样式上线（2026-12-27）
+
+北京时间 22:47，8.216.45.0（东京服务器）完成 Web 原子更新（仅前端样式与交互调整，后端保留 `integrated-quick-e589f52`）：
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261227-bitgetpanel`**（`index-NK4NcKY1.js`、`BitgetGoldWorkspace-CJhhjzFX.js` `17.1 KB gz`、`BitgetGoldWorkspace-B99JOIwd.css` `2.3 KB gz`），本地与公网 `staticAssets.test.mjs` 16 分包及 `.gz` 校验全部通过。
+
 ## Bitget 黄金工作区对齐数字货币终端上线（2026-12-27）
 
 北京时间 22:39–22:43，8.216.45.0（东京服务器）完成后端与 Web 完整同源发布（提交 `e589f52`，保留原有 `MySQL` 与 `Redis` 容器零停机）：

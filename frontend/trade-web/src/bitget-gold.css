@@ -173,10 +173,10 @@
   color: #f6465d;
 }
 
-/* Main 2-column grid: full height KlineChart + right insight/order panel */
+/* Main 2-column grid: full height KlineChart + right insight/order panel matching digital crypto width */
 .bg-gold-body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 324px;
+  grid-template-columns: minmax(0, 1fr) 292px;
   grid-template-rows: minmax(0, 1fr);
   flex: 1 1 0%;
   min-height: 0;
@@ -193,29 +193,94 @@
   min-height: 0;
 }
 
-.bg-gold-order-card {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px;
+.bg-gold-type-row {
+  justify-content: space-between;
 }
 
-.bg-order-head {
+.bg-field-label-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
+  width: 100%;
 }
 
 .bg-lev-tag {
   font-size: 11px;
   font-weight: 700;
   color: #f0b90b;
-  padding: 2px 7px;
-  border-radius: 5px;
+  padding: 2px 6px;
+  border-radius: 4px;
   background: rgba(240, 185, 11, 0.12);
   border: 1px solid rgba(240, 185, 11, 0.3);
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.bg-dual-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bg-dual-submit {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  padding: 9px 12px;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
+.bg-dual-submit-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.bg-dual-submit-main strong {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.bg-dual-submit-sub {
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.3;
+  opacity: 0.88;
+}
+
+.bg-dual-submit.is-conservative.is-long {
+  background: color-mix(in srgb, var(--action-bg) 16%, var(--bg));
+  border: 1px solid color-mix(in srgb, var(--action-bg) 68%, transparent);
+  color: var(--green);
+}
+
+.bg-dual-submit.is-conservative.is-short {
+  background: color-mix(in srgb, var(--red) 16%, var(--bg));
+  border: 1px solid color-mix(in srgb, var(--red) 68%, transparent);
+  color: var(--red);
+}
+
+.bg-dual-submit.is-conservative:not(.is-long):not(.is-short) {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.bg-trade-notice {
+  margin: -4px 0 0;
+  color: var(--green);
+  font: 12px/1.5 var(--font-ui);
+}
+
+.bg-bind-btn-inline {
+  color: #f0b90b;
+  border-color: rgba(240, 185, 11, 0.4);
 }
 
 .bg-gold-field {
