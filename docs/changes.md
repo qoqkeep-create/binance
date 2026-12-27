@@ -1,3 +1,17 @@
+## 2026-12-27 Bitget 黄金工作区对齐数字货币终端（全套图表/指标/划线、自动判多空双档手数、止损规则、服务端策略守护与交易抽屉）
+
+- **后端全周期合成、双档手数计算、止损纪律与 5 秒策略守护引擎**（[models.py](server/bitget_cfd/models.py)、迁移 [0003_bitgetcfdbinding_active_strategy_id_and_more.py](server/bitget_cfd/migrations/0003_bitgetcfdbinding_active_strategy_id_and_more.py)、[client.py](server/bitget_cfd/client.py)、[candles.py](server/bitget_cfd/candles.py)、[strategy_engine.py](server/bitget_cfd/strategy_engine.py)、[services.py](server/bitget_cfd/services.py)、[views.py](server/bitget_cfd/views.py)、[urls.py](server/bitget_cfd/urls.py)、[scheduler.py](server/trading/scheduler.py)）：
+  - **14 周期全量支持**：`candles.py` 与 `client.py` 扩展至与数字货币一致的 14 个周期（原生 `1m / 15m / 1h / 4h / 1d` + 基于本地 MySQL 缓存实时合成 `3m / 5m / 30m / 2h / 8h / 12h / 16h / 3d / 1w`）。
+  - **自动判多空 + 保守/非保守双档手数**：`calculate_gold_dual_sizing()` 依据止损价与入场参考价（市价用盘口、限价用委托价）自动推导 `buy`/`sell` 方向，使用品种最高杠杆计算保证金，并同时给出**保守档（`floor` 步进，实损 `≤` 预设止损额）**与**非保守档（`ceil` 步进，实损 `>` 预设止损额）**；`/v1/bitget-cfd/trade/open` 支持 `sizingVariant: "conservative" | "aggressive"`。
+  - **对齐止损金额纪律**：新增 `GET/POST /v1/bitget-cfd/settings/stop-loss`，沿用 `30~50 USD` 保底、超 `50 USD` 按 Bitget 黄金权益 `20%` 封顶、单次调高不超 `1.5x` 及 `24h` 调高冷却（调低立即生效）。
+  - **复用策略模板 + 5 秒服务端策略守护**：复用用户 `trading.Strategy` 模板但通过 `active_strategy_id` 与币安独立启停；新增 `BitgetCfdPositionPlan`、`BitgetCfdPendingOrderMeta` 表与 5 秒定时任务 `bitget_gold_strategy_engine`，解决 Bitget CFD 缺乏原生分批止盈与移动止损挂单的限制（自动促进限价成交接管、触发分批 `close-positions` 减仓并通过 `modify-order` 严格收紧硬止损）；新增 `GET /strategies`、`POST /strategies/set-active`、`POST /position/strategy/{cancel,rebind}`。
+- **Web 黄金工作区与顶栏全面对齐**（[App.tsx](frontend/trade-web/src/App.tsx)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[bitgetGoldMarket.ts](frontend/trade-web/src/lib/bitgetGoldMarket.ts)、[bitgetCfdApi.ts](frontend/trade-web/src/lib/bitgetCfdApi.ts)、[BitgetGoldWorkspace.tsx](frontend/trade-web/src/BitgetGoldWorkspace.tsx)、[BitgetPositionsDock.tsx](frontend/trade-web/src/BitgetPositionsDock.tsx)、[bitget-gold.css](frontend/trade-web/src/bitget-gold.css)）：
+  - **顶栏与延迟诊断**：移除数字货币页右上角问号按钮；将平台切换按钮统一放至账户按钮左侧并缩略为 **`币安 | Bitget`**；Bitget 顶栏移植实时连接状态与毫秒延迟胶囊，并改造 4 项分层诊断（`域名 / TLS / 证书`、`Bitget 黄金报价`、`本地 K 线缓存库`、`Bitget 账户同步`）。
+  - **完整复用 `<KlineChart />`**：通过 `MarketData.Provider`（`goldMarket`）与 `externalPositions` / `externalPendingLimits` 适配，黄金页直接获得全部 14 周期、周期设置弹窗、全套主副图指标与右侧 StochRSI/MACD 概览卡、全套划线/测量工具、K 线右键「设为止损价 / 复制价格」以及图上持仓/止损/策略止盈/手动止盈/限价挂单线。
+  - **无手工多空按钮的双档下单卡**：移除做多/做空方向按钮，展示品种最高杠杆（`MAX xxx`），右键 K 线填入止损价即自动判多空，并在底部并排呈现**保守下单（`≤` 预设）**与**非保守下单（`>` 预设）**两枚按钮（分别标注手数、实损金额与保证金）；内置黄金单笔止损金额弹窗与自动止盈策略选择/新建弹窗。
+  - **工具栏「交易」按钮 + 向下展开抽屉**：新增 [BitgetPositionsDock.tsx](frontend/trade-web/src/BitgetPositionsDock.tsx)（复用 `.positions-dock` 与 22px 底部高度调节热区），提供持仓/挂单/历史与日志三页签、盈利/亏损/总盈亏汇总、多空净敞口、**一键平盈利单 / 一键平亏损单 / 一键全平 / 一键全撤**、**一键推保本（含点差偏移）**、**修改 SL/TP**、**自动止盈策略启停与切换**以及**分批平仓（25%/50%/75%/100%）**。
+- **验证**：后端 `makemigrations --check --dry-run` 与 `bitget_cfd` 11/11 单元测试全绿；Web `npm test`（38 组测试）、`npm run build`（`tsc -b && vite build`）、`staticAssets.test.mjs` 与 `git diff --check` 全绿。
+
 ## 2026-12-27 Bitget 黄金 K 线 MySQL 持久化缓存、左滚补载与画布塌陷修复
 
 - **独立黄金 K 线持久化缓存表**（[models.py](server/bitget_cfd/models.py)、迁移 [0002_bitgetgoldcandle.py](server/bitget_cfd/migrations/0002_bitgetgoldcandle.py)、[candles.py](server/bitget_cfd/candles.py)）：

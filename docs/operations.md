@@ -1,3 +1,13 @@
+## Bitget 黄金工作区对齐数字货币终端上线（2026-12-27）
+
+北京时间 22:39–22:43，8.216.45.0（东京服务器）完成后端与 Web 完整同源发布（提交 `e589f52`，保留原有 `MySQL` 与 `Redis` 容器零停机）：
+- **迁移与后端**：先通过临时容器应用向下兼容迁移 `bitget_cfd.0003_bitgetcfdbinding_active_strategy_id_and_more`（在 `bitget_cfd_binding` 新增 3 个可空/默认字段并新建独立表 `bitget_cfd_position_plan`、`bitget_cfd_pending_order_meta`，不碰任何币安表），再通过 `deploy/integrated/quick_deploy.py` 复用镜像切换至 **`integrated-quick-e589f52`**。切换前待处理/运行中/未知命令、活动持仓与待成交限价单均为 `0`；8 个容器全部 `healthy`，公网 `/integrated/v1/health` 返回 `database / migrations / scheduler` 全 `true`。
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261227-bitgetv2-e589f52`**（`index-CE18mC9g.js`、`index-ClsEzsJX.css`、`BitgetGoldWorkspace-CWejNq0c.js` `16.6 KB gz`、`BitgetGoldWorkspace-DBxv7B2A.css` `2.1 KB gz`），本地与公网 `staticAssets.test.mjs` 16 个静态分包及 `.gz` 校验全部通过。
+- **线上验收**：
+  - `tradetools-integrated-scheduler-1` 日志确认 `Bitget 黄金止盈与移动止损守护`（5 秒间隔）与 `增量同步 Bitget 黄金 K 线缓存`（60 秒间隔）均已正常调度执行成功。
+  - 公网 `/integrated/v1/bitget-cfd/{market/klines,settings/stop-loss,strategies,strategies/set-active,position/strategy/cancel,position/strategy/rebind}` 未登录均返回 `HTTP 401`（路由注册与 JWT 鉴权正常）。
+  - 容器内验证 `bitget_cfd_candle` 全部 14 个周期（含 9 个合成周期 `3m / 5m / 30m / 2h / 8h / 12h / 16h / 3d / 1w`）均正常返回历史 K 线数据（真金白银实盘下单与策略推进待用户绑定自身 Bitget TradFi API Key 后实测验证）。
+
 ## Bitget 黄金 K 线持久化缓存与画布修复上线（2026-12-27）
 
 北京时间 22:21–22:26，8.216.45.0（东京服务器）完成后端与 Web 更新（提交 `3d4dc60`、`b25ee6f`，保留原有 `MySQL` 与 `Redis` 容器零停机）：
