@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -9,16 +11,14 @@ export default defineConfig({
       name: 'gzip-static-assets',
       apply: 'build',
       enforce: 'post',
-      generateBundle(_, bundle) {
-        // Keep the original files for clients that don't accept gzip.
-        for (const file of Object.values(bundle)) {
-          if (!/\.(js|css)$/.test(file.fileName)) continue;
-          const source = file.type === 'chunk' ? file.code : file.source;
-          this.emitFile({
-            type: 'asset',
-            fileName: file.fileName + '.gz',
-            source: gzipSync(source, { level: 9 }),
-          });
+      closeBundle() {
+        // Compress the final emitted files after all Vite/Rolldown post-processing
+        // (such as dynamic-import preload rewriting) so .gz always matches disk bytes.
+        const assetsDir = join(process.cwd(), 'dist', 'assets');
+        for (const file of readdirSync(assetsDir)) {
+          if (!/\.(js|css)$/.test(file)) continue;
+          const full = join(assetsDir, file);
+          writeFileSync(full + '.gz', gzipSync(readFileSync(full), { level: 9 }));
         }
       },
     },

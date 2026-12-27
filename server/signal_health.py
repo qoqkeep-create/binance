@@ -78,6 +78,8 @@ def check_worker(component, *, client=None, now_ms=None):
     keys = {
         "market": ("market:collector:heartbeat", "market:collector:last_message"),
         "scheduler": ("ops:signal-scheduler:heartbeat",),
+        "trading-scheduler": ("ops:scheduler:heartbeat",),
+        "worker": ("mobile:worker:heartbeat",),
     }
     if component not in keys:
         raise ValueError(component)
@@ -112,7 +114,7 @@ def check_api(*, host=None, port=None):
 
 def main(argv=None):
     args = sys.argv[1:] if argv is None else argv
-    if len(args) != 1 or args[0] not in ("market", "scheduler", "api"):
+    if len(args) != 1 or args[0] not in ("market", "scheduler", "trading-scheduler", "worker", "api"):
         return 2
     component = args[0]
     try:

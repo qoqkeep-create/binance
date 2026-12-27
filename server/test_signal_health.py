@@ -37,6 +37,8 @@ class SignalHealthTests(unittest.TestCase):
             now = 1796428800000
             values = [str(now).encode(), 30_000, pickle.dumps(iso), 59_000]
             self.assertTrue(signal_health.check_worker("market", client=_Redis(values), now_ms=now))
+            self.assertTrue(signal_health.check_worker("worker", client=_Redis([str(now).encode(), 55_000]), now_ms=now))
+            self.assertTrue(signal_health.check_worker("trading-scheduler", client=_Redis([pickle.dumps(iso), 55_000]), now_ms=now))
 
     def test_stale_or_expired_heartbeat_fails_closed(self):
         now = 1_000_000

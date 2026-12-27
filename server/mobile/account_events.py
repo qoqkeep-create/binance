@@ -4,6 +4,7 @@ import json
 from django.db import transaction
 from api_bindings.models import ApiBinding
 from mobile.models import AccountFact, AccountInbox, AccountOutbox
+from mobile.worker_wake import notify_worker
 
 SUPPORTED = {"ACCOUNT_UPDATE", "ORDER_TRADE_UPDATE", "TRADE_LITE", "ALGO_UPDATE", "RECONCILE"}
 
@@ -17,6 +18,8 @@ def ingest(binding, event):
     _, created = AccountInbox.objects.get_or_create(event_key=key, defaults={
         "user_id": binding.user_id, "binding_id_snapshot": binding.pk, "trading_mode": binding.trading_mode,
         "event_time": int(event.get("T", event.get("E", 0))), "payload": event})
+    if created:
+        notify_worker()
     return created
 
 
@@ -63,6 +66,7 @@ def reduce_pending(binding_id):
                     AccountOutbox.objects.create(user_id=item.user_id, trading_mode=item.trading_mode,
                         channel=channel, event_key=f"{binding_id}:{kind}:{identity}",
                         payload={"eventTime": item.event_time, "symbol": payload.get("s"), "fact": payload})
+                    notify_worker()
                     # Balance-only updates still reach clients without reloading
                     # orders / protection or invalidating their shared caches.
                     reconcile = reconcile or kind != "account"
@@ -91,3 +95,4 @@ def reconcile_changed_account(binding_id):
         AccountOutbox.objects.create(user_id=binding.user_id, trading_mode=binding.trading_mode,
             channel="trading.account", event_key=f"{binding.pk}:reconciled",
             payload={"reconciled": True})
+        notify_worker()

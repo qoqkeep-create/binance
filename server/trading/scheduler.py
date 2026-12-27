@@ -43,9 +43,29 @@ def _scheduler_heartbeat_job():
         logger.error("定时任务调度器心跳失败: %s", safe_error_summary(e))
 
 
+_ACTIVE_BINDING_CACHE_TTL = 15
+
+
+def _has_active_bindings(trading_mode: str) -> bool:
+    """Short-circuit empty trading modes (e.g. unused lead mode) without DB lock churn."""
+    from django.core.cache import cache
+
+    key = f"ops:scheduler:has_bindings:{trading_mode}"
+    cached = cache.get(key)
+    if cached is not None:
+        return bool(cached)
+    from api_bindings.models import ApiBinding
+
+    exists = ApiBinding.objects.filter(status=1, trading_mode=trading_mode).exists()
+    cache.set(key, 1 if exists else 0, timeout=_ACTIVE_BINDING_CACHE_TTL)
+    return exists
+
+
 @_with_database_connections
 def _sync_limit_orders_job(trading_mode="ordinary"):
     """定时同步限价委托单状态"""
+    if not _has_active_bindings(trading_mode):
+        return
     try:
         from trading.services import sync_all_pending_limit_orders
         sync_all_pending_limit_orders(trading_mode=trading_mode)
@@ -56,6 +76,8 @@ def _sync_limit_orders_job(trading_mode="ordinary"):
 @_with_database_connections
 def _run_strategy_engine_job(trading_mode="ordinary"):
     """定时执行止盈策略引擎"""
+    if not _has_active_bindings(trading_mode):
+        return
     try:
         from trading.services import run_strategy_engine
 
@@ -67,6 +89,8 @@ def _run_strategy_engine_job(trading_mode="ordinary"):
 @_with_database_connections
 def _reconcile_order_protection_job(trading_mode="ordinary"):
     """低频对账修正订单仓位与止损单"""
+    if not _has_active_bindings(trading_mode):
+        return
     try:
         from trading.services import reconcile_open_orders_protection
 
@@ -78,6 +102,8 @@ def _reconcile_order_protection_job(trading_mode="ordinary"):
 @_with_database_connections
 def _reconcile_external_positions_job(trading_mode="ordinary"):
     """持续扫描手动仓，恢复强制止损并处理超额亏损。"""
+    if not _has_active_bindings(trading_mode):
+        return
     try:
         from trading.external_positions import reconcile_external_positions
 
@@ -118,6 +144,8 @@ def schedule_protection_retry(job_key: str, *, trading_mode: str = "ordinary", d
 @_with_database_connections
 def _reconcile_open_requests_job(trading_mode="ordinary"):
     """服务端收敛未终态开仓请求：成交即接管，终态即释放，不依赖用户打开页面。"""
+    if not _has_active_bindings(trading_mode):
+        return
     try:
         from trading.views import reconcile_open_requests
 

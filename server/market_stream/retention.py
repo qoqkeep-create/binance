@@ -84,10 +84,13 @@ def purge_old_auth_artifacts() -> int:
     total = 0
     now = timezone.now()
     if "rest_framework_simplejwt" in settings.INSTALLED_APPS:
-        from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken
+        from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 
         total += BlacklistedToken.objects.filter(token__expires_at__lt=now).count()
         BlacklistedToken.objects.filter(token__expires_at__lt=now).delete()
+        expired_outstanding = OutstandingToken.objects.filter(expires_at__lt=now)
+        total += expired_outstanding.count()
+        expired_outstanding.delete()
     total += Session.objects.filter(expire_date__lt=now).count()
     Session.objects.filter(expire_date__lt=now).delete()
     return total

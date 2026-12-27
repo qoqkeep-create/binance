@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   Activity,
   ArrowLeftRight,
@@ -34,14 +34,16 @@ import { prefetchKlines } from "./lib/klineCache";
 import { priceScaleFormatter } from "./lib/priceFormat";
 import { v1Path } from "./lib/runtime";
 import "./styles.css";
-import EquityPerpsPage from "./EquityPerpsPage";
 import { equityMarket } from "./MarketData";
-import ContractAnalysisAssistant from "./ContractAnalysisAssistant";
 import { AccountProvider, useAccount, usePreference } from "./AccountProvider";
 import { AccountControl, AccountGate } from "./AccountDialog";
 import { ErrorBoundary } from "./ErrorBoundary";
-import PracticePage from "./PracticePage";
-import SignalPage, { type SignalView } from "./SignalPage";
+import type { SignalView } from "./SignalPage";
+
+const EquityPerpsPage = lazy(() => import("./EquityPerpsPage"));
+const ContractAnalysisAssistant = lazy(() => import("./ContractAnalysisAssistant"));
+const PracticePage = lazy(() => import("./PracticePage"));
+const SignalPage = lazy(() => import("./SignalPage"));
 import SignalMarketRail from "./SignalMarketRail";
 import { useSignalConfigurations, useSignalSymbolGroups } from "./useSignalDetection";
 import { useSignalNotifier } from "./useSignalNotifier";
@@ -460,10 +462,10 @@ function TerminalApp() {
         </div>
       )}
 
-      {equities ? <ErrorBoundary label="美股永续">
+      {equities ? <ErrorBoundary label="美股永续"><Suspense fallback={<div className="loading-row" role="status">正在加载美股永续…</div>}>
         <EquityPerpsPage theme={theme} expanded={showInsightPanel} onToggle={() => setShowInsightPanel(show => !show)}
           onStatus={setEquityStatus} onRule={id => setExplainedRules(id ? [signalRule(id)] : SIGNAL_TYPES)} />
-      </ErrorBoundary> : <IndicatorCandles symbol={selectedSymbol} active={activeNav === "行情"}>
+      </Suspense></ErrorBoundary> : <IndicatorCandles symbol={selectedSymbol} active={activeNav === "行情"}>
       <div className={`workspace${panelVisible ? "" : " without-insight"}`} hidden={activeNav !== "行情"}>
         <aside className="market-rail">
           <MarketRailSwitch railMode={railMode} setRailMode={setRailMode} />
@@ -504,7 +506,7 @@ function TerminalApp() {
             signalControls={{ ...chartSignals.controls, onShowRule: id => setExplainedRules([signalRule(id)]) }}
             markers={chartSignals.markers} focusTime={signalTime} focusKey={chartSignal?.key} onSignalFocused={chartSignal?.onFocused}
             tradeToggle={tradeToggle} tradeDrawer={tradeDrawer} insightToggle={!showAssistant && <button className="insight-toggle" type="button" aria-label={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} title={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} aria-pressed={showInsightPanel} onClick={() => setShowInsightPanel((show) => !show)}>{showInsightPanel ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}</button>} theme={theme} onStopPrice={handleStopPrice} onEditManualTakeProfit={handleEditManualTakeProfit} markPrice={priceMap[selectedSymbol]} /></ErrorBoundary></div>
-          {selectedSymbol && showAssistant && <ErrorBoundary label="合约分析助手"><ContractAnalysisAssistant key={selectedSymbol} symbol={selectedSymbol} baseAsset={selected?.baseAsset ?? selectedSymbol.replace(/USDT$/, "")} structuresContainer={structuresContainer} returnFocusTo={assistantOpener.current} onClose={() => setShowAssistant(false)} /></ErrorBoundary>}
+          {selectedSymbol && showAssistant && <ErrorBoundary label="合约分析助手"><Suspense fallback={<div className="loading-row" role="status">正在加载合约分析助手…</div>}><ContractAnalysisAssistant key={selectedSymbol} symbol={selectedSymbol} baseAsset={selected?.baseAsset ?? selectedSymbol.replace(/USDT$/, "")} structuresContainer={structuresContainer} returnFocusTo={assistantOpener.current} onClose={() => setShowAssistant(false)} /></Suspense></ErrorBoundary>}
         </main>
         {panelVisible && <aside className="insight-panel digital-insight" ref={setStructuresContainer} aria-label={showAssistant ? undefined : "盘面面板"} aria-labelledby={showAssistant ? "assistant-structures-title" : undefined}>
           <div hidden={showAssistant}>
@@ -522,7 +524,7 @@ function TerminalApp() {
       </IndicatorCandles>}
       {activeNav === "历史" && <div className="pg-scroll"><ErrorBoundary label="历史记录"><HistoryPage /></ErrorBoundary></div>}
       {activeNav === "账户" && <div className="pg-scroll"><ErrorBoundary label="账户设置"><AccountPage focus={accountFocus} /></ErrorBoundary></div>}
-      {activeNav === "信号" && <ErrorBoundary label="信号"><SignalPage initialType={signalKind} theme={theme} view={signalView} onViewChange={setSignalView} onOpenSymbol={(symbol, interval) => { setSelectedSymbol(symbol); setChartPreference((previous) => ({ ...previous, interval })); setActiveNav("行情"); }} /></ErrorBoundary>}
+      {activeNav === "信号" && <ErrorBoundary label="信号"><Suspense fallback={<div className="loading-row" role="status">正在加载信号中心…</div>}><SignalPage initialType={signalKind} theme={theme} view={signalView} onViewChange={setSignalView} onOpenSymbol={(symbol, interval) => { setSelectedSymbol(symbol); setChartPreference((previous) => ({ ...previous, interval })); setActiveNav("行情"); }} /></Suspense></ErrorBoundary>}
       {watchlistDialogOpen && <MarketWatchlistDialog markets={markets.all} symbols={watchlist.symbols} loading={watchlist.loading || marketStatus === "loading"} saving={watchlist.saving} error={watchlist.error} onToggle={(symbol) => { void watchlist.toggle(symbol); }} onSelect={(symbol) => { setSelectedSymbol(symbol); setWatchlistDialogOpen(false); }} onRetry={watchlist.retry} onReload={reloadWatchlist} onClose={() => setWatchlistDialogOpen(false)} />}
       <footer className="statusbar"><span><Wifi size={13} /> {isBitgetSite() ? "Bitget API" : "币安 API"} <strong>{catalogStatus === "ready" ? "已同步" : catalogStatus === "loading" ? "同步中" : "同步失败"}</strong></span><span><Activity size={13} /> WebSocket <strong className={connection === "live" ? "positive" : ""}>{connectionLabel}</strong></span><span className="statusbar-right">ORBITAL TERMINAL <b>v0.1.0</b></span></footer>
     </div>
@@ -537,7 +539,7 @@ function AuthenticatedApp() {
   const { user, hydrating } = useAccount();
   if (hydrating || !user) return <AccountGate loading={hydrating} />;
   if (isPracticeSession()) {
-    return <ErrorBoundary label="模拟合约交易"><PracticePage /></ErrorBoundary>;
+    return <ErrorBoundary label="模拟合约交易"><Suspense fallback={<div className="loading-row" role="status">正在加载练习模式…</div>}><PracticePage /></Suspense></ErrorBoundary>;
   }
   return <SignalAlertProvider key={user.id}><TerminalApp /></SignalAlertProvider>;
 }

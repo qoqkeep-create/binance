@@ -18,6 +18,9 @@ from market_stream.retention import purge_old_candles, purge_outside_universe
 
 log = logging.getLogger(__name__)
 MAX_PENDING_CLOSED = 10000
+LIVE_FLUSH_COALESCE_SECONDS = 0.15
+TICKER_FLUSH_COALESCE_SECONDS = 0.25
+BACKFILL_IDLE_SLEEP_SECONDS = 5.0
 
 
 class MarketCollector:
@@ -116,6 +119,9 @@ class MarketCollector:
                     await asyncio.to_thread(service.publish_live_batch, list(candles.values()))
             except Exception as exc:
                 log.warning("Market live delivery deferred (%s)", type(exc).__name__)
+            # Leading-edge coalesce: first tick delivers immediately, bursts batch every 150ms.
+            if LIVE_FLUSH_COALESCE_SECONDS > 0:
+                await asyncio.sleep(LIVE_FLUSH_COALESCE_SECONDS)
 
     async def store_closed(self):
         while True:
@@ -148,6 +154,8 @@ class MarketCollector:
                     await asyncio.to_thread(equity_perps.update_tickers, batch)
                 except Exception as exc:
                     log.warning("Equity ticker delivery deferred (%s)", type(exc).__name__)
+            if TICKER_FLUSH_COALESCE_SECONDS > 0:
+                await asyncio.sleep(TICKER_FLUSH_COALESCE_SECONDS)
 
     async def backfill(self, lane="history"):
         while True:
@@ -156,7 +164,7 @@ class MarketCollector:
             except Exception as exc:
                 worked = False
                 log.warning("Market repair worker deferred (%s)", type(exc).__name__)
-            await asyncio.sleep(0.2 if worked else 1)
+            await asyncio.sleep(0.2 if worked else BACKFILL_IDLE_SLEEP_SECONDS)
 
     async def minute_gap_sweep(self):
         """Fast recent-1m healing so user-visible gaps close within minutes.

@@ -80,10 +80,14 @@ def submit(user, mode, action, payload, key):
         body = dict(payload)
         if action in {"open", "limit-create", "limit-chase"}:
             body["client_request_id"] = str(command_id)
-        return TradingCommand.objects.create(id=command_id, user=user,
+        command = TradingCommand.objects.create(id=command_id, user=user,
             binding_id_snapshot=binding.pk, binding_fingerprint=binding.api_key_fingerprint or "",
             binding_created_at=binding.created_at, trading_mode=mode, idempotency_key=key,
             request_hash=digest, action=action, payload=body)
+        from mobile.worker_wake import notify_worker
+
+        notify_worker()
+        return command
 
 
 def command_view(command):
@@ -359,5 +363,8 @@ def execute_account(binding_id):
                     TradingCommand.objects.filter(pk=command.pk, fence=fence, status="RUNNING").update(status=status, result=result, updated_at=timezone.now())
                     AccountOutbox.objects.create(user=command.user, trading_mode=command.trading_mode,
                         channel="trading.order", event_key=str(command.pk), payload={"commandId": str(command.pk), "status": status})
+                    from mobile.worker_wake import notify_worker
+
+                    notify_worker()
     finally:
         close_old_connections()

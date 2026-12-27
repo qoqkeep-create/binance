@@ -5,6 +5,7 @@ from threading import RLock
 from django.conf import settings
 from django.core.cache import cache
 from django.db import close_old_connections, connection, transaction
+from django.db.models import Count, Max, Min
 
 from common.binance import BinanceCredentials, BinanceFuturesClient
 from market_stream import bus, history_cache
@@ -207,7 +208,7 @@ SYNC_FILL_TIMEOUT = 4
 # so user-visible gaps close within minutes instead of waiting for the
 # deep-history maintenance rotation. Deeper gaps stay the durable queue's job.
 GAP_REPAIR_WINDOW_MS = 24 * 3600 * 1000
-GAP_SWEEP_INTERVAL_SECONDS = 15
+GAP_SWEEP_INTERVAL_SECONDS = 30
 GAP_SWEEP_BATCH_SIZE = 40
 
 
@@ -374,7 +375,26 @@ def repair_recent_minute_gaps(symbol, *, now=None):
     close_old_connections()
     try:
         now = int(time.time() * 1000) if now is None else now
+        current_open = bucket_open_time(now, "1m")
         window_start = now - GAP_REPAIR_WINDOW_MS
+        last_expected = current_open - 60000
+        # Fast-path: a single index-only aggregate proves zero interior and tail gaps
+        # without streaming 1,440 open_time rows per symbol into Python every sweep.
+        stats = MarketCandle.objects.filter(
+            symbol=symbol, interval="1m", open_time__gte=window_start, open_time__lt=current_open
+        ).aggregate(cnt=Count("id"), first=Min("open_time"), last=Max("open_time"))
+        cnt = stats["cnt"] or 0
+        first = stats["first"]
+        last = stats["last"]
+        if (
+            cnt > 0
+            and first is not None
+            and last is not None
+            and last == last_expected
+            and (last - first) % 60000 == 0
+            and (last - first) // 60000 + 1 == cnt
+        ):
+            return 0
         times = MarketCandle.objects.filter(symbol=symbol, interval="1m", open_time__gte=window_start).order_by("open_time").values_list("open_time", flat=True)
         previous = None
         for at in times.iterator(chunk_size=2000):
@@ -387,8 +407,7 @@ def repair_recent_minute_gaps(symbol, *, now=None):
                     return len(rows)
                 return 0
             previous = at
-        current_open = bucket_open_time(now, "1m")
-        if previous is not None and previous < current_open - 60000:
+        if previous is not None and previous < last_expected:
             start = previous + 60000
             end = min(current_open - 1, start + 1000 * 60000 - 1)
             if start <= end:
