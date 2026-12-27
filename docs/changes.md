@@ -1,3 +1,9 @@
+## 2026-12-26 iOS K 线持仓图补齐自动止盈策略止盈线
+
+- 修复 [ChartOrderDrawingView.swift](frontend/ios-app/TradeTool/Features/Chart/ChartOrderDrawingView.swift)：`ChartPositionLine.lines(in:symbol:currentPrice:)` 原先仅在 `manual_take_profit_set == true` 时绘制手动止盈线，未渲染运行中的自动止盈策略层级（`strategy_status == 1` 且 `strategy_config` 含减仓档位），导致策略止盈（含移动止损至保本后）在 iOS 图表上无止盈线与右侧止盈价标。
+- 对齐后端 `_calc_take_profit_trigger_price` 与 Web `KlineChart.tsx` 逻辑：使用 `initial_stop_price`（缺省回退 `stop_loss_price`）计算基准风险距离 `baseR = |open_price - initial_stop_price|`，按剩余未成交比例（`exchange_size / size`）逐档绘制 `.takeProfit` 止盈线及右侧 Metal 价格标签（`100%` 清仓显示「止盈」，分批减仓显示「减仓X%」，同步计算预计浮盈金额）；并让 `ChartPositionLinesOverlay.labelLayout` 在保留原有 `40pt / 80pt` 基准宽度前提下按较长文案自适应扩宽。
+- 补充 [ChartEngineCoreTests.swift](frontend/ios-app/TradeToolTests/ChartEngineCoreTests.swift) 用例 `testStrategyTakeProfitLinesRemainVisibleAfterStopMovesToBreakeven`；本地 `xcodebuild test`（iOS 模拟器 `ChartPositionContextTests` 19/19 通过）、`test_chart_order_overlay.py`（1/1）与 `test_chart_order_axis_labels.py`（6/6）通过；已推送 GitHub `codex/integrated-ios`（未上传 TestFlight / 未实机验证）。
+
 ## 2026-12-26 Web 扩大交易抽屉底部高度调节热区
 
 - 更新 [PositionsDock.tsx](frontend/trade-web/src/PositionsDock.tsx)、[PracticePositionsDock.tsx](frontend/trade-web/src/PracticePositionsDock.tsx) 与 [styles.css](frontend/trade-web/src/styles.css)：为抽屉内容新增 `.positions-dock-content` 承接 `overflow: hidden` 与 `container: trading-dock / inline-size`，释放 `.positions-dock` 的 `overflow: visible`（仅 `.dock-closing` 时裁切），使 `.positions-dock-resize-handle` 可居中跨越底部边框线，热区高度由原抽屉内侧 `8px` 扩展为居中跨线 `22px`（`bottom: -11px; height: 22px; z-index: 15`），并在悬停、聚焦及拖拽态通过 `::after` 高亮 `2px` 提示线；同时为 `.positions-dock-list` / `.positions-dock-cards` 增加 `10px` 底部留白避免遮挡末行按钮。

@@ -8826,6 +8826,74 @@ final class ChartPositionContextTests: XCTestCase {
         XCTAssertEqual(ChartPositionLine.lines(in: [reported], symbol: "BTCUSDT").last?.detail, "+17.3 U")
     }
 
+    func testStrategyTakeProfitLinesRemainVisibleAfterStopMovesToBreakeven() {
+        let strategyConfig: JSONValue = .array([
+            .object(["profitRR": .number(1.0), "reducePosition": .number(0.0), "stopLossType": .string("absoluteRR")]),
+            .object(["profitRR": .number(1.5), "reducePosition": .number(100.0), "stopLossType": .string("none")]),
+        ])
+        let movedLong = row([
+            "side": .number(0),
+            "open_price": .string("49266.3"),
+            "initial_stop_price": .string("48992.9"),
+            "stop_loss_price": .string("49266.3"),
+            "market_stop_set": .bool(true),
+            "market_stop_price": .string("49266.3"),
+            "size": .string("0.182"),
+            "exchange_size": .string("0.182"),
+            "manual_take_profit_set": .bool(false),
+            "strategy_status": .number(1),
+            "strategy_config": strategyConfig,
+        ])
+        let longLines = ChartPositionLine.lines(in: [movedLong], symbol: "BTCUSDT")
+        XCTAssertEqual(longLines.map(\.kind), [.entry, .stopLoss, .takeProfit])
+        XCTAssertEqual(longLines[2].title, "止盈")
+        XCTAssertEqual(longLines[2].price, Decimal(string: "49676.4")!)
+        XCTAssertEqual(longLines[2].detail, "+74.6 U")
+
+        let partialConfig: JSONValue = .array([
+            .object(["profitRR": .number(1.5), "reducePosition": .number(50.0), "stopLossType": .string("absoluteRR")]),
+            .object(["profitRR": .number(3.0), "reducePosition": .number(50.0), "stopLossType": .string("none")]),
+        ])
+        let partialShortBefore = row([
+            "side": .number(1),
+            "open_price": .string("100"),
+            "initial_stop_price": .string("110"),
+            "stop_loss_price": .string("100"),
+            "market_stop_set": .bool(true),
+            "market_stop_price": .string("100"),
+            "size": .string("2"),
+            "exchange_size": .string("2"),
+            "manual_take_profit_set": .bool(false),
+            "strategy_status": .number(1),
+            "strategy_config": partialConfig,
+        ])
+        let shortBeforeLines = ChartPositionLine.lines(in: [partialShortBefore], symbol: "BTCUSDT")
+        XCTAssertEqual(shortBeforeLines.map(\.kind), [.entry, .stopLoss, .takeProfit, .takeProfit])
+        XCTAssertEqual(shortBeforeLines[2].title, "减仓50%")
+        XCTAssertEqual(shortBeforeLines[2].price, Decimal(85))
+        XCTAssertEqual(shortBeforeLines[2].detail, "+15 U")
+        XCTAssertEqual(shortBeforeLines[3].title, "减仓50%")
+        XCTAssertEqual(shortBeforeLines[3].price, Decimal(70))
+        XCTAssertEqual(shortBeforeLines[3].detail, "+30 U")
+
+        let partialShortAfterL1 = row([
+            "side": .number(1),
+            "open_price": .string("100"),
+            "initial_stop_price": .string("110"),
+            "stop_loss_price": .string("100"),
+            "market_stop_set": .bool(true),
+            "market_stop_price": .string("100"),
+            "size": .string("2"),
+            "exchange_size": .string("1"),
+            "manual_take_profit_set": .bool(false),
+            "strategy_status": .number(1),
+            "strategy_config": partialConfig,
+        ])
+        let shortAfterLines = ChartPositionLine.lines(in: [partialShortAfterL1], symbol: "BTCUSDT")
+        XCTAssertEqual(shortAfterLines.map(\.kind), [.entry, .stopLoss, .takeProfit])
+        XCTAssertEqual(shortAfterLines[2].price, Decimal(70))
+    }
+
     func testInvalidProtectionPricesAreNotDrawnAndStopFallsBack() {
         let invalid = row(["market_stop_price": .string("NaN"), "open_price": .string("-1"),
             "manual_take_profit_set": .bool(true), "manual_take_profit_price": .string("Infinity")])

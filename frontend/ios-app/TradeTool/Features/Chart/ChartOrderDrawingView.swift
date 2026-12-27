@@ -312,6 +312,48 @@ struct ChartPositionLine: Identifiable, Equatable {
             append(.stopLoss, activeStopPrice(in: row), "止损")
             if row["manual_take_profit_set"]?.flag == true {
                 append(.takeProfit, valid("manual_take_profit_price"), "止盈")
+            } else if row.value("strategy_status") == "1",
+                      let levels = row["strategy_config"]?.rows, !levels.isEmpty,
+                      let entry = valid("open_price"),
+                      let initialStop = valid("initial_stop_price") ?? valid("stop_loss_price") {
+                let baseR = abs(entry - initialStop)
+                let originalSize = valid("size") ?? valid("exchange_size")
+                let currentSize = valid("exchange_size") ?? originalSize
+                if baseR > 0, let originalSize, originalSize > 0 {
+                    let isLong = row.value("side") == "0"
+                    let executedPercent: Decimal = {
+                        guard let currentSize else { return 0 }
+                        let raw = (Decimal(1) - currentSize / originalSize) * Decimal(100)
+                        return min(Decimal(100), max(Decimal.zero, raw))
+                    }()
+                    var cumulativePercent = Decimal.zero
+                    for (levelIndex, level) in levels.enumerated() {
+                        guard let reducePercent = PositionEntryFeePresentation.finiteDecimal(level["reducePosition"]),
+                              reducePercent > 0,
+                              let profitRR = PositionEntryFeePresentation.finiteDecimal(level["profitRR"]),
+                              profitRR > 0 else { continue }
+                        cumulativePercent += reducePercent
+                        if executedPercent >= cumulativePercent - Decimal(1) { continue }
+                        let trigger = isLong ? entry + profitRR * baseR : entry - profitRR * baseR
+                        guard !trigger.isNaN, trigger > 0 else { continue }
+                        let quantity = originalSize * reducePercent / Decimal(100)
+                        let projectedPnL = (isLong ? trigger - entry : entry - trigger) * quantity
+                        let detailText = !projectedPnL.isNaN
+                            ? DisplayNumber.amount(projectedPnL, maximumFractionDigits: 1, signed: true) + " U"
+                            : "-"
+                        let baseTitle: String = reducePercent >= Decimal(100)
+                            ? "止盈"
+                            : "减仓" + DisplayNumber.amount(reducePercent, maximumFractionDigits: 2) + "%"
+                        result.append(Self(
+                            id: "\(prefix).strategyTP.\(levelIndex)",
+                            kind: .takeProfit,
+                            price: trigger,
+                            title: side + baseTitle,
+                            detail: detailText,
+                            profit: projectedPnL.isNaN ? nil : projectedPnL
+                        ))
+                    }
+                }
             }
             return result
         }
@@ -616,7 +658,12 @@ struct ChartPositionLinesOverlay: View {
         if line.kind.isPendingLimit {
             return ChartPriceLineLabelLayout(projection: projection, texts: [line.title + line.detail], trailing: true)
         }
-        return ChartPriceLineLabelLayout(projection: projection, texts: [], fixedWidth: line.kind == .entry ? 40 : 80)
+        if line.kind == .entry {
+            return ChartPriceLineLabelLayout(projection: projection, texts: [], fixedWidth: 40)
+        }
+        let text = line.detail.isEmpty ? line.title : line.title + " " + line.detail
+        let measured = ceil((text as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 9, weight: .medium)]).width) + 14
+        return ChartPriceLineLabelLayout(projection: projection, texts: [], fixedWidth: max(80, measured))
     }
 
     var body: some View {
