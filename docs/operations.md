@@ -1,3 +1,9 @@
+## Bitget 黄金双档可选信息框 + 独立开仓按钮与订单页修复整仓上线（2026-12-27）
+
+北京时间 22:57–22:59，8.216.45.0（东京服务器）完成后端与 Web 完整同源发布（提交 `0d5de13`，含并行会话的美股永续更新及订单页修复，无新增数据库迁移，保留原有 `MySQL` 与 `Redis` 容器零停机）：
+- **后端**：通过 `deploy/integrated/quick_deploy.py` 切换至 **`integrated-quick-0d5de13`**；切换前待处理/运行中/未知命令、活动持仓与待成交限价单均为 `0`；公网 `/integrated/v1/health` 返回 `database / migrations / scheduler` 全 `true`。
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261227-bitgetcards-0d5de13`**（`index-Dt73c2qb.js`、`index-CYG5DURQ.css`、`BitgetGoldWorkspace-DlwgZ1kL.js` `19.0 KB gz`），公网 `staticAssets.test.mjs` 18 分包及 `.gz` 校验全部通过。
+
 ## Bitget 黄金右侧交易面板对齐数字货币样式上线（2026-12-27）
 
 北京时间 22:47，8.216.45.0（东京服务器）完成 Web 原子更新（仅前端样式与交互调整，后端保留 `integrated-quick-e589f52`）：

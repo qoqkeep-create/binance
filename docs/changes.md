@@ -3,7 +3,7 @@
 - **交互与信息密度精简**（[BitgetGoldWorkspace.tsx](frontend/trade-web/src/BitgetGoldWorkspace.tsx)、[bitget-gold.css](frontend/trade-web/src/bitget-gold.css)）：
   - 将原先两枚下单按钮改为 **2 个并排可选信息框**（`保守` / `非保守`，分别展示手数、实损与保证金；保守档不足最小步进时自动回退选中非保守档），下方仅保留 **1 枚与数字货币同款的独立 `.trade-submit` 开仓按钮**（如 `市价开多 0.03 手` / `限价挂空 0.04 手`）。
   - 精简面板与弹窗中的浅显说明文字，保持干净紧凑的交易面板布局。
-- **验证**：[BitgetGoldWorkspace.tsx](frontend/trade-web/src/BitgetGoldWorkspace.tsx) 与 [bitget-gold.css](frontend/trade-web/src/bitget-gold.css) 类型检查零报错、`npm test` 38 组测试全绿；整仓 `npm run build` 暂被并行会话正在修改的 `BitgetGoldOrdersPage.tsx`（10 处 TypeScript 报错）阻塞，改动保留在本地待并行会话完成后统一提交发布。
+- **验证**：已修复 `BitgetGoldOrdersPage.tsx` 与 `bitgetCfdApi.ts` 的 10 处方法/字段名不匹配；后端 `makemigrations --check --dry-run` 与 `market_stream.test_equity_perps`（15 项，跳过 1 项）全绿；Web `npm test`（38 组测试）、`npm run build`、`staticAssets.test.mjs` 与 `git diff --check` 全绿。
 
 ## 2026-12-27 Bitget 黄金右侧交易面板像素级对齐数字货币样式与双档手数步进提示
 
