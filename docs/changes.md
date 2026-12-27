@@ -1,3 +1,18 @@
+## 2026-12-27 带单模式隔离与独立 Bitget TradFi（`XAUUSD` 黄金）一期上线
+
+- **带单模式全端隔离（不删除既有库表）**：
+  - 后端 [scheduler.py](server/trading/scheduler.py) 与 [account_stream.py](server/mobile/account_stream.py)：在默认 `LEAD_TRADING_ENABLED=false` 时不再创建 `lead` 线程池、不注册 5 个 `lead_*` 定时任务、不拉起带单账户流。
+  - iOS [USDTAccountViews.swift](frontend/ios-app/TradeTool/Features/USDT/USDTAccountViews.swift) 与 [USDTStore.swift](frontend/ios-app/TradeTool/Features/USDT/USDTStore.swift)：移除「切换带单模式」菜单入口与确认弹窗，并将切换逻辑强制归一到 `ordinary` 普通模式（本地 Simulator Debug 构建通过；未上传 TestFlight）。
+  - Web [Pages.tsx](frontend/trade-web/src/Pages.tsx)：清理残留 `lead` 条件分支，保持纯普通合约路径。
+- **独立 `bitget_cfd` 后端应用（专注 Bitget 黄金 TradFi，与币安物理隔离）**：
+  - 新增 `server/bitget_cfd/`（[models.py](server/bitget_cfd/models.py)、迁移 [0001_initial.py](server/bitget_cfd/migrations/0001_initial.py)、[client.py](server/bitget_cfd/client.py)、[services.py](server/bitget_cfd/services.py)、[views.py](server/bitget_cfd/views.py)、[urls.py](server/bitget_cfd/urls.py)、[tests.py](server/bitget_cfd/tests.py)），挂载于 `/v1/bitget-cfd/*`。
+  - 新增独立表 `bitget_cfd_binding`（AES-GCM 加密存储 `apiKey / secret / passphrase`、单笔风险额与合约规格）与 `bitget_cfd_action_log`（每次开仓/改单/推保本/平仓/撤单审计日志）。
+  - 行情：免 Key 对接 Bitget `/api/v3/cfd/market/tickers` 与 `history-candlestick`（原生 `1m / 15m / 1h / 4h / 1d` + 服务端合成 `5m / 30m`），自动标注周末/结算休市状态；绑定 API 后调用 `/api/v3/cfd/account/instruments` 自动识别账户品种后缀（`XAUUSD` ECN / `XAUUSD.s` 零手续费 / `XAUUSD.pro` Pro）与合约乘数。
+  - 交易：严格遵循 Bitget CFD `1/sec/UID` 写限频（内置按用户 1.12 秒节流锁）、纯 `Decimal` 风险金额算手数引擎，提供市价/限价开仓、改止盈止损、一键推保本、市价平仓、挂单撤单与历史查询；不包含币安的杠杆档位、Maker 追单、资金归集、带单与成交量等不适配项。
+- **独立 Web Bitget 黄金工作区**：
+  - 在 [App.tsx](frontend/trade-web/src/App.tsx) 顶栏新增「`币安合约 | Bitget 黄金`」一键切换胶囊；切至「Bitget 黄金」时完全卸载币安行情/WS/持仓轮询，按需加载独立分包 [BitgetGoldWorkspace.tsx](frontend/trade-web/src/BitgetGoldWorkspace.tsx)（`8.8 KB gz`）、[bitgetCfdApi.ts](frontend/trade-web/src/lib/bitgetCfdApi.ts) 与 [bitget-gold.css](frontend/trade-web/src/bitget-gold.css)，提供实时 Bid/Ask 点差条、轻量 K 线（支持点图取价、EMA 20/55/144、持仓/预设止盈止损线）、按风险额算手数下单、快捷 `1.5R/2R/3R` 止盈及持仓/挂单/审计面板。
+- **验证**：后端 `makemigrations --check --dry-run` 与 31 项测试（`bitget_cfd` + `api_bindings.test_modes` + `market_stream.test_runtime_optimizations` + `trading.test_duplicate_open_guard`）全绿；Web `npm test`、`npm run build`、`staticAssets.test.mjs` 全绿；iOS 模拟器 Debug 构建通过。
+
 ## 2026-12-27 运行态深度性能优化（容器健康检查、事件唤醒、行情维护调度、MySQL/BBR/Nginx 与 Web 拆包）
 
 - **轻量零 Django 容器健康检查**：扩展 [signal_health.py](server/signal_health.py) 支持 `worker`（`mobile:worker:heartbeat`）与 `trading-scheduler`（`ops:scheduler:heartbeat`），并在 [compose.integrated.yaml](compose.integrated.yaml) 中将 `market`、`worker`、`scheduler` 的 Docker healthcheck 由冷启动 Django 的 `manage.py integration_health` 替换为直连 Redis 心跳探针，消除每 30 秒 3 次完整 Django 冷启动的 CPU/内存尖刺（补充 [test_signal_health.py](server/test_signal_health.py) 断言）。

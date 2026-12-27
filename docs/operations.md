@@ -1,3 +1,12 @@
+## 带单隔离与独立 Bitget 黄金 TradFi（`XAUUSD`）一期上线（2026-12-27）
+
+北京时间 21:55–21:58，8.216.45.0（东京服务器）完成带单后端隔离与独立 `bitget_cfd` 模块及 Web 黄金工作区上线（对应提交 `7442222`，保留原有 `MySQL` 与 `Redis` 容器零停机；iOS 移除带单入口已推送至 GitHub，未上传 TestFlight）：
+- **迁移与后端**：先通过临时容器应用纯新增表迁移 `bitget_cfd.0001_initial`（新建 `bitget_cfd_binding`、`bitget_cfd_action_log`，不影响任何既有币安表），再通过 `deploy/integrated/quick_deploy.py` 复用镜像切换至 **`integrated-quick-7442222`**。切换前待处理/运行中/未知命令、活动持仓与待成交限价单均为 `0`；健康检查 `database / migrations / scheduler` 均为 `true`。
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261227-bitgetgold-7442222`**（含独立懒加载分包 `BitgetGoldWorkspace-CIVAA6qS.js` `8.8 KB gz` 与 `BitgetGoldWorkspace-CHAWMHEl.css` `1.7 KB gz`）。
+- **线上验收**：
+  - `tradetools-integrated-scheduler-1` 日志确认 `ZERO_LEAD_JOBS`（零带单定时任务与零带单线程池）。
+  - `8.216.45.0（东京服务器）` 容器内直连 Bitget CFD 实测拉取 `XAUUSD` 报价（`bid=3636.67 / ask=3636.84 / spread=0.17 / marketClosed=True`）与 `15m` K 线成功；公网 `/integrated/v1/bitget-cfd/market/ticker` 未登录返回 `401` 鉴权拦截正常；公网 `staticAssets.test.mjs` 15 个静态分包及 `.gz` 校验全部通过（真金白银 Bitget 绑定与实盘下单待用户绑定自身 Bitget TradFi API Key 后实测验证）。
+
 ## 运行态全面性能优化上线与前后实测对比（2026-12-27）
 
 北京时间 21:26–21:43，8.216.45.0（东京服务器）完成应用、Web 与主机侧全面性能优化上线（无数据库迁移，保留原有 `MySQL` 与 `Redis` 容器零停机）：
