@@ -1,3 +1,9 @@
+## Bitget 黄金 TradFi 完备性修补与 Web 切换修复上线（2026-12-27）
+
+北京时间 22:00–22:13，8.216.45.0（东京服务器）完成后端与 Web 同步更新（提交 `b9f1e17`、`2b12974`，无新增数据库迁移，保留原有 `MySQL` 与 `Redis` 容器零停机）：
+- **后端**：通过 `deploy/integrated/quick_deploy.py` 切换至 **`integrated-quick-2b12974`**，健康检查 `database / migrations / scheduler` 均为 `true`；公网 `/integrated/v1/bitget-cfd/{binding/refresh,trade/close-all,trade/cancel-all}` 均返回 `401`（路由注册与 JWT 保护生效）。
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261227-bitgetaudit`**（`index-C-hlg18g.js`、`BitgetGoldWorkspace-CCPbxUBk.js` `11.9 KB gz`、`BitgetGoldWorkspace-tEYMBW6T.css` `1.8 KB gz`，本地 15 分包及公网入口验证均返回 HTTP 200）。
+
 ## 带单隔离与独立 Bitget 黄金 TradFi（`XAUUSD`）一期上线（2026-12-27）
 
 北京时间 21:55–21:58，8.216.45.0（东京服务器）完成带单后端隔离与独立 `bitget_cfd` 模块及 Web 黄金工作区上线（对应提交 `7442222`，保留原有 `MySQL` 与 `Redis` 容器零停机；iOS 移除带单入口已推送至 GitHub，未上传 TestFlight）：

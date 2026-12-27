@@ -1,3 +1,16 @@
+## 2026-12-27 Bitget 黄金 TradFi 对标主流黄金 CFD 终端的全面体检与修补
+
+- **实盘接口字段与必填参数修正**（[client.py](server/bitget_cfd/client.py)、[services.py](server/bitget_cfd/services.py)）：
+  - 对照 Bitget CFD v3 线上路由探测与真实字段修正 `fund-detail` 解析（`marginFree / pnl / marginCall / marginStopOut / credit / frozen / status`），并为 `fund-detail` 加 2 秒按用户缓存（写操作自动失效）避免触发 `1/sec/UID` 限频。
+  - 修正 `instruments` 解析（`minVolume / maxVolume / stepVolume / tickSize / tickValue / leverage / commissionType / commissionRate / tradeTime / currentTimezone`），由 `tickValue / tickSize` 精确推算合约乘数；新增 `POST /v1/bitget-cfd/binding/refresh` 重新同步规格。
+  - 修正 `close-positions` 必填 `qty`（全平时自动回查实时持仓手数，并支持按步进部分平仓）与 `modify-order` 必传 `orderId`；新增 `POST /v1/bitget-cfd/trade/close-all`（一键全平）与 `POST /v1/bitget-cfd/trade/cancel-all`（一键全撤）。
+  - 推保本前新增实时价格浮盈前置校验（多单按 Bid、空单按 Ask）；下单预览补充预计占用保证金、保证金充足判断、每 `$1` 波动盈亏与估算手续费。
+- **Web 黄金工作区与通信完备性升级**（[BitgetGoldWorkspace.tsx](frontend/trade-web/src/BitgetGoldWorkspace.tsx)、[bitgetCfdApi.ts](frontend/trade-web/src/lib/bitgetCfdApi.ts)、[bitget-gold.css](frontend/trade-web/src/bitget-gold.css)）：
+  - 补全 MT5 级账户风控栏（余额/净值/浮盈/已用与可用保证金/保证金比例与预警强平色标/杠杆/隔夜费/一键同步合约规格）。
+  - 持仓/挂单完整闭环：多空净敞口汇总、按真实平仓价（Bid/Ask）实时估值及 SL/TP 预计盈亏、**分批平仓（25%/50%/100%）**、**一键全平**、**带点差偏移的推保本弹窗**、**修改未成交限价单（委托价 + SL/TP）**、**一键全撤**，并在 K 线图叠加未成交挂单价与 SL/TP 线。
+  - 通信加固：最新报价实时驱动最后一根 K 线跳动、切周期/切标签 `AbortController` 防串包、页面切后台自动暂停轮询回前台立即刷新、全部写按钮加并发防重锁，以及黄金休市提示与官方交易时段展示。
+- **同时修正顶栏平台切换**（[App.tsx](frontend/trade-web/src/App.tsx)）：改为独立本地状态 + `localStorage`（支持 `?exchange=bitget_gold`），解除 `AccountProvider` 云端偏好白名单拦截。
+
 ## 2026-12-27 带单模式隔离与独立 Bitget TradFi（`XAUUSD` 黄金）一期上线
 
 - **带单模式全端隔离（不删除既有库表）**：
