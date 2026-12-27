@@ -6,7 +6,7 @@ import time
 from decimal import Decimal
 
 from django.core.cache import cache
-from django.db import close_old_connections
+from django.db import close_old_connections, connection
 
 from bitget_cfd.client import (
     INTERVAL_MS,
@@ -73,12 +73,17 @@ def _persist_raw_bars(symbol: str, interval: str, side: str, raw_rows: list) -> 
         )
     if not objs:
         return []
+    extra = (
+        {"unique_fields": ["symbol", "interval", "side", "open_time"]}
+        if connection.features.supports_update_conflicts_with_target
+        else {}
+    )
     BitgetGoldCandle.objects.bulk_create(
         objs,
         batch_size=500,
         update_conflicts=True,
         update_fields=["open_price", "high_price", "low_price", "close_price"],
-        unique_fields=["symbol", "interval", "side", "open_time"],
+        **extra,
     )
     return sorted(seen)
 
