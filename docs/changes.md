@@ -1,3 +1,18 @@
+## 2026-12-27 修复数字货币/美股 K 线加载失败并拆分为三大独立板块（币安数字 / 币安美股 / Bitget黄金）及独立订单与交易显示
+
+- **修复数字货币与黄金 K 线塌陷为 0px**（[styles.css](frontend/trade-web/src/styles.css)、[kline-chart.css](frontend/trade-web/src/kline-chart.css)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[klineChart.test.mjs](frontend/trade-web/tests/klineChart.test.mjs)）：
+  - 此前 `ContractAnalysisAssistant` 改为 `lazy()` 后，仅定义在 `contract-analysis.css` 中的 `.chart-underlay { display: flex; flex-direction: column; flex: 1; min-height: 0; }` 未随首屏加载，导致内部 `.kline-stage`（`height: 0; flex: 1 1 auto`）高度塌陷为 `0px`，K 线画布完全不可见。已将 `.chart-underlay` 布局规则迁移至首屏加载的 `styles.css` 与 `kline-chart.css`，并新增契约防回归测试；同时修正非 USDT 合约（如 `XAUUSD`）左上角标题不再拼接 `/USDT`。
+- **修复美股永续行情与 K 线 503 同步失败**（[equity_ranking.py](server/market_stream/equity_ranking.py)、[equity_perps.py](server/market_stream/equity_perps.py)、[collector.py](server/market_stream/collector.py)、[test_equity_perps.py](server/market_stream/test_equity_perps.py)）：
+  - 8.216.45.0（东京服务器）访问 `api.nasdaq.com` 发生 `ReadTimeout`，当 Redis 市值榜缓存过期或冷启动为空时 `equity_ranking.pool()` 返回空池，导致 `/api/equity-perps/quotes` 返回 503、前端提示「行情同步失败，点击重试」。
+  - 新增 `FALLBACK_COMPANIES` 与 `seed_fallback()`：当 Nasdaq 超时且缓存无既有榜单时，自动以内置美股市值前 30 顺序兜底（30 分钟后再异步重试实时榜），已有实时榜时仍保持原榜不被覆盖；在 `_pool(cached_only=False)` 与 `collector.refresh_equity_ranking()` 补齐兜底触发。
+- **Web 拆分为 3 个独立板块 + 独立订单与交易视图**（[App.tsx](frontend/trade-web/src/App.tsx)、[Pages.tsx](frontend/trade-web/src/Pages.tsx)、[EquityPerpsPage.tsx](frontend/trade-web/src/EquityPerpsPage.tsx)、[EquityOrdersPage.tsx](frontend/trade-web/src/EquityOrdersPage.tsx)、[BitgetGoldWorkspace.tsx](frontend/trade-web/src/BitgetGoldWorkspace.tsx)、[BitgetGoldOrdersPage.tsx](frontend/trade-web/src/BitgetGoldOrdersPage.tsx)、[styles.css](frontend/trade-web/src/styles.css)、[bitget-gold.css](frontend/trade-web/src/bitget-gold.css)）：
+  - 顶栏 `WorkspaceSwitcher` 替换原 `币安 / Bitget` 切换，改为 **`币安数字 | 币安美股 | Bitget黄金`** 三板块切换，移除币安数字主导航中的旧「美股」标签。
+  - **订单与交易分别独立显示**：
+    - **币安数字**：独立行情/交易区（右侧 `TradePanel` + 底部 `PositionsDock`）与独立顶栏 `订单` 页（`当前持仓 / 委托订单 / 历史仓位`，支持跳转 K 线、撤单、追单）。
+    - **币安美股**：独立 `BinanceEquityShell`（独立连接与诊断、独立 `行情 | 订单` 导航）、右侧 `币安美股交易` 预览与独立 `EquityOrdersPage`（隔离只读状态，不混入币安数字或 Bitget 黄金订单）。
+    - **Bitget黄金**：独立 `BitgetGoldShell`（独立 `行情 | 订单` 导航与底部状态栏），新增 `BitgetGoldOrdersPage` 全页管理黄金当前持仓、当前委托、历史订单与操作审计日志，与右侧双档下单卡及 `BitgetPositionsDock` 共享实时状态、与币安数据完全隔离。
+- **验证**：后端 `market_stream.test_equity_perps`、`bitget_cfd`、`web` 共 75 项测试（74 通过，1 跳过需 Redis）；前端 `npm test`、`npm run build`、`staticAssets.test.mjs` 全绿；`8.216.45.0`（东京服务器）线上实测 `BTCUSDT 15m`（600 根）、美股行情池（60 个合约，含 `NVDAUSDT / AAPLUSDT / MSFTUSDT / AMZNUSDT / GOOGLUSDT`）、`TSLAUSDT 15m`（300 根）及公网静态资源均正常。
+
 ## 2026-12-27 Bitget 黄金右侧交易区改为双档可选信息框 + 独立开仓按钮并精简文案
 
 - **交互与信息密度精简**（[BitgetGoldWorkspace.tsx](frontend/trade-web/src/BitgetGoldWorkspace.tsx)、[bitget-gold.css](frontend/trade-web/src/bitget-gold.css)）：
