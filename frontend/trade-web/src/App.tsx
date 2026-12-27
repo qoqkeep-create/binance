@@ -605,9 +605,31 @@ export default function App() {
   return <AccountProvider><AuthenticatedApp /></AccountProvider>;
 }
 
+const EXCHANGE_STORAGE_KEY = "integrated.exchangeWorkspace";
+
+function readInitialExchange(): ExchangeWorkspace {
+  try {
+    const fromUrl = new URLSearchParams(window.location.search).get("exchange");
+    if (isExchangeWorkspace(fromUrl)) return fromUrl;
+    const saved = window.localStorage.getItem(EXCHANGE_STORAGE_KEY);
+    if (isExchangeWorkspace(saved)) return saved;
+  } catch {
+    /* ignore storage errors */
+  }
+  return "binance";
+}
+
 function AuthenticatedApp() {
   const { user, hydrating } = useAccount();
-  const [exchange, setExchange] = usePreference<ExchangeWorkspace>("exchangeWorkspace", "binance", isExchangeWorkspace);
+  const [exchange, setExchangeState] = useState<ExchangeWorkspace>(readInitialExchange);
+  const setExchange = useCallback((next: ExchangeWorkspace) => {
+    setExchangeState(next);
+    try {
+      window.localStorage.setItem(EXCHANGE_STORAGE_KEY, next);
+    } catch {
+      /* ignore storage errors */
+    }
+  }, []);
   if (hydrating || !user) return <AccountGate loading={hydrating} />;
   if (isPracticeSession()) {
     return <ErrorBoundary label="模拟合约交易"><Suspense fallback={<div className="loading-row" role="status">正在加载练习模式…</div>}><PracticePage /></Suspense></ErrorBoundary>;
