@@ -19,7 +19,10 @@ log = logging.getLogger(__name__)
 
 def active_bindings():
     close_old_connections()
-    return list(ApiBinding.objects.filter(status=1).select_related("user"))
+    queryset = ApiBinding.objects.filter(status=1)
+    if not getattr(settings, "LEAD_TRADING_ENABLED", False):
+        queryset = queryset.filter(trading_mode="ordinary")
+    return list(queryset.select_related("user"))
 
 
 def account_for(binding):

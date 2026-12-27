@@ -100,6 +100,7 @@ else:
         "market_analysis",
         "common",
         "market_stream",
+        "bitget_cfd",
         "mobile",
         "web",
     ]

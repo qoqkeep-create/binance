@@ -10,7 +10,6 @@ struct USDTProfileView: View {
   @State private var stopLoss = false
   @State private var normalize = false
   @State private var capitalTab: USDTCapitalView.Tab = .move
-  @State private var modeConfirm = false
   @State private var collectAccount: JSONValue = .null
   @Environment(\.colorScheme) private var scheme
   private var lead: Bool { store.mode == "lead" }
@@ -158,15 +157,6 @@ struct USDTProfileView: View {
           } label: {
             menuRow("设置", "gearshape")
           }
-          separator
-          Button {
-            modeConfirm = true
-          } label: {
-            menuRow(lead ? "切换合约模式" : "切换带单模式",
-              lead ? "chart-candlestick" : "person.2.wave.2.fill",
-              iconColor: WebTheme.brand)
-          }.accessibilityIdentifier("profile.switchMode")
-            .accessibilityLabel(lead ? "切换合约模式" : "切换带单模式")
         }.background(WebTheme.surface, in: RoundedRectangle(cornerRadius: 16)).overlay {
           RoundedRectangle(cornerRadius: 16).stroke(WebTheme.border, lineWidth: 1)
         }.clipShape(RoundedRectangle(cornerRadius: 16)).shadow(
@@ -204,18 +194,6 @@ struct USDTProfileView: View {
               logout = false
               auth.logout()
             }.buttonStyle(WebButtonStyle(radius: 14))
-          }
-        }
-      }
-      .webModal(isPresented: $modeConfirm) {
-        WebModal(title: lead ? "切换合约模式" : "切换带单模式") {
-          Text("切换后显示该账户的余额和订单，当前持仓及保护继续运行。").foregroundStyle(WebTheme.secondary)
-          HStack(spacing: 12) {
-            Button("取消") { modeConfirm = false }.buttonStyle(WebButtonStyle(kind: .secondary))
-            Button("确认切换") {
-              modeConfirm = false
-              store.switchMode(lead ? "ordinary" : "lead")
-            }.buttonStyle(WebButtonStyle())
           }
         }
       }

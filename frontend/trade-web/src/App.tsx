@@ -44,6 +44,7 @@ const EquityPerpsPage = lazy(() => import("./EquityPerpsPage"));
 const ContractAnalysisAssistant = lazy(() => import("./ContractAnalysisAssistant"));
 const PracticePage = lazy(() => import("./PracticePage"));
 const SignalPage = lazy(() => import("./SignalPage"));
+const BitgetGoldWorkspace = lazy(() => import("./BitgetGoldWorkspace"));
 import SignalMarketRail from "./SignalMarketRail";
 import { useSignalConfigurations, useSignalSymbolGroups } from "./useSignalDetection";
 import { useSignalNotifier } from "./useSignalNotifier";
@@ -60,6 +61,33 @@ import { SIGNAL_TYPES, signalRule, signalRowToMarker, type SignalRow } from "./l
 import { isBitgetSite } from "./lib/siteBrand";
 
 type NavItem = "行情" | "美股" | "历史" | "账户" | "信号";
+type ExchangeWorkspace = "binance" | "bitget_gold";
+const isExchangeWorkspace = (value: unknown): value is ExchangeWorkspace => value === "binance" || value === "bitget_gold";
+
+function ExchangeSwitcher({ value, onChange }: { value: ExchangeWorkspace; onChange: (next: ExchangeWorkspace) => void }) {
+  return (
+    <div className="exchange-switcher" role="tablist" aria-label="交易平台切换">
+      <button
+        type="button"
+        role="tab"
+        aria-selected={value === "binance"}
+        className={`exchange-tab ${value === "binance" ? "active" : ""}`}
+        onClick={() => onChange("binance")}
+      >
+        币安合约
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={value === "bitget_gold"}
+        className={`exchange-tab is-gold ${value === "bitget_gold" ? "active" : ""}`}
+        onClick={() => onChange("bitget_gold")}
+      >
+        Bitget 黄金
+      </button>
+    </div>
+  );
+}
 
 const money = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 });
@@ -87,7 +115,7 @@ function practicePageHref(): string {
 const EMPTY_EXCLUSIONS: string[] = [];
 const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
 
-function TerminalApp() {
+function TerminalApp({ onSwitchExchange }: { onSwitchExchange: (next: ExchangeWorkspace) => void }) {
   const { hydrating, user } = useAccount();
   const [theme, setTheme] = usePreference<"dark" | "light">("theme", document.documentElement.dataset.theme === "light" ? "light" : "dark", isTheme);
   const [activeNav, setActiveNav] = usePreference<NavItem>("activeNav", "行情", isNav);
@@ -400,6 +428,7 @@ function TerminalApp() {
     <div className="terminal-shell">
       <header className="topbar">
         <div className="brand-lockup"><img className="brand-logo" src={`${import.meta.env.BASE_URL}favicon.png`} alt={isBitgetSite() ? "Bitget" : "ORBITAL"} /><div><div className="brand-name">ORBITAL</div><div className="brand-sub">MARKET INTELLIGENCE</div></div></div>
+        <ExchangeSwitcher value="binance" onChange={onSwitchExchange} />
         <nav className="main-nav" aria-label="主导航">
           {(["行情", ...(isBitgetSite() ? [] : ["美股"]), "信号", "历史", "账户"] as NavItem[]).map((item) => <button key={item} className={`nav-item ${activeNav === item ? "active" : ""}`} onClick={() => setActiveNav(item)}>{item === "行情" ? "数字" : item}</button>)}
           <a className="nav-item" href={practicePageHref()} target="_blank" rel="noopener noreferrer">练习</a>
@@ -531,15 +560,60 @@ function TerminalApp() {
   );
 }
 
+function BitgetGoldShell({ onSwitchExchange }: { onSwitchExchange: (next: ExchangeWorkspace) => void }) {
+  const [theme, setTheme] = usePreference<"dark" | "light">("theme", document.documentElement.dataset.theme === "light" ? "light" : "dark", isTheme);
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try { localStorage.setItem("theme", theme); } catch { /* ignore */ }
+  }, [theme]);
+  const toggleTheme = () => setTheme((prev) => (prev === "dark" ? "light" : "dark"));
+
+  return (
+    <div className="terminal-shell">
+      <header className="topbar">
+        <div className="brand-lockup">
+          <img className="brand-logo" src={`${import.meta.env.BASE_URL}favicon.png`} alt="Bitget TradFi" />
+          <div>
+            <div className="brand-name">BITGET TRADFI</div>
+            <div className="brand-sub">GOLD CFD · XAUUSD</div>
+          </div>
+        </div>
+        <ExchangeSwitcher value="bitget_gold" onChange={onSwitchExchange} />
+        <div className="top-actions">
+          <button
+            className="theme-toggle"
+            type="button"
+            aria-label={theme === "dark" ? "切换为白色主题" : "切换为黑色主题"}
+            title={theme === "dark" ? "切换为白色主题" : "切换为黑色主题"}
+            onClick={toggleTheme}
+          >
+            {theme === "dark" ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
+          </button>
+          <AccountControl />
+        </div>
+      </header>
+      <ErrorBoundary label="Bitget 黄金 TradFi">
+        <Suspense fallback={<div className="loading-row" role="status">正在加载 Bitget 黄金工作区…</div>}>
+          <BitgetGoldWorkspace theme={theme} />
+        </Suspense>
+      </ErrorBoundary>
+    </div>
+  );
+}
+
 export default function App() {
   return <AccountProvider><AuthenticatedApp /></AccountProvider>;
 }
 
 function AuthenticatedApp() {
   const { user, hydrating } = useAccount();
+  const [exchange, setExchange] = usePreference<ExchangeWorkspace>("exchangeWorkspace", "binance", isExchangeWorkspace);
   if (hydrating || !user) return <AccountGate loading={hydrating} />;
   if (isPracticeSession()) {
     return <ErrorBoundary label="模拟合约交易"><Suspense fallback={<div className="loading-row" role="status">正在加载练习模式…</div>}><PracticePage /></Suspense></ErrorBoundary>;
   }
-  return <SignalAlertProvider key={user.id}><TerminalApp /></SignalAlertProvider>;
+  if (exchange === "bitget_gold") {
+    return <BitgetGoldShell onSwitchExchange={setExchange} />;
+  }
+  return <SignalAlertProvider key={user.id}><TerminalApp onSwitchExchange={setExchange} /></SignalAlertProvider>;
 }

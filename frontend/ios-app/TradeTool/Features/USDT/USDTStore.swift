@@ -178,9 +178,11 @@ final class USDTStore: ObservableObject {
     }
 
     func switchMode(_ value: String) {
-        guard value != mode else { return }
-        mode = value
-        NativeTradingMode.current = value
+        // Lead trading is isolated and retired from client entrypoints; stay in ordinary mode.
+        let normalized = value == "lead" ? "ordinary" : value
+        guard normalized != mode else { return }
+        mode = normalized
+        NativeTradingMode.current = normalized
         invalidate()
         Task { await refresh() }
     }

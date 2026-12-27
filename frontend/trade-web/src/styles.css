@@ -70,8 +70,13 @@ button { color: inherit; border: 0; cursor: pointer; }
 .terminal-shell::before { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: -1; opacity: .32; background-image: linear-gradient(color-mix(in srgb, var(--text) 3%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--text) 2%, transparent) 1px, transparent 1px); background-size: 48px 48px; }
 .terminal-shell::after { content: ''; position: absolute; width: 780px; height: 420px; right: -220px; top: -220px; pointer-events: none; z-index: -1; background: radial-gradient(circle, color-mix(in srgb, var(--text) 6%, transparent), transparent 68%); }
 
-.topbar { height: 68px; flex: none; border-bottom: 1px solid var(--line); background: var(--bg-elevated); display: flex; align-items: center; padding: 0 22px; gap: 45px; }
-.brand-lockup { display: flex; align-items: center; gap: 10px; min-width: 205px; }
+.topbar { height: 68px; flex: none; border-bottom: 1px solid var(--line); background: var(--bg-elevated); display: flex; align-items: center; padding: 0 22px; gap: 24px; }
+.brand-lockup { display: flex; align-items: center; gap: 10px; min-width: 175px; }
+.exchange-switcher { display: inline-flex; align-items: center; gap: 4px; padding: 4px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); flex: none; }
+.exchange-tab { padding: 6px 12px; border-radius: 6px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .02em; white-space: nowrap; transition: background .15s, color .15s; }
+.exchange-tab:hover { color: var(--text); }
+.exchange-tab.active { background: var(--action-bg); color: var(--action-text); }
+.exchange-tab.is-gold.active { background: rgba(240, 185, 11, 0.18); color: #f0b90b; box-shadow: inset 0 0 0 1px rgba(240, 185, 11, 0.45); }
 .brand-logo { width: 26px; height: 26px; border-radius: 6px; }
 
 

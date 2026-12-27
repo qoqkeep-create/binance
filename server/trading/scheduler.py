@@ -123,6 +123,8 @@ def schedule_protection_retry(job_key: str, *, trading_mode: str = "ordinary", d
     func = job_map.get(job_key)
     if func is None:
         return False
+    if trading_mode == "lead" and not getattr(settings, "LEAD_TRADING_ENABLED", False):
+        return False
     executor = "lead" if trading_mode == "lead" else "default"
     try:
         _scheduler.add_job(
@@ -378,28 +380,30 @@ def start_scheduler():
     if _scheduler is not None:
         return
 
-    _scheduler = BackgroundScheduler(executors={"default": ThreadPoolExecutor(10), "lead": ThreadPoolExecutor(3)})
+    lead_enabled = bool(getattr(settings, "LEAD_TRADING_ENABLED", False))
+    executors = {"default": ThreadPoolExecutor(10)}
+    if lead_enabled:
+        executors["lead"] = ThreadPoolExecutor(3)
+    _scheduler = BackgroundScheduler(executors=executors)
 
     now = datetime.now()
 
-    # Reuse the same execution code, with separate batches and workers so a
-    # slow lead portfolio cannot occupy ordinary protection's execution slot.
-    # Keep running even when new lead entries are disabled: existing positions
-    # still need protection. The external scan must also discover positions that
-    # have no local order yet, so it reads all eligible bound accounts.
-    for func, job_id, seconds, offset in (
-        (_sync_limit_orders_job, "lead_sync_limit_orders", 5, 2),
-        (_run_strategy_engine_job, "lead_strategy_engine", 10, 4),
-        (_reconcile_order_protection_job, "lead_order_protection", 10, 6),
-        (_reconcile_external_positions_job, "lead_external_positions", 10, 8),
-        (_reconcile_open_requests_job, "lead_open_request_reconcile", 30, 9),
-    ):
-        _scheduler.add_job(
-            func, trigger=IntervalTrigger(seconds=seconds), id=job_id,
-            kwargs={"trading_mode": "lead"}, executor="lead",
-            next_run_time=now + timedelta(seconds=offset),
-            replace_existing=True, max_instances=1, coalesce=True,
-        )
+    if lead_enabled:
+        # Lead-trading background jobs are isolated behind LEAD_TRADING_ENABLED
+        # so default deployments run zero lead threads or jobs.
+        for func, job_id, seconds, offset in (
+            (_sync_limit_orders_job, "lead_sync_limit_orders", 5, 2),
+            (_run_strategy_engine_job, "lead_strategy_engine", 10, 4),
+            (_reconcile_order_protection_job, "lead_order_protection", 10, 6),
+            (_reconcile_external_positions_job, "lead_external_positions", 10, 8),
+            (_reconcile_open_requests_job, "lead_open_request_reconcile", 30, 9),
+        ):
+            _scheduler.add_job(
+                func, trigger=IntervalTrigger(seconds=seconds), id=job_id,
+                kwargs={"trading_mode": "lead"}, executor="lead",
+                next_run_time=now + timedelta(seconds=offset),
+                replace_existing=True, max_instances=1, coalesce=True,
+            )
 
     _scheduler_heartbeat_job()
     _scheduler.add_job(

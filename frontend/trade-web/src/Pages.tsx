@@ -208,11 +208,11 @@ export function AccountPage({ focus }: {
           <div><span>现货钱包</span><strong>{fmt(info?.spot_balance)} U</strong></div>
           <div><span>资金钱包</span><strong>{fmt(info?.funding_balance)} U</strong></div>
         </div>
-        {profile?.position_mode !== "lead" && <div className="pg-row"><span>划转、转账与资金记录</span><button type="button" disabled={api?.status !== 1} onClick={() => setCapitalOpen(true)}>归集余额</button></div>}
+        <div className="pg-row"><span>划转、转账与资金记录</span><button type="button" disabled={api?.status !== 1} onClick={() => setCapitalOpen(true)}>归集余额</button></div>
       </section>
       <ApiBindingCard key={api ? `${user?.id}:${api.api_key_masked}:${api.alias}` : user?.id}
         api={api} login={user?.email || user?.displayName || "—"}
-        lead={profile?.position_mode === "lead"} onRefresh={() => load(false)} />
+        lead={false} onRefresh={() => load(false)} />
       <section className="pg-card" id="account-strategy">
         <AccountRow label="止盈策略" value={strategies.find((s) => s.is_active)?.name ?? "未启用"} onClick={() => setStrategyDialogOpen(true)} ariaLabel="查看止盈策略" />
 
@@ -222,7 +222,7 @@ export function AccountPage({ focus }: {
       </section>
       <StopLossDialog open={stopDialogOpen} onClose={() => setStopDialogOpen(false)} onSaved={() => void load(false)} />
       <StrategyDialog open={strategyDialogOpen} onClose={() => setStrategyDialogOpen(false)} onChanged={() => void load(false)} />
-      {capitalOpen && user && api?.status === 1 && profile?.position_mode !== "lead" && <CapitalSweepDialog key={`${user.id}:${api.api_key_masked}:${api.alias}`} scope={`${user.id}:ordinary:${api.api_key_masked}:${api.alias}`} onClose={() => setCapitalOpen(false)} onUpdated={() => void load(false)} />}
+      {capitalOpen && user && api?.status === 1 && <CapitalSweepDialog key={`${user.id}:${api.api_key_masked}:${api.alias}`} scope={`${user.id}:ordinary:${api.api_key_masked}:${api.alias}`} onClose={() => setCapitalOpen(false)} onUpdated={() => void load(false)} />}
     </>}
     <AccountSwitcherCard />
   </div>;
