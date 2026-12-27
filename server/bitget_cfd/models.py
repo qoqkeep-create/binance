@@ -60,3 +60,31 @@ class BitgetCfdActionLog(models.Model):
     class Meta:
         db_table = "bitget_cfd_action_log"
         ordering = ["-created_at", "-id"]
+
+
+class BitgetGoldCandle(models.Model):
+    """Persistent MySQL cache for Bitget TradFi Gold (XAUUSD) historical klines."""
+
+    symbol = models.CharField(max_length=32)
+    interval = models.CharField(max_length=8)
+    side = models.CharField(max_length=8, default="buy")
+    open_time = models.BigIntegerField()
+    open_price = models.DecimalField(max_digits=16, decimal_places=4)
+    high_price = models.DecimalField(max_digits=16, decimal_places=4)
+    low_price = models.DecimalField(max_digits=16, decimal_places=4)
+    close_price = models.DecimalField(max_digits=16, decimal_places=4)
+
+    class Meta:
+        db_table = "bitget_cfd_candle"
+        constraints = [
+            models.UniqueConstraint(
+                fields=("symbol", "interval", "side", "open_time"),
+                name="uniq_bitget_cfd_candle_key",
+            )
+        ]
+        indexes = [
+            models.Index(
+                fields=("symbol", "interval", "side", "-open_time"),
+                name="idx_bitget_cfd_candle_lookup",
+            )
+        ]

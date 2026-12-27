@@ -237,3 +237,25 @@ class BitgetCfdApiTests(TestCase):
         resp2 = self.client.post("/v1/bitget-cfd/trade/close", {"positionId": "pos-2", "qty": "0.05"}, format="json")
         self.assertEqual(resp2.status_code, 200)
         mock_close.assert_called_with(position_id="pos-2", qty="0.05")
+
+    @patch("bitget_cfd.candles._public_get")
+    def test_persistent_candle_cache_serves_from_db_and_supports_before_pagination(self, mock_get):
+        from bitget_cfd.models import BitgetGoldCandle
+
+        base = 1_798_000_000_000
+        # Seed newest 60 bars directly, then paginate older 60 bars via `before`
+        page1 = [[str(base + (60 + i) * 900_000), "3600", "3605", "3595", "3602"] for i in range(60)]
+        page2 = [[str(base + i * 900_000), "3590", "3595", "3585", "3592"] for i in range(60)]
+        mock_get.side_effect = [page1, [], page2, []]
+
+        resp = self.client.get("/v1/bitget-cfd/market/klines?interval=15m&limit=60")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(len(resp.data["data"]["items"]), 60)
+        self.assertEqual(BitgetGoldCandle.objects.filter(symbol="XAUUSD", interval="15m").count(), 60)
+
+        oldest = resp.data["data"]["oldestOpenTime"]
+        resp_old = self.client.get(f"/v1/bitget-cfd/market/klines?interval=15m&limit=60&before={oldest}")
+        self.assertEqual(resp_old.status_code, 200)
+        self.assertEqual(len(resp_old.data["data"]["items"]), 60)
+        self.assertLess(resp_old.data["data"]["newestOpenTime"], oldest)
+        self.assertEqual(BitgetGoldCandle.objects.filter(symbol="XAUUSD", interval="15m").count(), 120)

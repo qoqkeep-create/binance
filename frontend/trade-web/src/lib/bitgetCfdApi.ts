@@ -224,13 +224,27 @@ export interface GoldActionLog {
 export const bitgetCfdApi = {
   ticker: (symbol?: string, signal?: AbortSignal) =>
     get<GoldTicker>(`/bitget-cfd/market/ticker${symbol ? `?symbol=${encodeURIComponent(symbol)}` : ""}`, signal),
-  klines: (interval: GoldInterval, side: "buy" | "sell" = "buy", limit = 200, symbol?: string, signal?: AbortSignal) => {
+  klines: (
+    interval: GoldInterval,
+    side: "buy" | "sell" = "buy",
+    limit = 500,
+    symbol?: string,
+    signal?: AbortSignal,
+    before?: number,
+  ) => {
     const qs = new URLSearchParams({ interval, side, limit: String(limit) });
     if (symbol) qs.set("symbol", symbol);
-    return get<{ symbol: string; interval: GoldInterval; side: "buy" | "sell"; items: GoldCandle[] }>(
-      `/bitget-cfd/market/klines?${qs.toString()}`,
-      signal,
-    );
+    if (before !== undefined) qs.set("before", String(before));
+    return get<{
+      symbol: string;
+      interval: GoldInterval;
+      side: "buy" | "sell";
+      items: GoldCandle[];
+      hasMoreHistory?: boolean;
+      totalCached?: number;
+      oldestOpenTime?: number | null;
+      newestOpenTime?: number | null;
+    }>(`/bitget-cfd/market/klines?${qs.toString()}`, signal);
   },
   binding: (signal?: AbortSignal) => get<GoldBinding>("/bitget-cfd/binding", signal),
   bind: (body: { apiKey: string; secretKey: string; passphrase: string; alias?: string }) =>

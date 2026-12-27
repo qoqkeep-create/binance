@@ -2,6 +2,7 @@
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 
+from bitget_cfd import candles as cfd_candles
 from bitget_cfd import client as cfd_client
 from bitget_cfd import services
 from common.response import fail, ok
@@ -33,14 +34,16 @@ def market_klines(request):
         symbol = request.query_params.get("symbol") or (binding.symbol if binding else "XAUUSD")
         interval = request.query_params.get("interval") or "15m"
         side = request.query_params.get("side") or "buy"
-        limit = int(request.query_params.get("limit") or 200)
-        bars = cfd_client.fetch_gold_candles(symbol, interval, side=side, limit=limit)
-        return {
-            "symbol": cfd_client.normalize_gold_symbol(symbol),
-            "interval": interval,
-            "side": "sell" if side == "sell" else "buy",
-            "items": bars,
-        }
+        limit = int(request.query_params.get("limit") or 500)
+        before_raw = request.query_params.get("before")
+        before = int(before_raw) if before_raw not in (None, "") else None
+        return cfd_candles.load_cached_gold_candles(
+            symbol,
+            interval,
+            side=side,
+            limit=limit,
+            before=before,
+        )
 
     return _handle(run)
 

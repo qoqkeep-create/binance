@@ -88,6 +88,10 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
   const [orders, setOrders] = useState<GoldOrder[]>([]);
   const [exposure, setExposure] = useState<GoldExposure>({ longLots: "0.00", shortLots: "0.00", netLots: "0.00", totalPnl: "0.00" });
   const [candles, setCandles] = useState<GoldCandle[]>([]);
+  const [hasMoreHistory, setHasMoreHistory] = useState(true);
+  const [totalCached, setTotalCached] = useState(0);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [chartVersion, setChartVersion] = useState(0);
   const [historyOrders, setHistoryOrders] = useState<GoldHistoryOrder[]>([]);
   const [actionLogs, setActionLogs] = useState<GoldActionLog[]>([]);
 
@@ -136,6 +140,12 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
   const ema144Ref = useRef<ISeriesApi<"Line"> | null>(null);
   const priceLinesRef = useRef<IPriceLine[]>([]);
   const lastCandleRef = useRef<GoldCandle | null>(null);
+  const candlesRef = useRef<GoldCandle[]>([]);
+  candlesRef.current = candles;
+  const hasMoreRef = useRef(hasMoreHistory);
+  hasMoreRef.current = hasMoreHistory;
+  const loadingOlderRef = useRef(false);
+  const fittedKeyRef = useRef<string>("");
   const pickTargetRef = useRef(pickTarget);
   pickTargetRef.current = pickTarget;
   const klineAbortRef = useRef<AbortController | null>(null);
@@ -182,10 +192,23 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
       const ctrl = new AbortController();
       klineAbortRef.current = ctrl;
       try {
-        const res = await bitgetCfdApi.klines(interval, quoteSide, 220, activeSymbol, ctrl.signal);
+        const res = await bitgetCfdApi.klines(interval, quoteSide, 500, activeSymbol, ctrl.signal);
         if (ctrl.signal.aborted) return;
-        setCandles(res.items);
-        lastCandleRef.current = res.items.length ? res.items[res.items.length - 1] : null;
+        setHasMoreHistory(res.hasMoreHistory ?? res.items.length >= 100);
+        if (typeof res.totalCached === "number") setTotalCached(res.totalCached);
+        setCandles((prev) => {
+          // On periodic silent refreshes, merge new tail bars without dropping older left-scrolled bars!
+          if (silent && prev.length > res.items.length && res.items.length > 0) {
+            const merged = new Map<number, GoldCandle>();
+            for (const bar of prev) merged.set(bar.openTime, bar);
+            for (const bar of res.items) merged.set(bar.openTime, bar);
+            const next = Array.from(merged.values()).sort((a, b) => a.openTime - b.openTime);
+            lastCandleRef.current = next[next.length - 1] ?? null;
+            return next;
+          }
+          lastCandleRef.current = res.items.length ? res.items[res.items.length - 1] : null;
+          return res.items;
+        });
       } catch (err) {
         if (ctrl.signal.aborted) return;
         if (!silent) {
@@ -195,6 +218,38 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
     },
     [interval, quoteSide, activeSymbol],
   );
+
+  const loadOlderKlines = useCallback(async () => {
+    if (loadingOlderRef.current || !hasMoreRef.current) return;
+    const current = candlesRef.current;
+    if (!current.length) return;
+    const oldest = current[0].openTime;
+    loadingOlderRef.current = true;
+    setLoadingOlder(true);
+    try {
+      const res = await bitgetCfdApi.klines(interval, quoteSide, 500, activeSymbol, undefined, oldest);
+      if (typeof res.totalCached === "number") setTotalCached(res.totalCached);
+      if (!res.items.length) {
+        setHasMoreHistory(false);
+        return;
+      }
+      setHasMoreHistory(Boolean(res.hasMoreHistory));
+      setCandles((prev) => {
+        const merged = new Map<number, GoldCandle>();
+        for (const bar of res.items) merged.set(bar.openTime, bar);
+        for (const bar of prev) merged.set(bar.openTime, bar);
+        return Array.from(merged.values()).sort((a, b) => a.openTime - b.openTime);
+      });
+    } catch {
+      /* ignore transient left-scroll error */
+    } finally {
+      loadingOlderRef.current = false;
+      setLoadingOlder(false);
+    }
+  }, [interval, quoteSide, activeSymbol]);
+
+  const loadOlderRef = useRef(loadOlderKlines);
+  loadOlderRef.current = loadOlderKlines;
 
   const refreshHistory = useCallback(async () => {
     try {
@@ -283,13 +338,14 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
     };
   }, [activeSymbol, interval, quoteSide, refreshKlines, refreshSummary]);
 
-  // Initialize lightweight-charts v5
+  // Initialize lightweight-charts v5 with autoSize: true so layout never collapses to 0px
   useEffect(() => {
     const container = chartContainerRef.current;
     if (!container) return;
 
     const isDark = theme === "dark";
     const chart = createChart(container, {
+      autoSize: true,
       layout: {
         background: { type: ColorType.Solid, color: isDark ? "#0d1016" : "#ffffff" },
         textColor: isDark ? "#9aa4b2" : "#4b5563",
@@ -305,8 +361,6 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
         timeVisible: true,
         secondsVisible: false,
       },
-      width: container.clientWidth,
-      height: container.clientHeight,
     });
 
     const series = chart.addSeries(CandlestickSeries, {
@@ -335,22 +389,21 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
       setPickTarget(null);
     });
 
+    chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
+      if (range && range.from < 25) {
+        void loadOlderRef.current();
+      }
+    });
+
     chartRef.current = chart;
     candleSeriesRef.current = series;
     ema20Ref.current = ema20;
     ema55Ref.current = ema55;
     ema144Ref.current = ema144;
-
-    const ro = new ResizeObserver((entries) => {
-      const rect = entries[0]?.contentRect;
-      if (rect && rect.width > 0 && rect.height > 0) {
-        chart.applyOptions({ width: Math.floor(rect.width), height: Math.floor(rect.height) });
-      }
-    });
-    ro.observe(container);
+    fittedKeyRef.current = "";
+    setChartVersion((v) => v + 1);
 
     return () => {
-      ro.disconnect();
       chart.remove();
       chartRef.current = null;
       candleSeriesRef.current = null;
@@ -358,10 +411,11 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
     };
   }, [theme, pricePrecision]);
 
-  // Feed candles & EMA into chart
+  // Feed candles & EMA into chart (always re-runs when chartVersion bumps after recreation!)
   useEffect(() => {
     const series = candleSeriesRef.current;
-    if (!series || candles.length === 0) return;
+    const chart = chartRef.current;
+    if (!series || !chart || candles.length === 0) return;
     const data: CandlestickData<ChartTime>[] = candles.map((bar) => ({
       time: Math.floor(bar.openTime / 1000) as ChartTime,
       open: bar.open,
@@ -373,7 +427,17 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
     ema20Ref.current?.setData(showEma ? computeEma(candles, 20) : []);
     ema55Ref.current?.setData(showEma ? computeEma(candles, 55) : []);
     ema144Ref.current?.setData(showEma ? computeEma(candles, 144) : []);
-  }, [candles, showEma]);
+
+    const seriesKey = `${activeSymbol}:${interval}:${quoteSide}:${chartVersion}`;
+    if (fittedKeyRef.current !== seriesKey) {
+      fittedKeyRef.current = seriesKey;
+      const visibleCount = Math.min(data.length, 140);
+      chart.timeScale().setVisibleLogicalRange({
+        from: Math.max(0, data.length - visibleCount),
+        to: data.length + 5,
+      });
+    }
+  }, [candles, showEma, chartVersion, activeSymbol, interval, quoteSide]);
 
   // Sync open positions, pending limit orders, and draft SL/TP lines onto chart
   useEffect(() => {
@@ -512,7 +576,7 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
       );
     }
     priceLinesRef.current = created;
-  }, [positions, orders, orderType, limitPrice, stopLoss, takeProfit]);
+  }, [positions, orders, orderType, limitPrice, stopLoss, takeProfit, chartVersion]);
 
   // Client-side instant sizing & margin preview
   const refEntryPrice = useMemo(() => {
@@ -998,10 +1062,18 @@ export default function BitgetGoldWorkspace({ theme }: Props) {
               >
                 EMA 20/55/144
               </button>
+              <span style={{ fontSize: 11, color: "var(--muted)", marginLeft: 6 }}>
+                {loadingOlder
+                  ? "加载更早历史…"
+                  : candles.length > 0
+                    ? `已加载 ${candles.length} 根${totalCached > candles.length ? ` / 库缓存 ${totalCached} 根` : ""}`
+                    : "加载 K 线中…"}
+              </span>
             </div>
           </div>
 
-          <div className="bg-gold-chart-wrap" ref={chartContainerRef}>
+          <div className="bg-gold-chart-wrap">
+            <div className="bg-gold-chart-canvas" ref={chartContainerRef} />
             {pickTarget && (
               <div className="bg-gold-pick-banner">
                 <span>

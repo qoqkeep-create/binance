@@ -686,6 +686,26 @@ def start_scheduler():
         coalesce=True,
     )
 
+    # 每 60 秒增量同步 Bitget 黄金 CFD（XAUUSD）本地缓存 K 线尾部（异常隔离，不影响币安主循环）。
+    def _sync_bitget_gold_candles_job():
+        try:
+            from bitget_cfd.candles import sync_active_gold_tails
+            sync_active_gold_tails()
+        except Exception as e:
+            logger.warning("同步 Bitget 黄金 K 线缓存失败: %s", safe_error_summary(e))
+
+    _scheduler.add_job(
+        _sync_bitget_gold_candles_job,
+        trigger=IntervalTrigger(seconds=60),
+        id="sync_bitget_gold_candles",
+        name="增量同步 Bitget 黄金 K 线缓存",
+        replace_existing=True,
+        next_run_time=now + timedelta(seconds=25),
+        jitter=5,
+        max_instances=1,
+        coalesce=True,
+    )
+
     _scheduler.start()
     logger.info("定时任务调度器已启动")
 
