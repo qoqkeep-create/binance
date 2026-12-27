@@ -5,7 +5,7 @@ import { AccountSwitcherCard } from "./AccountDialog";
 import { ApiBindingCard } from "./ApiBindingCard";
 import { AccountRow, StopLossDialog, StrategyDialog, type StrategyRow } from "./AccountDialogs";
 import { CapitalSweepDialog } from "./CapitalSweepDialog";
-import { tradeApi, isLongSide, type PositionStrategyLevel, type HistoryRow, type OrderRow, type AccountInfo, type Profile, type ApiInfo } from "./lib/tradeApi";
+import { tradeApi, isLongSide, type PositionRow, type PositionStrategyLevel, type HistoryRow, type OrderRow, type AccountInfo, type Profile, type ApiInfo } from "./lib/tradeApi";
 
 const num = (value: number | string | null | undefined) => {
   const parsed = typeof value === "number" ? value : Number(value);
@@ -35,9 +35,10 @@ function orderKindLabel(value: string) {
   return ({ limit: "限价", maker: "Maker", stop_loss: "止损", take_profit: "止盈" } as Record<string, string>)[value] ?? value;
 }
 
-export function HistoryPage() {
-  const [tab, setTab] = useState<"history" | "orders">("history");
+export function HistoryPage({ onOpenSymbol }: { onOpenSymbol?: (symbol: string) => void } = {}) {
+  const [tab, setTab] = useState<"positions" | "orders" | "history">("orders");
   const [filter, setFilter] = useState<string>("all");
+  const [positions, setPositions] = useState<PositionRow[]>([]);
   const [history, setHistory] = useState<HistoryRow[]>([]);
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [page, setPage] = useState(1);
@@ -47,10 +48,14 @@ export function HistoryPage() {
   const [orderNotice, setOrderNotice] = useState("");
   const [actionBusy, setActionBusy] = useState<string | null>(null);
 
-  const load = useCallback(async (target: "history" | "orders", f: string, p: number, append: boolean, signal?: AbortSignal) => {
+  const load = useCallback(async (target: "positions" | "history" | "orders", f: string, p: number, append: boolean, signal?: AbortSignal) => {
     setState("loading");
     try {
-      if (target === "history") {
+      if (target === "positions") {
+        const rows = await tradeApi.positions(signal);
+        setPositions(rows);
+        setHasMore(false);
+      } else if (target === "history") {
         const data = await tradeApi.history(f, p, signal);
         setHistory((prev) => append ? [...prev, ...data.items] : data.items);
         setHasMore(data.pagination.has_next);
@@ -63,7 +68,7 @@ export function HistoryPage() {
       setState("ready");
     } catch (err) {
       if (signal?.aborted) return;
-      setError(err instanceof Error ? err.message : "历史加载失败");
+      setError(err instanceof Error ? err.message : "订单加载失败");
       setState("error");
     }
   }, []);
@@ -98,17 +103,40 @@ export function HistoryPage() {
 
   return <div className="pg-wrap">
     <header className="pg-head">
-      <h2>历史</h2>
+      <h2>币安数字订单</h2>
+      <span className="pg-scope-badge">币安数字 · 独立视图</span>
       <div className="pg-tabs">
+        <button type="button" className={tab === "positions" ? "active" : ""} onClick={() => setTab("positions")}>当前持仓</button>
+        <button type="button" className={tab === "orders" ? "active" : ""} onClick={() => setTab("orders")}>委托订单</button>
         <button type="button" className={tab === "history" ? "active" : ""} onClick={() => setTab("history")}>历史仓位</button>
-        <button type="button" className={tab === "orders" ? "active" : ""} onClick={() => setTab("orders")}>委托</button>
       </div>
+      <button type="button" className="pg-refresh" onClick={() => void load(tab, filter, 1, false)} aria-label="刷新币安数字订单"><RefreshCw size={14} /></button>
     </header>
     {tab === "history" && <div className="pg-filters">
       {HISTORY_FILTERS.map(([value, label]) => <button key={value} type="button" className={filter === value ? "active" : ""} onClick={() => setFilter(value)}>{label}</button>)}
     </div>}
     {state === "error" && <ErrorNote message={error} onRetry={() => void load(tab, filter, 1, false)} />}
     {state === "loading" && page === 1 && <div className="pg-empty"><RefreshCw size={14} className="spin" /> 正在加载…</div>}
+    {tab === "positions" && state === "ready" && positions.length === 0 && <div className="pg-empty"><span>暂无币安数字持仓</span></div>}
+    {tab === "positions" && positions.map((row) => {
+      const pnl = num(row.pnl);
+      return <article key={row.id} className="pg-card">
+        <header>
+          <SideBadge side={row.side} />
+          <span className="pg-symbol">{row.symbol.replace(/USDT$/, "")}/USDT</span>
+          <span className="pg-tag">x{row.leverage}</span>
+          {onOpenSymbol && <button type="button" className="order-action pg-open-kline" onClick={() => onOpenSymbol(row.symbol)}>查看行情</button>}
+        </header>
+        <div className="pg-grid">
+          <div><span>未实现盈亏</span><strong className={pnl >= 0 ? "up" : "down"}>{pnl >= 0 ? "+" : ""}{fmt(pnl)} U</strong></div>
+          <div><span>开仓价</span><strong>{fmt(row.open_price, 4)}</strong></div>
+          <div><span>当前价</span><strong>{fmt(row.current_price, 4)}</strong></div>
+          <div><span>持仓额 / 保证金</span><strong>{fmt(row.position_amount)} / {fmt(row.margin)} U</strong></div>
+          <div><span>止损价</span><strong>{row.market_stop_price ? fmt(row.market_stop_price, 4) : "未设置"}</strong></div>
+          <div><span>手动止盈</span><strong>{row.manual_take_profit_price ? fmt(row.manual_take_profit_price, 4) : "未设置"}</strong></div>
+        </div>
+      </article>;
+    })}
     {tab === "history" && state === "ready" && history.length === 0 && <div className="pg-empty"><span>暂无历史仓位</span></div>}
     {tab === "history" && history.map((row) => {
       const pnl = num(row.pnl);
@@ -128,7 +156,12 @@ export function HistoryPage() {
     {tab === "orders" && state === "ready" && orders.length === 0 && <div className="pg-empty"><span>暂无委托</span></div>}
     {orderNotice && <div className="pg-note">{orderNotice}</div>}
     {tab === "orders" && orders.map((row) => <article key={row.id} className="pg-card">
-      <header><SideBadge side={row.side} /><span className="pg-symbol">{row.symbol.replace(/USDT$/, "")}/USDT</span><span className="pg-tag">{row.status_text}</span></header>
+      <header>
+        <SideBadge side={row.side} />
+        <span className="pg-symbol">{row.symbol.replace(/USDT$/, "")}/USDT</span>
+        <span className="pg-tag">{row.status_text}</span>
+        {onOpenSymbol && <button type="button" className="order-action pg-open-kline" onClick={() => onOpenSymbol(row.symbol)}>查看行情</button>}
+      </header>
       <div className="pg-grid">
         <div><span>类型</span><strong>{orderKindLabel(row.order_kind)}</strong></div>
         <div><span>杠杆</span><strong>x{row.leverage}</strong></div>

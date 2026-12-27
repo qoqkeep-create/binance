@@ -2,6 +2,7 @@
 import csv
 from decimal import Decimal, InvalidOperation
 import io
+import logging
 import time
 
 import requests
@@ -9,14 +10,30 @@ from django.core.cache import cache
 
 from market_stream.equity_profiles import FEATURED, PROFILES
 
+log = logging.getLogger(__name__)
 SCREENER = "https://api.nasdaq.com/api/screener/stocks?tableonly=true&limit=10000&offset=0&download=true"
 SECURITIES = "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt"
 RANKING = "equity-perps:company-rank:v1"
 LIMIT = 30
 MAX_POOL_SIZE = LIMIT + len(FEATURED)
 REFRESH_SECONDS = 6 * 3600
+FALLBACK_RETRY_SECONDS = 1800
 # Binance / Nasdaq Trader / Nasdaq Screener use different class-share punctuation.
 LISTING_ALIASES = {"BRKB": "BRK.B", "STXX": "STX"}
+# Deterministic fallback order used only when Nasdaq is unreachable and no cached ranking exists.
+FALLBACK_COMPANIES = (
+    "NVDAUSDT", "AAPLUSDT", "MSFTUSDT", "AMZNUSDT", "GOOGLUSDT",
+    "METAUSDT", "AVGOUSDT", "TSMUSDT", "TSLAUSDT", "BRKBUSDT",
+    "LLYUSDT", "WMTUSDT", "JPMUSDT", "VUSDT", "ORCLUSDT",
+    "XOMUSDT", "JNJUSDT", "COSTUSDT", "HDUSDT", "ABBVUSDT",
+    "ASMLUSDT", "PLTRUSDT", "AMDUSDT", "CSCOUSDT", "KOUSDT",
+    "MRKUSDT", "MUUSDT", "PANWUSDT", "INTCUSDT", "ARMUSDT",
+    "TXNUSDT", "DELLUSDT", "MRVLUSDT", "NETUSDT", "CEGUSDT",
+    "COINUSDT", "HOODUSDT", "MSTRUSDT", "WDCUSDT", "STXXUSDT",
+    "SMCIUSDT", "VSTUSDT", "RDDTUSDT", "CRCLUSDT", "COHRUSDT",
+    "TERUSDT", "STMUSDT", "NBISUSDT", "SPCXUSDT", "ANTUSDT",
+    "SKHYUSDT",
+)
 
 
 def rank_companies(pairs, listings, screener):
@@ -42,6 +59,23 @@ def rank_companies(pairs, listings, screener):
     return sorted(values, key=lambda s: (-values[s], s))
 
 
+def seed_fallback(pairs):
+    """Populate a deterministic top-30 fallback when Nasdaq is unreachable and cache is empty."""
+    if not pairs or cache.get(RANKING):
+        return False
+    active = set(pairs)
+    top = [s for s in FALLBACK_COMPANIES if s in active][:LIMIT]
+    if not top:
+        return False
+    now = int(time.time())
+    cache.set(
+        RANKING,
+        {"asOf": now - REFRESH_SECONDS + FALLBACK_RETRY_SECONDS, "symbols": top, "issuers": {}, "fallback": True},
+        7 * 86400,
+    )
+    return True
+
+
 def refresh(pairs):
     """Publish a complete ranking only. A provider outage keeps the last good set."""
     if not pairs:
@@ -55,12 +89,20 @@ def refresh(pairs):
         if now - previous["asOf"] < REFRESH_SECONDS and set(previous["symbols"]).issubset(pairs):
             return
     if not cache.add(RANKING + ":attempt", True, 240):
+        if previous is None:
+            seed_fallback(pairs)
         return
     headers = {"User-Agent": "TradeTools-market-catalog/1.0", "Accept": "application/json,text/csv,*/*"}
-    directory = requests.get(SECURITIES, headers=headers, timeout=(4, 12))
-    directory.raise_for_status()
-    stocks = requests.get(SCREENER, headers=headers, timeout=(4, 12))
-    stocks.raise_for_status()
+    try:
+        directory = requests.get(SECURITIES, headers=headers, timeout=(4, 6))
+        directory.raise_for_status()
+        stocks = requests.get(SCREENER, headers=headers, timeout=(4, 6))
+        stocks.raise_for_status()
+    except requests.RequestException as exc:
+        log.warning("Equity issuer ranking upstream failed (%s)", type(exc).__name__)
+        if previous is None:
+            seed_fallback(pairs)
+        return
     listings = csv.DictReader(io.StringIO(directory.content.decode("utf-8-sig")), delimiter="|")
     data = stocks.json()["data"]
     rows = data["rows"]

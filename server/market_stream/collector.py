@@ -263,6 +263,8 @@ class MarketCollector:
                     await asyncio.to_thread(equity_ranking.refresh, pairs)
             except Exception as exc:
                 log.warning("Equity issuer ranking refresh deferred (%s)", type(exc).__name__)
+                if pairs:
+                    await asyncio.to_thread(equity_ranking.seed_fallback, pairs)
             await asyncio.sleep(300 if pairs else 5)
 
     async def refresh_universe(self):

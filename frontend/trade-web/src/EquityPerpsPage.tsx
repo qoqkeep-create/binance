@@ -129,8 +129,8 @@ function EquityMarkets({ rows, symbol, onSelect, onAdd }: {
 
 // Deliberately has no account reads, order callbacks or imports from the execution path.
 function EquityTradePreview({ lastPrice }: { lastPrice: number }) {
-  return <section className="insight-card trade-card equity-preview" aria-label="美股交易区" aria-disabled="true">
-    <header><h2>合约交易</h2><span><LockKeyhole size={12} />暂未开放</span></header>
+  return <section className="insight-card trade-card equity-preview" aria-label="币安美股交易区" aria-disabled="true">
+    <header><h2>币安美股交易</h2><span><LockKeyhole size={12} />暂未开放</span></header>
     <fieldset className="trade-panel" disabled>
       <div className="trade-type-row"><button className="active" type="button">市价开仓</button><button type="button">限价挂单</button></div>
       <div className="trade-field trade-static"><span>当前价格</span><strong>{price(lastPrice)}</strong></div>

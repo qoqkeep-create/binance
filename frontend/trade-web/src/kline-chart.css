@@ -1,3 +1,10 @@
+.chart-underlay {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
 .kline-stage {
   --chart-surface: #212731;
   min-height: 0;

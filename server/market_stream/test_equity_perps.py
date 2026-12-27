@@ -169,6 +169,28 @@ class EquityPerpsTests(SimpleTestCase):
         self.assertEqual(list(ranking.pool(pairs)), expected)
 
     @patch.object(service, "public_request")
+    @patch.object(ranking.requests, "get", side_effect=ranking.requests.ReadTimeout("timeout"))
+    def test_nasdaq_timeout_seeds_fallback_pool_and_serves_quotes(self, _get, public):
+        pairs = ["NVDAUSDT", "AAPLUSDT", "TSLAUSDT", "QQQUSDT"]
+        equity.cache_directory({"symbols": [contract(s) for s in pairs]})
+        cache.delete(ranking.RANKING)
+        cache.delete(ranking.RANKING + ":attempt")
+        public.return_value = [{"symbol": s, "lastPrice": 100, "closeTime": 60000} for s in pairs]
+        response = self.client.get("/api/equity-perps/quotes")
+        self.assertEqual(response.status_code, 200)
+        items = response.json()["data"]["items"]
+        self.assertEqual([row["symbol"] for row in items], ["NVDAUSDT", "AAPLUSDT", "TSLAUSDT", "QQQUSDT"])
+        self.assertEqual([row["rank"] for row in items], [1, 2, 3, None])
+
+    @patch.object(ranking.requests, "get", side_effect=ranking.requests.ReadTimeout("timeout"))
+    def test_nasdaq_timeout_preserves_existing_live_ranking(self, _get):
+        pairs = ["NVDAUSDT", "TSLAUSDT", "AAPLUSDT"]
+        cache.set(ranking.RANKING, {"asOf": 0, "symbols": ["TSLAUSDT", "AAPLUSDT"]})
+        cache.delete(ranking.RANKING + ":attempt")
+        ranking.refresh(pairs)
+        self.assertEqual(cache.get(ranking.RANKING)["symbols"], ["TSLAUSDT", "AAPLUSDT"])
+
+    @patch.object(service, "public_request")
     def test_out_of_pool_perpetual_cannot_receive_history_or_streams(self, public):
         equity.cache_directory({"symbols": [contract(), contract("IBITUSDT")]})
         with patch.object(bus, "publish_batch") as publish:

@@ -40,9 +40,14 @@ def _pool(*, cached_only=False):
     pairs = cache.get(DIRECTORY)
     if pairs is None and not cached_only:
         pairs = cache_directory(service.public_request("/fapi/v1/exchangeInfo", timeout=8))
-    if pairs and not settings.USE_REDIS_CACHE and not cached_only:
-        # In local development the collector and HTTP server have separate caches.
-        equity_ranking.refresh(pairs)
+    if pairs and not cached_only:
+        if not settings.USE_REDIS_CACHE:
+            # In local development the collector and HTTP server have separate caches.
+            equity_ranking.refresh(pairs)
+        elif cache.get(equity_ranking.RANKING) is None:
+            # Never return 503 when Redis cache is cold or Nasdaq is unreachable;
+            # the collector refreshes the live ranking asynchronously.
+            equity_ranking.seed_fallback(pairs)
     return equity_ranking.pool(pairs or [])
 
 

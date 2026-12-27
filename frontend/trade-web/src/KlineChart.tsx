@@ -1844,7 +1844,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
           <div className="kline-studies">
             <div className="kline-summary">
               <div className="kline-symbol">
-                <strong>{symbol.replace(/USDT$/, "")}<span>/USDT</span></strong>
+                <strong>{symbol.endsWith("USDT") ? <>{symbol.replace(/USDT$/, "")}<span>/USDT</span></> : symbol}</strong>
                 {symbolQuote}
                 {!isReplay && syncState === "syncing" && (
                   <span className="kline-sync-badge" role="status">

@@ -40,6 +40,7 @@ import { ErrorBoundary } from "./ErrorBoundary";
 import type { SignalView } from "./SignalPage";
 
 const EquityPerpsPage = lazy(() => import("./EquityPerpsPage"));
+const EquityOrdersPage = lazy(() => import("./EquityOrdersPage"));
 const ContractAnalysisAssistant = lazy(() => import("./ContractAnalysisAssistant"));
 const PracticePage = lazy(() => import("./PracticePage"));
 const SignalPage = lazy(() => import("./SignalPage"));
@@ -59,22 +60,34 @@ import { signalCandleKey } from "./lib/chartSignals";
 import { SIGNAL_TYPES, signalRule, signalRowToMarker, type SignalRow } from "./lib/signals";
 import { isBitgetSite } from "./lib/siteBrand";
 
-type NavItem = "行情" | "美股" | "历史" | "账户" | "信号";
-type ExchangeWorkspace = "binance" | "bitget_gold";
-const isExchangeWorkspace = (value: unknown): value is ExchangeWorkspace => value === "binance" || value === "bitget_gold";
+type NavItem = "行情" | "历史" | "账户" | "信号";
+type MarketWorkspace = "binance_crypto" | "binance_equity" | "bitget_gold";
+const isMarketWorkspace = (value: unknown): value is MarketWorkspace =>
+  value === "binance_crypto" || value === "binance_equity" || value === "bitget_gold";
 
-function ExchangeSwitcher({ value, onChange }: { value: ExchangeWorkspace; onChange: (next: ExchangeWorkspace) => void }) {
+function WorkspaceSwitcher({ value, onChange }: { value: MarketWorkspace; onChange: (next: MarketWorkspace) => void }) {
   return (
-    <div className="exchange-switcher" role="tablist" aria-label="交易平台切换">
+    <div className="exchange-switcher" role="tablist" aria-label="交易板块切换">
       <button
         type="button"
         role="tab"
-        aria-selected={value === "binance"}
-        className={`exchange-tab ${value === "binance" ? "active" : ""}`}
-        onClick={() => onChange("binance")}
+        aria-selected={value === "binance_crypto"}
+        className={`exchange-tab ${value === "binance_crypto" ? "active" : ""}`}
+        onClick={() => onChange("binance_crypto")}
       >
-        币安
+        币安数字
       </button>
+      {!isBitgetSite() && (
+        <button
+          type="button"
+          role="tab"
+          aria-selected={value === "binance_equity"}
+          className={`exchange-tab is-equity ${value === "binance_equity" ? "active" : ""}`}
+          onClick={() => onChange("binance_equity")}
+        >
+          币安美股
+        </button>
+      )}
       <button
         type="button"
         role="tab"
@@ -82,7 +95,7 @@ function ExchangeSwitcher({ value, onChange }: { value: ExchangeWorkspace; onCha
         className={`exchange-tab is-gold ${value === "bitget_gold" ? "active" : ""}`}
         onClick={() => onChange("bitget_gold")}
       >
-        Bitget
+        Bitget黄金
       </button>
     </div>
   );
@@ -103,7 +116,7 @@ function formatDelta(value: number) {
 }
 
 const isTheme = (value: unknown): value is "dark" | "light" => value === "dark" || value === "light";
-const isNav = (value: unknown): value is NavItem => value === "行情" || (value === "美股" && !isBitgetSite()) || value === "历史" || value === "账户" || value === "信号";
+const isNav = (value: unknown): value is NavItem => value === "行情" || value === "历史" || value === "账户" || value === "信号";
 const isPracticeSession = () => new URLSearchParams(window.location.search).get("practice") === "1";
 function practicePageHref(): string {
   const target = new URL(window.location.href);
@@ -114,13 +127,12 @@ function practicePageHref(): string {
 const EMPTY_EXCLUSIONS: string[] = [];
 const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
 
-function TerminalApp({ onSwitchExchange }: { onSwitchExchange: (next: ExchangeWorkspace) => void }) {
+function TerminalApp({ onSwitchWorkspace }: { onSwitchWorkspace: (next: MarketWorkspace) => void }) {
   const { hydrating, user } = useAccount();
   const [theme, setTheme] = usePreference<"dark" | "light">("theme", document.documentElement.dataset.theme === "light" ? "light" : "dark", isTheme);
   const [activeNav, setActiveNav] = usePreference<NavItem>("activeNav", "行情", isNav);
-  const equities = activeNav === "美股";
   const notifyEnabled = useSyncExternalStore(subscribeNotifyEnabled, readNotifyEnabled);
-  const watchlist = useMarketWatchlist(equities && !notifyEnabled ? null : user?.id ?? null);
+  const watchlist = useMarketWatchlist(user?.id ?? null);
   const [watchlistDialogOpen, setWatchlistDialogOpen] = useState(false);
   const [railMode, setRailMode] = useState<"markets" | "signals">("markets");
   const [signalKind, setSignalKind] = useState(SIGNAL_TYPES[0].id);
@@ -160,7 +172,6 @@ function TerminalApp({ onSwitchExchange }: { onSwitchExchange: (next: ExchangeWo
     if (signalTarget && (!chartSignal || !chartSignals.visible.has(signalCandleKey(signalTarget.row)))) setSignalTarget(null);
   }, [signalTarget, chartSignal, chartSignals.visible]);
   const [showInsightPanel, setShowInsightPanel] = usePreference("showInsightPanel", true, isBoolean);
-  const [equityStatus, setEquityStatus] = useState<"loading" | "ready" | "error">("loading");
   const [marketStatus, setMarketStatus] = useState<"loading" | "ready" | "error">("loading");
   const [marketAttempt, setMarketAttempt] = useState(0);
   const reloadWatchlist = () => {
@@ -269,7 +280,6 @@ function TerminalApp({ onSwitchExchange }: { onSwitchExchange: (next: ExchangeWo
   }, [theme, user]);
 
   useEffect(() => {
-    if (equities && !notifyEnabled) return;
     if (!user) {
       setMarketStatus("loading");
       setMarketCatalog({ top20: [], all: [] });
@@ -282,7 +292,7 @@ function TerminalApp({ onSwitchExchange }: { onSwitchExchange: (next: ExchangeWo
       setMarketStatus("ready");
     }).catch(() => { if (!cancelled) setMarketStatus("error"); });
     return () => { cancelled = true; };
-  }, [marketAttempt, user, equities, notifyEnabled]);
+  }, [marketAttempt, user]);
 
   const activeMarkets = useMemo(() => {
     const bySymbol = new Map(markets.all.map((row) => [row.symbol, row]));
@@ -334,13 +344,13 @@ function TerminalApp({ onSwitchExchange }: { onSwitchExchange: (next: ExchangeWo
     void refreshPositions();
   }, [refreshPositions, setActiveNav, setSelectedSymbol]);
   useEffect(() => {
-    if (!user || equities) return;
+    if (!user) return;
     let cancelled = false;
     const loadCount = () => { if (!cancelled) void refreshPositions(); };
     void loadCount();
     const timer = window.setInterval(loadCount, 10_000);
     return () => { cancelled = true; window.clearInterval(timer); };
-  }, [user, equities, refreshPositions]);
+  }, [user, refreshPositions]);
 
   async function probeTls() {
     const started = performance.now();
@@ -353,7 +363,7 @@ function TerminalApp({ onSwitchExchange }: { onSwitchExchange: (next: ExchangeWo
   }
   useEffect(() => { if (diagOpen) void probeTls(); }, [diagOpen]);
 
-  const catalogStatus = equities ? equityStatus : marketStatus;
+  const catalogStatus = marketStatus;
   const connStages = [
     { name: "域名 / TLS / 证书", ok: tlsProbe?.ok ?? null, detail: tlsProbe ? (tlsProbe.ok ? `握手 ${tlsProbe.ms}ms` : "握手失败/超时") : "待检测" },
     { name: "REST 行情目录", ok: catalogStatus === "ready" ? true : catalogStatus === "error" ? false : null, detail: catalogStatus === "ready" ? "已同步" : catalogStatus === "error" ? "同步失败" : "同步中" },
@@ -370,14 +380,6 @@ function TerminalApp({ onSwitchExchange }: { onSwitchExchange: (next: ExchangeWo
     setLatency(null);
     setTickerOk(false);
     setKlineOk(false);
-    if (equities) {
-      return equityMarket.marketRealtime.subscribe({ symbol: "*", interval: "1m", handler(event) {
-        if (event.type === "disconnected" || event.type === "error") { setConnection("disconnected"); setLatency(null); setTickerOk(false); setKlineOk(false); }
-        if (event.type === "latency") { setLatency(event.ms); setConnection("live"); }
-        if (event.type === "kline") setKlineOk(true);
-        if (event.type === "ticker") { setTickerOk(true); setConnection("live"); }
-      } });
-    }
     // ticker 过滤走 ref 动态列表、kline 用通配，
     // 列表/切币变化不再触发重订阅（活连接重发订阅帧，无断档）。
     const unsubscribe = marketRealtime.subscribe({ symbol: "*", interval: "15m", tickerSymbols: () => (tickerSymbolsRef.current.length ? tickerSymbolsRef.current : [selectedSymbolRef.current].filter(Boolean)), handler: (event: StreamEvent) => {
@@ -408,7 +410,7 @@ function TerminalApp({ onSwitchExchange }: { onSwitchExchange: (next: ExchangeWo
       });
     }, 500);
     return () => { window.clearInterval(flush); unsubscribe(); pendingTickersRef.current.clear(); };
-  }, [user, equities]);
+  }, [user]);
 
   const handleToggleDock = useCallback(() => setDockOpen((open) => !open), []);
   const handleCloseManualTpEdit = useCallback(() => setManualTpEdit(null), []);
@@ -426,9 +428,13 @@ function TerminalApp({ onSwitchExchange }: { onSwitchExchange: (next: ExchangeWo
   return (
     <div className="terminal-shell">
       <header className="topbar">
-        <div className="brand-lockup"><img className="brand-logo" src={`${import.meta.env.BASE_URL}favicon.png`} alt={isBitgetSite() ? "Bitget" : "ORBITAL"} /><div><div className="brand-name">ORBITAL</div><div className="brand-sub">MARKET INTELLIGENCE</div></div></div>
-        <nav className="main-nav" aria-label="主导航">
-          {(["行情", ...(isBitgetSite() ? [] : ["美股"]), "信号", "历史", "账户"] as NavItem[]).map((item) => <button key={item} className={`nav-item ${activeNav === item ? "active" : ""}`} onClick={() => setActiveNav(item)}>{item === "行情" ? "数字" : item}</button>)}
+        <div className="brand-lockup"><img className="brand-logo" src={`${import.meta.env.BASE_URL}favicon.png`} alt={isBitgetSite() ? "Bitget" : "ORBITAL"} /><div><div className="brand-name">ORBITAL</div><div className="brand-sub">{isBitgetSite() ? "BITGET FUTURES" : "BINANCE DIGITAL"}</div></div></div>
+        <nav className="main-nav" aria-label="币安数字导航">
+          {(["行情", "信号", "历史", "账户"] as NavItem[]).map((item) => (
+            <button key={item} className={`nav-item ${activeNav === item ? "active" : ""}`} onClick={() => setActiveNav(item)}>
+              {item === "历史" ? "订单" : item}
+            </button>
+          ))}
           <a className="nav-item" href={practicePageHref()} target="_blank" rel="noopener noreferrer">练习</a>
         </nav>
         <div className="top-actions">
@@ -450,7 +456,7 @@ function TerminalApp({ onSwitchExchange }: { onSwitchExchange: (next: ExchangeWo
           >
             {theme === "dark" ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
           </button>
-          <ExchangeSwitcher value="binance" onChange={onSwitchExchange} />
+          <WorkspaceSwitcher value="binance_crypto" onChange={onSwitchWorkspace} />
           <AccountControl />
         </div>
       </header>
@@ -489,10 +495,7 @@ function TerminalApp({ onSwitchExchange }: { onSwitchExchange: (next: ExchangeWo
         </div>
       )}
 
-      {equities ? <ErrorBoundary label="美股永续"><Suspense fallback={<div className="loading-row" role="status">正在加载美股永续…</div>}>
-        <EquityPerpsPage theme={theme} expanded={showInsightPanel} onToggle={() => setShowInsightPanel(show => !show)}
-          onStatus={setEquityStatus} onRule={id => setExplainedRules(id ? [signalRule(id)] : SIGNAL_TYPES)} />
-      </Suspense></ErrorBoundary> : <IndicatorCandles symbol={selectedSymbol} active={activeNav === "行情"}>
+      <IndicatorCandles symbol={selectedSymbol} active={activeNav === "行情"}>
       <div className={`workspace${panelVisible ? "" : " without-insight"}`} hidden={activeNav !== "行情"}>
         <aside className="market-rail">
           <MarketRailSwitch railMode={railMode} setRailMode={setRailMode} />
@@ -548,12 +551,174 @@ function TerminalApp({ onSwitchExchange }: { onSwitchExchange: (next: ExchangeWo
           </div>
         </aside>}
       </div>
-      </IndicatorCandles>}
-      {activeNav === "历史" && <div className="pg-scroll"><ErrorBoundary label="历史记录"><HistoryPage /></ErrorBoundary></div>}
+      </IndicatorCandles>
+      {activeNav === "历史" && <div className="pg-scroll"><ErrorBoundary label="币安数字订单"><HistoryPage onOpenSymbol={(symbol) => { setSelectedSymbol(symbol); setActiveNav("行情"); }} /></ErrorBoundary></div>}
       {activeNav === "账户" && <div className="pg-scroll"><ErrorBoundary label="账户设置"><AccountPage focus={accountFocus} /></ErrorBoundary></div>}
       {activeNav === "信号" && <ErrorBoundary label="信号"><Suspense fallback={<div className="loading-row" role="status">正在加载信号中心…</div>}><SignalPage initialType={signalKind} theme={theme} view={signalView} onViewChange={setSignalView} onOpenSymbol={(symbol, interval) => { setSelectedSymbol(symbol); setChartPreference((previous) => ({ ...previous, interval })); setActiveNav("行情"); }} /></Suspense></ErrorBoundary>}
       {watchlistDialogOpen && <MarketWatchlistDialog markets={markets.all} symbols={watchlist.symbols} loading={watchlist.loading || marketStatus === "loading"} saving={watchlist.saving} error={watchlist.error} onToggle={(symbol) => { void watchlist.toggle(symbol); }} onSelect={(symbol) => { setSelectedSymbol(symbol); setWatchlistDialogOpen(false); }} onRetry={watchlist.retry} onReload={reloadWatchlist} onClose={() => setWatchlistDialogOpen(false)} />}
-      <footer className="statusbar"><span><Wifi size={13} /> {isBitgetSite() ? "Bitget API" : "币安 API"} <strong>{catalogStatus === "ready" ? "已同步" : catalogStatus === "loading" ? "同步中" : "同步失败"}</strong></span><span><Activity size={13} /> WebSocket <strong className={connection === "live" ? "positive" : ""}>{connectionLabel}</strong></span><span className="statusbar-right">ORBITAL TERMINAL <b>v0.1.0</b></span></footer>
+      <footer className="statusbar"><span><Wifi size={13} /> {isBitgetSite() ? "Bitget API" : "币安数字 API"} <strong>{catalogStatus === "ready" ? "已同步" : catalogStatus === "loading" ? "同步中" : "同步失败"}</strong></span><span><Activity size={13} /> WebSocket <strong className={connection === "live" ? "positive" : ""}>{connectionLabel}</strong></span><span className="statusbar-right">ORBITAL TERMINAL <b>v0.1.0</b></span></footer>
+    </div>
+  );
+}
+
+type EquityNavItem = "行情" | "订单";
+
+function BinanceEquityShell({ onSwitchWorkspace }: { onSwitchWorkspace: (next: MarketWorkspace) => void }) {
+  const { user } = useAccount();
+  const [theme, setTheme] = usePreference<"dark" | "light">("theme", document.documentElement.dataset.theme === "light" ? "light" : "dark", isTheme);
+  const [showInsightPanel, setShowInsightPanel] = usePreference("showInsightPanel", true, isBoolean);
+  const [equityNav, setEquityNav] = useState<EquityNavItem>("行情");
+  const [equityStatus, setEquityStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [connection, setConnection] = useState<"connecting" | "live" | "disconnected">("connecting");
+  const [latency, setLatency] = useState<number | null>(null);
+  const [tickerOk, setTickerOk] = useState(false);
+  const [klineOk, setKlineOk] = useState(false);
+  const [diagOpen, setDiagOpen] = useState(false);
+  const [tlsProbe, setTlsProbe] = useState<{ ok: boolean; ms: number } | null>(null);
+  const signalRuleDialog = useRef<HTMLDialogElement>(null);
+  const [explainedRules, setExplainedRules] = useState<typeof SIGNAL_TYPES | null>(null);
+
+  useEffect(() => {
+    if (explainedRules) signalRuleDialog.current?.showModal();
+  }, [explainedRules]);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "light" ? "#ffffff" : "#111214");
+    try { localStorage.setItem("market-theme", theme); } catch { /* ignore */ }
+  }, [theme]);
+
+  const toggleTheme = () => setTheme((current) => current === "dark" ? "light" : "dark");
+
+  const probeTls = useCallback(async () => {
+    const started = performance.now();
+    try {
+      const response = await fetch(v1Path("/health"), { cache: "no-store", signal: AbortSignal.timeout(8000) });
+      setTlsProbe({ ok: response.ok, ms: Math.round(performance.now() - started) });
+    } catch {
+      setTlsProbe({ ok: false, ms: Math.round(performance.now() - started) });
+    }
+  }, []);
+  useEffect(() => { if (diagOpen) void probeTls(); }, [diagOpen, probeTls]);
+
+  useEffect(() => {
+    if (!user) {
+      setConnection("connecting");
+      return;
+    }
+    setConnection("connecting");
+    setLatency(null);
+    setTickerOk(false);
+    setKlineOk(false);
+    return equityMarket.marketRealtime.subscribe({ symbol: "*", interval: "1m", handler(event) {
+      if (event.type === "disconnected" || event.type === "error") { setConnection("disconnected"); setLatency(null); setTickerOk(false); setKlineOk(false); }
+      if (event.type === "latency") { setLatency(event.ms); setConnection("live"); }
+      if (event.type === "kline") setKlineOk(true);
+      if (event.type === "ticker") { setTickerOk(true); setConnection("live"); }
+    } });
+  }, [user]);
+
+  const connectionLabel = { connecting: "连接中", live: "实时连接", disconnected: "连接中断" }[connection];
+  const latencyInfo = (() => {
+    if (connection === "disconnected") return { text: "-- ms", tone: "bad" };
+    if (latency === null) return { text: "-- ms", tone: "fair" };
+    const ms = Math.min(999, Math.max(0, Math.round(latency)));
+    return { text: `${ms} ms`, tone: ms < 200 ? "good" : ms < 500 ? "fair" : "bad" };
+  })();
+
+  const connStages = [
+    { name: "域名 / TLS / 证书", ok: tlsProbe?.ok ?? null, detail: tlsProbe ? (tlsProbe.ok ? `握手 ${tlsProbe.ms}ms` : "握手失败/超时") : "待检测" },
+    { name: "REST 美股目录", ok: equityStatus === "ready" ? true : equityStatus === "error" ? false : null, detail: equityStatus === "ready" ? "已同步" : equityStatus === "error" ? "同步失败" : "同步中" },
+    { name: "WS 握手 / 鉴权", ok: connection === "live" ? true : connection === "disconnected" ? false : null, detail: connection === "live" ? "已连接" : connection === "disconnected" ? "被拒/断开" : "连接中" },
+    { name: "WS ticker 推送", ok: tickerOk ? true : connection === "disconnected" ? false : null, detail: tickerOk ? "收到报价" : "未收到" },
+    { name: "WS kline 推送", ok: klineOk ? true : connection === "disconnected" ? false : null, detail: klineOk ? "收到K线" : "未收到" },
+  ];
+
+  return (
+    <div className="terminal-shell">
+      <header className="topbar">
+        <div className="brand-lockup">
+          <img className="brand-logo" src={`${import.meta.env.BASE_URL}favicon.png`} alt="Binance Equities" />
+          <div>
+            <div className="brand-name">ORBITAL</div>
+            <div className="brand-sub">BINANCE EQUITIES</div>
+          </div>
+        </div>
+        <nav className="main-nav" aria-label="币安美股导航">
+          {(["行情", "订单"] as EquityNavItem[]).map((item) => (
+            <button key={item} className={`nav-item ${equityNav === item ? "active" : ""}`} onClick={() => setEquityNav(item)}>
+              {item}
+            </button>
+          ))}
+        </nav>
+        <div className="top-actions">
+          <div className={`connection-status is-${latencyInfo.tone}`} role="button" tabIndex={0} title="点击查看美股连接分层诊断" onClick={() => setDiagOpen((open) => !open)} onKeyDown={(event) => { if (event.key === "Enter") setDiagOpen((open) => !open); }}>
+            <span className={`status-light ${connection === "live" ? "is-live" : ""}`} /> {connectionLabel}
+            <span className="conn-latency">{latencyInfo.text}</span>
+          </div>
+          {diagOpen && <div className="conn-diag" role="dialog" aria-label="美股连接分层诊断">
+            <header><strong>币安美股连接诊断</strong><button type="button" onClick={() => void probeTls()}>重新检测</button><button type="button" aria-label="关闭" onClick={() => setDiagOpen(false)}><X size={13} /></button></header>
+            {connStages.map((stage) => <div key={stage.name} className="conn-diag-row">
+              <span className={`conn-dot ${stage.ok === true ? "ok" : stage.ok === false ? "bad" : "idle"}`} />
+              <span className="conn-diag-name">{stage.name}</span>
+              <span className={`conn-diag-detail ${stage.ok === false ? "bad" : ""}`}>{stage.detail}</span>
+            </div>)}
+          </div>}
+          <button
+            className="theme-toggle"
+            type="button"
+            aria-label={theme === "dark" ? "切换为白色主题" : "切换为黑色主题"}
+            title={theme === "dark" ? "切换为白色主题" : "切换为黑色主题"}
+            onClick={toggleTheme}
+          >
+            {theme === "dark" ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
+          </button>
+          <WorkspaceSwitcher value="binance_equity" onChange={onSwitchWorkspace} />
+          <AccountControl />
+        </div>
+      </header>
+
+      <dialog ref={signalRuleDialog} className="signal-grade-dialog" aria-labelledby="equity-signal-rule-title" onClose={() => setExplainedRules(null)} onClick={(event) => {
+        if (event.target === signalRuleDialog.current) signalRuleDialog.current?.close();
+      }}>
+        <section>
+          <header><h2 id="equity-signal-rule-title">信号规则说明</h2><form method="dialog"><button type="submit" className="icon-btn" aria-label="关闭规则说明"><X size={16} /></button></form></header>
+          {explainedRules?.map((rule) => <div key={rule.id} className="signal-rule-summary">
+            <strong><span aria-hidden="true" style={{ color: rule.color }}>▲</span> {rule.name}</strong>
+            <p>{rule.trigger}</p>
+            <dl>
+              <dt className="is-long">做多</dt><dd>{rule.long}</dd>
+              <dt className="is-short">做空</dt><dd>{rule.short}</dd>
+            </dl>
+            <p>{rule.note}</p>
+          </div>)}
+        </section>
+      </dialog>
+
+      {equityNav === "行情" ? (
+        <ErrorBoundary label="币安美股">
+          <Suspense fallback={<div className="loading-row" role="status">正在加载币安美股…</div>}>
+            <EquityPerpsPage
+              theme={theme}
+              expanded={showInsightPanel}
+              onToggle={() => setShowInsightPanel((show) => !show)}
+              onStatus={setEquityStatus}
+              onRule={(id) => setExplainedRules(id ? [signalRule(id)] : SIGNAL_TYPES)}
+            />
+          </Suspense>
+        </ErrorBoundary>
+      ) : (
+        <ErrorBoundary label="币安美股订单">
+          <Suspense fallback={<div className="loading-row" role="status">正在加载币安美股订单…</div>}>
+            <EquityOrdersPage onBackToMarket={() => setEquityNav("行情")} />
+          </Suspense>
+        </ErrorBoundary>
+      )}
+      <footer className="statusbar">
+        <span><Wifi size={13} /> 币安美股 API <strong>{equityStatus === "ready" ? "已同步" : equityStatus === "loading" ? "同步中" : "同步失败"}</strong></span>
+        <span><Activity size={13} /> WebSocket <strong className={connection === "live" ? "positive" : ""}>{connectionLabel}</strong></span>
+        <span className="statusbar-right">ORBITAL TERMINAL <b>v0.1.0</b></span>
+      </footer>
     </div>
   );
 }
@@ -569,8 +734,11 @@ interface BitgetConnDiag {
   accountDetail: string;
 }
 
-function BitgetGoldShell({ onSwitchExchange }: { onSwitchExchange: (next: ExchangeWorkspace) => void }) {
+type GoldNavItem = "行情" | "订单";
+
+function BitgetGoldShell({ onSwitchWorkspace }: { onSwitchWorkspace: (next: MarketWorkspace) => void }) {
   const [theme, setTheme] = usePreference<"dark" | "light">("theme", document.documentElement.dataset.theme === "light" ? "light" : "dark", isTheme);
+  const [goldNav, setGoldNav] = useState<GoldNavItem>("行情");
   const [diagOpen, setDiagOpen] = useState(false);
   const [tlsProbe, setTlsProbe] = useState<{ ok: boolean; ms: number } | null>(null);
   const [conn, setConn] = useState<BitgetConnDiag>({
@@ -586,7 +754,8 @@ function BitgetGoldShell({ onSwitchExchange }: { onSwitchExchange: (next: Exchan
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    try { localStorage.setItem("theme", theme); } catch { /* ignore */ }
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "light" ? "#ffffff" : "#111214");
+    try { localStorage.setItem("market-theme", theme); } catch { /* ignore */ }
   }, [theme]);
   const toggleTheme = () => setTheme((prev) => (prev === "dark" ? "light" : "dark"));
 
@@ -626,6 +795,13 @@ function BitgetGoldShell({ onSwitchExchange }: { onSwitchExchange: (next: Exchan
             <div className="brand-sub">GOLD CFD · XAUUSD</div>
           </div>
         </div>
+        <nav className="main-nav" aria-label="Bitget黄金导航">
+          {(["行情", "订单"] as GoldNavItem[]).map((item) => (
+            <button key={item} className={`nav-item ${goldNav === item ? "active" : ""}`} onClick={() => setGoldNav(item)}>
+              {item}
+            </button>
+          ))}
+        </nav>
         <div className="top-actions">
           <div
             className={`connection-status is-${latencyInfo.tone}`}
@@ -663,15 +839,25 @@ function BitgetGoldShell({ onSwitchExchange }: { onSwitchExchange: (next: Exchan
           >
             {theme === "dark" ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
           </button>
-          <ExchangeSwitcher value="bitget_gold" onChange={onSwitchExchange} />
+          <WorkspaceSwitcher value="bitget_gold" onChange={onSwitchWorkspace} />
           <AccountControl />
         </div>
       </header>
       <ErrorBoundary label="Bitget 黄金 TradFi">
         <Suspense fallback={<div className="loading-row" role="status">正在加载 Bitget 黄金工作区…</div>}>
-          <BitgetGoldWorkspace theme={theme} onConnChange={setConn} />
+          <BitgetGoldWorkspace
+            theme={theme}
+            activeView={goldNav === "订单" ? "orders" : "market"}
+            onViewChange={(view) => setGoldNav(view === "orders" ? "订单" : "行情")}
+            onConnChange={setConn}
+          />
         </Suspense>
       </ErrorBoundary>
+      <footer className="statusbar">
+        <span><Wifi size={13} /> Bitget 黄金 API <strong>{conn.tickerOk === true ? "已同步" : conn.tickerOk === false ? "同步失败" : "同步中"}</strong></span>
+        <span><Activity size={13} /> 行情通道 <strong className={conn.status === "live" ? "positive" : ""}>{connectionLabel}</strong></span>
+        <span className="statusbar-right">BITGET TRADFI <b>XAUUSD</b></span>
+      </footer>
     </div>
   );
 }
@@ -680,27 +866,40 @@ export default function App() {
   return <AccountProvider><AuthenticatedApp /></AccountProvider>;
 }
 
-const EXCHANGE_STORAGE_KEY = "integrated.exchangeWorkspace";
+const WORKSPACE_STORAGE_KEY = "integrated.marketWorkspace";
+const LEGACY_EXCHANGE_STORAGE_KEY = "integrated.exchangeWorkspace";
 
-function readInitialExchange(): ExchangeWorkspace {
+function normalizeWorkspace(raw: string | null): MarketWorkspace | null {
+  if (!raw) return null;
+  if (isMarketWorkspace(raw)) return raw === "binance_equity" && isBitgetSite() ? "binance_crypto" : raw;
+  if (raw === "binance") return "binance_crypto";
+  if (raw === "equity") return isBitgetSite() ? "binance_crypto" : "binance_equity";
+  return null;
+}
+
+function readInitialWorkspace(): MarketWorkspace {
   try {
-    const fromUrl = new URLSearchParams(window.location.search).get("exchange");
-    if (isExchangeWorkspace(fromUrl)) return fromUrl;
-    const saved = window.localStorage.getItem(EXCHANGE_STORAGE_KEY);
-    if (isExchangeWorkspace(saved)) return saved;
+    const params = new URLSearchParams(window.location.search);
+    const fromUrl = normalizeWorkspace(params.get("workspace") ?? params.get("exchange"));
+    if (fromUrl) return fromUrl;
+    const saved = normalizeWorkspace(window.localStorage.getItem(WORKSPACE_STORAGE_KEY));
+    if (saved) return saved;
+    const legacy = normalizeWorkspace(window.localStorage.getItem(LEGACY_EXCHANGE_STORAGE_KEY));
+    if (legacy) return legacy;
   } catch {
     /* ignore storage errors */
   }
-  return "binance";
+  return "binance_crypto";
 }
 
 function AuthenticatedApp() {
   const { user, hydrating } = useAccount();
-  const [exchange, setExchangeState] = useState<ExchangeWorkspace>(readInitialExchange);
-  const setExchange = useCallback((next: ExchangeWorkspace) => {
-    setExchangeState(next);
+  const [workspace, setWorkspaceState] = useState<MarketWorkspace>(readInitialWorkspace);
+  const setWorkspace = useCallback((next: MarketWorkspace) => {
+    setWorkspaceState(next);
     try {
-      window.localStorage.setItem(EXCHANGE_STORAGE_KEY, next);
+      window.localStorage.setItem(WORKSPACE_STORAGE_KEY, next);
+      window.localStorage.removeItem(LEGACY_EXCHANGE_STORAGE_KEY);
     } catch {
       /* ignore storage errors */
     }
@@ -709,8 +908,11 @@ function AuthenticatedApp() {
   if (isPracticeSession()) {
     return <ErrorBoundary label="模拟合约交易"><Suspense fallback={<div className="loading-row" role="status">正在加载练习模式…</div>}><PracticePage /></Suspense></ErrorBoundary>;
   }
-  if (exchange === "bitget_gold") {
-    return <BitgetGoldShell onSwitchExchange={setExchange} />;
+  if (workspace === "bitget_gold") {
+    return <BitgetGoldShell onSwitchWorkspace={setWorkspace} />;
   }
-  return <SignalAlertProvider key={user.id}><TerminalApp onSwitchExchange={setExchange} /></SignalAlertProvider>;
+  if (workspace === "binance_equity") {
+    return <SignalAlertProvider key={`${user.id}:equity`}><BinanceEquityShell onSwitchWorkspace={setWorkspace} /></SignalAlertProvider>;
+  }
+  return <SignalAlertProvider key={user.id}><TerminalApp onSwitchWorkspace={setWorkspace} /></SignalAlertProvider>;
 }
