@@ -8,6 +8,7 @@ import random
 from django.conf import settings
 from django.core.cache import cache
 from django.db import close_old_connections, transaction
+from django.db.models import Count, Max, Min
 from redis.exceptions import RedisError
 
 from market_stream import deep_budget
@@ -25,8 +26,16 @@ def _paced_history(interval):
     return settings.SIGNAL_MODULE_ONLY or settings.MARKET_PROVIDER == "bitget" or (settings.SHARED_SIGNAL_ENGINE and interval in SHARED_YEAR_INTERVALS)
 
 
+def _healthy_maintenance_delay(now_ms, current_ms, width_ms):
+    """Wait until the next bar closes (+20s grace for live aggregation), capped at 1h."""
+    if width_ms <= 60_000:
+        return 60
+    until_close = max(0, (current_ms + width_ms - now_ms) // 1000)
+    return max(60, min(3600, until_close + 20))
+
+
 def _first_gap(times, first, last, width, span_key):
-    """Find the first absent range, rechecking a verified span at least hourly."""
+    """Find the first absent range, rechecking verified spans periodically."""
     try:
         span = cache.get(span_key)
     except RedisError:
@@ -35,15 +44,30 @@ def _first_gap(times, first, last, width, span_key):
     covered = span is not None and span[2] > now and span[0] <= first <= span[1] <= last
     previous = span[1] if covered else first - width
     gap = None
-    for at in times.filter(open_time__gt=previous, open_time__lte=last).iterator(chunk_size=2000):
-        if at > previous + width:
-            gap = (previous + width, at - 1)
-            break
-        previous = at
+    expected_count = (last - previous) // width if last > previous else 0
+    fast_verified = False
+    if expected_count >= 200 and (last - previous) % width == 0:
+        stats = times.filter(open_time__gt=previous, open_time__lte=last).aggregate(
+            cnt=Count("id"), first_open=Min("open_time"), last_open=Max("open_time")
+        )
+        if (
+            stats["cnt"] == expected_count
+            and stats["first_open"] == previous + width
+            and stats["last_open"] == last
+        ):
+            previous = last
+            fast_verified = True
+    if not fast_verified:
+        for at in times.filter(open_time__gt=previous, open_time__lte=last).iterator(chunk_size=2000):
+            if at > previous + width:
+                gap = (previous + width, at - 1)
+                break
+            previous = at
     # Advance past newly verified pages without extending the original audit
     # deadline. A deferred gap must not rescan an ever-growing prefix.
     if previous >= first and (not covered or previous - span[1] >= 128 * width):
-        expires = span[2] if covered else now + 3600
+        ttl = 21600 if span_key.endswith(":deep") else 3600
+        expires = span[2] if covered else now + ttl
         try:
             cache.set(span_key, (first, previous, expires), timeout=max(1, math.ceil(expires - time.time())))
         except RedisError:
@@ -254,7 +278,7 @@ def repair_history(task):
             last = warm_start - width
             if earliest > last and task.exhausted:
                 deep_budget.cancel(task)
-                return True, 60
+                return True, _healthy_maintenance_delay(now, current, width)
             # Check before traversing old index pages. Only claim the global
             # slot when a specific page is actually about to be requested.
             deep_budget.reserve(task)
@@ -267,7 +291,7 @@ def repair_history(task):
                 rows = _past_page(task, cutoff, end, width)
                 return not rows, deep_budget.PAGE_INTERVAL + 1
             deep_budget.cancel(task)
-            return task.exhausted or (settings.MARKET_PROVIDER == "bitget" and earliest <= cutoff), 60
+            return task.exhausted or (settings.MARKET_PROVIDER == "bitget" and earliest <= cutoff), _healthy_maintenance_delay(now, current, width)
     gap = _first_gap(times, earliest, latest, width, span_key)
     if gap:
         start, end = gap
@@ -276,7 +300,7 @@ def repair_history(task):
     if earliest > cutoff and not task.exhausted:
         rows = _fetch(task, start=max(cutoff, earliest - MAX_PAGE_ROWS * width), end=earliest - 1)
         return not any(row["openTime"] < earliest for row in rows), 1
-    return task.exhausted or (settings.MARKET_PROVIDER == "bitget" and earliest <= cutoff), 60
+    return task.exhausted or (settings.MARKET_PROVIDER == "bitget" and earliest <= cutoff), _healthy_maintenance_delay(now, current, width)
 
 
 def _past_page(task, start, end, width):

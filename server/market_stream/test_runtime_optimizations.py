@@ -141,3 +141,33 @@ class WorkerWakeTests(TestCase):
         self.assertTrue(woken)
         mock_blpop_client.blpop.assert_called_once_with(worker_wake.WAKE_KEY, timeout=2.5)
         mock_blpop_client.close.assert_called_once()
+
+
+class RepairMaintenanceBackoffTests(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    def test_healthy_maintenance_delay_scales_with_interval_close(self):
+        from market_stream import repair
+        from market_stream.core import INTERVAL_MS
+
+        # 1m always keeps 60s cadence
+        self.assertEqual(repair._healthy_maintenance_delay(60_000, 60_000, INTERVAL_MS["1m"]), 60)
+        # 1h right after open waits full 3600s cap
+        self.assertEqual(repair._healthy_maintenance_delay(3_600_000, 3_600_000, INTERVAL_MS["1h"]), 3600)
+        # 1h 90s before close waits 90 + 20 = 110s (past next close)
+        self.assertEqual(repair._healthy_maintenance_delay(3_600_000 + 3_510_000, 3_600_000, INTERVAL_MS["1h"]), 110)
+        # 1d/1w capped at 3600s
+        self.assertEqual(repair._healthy_maintenance_delay(0, 0, INTERVAL_MS["1d"]), 3600)
+        self.assertEqual(repair._healthy_maintenance_delay(0, 0, INTERVAL_MS["1w"]), 3600)
+
+    def test_first_gap_aggregate_fast_path_for_large_contiguous_span(self):
+        from market_stream import repair
+
+        width = 60_000
+        base = 1_760_000_040_000
+        MarketCandle.objects.bulk_create([_make_1m_candle("BTCUSDT", base + i * width) for i in range(250)])
+        times = MarketCandle.objects.filter(symbol="BTCUSDT", interval="1m").order_by("open_time").values_list("open_time", flat=True)
+        with self.assertNumQueries(1):
+            gap = repair._first_gap(times, base, base + 249 * width, width, "test:span:deep")
+        self.assertIsNone(gap)
