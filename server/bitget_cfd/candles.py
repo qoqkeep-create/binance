@@ -221,23 +221,31 @@ def load_cached_gold_candles(
     limit_clean = max(50, min(int(limit or 500), 1500))
     before_int = int(before) if before not in (None, "") else None
 
+    # Derived interval -> (native_source_interval, multiplier)
+    DERIVED_SOURCE = {
+        "3m": ("1m", 3),
+        "5m": ("1m", 5),
+        "30m": ("15m", 2),
+        "2h": ("1h", 2),
+        "8h": ("1h", 8),
+        "12h": ("1h", 12),
+        "16h": ("1h", 16),
+        "3d": ("1d", 3),
+        "1w": ("1d", 7),
+    }
+
     if interval in NATIVE_INTERVALS:
         items, has_more = _load_native_cached(sym, interval, side_clean, limit=limit_clean, before=before_int)
         total_cached = BitgetGoldCandle.objects.filter(symbol=sym, interval=interval, side=side_clean).count()
-    elif interval == "5m":
-        src_items, has_more = _load_native_cached(sym, "1m", side_clean, limit=min(3000, limit_clean * 5 + 5), before=before_int)
-        items = aggregate_candles(src_items, "5m")
+    elif interval in DERIVED_SOURCE:
+        src_iv, mult = DERIVED_SOURCE[interval]
+        src_limit = min(4000, limit_clean * mult + mult)
+        src_items, has_more = _load_native_cached(sym, src_iv, side_clean, limit=src_limit, before=before_int)
+        items = aggregate_candles(src_items, interval)
         if before_int is not None:
             items = [b for b in items if b["openTime"] < before_int]
         items = items[-limit_clean:]
-        total_cached = BitgetGoldCandle.objects.filter(symbol=sym, interval="1m", side=side_clean).count() // 5
-    elif interval == "30m":
-        src_items, has_more = _load_native_cached(sym, "15m", side_clean, limit=min(2500, limit_clean * 2 + 4), before=before_int)
-        items = aggregate_candles(src_items, "30m")
-        if before_int is not None:
-            items = [b for b in items if b["openTime"] < before_int]
-        items = items[-limit_clean:]
-        total_cached = BitgetGoldCandle.objects.filter(symbol=sym, interval="15m", side=side_clean).count() // 2
+        total_cached = BitgetGoldCandle.objects.filter(symbol=sym, interval=src_iv, side=side_clean).count() // mult
     else:
         items, has_more, total_cached = [], False, 0
 

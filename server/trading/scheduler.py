@@ -706,6 +706,25 @@ def start_scheduler():
         coalesce=True,
     )
 
+    # 每 5 秒执行一次 Bitget 黄金自动止盈/移动止损策略守护（无活动策略计划时直接短路 0 消耗）。
+    def _run_bitget_gold_strategy_job():
+        try:
+            from bitget_cfd.strategy_engine import run_gold_strategy_engine
+            run_gold_strategy_engine()
+        except Exception as e:
+            logger.warning("Bitget 黄金策略守护执行失败: %s", safe_error_summary(e))
+
+    _scheduler.add_job(
+        _run_bitget_gold_strategy_job,
+        trigger=IntervalTrigger(seconds=5),
+        id="bitget_gold_strategy_engine",
+        name="Bitget 黄金止盈与移动止损守护",
+        replace_existing=True,
+        next_run_time=now + timedelta(seconds=7),
+        max_instances=1,
+        coalesce=True,
+    )
+
     _scheduler.start()
     logger.info("定时任务调度器已启动")
 

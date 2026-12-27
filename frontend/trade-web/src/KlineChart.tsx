@@ -135,7 +135,7 @@ const formatCrosshairTime = (seconds: number) => {
   return `${crosshairWeekdays[d.getDay()]} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
-export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStochOverview = false, overviewTarget, insightToggle, tradeToggle, tradeDrawer, showTradeLevels = true, tradeContextVisible = true, tradeRevision = 0, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalControls, signalAlerts, replayControls, signalInterval, focusTime, focusKey, onSignalFocused, replayCandles, replayKey, replayLoading = false, replayError = null, onReplayRetry, replayPosition = null, onIntervalChange }: {
+export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStochOverview = false, overviewTarget, insightToggle, tradeToggle, tradeDrawer, showTradeLevels = true, tradeContextVisible = true, tradeRevision = 0, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalControls, signalAlerts, replayControls, signalInterval, focusTime, focusKey, onSignalFocused, replayCandles, replayKey, replayLoading = false, replayError = null, onReplayRetry, replayPosition = null, externalPositions, externalPendingLimits, onIntervalChange }: {
   symbol: string;
   symbolQuote?: ReactNode;
   toolbarNote?: ReactNode;
@@ -170,6 +170,9 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   replayError?: string | null;
   onReplayRetry?: () => void;
   replayPosition?: PositionRow | null;
+  /** Optional external positions/pending-limits (e.g. Bitget Gold CFD) bypassing Binance tradeApi polling. */
+  externalPositions?: PositionRow[];
+  externalPendingLimits?: OrderRow[];
   onIntervalChange?: (interval: ChartInterval) => void;
 }) {
   const isReplay = replayCandles !== undefined || replayLoading || Boolean(replayError);
@@ -742,9 +745,11 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     for (const stale of previous.slice(next.length)) stale.node.remove();
   }, []);
 
+  const hasExternalPositions = externalPositions !== undefined;
+  const hasExternalPendingLimits = externalPendingLimits !== undefined;
   const refreshHoldingsRef = useRef<() => void>(() => {});
   useLayoutEffect(() => {
-    if (isReplay || !showTradeLevels || !tradeContextVisible || !user?.id) return;
+    if (isReplay || hasExternalPositions || !showTradeLevels || !tradeContextVisible || !user?.id) return;
     let request: AbortController | undefined;
     let timer = 0;
     manualTpPreviewRef.current = null;
@@ -794,7 +799,18 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
       makerOrdersRef.current = [];
       syncPositionLines(null);
     };
-  }, [isReplay, symbol, showTradeLevels, tradeContextVisible, user?.id, syncPositionLines, syncEntryMarkers]);
+  }, [isReplay, hasExternalPositions, symbol, showTradeLevels, tradeContextVisible, user?.id, syncPositionLines, syncEntryMarkers]);
+
+  useLayoutEffect(() => {
+    if (!hasExternalPositions || !showTradeLevels) return;
+    const rows = externalPositions ?? [];
+    const row = rows.find((item) => item.symbol === symbol) ?? null;
+    positionRef.current = row;
+    tpOrdersRef.current = [];
+    makerOrdersRef.current = [];
+    syncEntryMarkers(rows, symbol);
+    syncPositionLines(row, candlesRef.current[candlesRef.current.length - 1]?.close);
+  }, [hasExternalPositions, showTradeLevels, externalPositions, symbol, syncEntryMarkers, syncPositionLines]);
 
   useLayoutEffect(() => {
     if (!isReplay || !showTradeLevels) return;
@@ -806,7 +822,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
 
   const refreshPendingLimitsRef = useRef<() => void>(() => {});
   useLayoutEffect(() => {
-    if (isReplay || !showTradeLevels || !tradeContextVisible || !user?.id) return;
+    if (isReplay || hasExternalPendingLimits || !showTradeLevels || !tradeContextVisible || !user?.id) return;
     const controller = new AbortController();
     let timer = 0;
     let request: AbortController | undefined;
@@ -839,7 +855,17 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
       window.clearTimeout(timer);
       apply([]);
     };
-  }, [isReplay, symbol, showTradeLevels, tradeContextVisible, user?.id, limitAutoscale, syncPositionLines]);
+  }, [isReplay, hasExternalPendingLimits, symbol, showTradeLevels, tradeContextVisible, user?.id, limitAutoscale, syncPositionLines]);
+
+  useLayoutEffect(() => {
+    if (!hasExternalPendingLimits || !showTradeLevels) return;
+    const levels = pendingLimitLevels(externalPendingLimits ?? [], symbol);
+    if (JSON.stringify(pendingLimitsRef.current) === JSON.stringify(levels)) return;
+    pendingLimitsRef.current = levels;
+    candleRef.current?.applyOptions({ autoscaleInfoProvider: limitAutoscale });
+    const candles = candlesRef.current;
+    syncPositionLines(positionRef.current, candles[candles.length - 1]?.close);
+  }, [hasExternalPendingLimits, showTradeLevels, externalPendingLimits, symbol, limitAutoscale, syncPositionLines]);
   useEffect(() => {
     if (tradeRevision > 0) {
       refreshPendingLimitsRef.current();

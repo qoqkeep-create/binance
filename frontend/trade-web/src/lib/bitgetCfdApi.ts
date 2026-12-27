@@ -1,5 +1,7 @@
 import { accountApi, accountWrite, getAccessToken } from "./account.js";
+import type { ChartInterval } from "./analysisIndicators.js";
 import { v1Path } from "./runtime.js";
+import type { PositionStrategyLevel } from "./tradeApi.js";
 
 interface Envelope<T> {
   code: number;
@@ -58,7 +60,7 @@ const post = <T>(path: string, body: unknown, signal?: AbortSignal) =>
   );
 const del = <T>(path: string) => accountWrite(() => send<T>(path, { method: "DELETE" }, true));
 
-export type GoldInterval = "1m" | "5m" | "15m" | "30m" | "1h" | "4h" | "1d";
+export type GoldInterval = ChartInterval;
 
 export interface GoldTicker {
   symbol: string;
@@ -107,8 +109,33 @@ export interface GoldBinding {
   alias: string;
   apiKeyMasked: string;
   stopLossAmount: string;
+  stopLossInitialized?: boolean;
+  activeStrategyId?: number | null;
   instrument: GoldInstrument;
   updatedAt?: string | null;
+}
+
+export interface GoldStopLossState {
+  bound: boolean;
+  current_amount: string;
+  initialized: boolean;
+  can_update: boolean;
+  equity: string | null;
+  minimum_amount: string;
+  maximum_amount: string;
+  equity_max_amount: string;
+  single_raise_max_amount: string;
+  cooldown_active: boolean;
+  cooldown_until: string | null;
+  cooldown_seconds: number;
+}
+
+export interface GoldStrategyRow {
+  id: number;
+  name: string;
+  is_active: boolean;
+  is_gold_active: boolean;
+  levels: PositionStrategyLevel[];
 }
 
 export interface GoldFund {
@@ -145,6 +172,13 @@ export interface GoldPosition {
   margin: string;
   swap: string;
   openTime: string;
+  strategyStatus: number;
+  strategyId: number | null;
+  strategyName: string;
+  strategyConfig: PositionStrategyLevel[];
+  initialStopPrice: string;
+  initialQty: string;
+  triggeredLevels: number[];
 }
 
 export interface GoldOrder {
@@ -172,29 +206,8 @@ export interface GoldSummary {
   fund: GoldFund | null;
   positions: GoldPosition[];
   orders: GoldOrder[];
+  strategies: { activeStrategyId: number | null; items: GoldStrategyRow[] };
   exposure: GoldExposure;
-}
-
-export interface GoldOrderPreview {
-  symbol: string;
-  orderType: "market" | "limit";
-  side: "buy" | "sell";
-  sizingMode: "risk" | "manual";
-  entryPrice: string;
-  stopLoss: string | null;
-  takeProfit: string | null;
-  qty: string;
-  ounces: string;
-  contractSize: string;
-  pointValueUsd: string;
-  notionalUsd: string;
-  estimatedMarginUsd: string | null;
-  marginSufficient: boolean;
-  estimatedCommissionUsd: string | null;
-  stopDistanceUsd: string | null;
-  actualRiskUsd: string | null;
-  expectedProfitUsd: string | null;
-  rrRatio: string | null;
 }
 
 export interface GoldHistoryOrder {
@@ -225,7 +238,7 @@ export const bitgetCfdApi = {
   ticker: (symbol?: string, signal?: AbortSignal) =>
     get<GoldTicker>(`/bitget-cfd/market/ticker${symbol ? `?symbol=${encodeURIComponent(symbol)}` : ""}`, signal),
   klines: (
-    interval: GoldInterval,
+    interval: string,
     side: "buy" | "sell" = "buy",
     limit = 500,
     symbol?: string,
@@ -237,7 +250,7 @@ export const bitgetCfdApi = {
     if (before !== undefined) qs.set("before", String(before));
     return get<{
       symbol: string;
-      interval: GoldInterval;
+      interval: string;
       side: "buy" | "sell";
       items: GoldCandle[];
       hasMoreHistory?: boolean;
@@ -251,27 +264,33 @@ export const bitgetCfdApi = {
     post<{ binding: GoldBinding; fund: GoldFund }>("/bitget-cfd/binding", body),
   refreshBinding: () => post<GoldBinding>("/bitget-cfd/binding/refresh", {}),
   unbind: () => del<{ unbound: boolean }>("/bitget-cfd/binding"),
-  saveStopLoss: (amount: string | number) => post<GoldBinding>("/bitget-cfd/settings/stop-loss", { amount }),
+  stopLossState: (signal?: AbortSignal) => get<GoldStopLossState>("/bitget-cfd/settings/stop-loss", signal),
+  saveStopLoss: (amount: string | number) => post<GoldStopLossState>("/bitget-cfd/settings/stop-loss", { amount }),
+  strategies: (signal?: AbortSignal) =>
+    get<{ activeStrategyId: number | null; items: GoldStrategyRow[] }>("/bitget-cfd/strategies", signal),
+  setActiveStrategy: (strategyId: number | null) =>
+    post<{ activeStrategyId: number | null; items: GoldStrategyRow[] }>("/bitget-cfd/strategies/set-active", { strategyId }),
+  cancelPositionStrategy: (positionId: string) =>
+    post<{ positionId: string; cancelled: boolean }>("/bitget-cfd/position/strategy/cancel", { positionId }),
+  rebindPositionStrategy: (positionId: string, strategyId: number) =>
+    post<{ positionId: string; strategyId: number; strategyName: string }>("/bitget-cfd/position/strategy/rebind", {
+      positionId,
+      strategyId,
+    }),
   summary: (fresh = false, signal?: AbortSignal) =>
     get<GoldSummary>(`/bitget-cfd/account/summary${fresh ? "?fresh=1" : ""}`, signal),
-  preview: (body: {
-    side: "buy" | "sell";
-    orderType: "market" | "limit";
-    price?: string;
-    stopLoss?: string;
-    takeProfit?: string;
-    riskAmountUsd?: string;
-    qty?: string;
-  }) => post<GoldOrderPreview>("/bitget-cfd/trade/preview", body),
   open: (body: {
-    side: "buy" | "sell";
+    side?: "buy" | "sell";
     orderType: "market" | "limit";
+    sizingVariant?: "conservative" | "aggressive";
     price?: string;
     stopLoss?: string;
     takeProfit?: string;
     riskAmountUsd?: string;
     qty?: string;
-  }) => post<{ preview: GoldOrderPreview; exchange: unknown }>("/bitget-cfd/trade/open", body),
+    useStrategy?: boolean;
+    strategyId?: number | null;
+  }) => post<{ preview: Record<string, unknown>; exchange: unknown }>("/bitget-cfd/trade/open", body),
   modify: (body: { positionId?: string; orderId?: string; stopLoss?: string; takeProfit?: string; price?: string; qty?: string }) =>
     post<{ orderId: string; price: string | null; stopLoss: string | null; takeProfit: string | null }>("/bitget-cfd/trade/modify", body),
   breakEven: (positionId: string, offsetUsd = "0") =>

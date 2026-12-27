@@ -28,6 +28,9 @@ class BitgetCfdBinding(models.Model):
     account_mode = models.CharField(max_length=16, choices=ACCOUNT_MODE_CHOICES, default="ecn")
     instrument_meta = models.JSONField(default=dict, blank=True)
     stop_loss_amount = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("50.00"))
+    stop_loss_initialized = models.BooleanField(default=False)
+    stop_loss_raised_at = models.DateTimeField(null=True, blank=True)
+    active_strategy_id = models.IntegerField(null=True, blank=True)
     status = models.SmallIntegerField(default=1)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -88,3 +91,66 @@ class BitgetGoldCandle(models.Model):
                 name="idx_bitget_cfd_candle_lookup",
             )
         ]
+
+
+class BitgetCfdPositionPlan(models.Model):
+    """Server-side take-profit & trailing-stop strategy state for a Bitget CFD position."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="bitget_cfd_plans",
+    )
+    position_id = models.CharField(max_length=64, db_index=True)
+    order_id = models.CharField(max_length=64, blank=True, default="")
+    symbol = models.CharField(max_length=32, default="XAUUSD")
+    side = models.CharField(max_length=16)  # buy / sell
+    open_price = models.DecimalField(max_digits=16, decimal_places=4)
+    initial_stop_price = models.DecimalField(max_digits=16, decimal_places=4)
+    current_stop_price = models.DecimalField(max_digits=16, decimal_places=4, null=True, blank=True)
+    manual_take_profit_price = models.DecimalField(max_digits=16, decimal_places=4, null=True, blank=True)
+    initial_qty = models.DecimalField(max_digits=16, decimal_places=4)
+    remaining_qty = models.DecimalField(max_digits=16, decimal_places=4)
+    last_extreme_price = models.DecimalField(max_digits=16, decimal_places=4, null=True, blank=True)
+    strategy_id = models.IntegerField(null=True, blank=True)
+    strategy_name = models.CharField(max_length=100, blank=True, default="")
+    strategy_config = models.JSONField(default=list, blank=True)
+    strategy_status = models.SmallIntegerField(default=0)  # 0=off/manual, 1=running, 2=completed
+    triggered_levels = models.JSONField(default=list, blank=True)
+    is_open = models.BooleanField(default=True, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "bitget_cfd_position_plan"
+        constraints = [
+            models.UniqueConstraint(
+                fields=("user", "position_id"),
+                name="uniq_bitget_cfd_user_pos_plan",
+            )
+        ]
+
+
+class BitgetCfdPendingOrderMeta(models.Model):
+    """Strategy snapshot attached to a pending Bitget CFD limit order before it fills."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="bitget_cfd_pending_metas",
+    )
+    order_id = models.CharField(max_length=64, db_index=True)
+    symbol = models.CharField(max_length=32, default="XAUUSD")
+    side = models.CharField(max_length=16)
+    limit_price = models.DecimalField(max_digits=16, decimal_places=4)
+    stop_loss_price = models.DecimalField(max_digits=16, decimal_places=4)
+    qty = models.DecimalField(max_digits=16, decimal_places=4)
+    strategy_id = models.IntegerField(null=True, blank=True)
+    strategy_name = models.CharField(max_length=100, blank=True, default="")
+    strategy_config = models.JSONField(default=list, blank=True)
+    is_active = models.BooleanField(default=True, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "bitget_cfd_pending_order_meta"

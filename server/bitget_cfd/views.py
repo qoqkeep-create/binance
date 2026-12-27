@@ -73,11 +73,46 @@ def binding_refresh_view(request):
     return _handle(lambda: services.refresh_instrument_meta(request.user))
 
 
-@api_view(["POST"])
+@api_view(["GET", "POST"])
 @permission_classes([IsAuthenticated])
 def stop_loss_setting_view(request):
+    if request.method == "GET":
+        return _handle(lambda: services.get_stop_loss_state(request.user))
     body = request.data or {}
     return _handle(lambda: services.update_stop_loss_amount(request.user, body.get("amount")))
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def strategies_list_view(request):
+    return _handle(lambda: services.list_gold_strategies(request.user))
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def strategies_set_active_view(request):
+    body = request.data or {}
+    return _handle(lambda: services.set_active_gold_strategy(request.user, body.get("strategy_id") or body.get("strategyId")))
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def position_strategy_cancel_view(request):
+    body = request.data or {}
+    return _handle(lambda: services.cancel_position_strategy(request.user, body.get("positionId") or ""))
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def position_strategy_rebind_view(request):
+    body = request.data or {}
+    return _handle(
+        lambda: services.rebind_position_strategy(
+            request.user,
+            body.get("positionId") or "",
+            body.get("strategy_id") or body.get("strategyId"),
+        )
+    )
 
 
 @api_view(["GET"])

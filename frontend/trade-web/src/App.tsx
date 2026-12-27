@@ -5,7 +5,6 @@ import {
   ArrowUpRight,
   ChevronDown,
   ChevronUp,
-  CircleHelp,
   Moon,
   PanelRightClose,
   PanelRightOpen,
@@ -74,7 +73,7 @@ function ExchangeSwitcher({ value, onChange }: { value: ExchangeWorkspace; onCha
         className={`exchange-tab ${value === "binance" ? "active" : ""}`}
         onClick={() => onChange("binance")}
       >
-        币安合约
+        币安
       </button>
       <button
         type="button"
@@ -83,7 +82,7 @@ function ExchangeSwitcher({ value, onChange }: { value: ExchangeWorkspace; onCha
         className={`exchange-tab is-gold ${value === "bitget_gold" ? "active" : ""}`}
         onClick={() => onChange("bitget_gold")}
       >
-        Bitget 黄金
+        Bitget
       </button>
     </div>
   );
@@ -428,7 +427,6 @@ function TerminalApp({ onSwitchExchange }: { onSwitchExchange: (next: ExchangeWo
     <div className="terminal-shell">
       <header className="topbar">
         <div className="brand-lockup"><img className="brand-logo" src={`${import.meta.env.BASE_URL}favicon.png`} alt={isBitgetSite() ? "Bitget" : "ORBITAL"} /><div><div className="brand-name">ORBITAL</div><div className="brand-sub">MARKET INTELLIGENCE</div></div></div>
-        <ExchangeSwitcher value="binance" onChange={onSwitchExchange} />
         <nav className="main-nav" aria-label="主导航">
           {(["行情", ...(isBitgetSite() ? [] : ["美股"]), "信号", "历史", "账户"] as NavItem[]).map((item) => <button key={item} className={`nav-item ${activeNav === item ? "active" : ""}`} onClick={() => setActiveNav(item)}>{item === "行情" ? "数字" : item}</button>)}
           <a className="nav-item" href={practicePageHref()} target="_blank" rel="noopener noreferrer">练习</a>
@@ -452,7 +450,7 @@ function TerminalApp({ onSwitchExchange }: { onSwitchExchange: (next: ExchangeWo
           >
             {theme === "dark" ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
           </button>
-          <button className="icon-btn" aria-label="帮助"><CircleHelp size={16} /></button>
+          <ExchangeSwitcher value="binance" onChange={onSwitchExchange} />
           <AccountControl />
         </div>
       </header>
@@ -560,13 +558,63 @@ function TerminalApp({ onSwitchExchange }: { onSwitchExchange: (next: ExchangeWo
   );
 }
 
+interface BitgetConnDiag {
+  status: "connecting" | "live" | "disconnected";
+  latencyMs: number | null;
+  tickerOk: boolean | null;
+  tickerDetail: string;
+  klineOk: boolean | null;
+  klineDetail: string;
+  accountOk: boolean | null;
+  accountDetail: string;
+}
+
 function BitgetGoldShell({ onSwitchExchange }: { onSwitchExchange: (next: ExchangeWorkspace) => void }) {
   const [theme, setTheme] = usePreference<"dark" | "light">("theme", document.documentElement.dataset.theme === "light" ? "light" : "dark", isTheme);
+  const [diagOpen, setDiagOpen] = useState(false);
+  const [tlsProbe, setTlsProbe] = useState<{ ok: boolean; ms: number } | null>(null);
+  const [conn, setConn] = useState<BitgetConnDiag>({
+    status: "connecting",
+    latencyMs: null,
+    tickerOk: null,
+    tickerDetail: "连接中",
+    klineOk: null,
+    klineDetail: "同步中",
+    accountOk: null,
+    accountDetail: "同步中",
+  });
+
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     try { localStorage.setItem("theme", theme); } catch { /* ignore */ }
   }, [theme]);
   const toggleTheme = () => setTheme((prev) => (prev === "dark" ? "light" : "dark"));
+
+  const probeTls = useCallback(async () => {
+    const started = performance.now();
+    try {
+      const response = await fetch(v1Path("/health"), { cache: "no-store", signal: AbortSignal.timeout(8000) });
+      setTlsProbe({ ok: response.ok, ms: Math.round(performance.now() - started) });
+    } catch {
+      setTlsProbe({ ok: false, ms: Math.round(performance.now() - started) });
+    }
+  }, []);
+  useEffect(() => { if (diagOpen) void probeTls(); }, [diagOpen, probeTls]);
+
+  const connectionLabel = { connecting: "连接中", live: "实时连接", disconnected: "连接中断" }[conn.status];
+  const latencyInfo = (() => {
+    if (conn.status === "disconnected") return { text: "-- ms", tone: "bad" };
+    if (conn.latencyMs === null) return { text: "-- ms", tone: "fair" };
+    const ms = Math.min(999, Math.max(0, Math.round(conn.latencyMs)));
+    return { text: `${ms} ms`, tone: ms < 250 ? "good" : ms < 600 ? "fair" : "bad" };
+  })();
+
+  const connStages = [
+    { name: "域名 / TLS / 证书", ok: tlsProbe?.ok ?? null, detail: tlsProbe ? (tlsProbe.ok ? `握手 ${tlsProbe.ms}ms` : "握手失败/超时") : "待检测" },
+    { name: "Bitget 黄金报价", ok: conn.tickerOk, detail: conn.tickerDetail },
+    { name: "本地 K 线缓存库", ok: conn.klineOk, detail: conn.klineDetail },
+    { name: "Bitget 账户同步", ok: conn.accountOk, detail: conn.accountDetail },
+  ];
 
   return (
     <div className="terminal-shell">
@@ -578,8 +626,34 @@ function BitgetGoldShell({ onSwitchExchange }: { onSwitchExchange: (next: Exchan
             <div className="brand-sub">GOLD CFD · XAUUSD</div>
           </div>
         </div>
-        <ExchangeSwitcher value="bitget_gold" onChange={onSwitchExchange} />
         <div className="top-actions">
+          <div
+            className={`connection-status is-${latencyInfo.tone}`}
+            role="button"
+            tabIndex={0}
+            title="点击查看 Bitget 连接分层诊断"
+            onClick={() => setDiagOpen((open) => !open)}
+            onKeyDown={(event) => { if (event.key === "Enter") setDiagOpen((open) => !open); }}
+          >
+            <span className={`status-light ${conn.status === "live" ? "is-live" : ""}`} /> {connectionLabel}
+            <span className="conn-latency">{latencyInfo.text}</span>
+          </div>
+          {diagOpen && (
+            <div className="conn-diag" role="dialog" aria-label="Bitget 连接分层诊断">
+              <header>
+                <strong>Bitget 连接诊断</strong>
+                <button type="button" onClick={() => void probeTls()}>重新检测</button>
+                <button type="button" aria-label="关闭" onClick={() => setDiagOpen(false)}><X size={13} /></button>
+              </header>
+              {connStages.map((stage) => (
+                <div key={stage.name} className="conn-diag-row">
+                  <span className={`conn-dot ${stage.ok === true ? "ok" : stage.ok === false ? "bad" : "idle"}`} />
+                  <span className="conn-diag-name">{stage.name}</span>
+                  <span className={`conn-diag-detail ${stage.ok === false ? "bad" : ""}`}>{stage.detail}</span>
+                </div>
+              ))}
+            </div>
+          )}
           <button
             className="theme-toggle"
             type="button"
@@ -589,12 +663,13 @@ function BitgetGoldShell({ onSwitchExchange }: { onSwitchExchange: (next: Exchan
           >
             {theme === "dark" ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
           </button>
+          <ExchangeSwitcher value="bitget_gold" onChange={onSwitchExchange} />
           <AccountControl />
         </div>
       </header>
       <ErrorBoundary label="Bitget 黄金 TradFi">
         <Suspense fallback={<div className="loading-row" role="status">正在加载 Bitget 黄金工作区…</div>}>
-          <BitgetGoldWorkspace theme={theme} />
+          <BitgetGoldWorkspace theme={theme} onConnChange={setConn} />
         </Suspense>
       </ErrorBoundary>
     </div>

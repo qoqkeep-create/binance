@@ -259,3 +259,81 @@ class BitgetCfdApiTests(TestCase):
         self.assertEqual(len(resp_old.data["data"]["items"]), 60)
         self.assertLess(resp_old.data["data"]["newestOpenTime"], oldest)
         self.assertEqual(BitgetGoldCandle.objects.filter(symbol="XAUUSD", interval="15m").count(), 120)
+
+    def test_dual_lot_sizing_infers_side_and_computes_conservative_vs_aggressive(self):
+        # Entry 3636.84, SL 3624.84 -> dist = $12 -> $1200/lot; preset risk = $50 -> raw = 0.04166 lots
+        # Conservative = 0.04 ($48.00 <= $50), Aggressive = 0.05 ($60.00 > $50)
+        dual = cfd_client.calculate_gold_dual_sizing(
+            entry_price=Decimal("3636.84"),
+            stop_loss=Decimal("3624.84"),
+            take_profit=None,
+            risk_amount_usd=Decimal("50"),
+            leverage=Decimal("200"),
+        )
+        self.assertEqual(dual["side"], "buy")
+        self.assertEqual(dual["conservative"]["qty"], "0.04")
+        self.assertEqual(dual["conservative"]["actualRiskUsd"], "48.00")
+        self.assertEqual(dual["aggressive"]["qty"], "0.05")
+        self.assertEqual(dual["aggressive"]["actualRiskUsd"], "60.00")
+
+        # Short inferred automatically when SL > entry
+        short_dual = cfd_client.calculate_gold_dual_sizing(
+            entry_price=Decimal("3636.00"),
+            stop_loss=Decimal("3648.00"),
+            take_profit=None,
+            risk_amount_usd=Decimal("50"),
+        )
+        self.assertEqual(short_dual["side"], "sell")
+
+    @patch("bitget_cfd.client.BitgetCfdClient.close_position", return_value={"ok": True})
+    @patch("bitget_cfd.client.BitgetCfdClient.modify_order", return_value={"ok": True})
+    @patch("bitget_cfd.strategy_engine.fetch_gold_ticker", return_value={"symbol": "XAUUSD", "bid": 3655.00, "ask": 3655.20, "marketClosed": False})
+    @patch("bitget_cfd.client.BitgetCfdClient.get_unfilled_orders", return_value=[])
+    @patch("bitget_cfd.client.BitgetCfdClient.get_positions")
+    @patch("bitget_cfd.client.BitgetCfdClient.get_fund_detail", return_value={"balance": "2000", "equity": "2000", "available": "2000", "raw": {}})
+    @patch("bitget_cfd.client.BitgetCfdClient.get_instruments", return_value=[{"symbol": "XAUUSD", "minVolume": "0.01", "stepVolume": "0.01", "tickSize": "0.01", "tickValue": "1"}])
+    def test_strategy_daemon_moves_sl_to_breakeven_and_executes_partial_tp(
+        self, _inst, _fund, mock_pos, _unfilled, _ticker, mock_modify, mock_close
+    ):
+        from bitget_cfd.models import BitgetCfdPositionPlan
+        from bitget_cfd.strategy_engine import run_gold_strategy_engine
+
+        self.client.post(
+            "/v1/bitget-cfd/binding",
+            {"apiKey": "bg_key_strat1", "secretKey": "bg_sec_strat1", "passphrase": "pass"},
+            format="json",
+        )
+        # Long entry 3635, SL 3625 (baseR = $10). Live bid = 3655 (+2.0R).
+        # Level 1 at 1.5R: reduce 50% and move SL to 0R (breakeven 3635.00).
+        plan = BitgetCfdPositionPlan.objects.create(
+            user=self.user,
+            position_id="pos-strat-1",
+            order_id="ord-strat-1",
+            symbol="XAUUSD",
+            side="buy",
+            open_price=Decimal("3635.00"),
+            initial_stop_price=Decimal("3625.00"),
+            current_stop_price=Decimal("3625.00"),
+            initial_qty=Decimal("0.10"),
+            remaining_qty=Decimal("0.10"),
+            last_extreme_price=Decimal("3635.00"),
+            strategy_name="黄金阶梯止盈",
+            strategy_config=[
+                {"profitRR": 1.5, "reducePosition": 50, "stopLossType": "absoluteRR", "stopLossAbsoluteRR": 0, "stopLossRR": None},
+                {"profitRR": 3.0, "reducePosition": 50, "stopLossType": "none", "stopLossAbsoluteRR": None, "stopLossRR": None},
+            ],
+            strategy_status=1,
+            triggered_levels=[],
+            is_open=True,
+        )
+        mock_pos.return_value = [
+            {"positionId": "pos-strat-1", "orderId": "ord-strat-1", "symbol": "XAUUSD", "side": "buy", "qty": "0.10", "openPrice": "3635.00", "stopLoss": "3625.00", "takeProfit": ""}
+        ]
+        run_gold_strategy_engine()
+
+        mock_modify.assert_called_once_with(order_id="ord-strat-1", stop_loss="3635.00", take_profit=None)
+        mock_close.assert_called_once_with(position_id="pos-strat-1", qty="0.05")
+        plan.refresh_from_db()
+        self.assertEqual(plan.current_stop_price, Decimal("3635.00"))
+        self.assertEqual(plan.remaining_qty, Decimal("0.05"))
+        self.assertEqual(plan.triggered_levels, [0])

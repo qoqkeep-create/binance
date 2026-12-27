@@ -7,7 +7,7 @@ import json
 import threading
 import time
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation, ROUND_DOWN, ROUND_HALF_UP
+from decimal import Decimal, InvalidOperation, ROUND_CEILING, ROUND_DOWN, ROUND_HALF_UP
 from urllib.parse import urlencode
 
 import requests
@@ -16,15 +16,22 @@ from django.core.cache import cache
 BASE_URL = "https://api.bitget.com"
 GOLD_SYMBOLS = ("XAUUSD", "XAUUSD.s", "XAUUSD.pro")
 NATIVE_INTERVALS = ("1m", "15m", "1h", "4h", "1d")
-SUPPORTED_INTERVALS = ("1m", "5m", "15m", "30m", "1h", "4h", "1d")
+SUPPORTED_INTERVALS = ("1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "8h", "12h", "16h", "1d", "3d", "1w")
 INTERVAL_MS = {
     "1m": 60_000,
+    "3m": 180_000,
     "5m": 300_000,
     "15m": 900_000,
     "30m": 1_800_000,
     "1h": 3_600_000,
+    "2h": 7_200_000,
     "4h": 14_400_000,
+    "8h": 28_800_000,
+    "12h": 43_200_000,
+    "16h": 57_600_000,
     "1d": 86_400_000,
+    "3d": 259_200_000,
+    "1w": 604_800_000,
 }
 KLINE_CACHE_TTL = {
     "1m": 3,
@@ -590,11 +597,136 @@ def quantize_price(value: Decimal, precision: int = 2) -> Decimal:
     return value.quantize(step, rounding=ROUND_HALF_UP)
 
 
-def quantize_qty(value: Decimal, step: Decimal) -> Decimal:
+def quantize_qty(value: Decimal, step: Decimal, *, rounding=ROUND_DOWN) -> Decimal:
     if step <= 0:
         step = Decimal("0.01")
-    units = (value / step).to_integral_value(rounding=ROUND_DOWN)
+    units = (value / step).to_integral_value(rounding=rounding)
     return (units * step).quantize(step)
+
+
+def calculate_gold_dual_sizing(
+    *,
+    entry_price: Decimal,
+    stop_loss: Decimal,
+    take_profit: Decimal | None,
+    risk_amount_usd: Decimal,
+    contract_size: Decimal = Decimal("100"),
+    min_qty: Decimal = Decimal("0.01"),
+    max_qty: Decimal = Decimal("100"),
+    qty_step: Decimal = Decimal("0.01"),
+    price_precision: int = 2,
+    leverage: Decimal | None = None,
+    commission_type: str = "",
+    commission_rate: Decimal | None = None,
+    available_margin_usd: Decimal | None = None,
+) -> dict:
+    """Auto-infer buy/sell from entry vs stop_loss and compute both conservative (<= risk)
+    and aggressive (> risk) lot options so the trader chooses directly."""
+    if entry_price <= 0:
+        raise BitgetCfdError("入场价格必须大于 0")
+    if stop_loss <= 0:
+        raise BitgetCfdError("止损价格必须大于 0")
+
+    entry_q = quantize_price(entry_price, price_precision)
+    sl_q = quantize_price(stop_loss, price_precision)
+    if sl_q == entry_q:
+        raise BitgetCfdError("止损价不能等于入场价")
+
+    side = "buy" if sl_q < entry_q else "sell"
+    tp_q = quantize_price(take_profit, price_precision) if take_profit is not None else None
+    if tp_q is not None:
+        if side == "buy" and tp_q <= entry_q:
+            raise BitgetCfdError("做多止盈价必须高于入场价")
+        if side == "sell" and tp_q >= entry_q:
+            raise BitgetCfdError("做空止盈价必须低于入场价")
+
+    if risk_amount_usd <= 0:
+        raise BitgetCfdError("单笔风险金额必须大于 0")
+
+    stop_distance = abs(entry_q - sl_q)
+    risk_per_lot = stop_distance * contract_size
+    if risk_per_lot <= 0:
+        raise BitgetCfdError("止损距离过小，无法计算手数")
+
+    raw_lots = risk_amount_usd / risk_per_lot
+    floor_qty = quantize_qty(raw_lots, qty_step, rounding=ROUND_DOWN)
+    ceil_qty = quantize_qty(raw_lots, qty_step, rounding=ROUND_CEILING)
+    # Guarantee aggressive option is strictly > preset risk when floor == ceil (exact hit)
+    if ceil_qty <= floor_qty:
+        ceil_qty = quantize_qty(floor_qty + qty_step, qty_step, rounding=ROUND_DOWN)
+    if ceil_qty < min_qty:
+        ceil_qty = min_qty
+    if ceil_qty > max_qty:
+        ceil_qty = quantize_qty(max_qty, qty_step, rounding=ROUND_DOWN)
+
+    def build_variant(qty_val: Decimal | None, label: str):
+        if qty_val is None or qty_val < min_qty:
+            return {
+                "variant": label,
+                "available": False,
+                "reason": f"小于最小手数 {min_qty}",
+                "qty": None,
+                "ounces": None,
+                "actualRiskUsd": None,
+                "expectedProfitUsd": None,
+                "notionalUsd": None,
+                "estimatedMarginUsd": None,
+                "marginSufficient": False,
+                "estimatedCommissionUsd": None,
+            }
+        capped = min(qty_val, quantize_qty(max_qty, qty_step, rounding=ROUND_DOWN))
+        oz = capped * contract_size
+        notional = (oz * entry_q).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        actual_risk = (stop_distance * oz).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        expected_profit = (
+            (abs(tp_q - entry_q) * oz).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            if tp_q is not None
+            else None
+        )
+        est_margin = (
+            (notional / leverage).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            if (leverage is not None and leverage > 0)
+            else None
+        )
+        margin_ok = est_margin is None or available_margin_usd is None or available_margin_usd >= est_margin
+        est_comm = None
+        if commission_rate is not None and commission_rate > 0:
+            est_comm = (
+                (notional * commission_rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                if commission_type == "1"
+                else (capped * commission_rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            )
+        return {
+            "variant": label,
+            "available": True,
+            "reason": None,
+            "qty": str(capped),
+            "ounces": str(oz.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
+            "actualRiskUsd": str(actual_risk),
+            "expectedProfitUsd": str(expected_profit) if expected_profit is not None else None,
+            "notionalUsd": str(notional),
+            "estimatedMarginUsd": str(est_margin) if est_margin is not None else None,
+            "marginSufficient": margin_ok,
+            "estimatedCommissionUsd": str(est_comm) if est_comm is not None else None,
+        }
+
+    rr_ratio = (
+        (abs(tp_q - entry_q) / stop_distance).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        if tp_q is not None
+        else None
+    )
+    return {
+        "side": side,
+        "entryPrice": str(entry_q),
+        "stopLoss": str(sl_q),
+        "takeProfit": str(tp_q) if tp_q is not None else None,
+        "stopDistanceUsd": str(stop_distance),
+        "rrRatio": str(rr_ratio) if rr_ratio is not None else None,
+        "presetRiskUsd": str(risk_amount_usd.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
+        "leverage": str(leverage) if leverage is not None else None,
+        "conservative": build_variant(floor_qty if floor_qty >= min_qty else None, "conservative"),
+        "aggressive": build_variant(ceil_qty, "aggressive"),
+    }
 
 
 def calculate_gold_order_preview(
