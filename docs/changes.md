@@ -1,3 +1,16 @@
+## 2026-12-27 运行态深度性能优化（容器健康检查、事件唤醒、行情维护调度、MySQL/BBR/Nginx 与 Web 拆包）
+
+- **轻量零 Django 容器健康检查**：扩展 [signal_health.py](server/signal_health.py) 支持 `worker`（`mobile:worker:heartbeat`）与 `trading-scheduler`（`ops:scheduler:heartbeat`），并在 [compose.integrated.yaml](compose.integrated.yaml) 中将 `market`、`worker`、`scheduler` 的 Docker healthcheck 由冷启动 Django 的 `manage.py integration_health` 替换为直连 Redis 心跳探针，消除每 30 秒 3 次完整 Django 冷启动的 CPU/内存尖刺（补充 [test_signal_health.py](server/test_signal_health.py) 断言）。
+- **`mobile_worker` 事件驱动唤醒**：新增 [worker_wake.py](server/mobile/worker_wake.py)（基于 Redis `LPUSH` / `BLPOP` + `transaction.on_commit`），在 [account_events.py](server/mobile/account_events.py) 与 [commands.py](server/mobile/commands.py) 写入命令/收发箱后即时唤醒；[mobile_worker.py](server/mobile/management/commands/mobile_worker.py) 心跳写入节流至 5 秒，空闲时阻塞等待唤醒（2.5 秒兜底），消除原有 4 次/秒空轮询 MySQL。
+- **`market_stream` 行情采集与历史维护去空转**：
+  - [service.py](server/market_stream/service.py)：`repair_recent_minute_gaps()` 新增单条索引覆盖聚合快路径（`Count/Min/Max`），无缺口时不再每次拉取 1,440 行 `open_time` 到 Python；`GAP_SWEEP_INTERVAL_SECONDS` 由 `15s` 调整为 `30s`。
+  - [collector.py](server/market_stream/collector.py)：`flush()` 与 `flush_tickers()` 改为前缘微批合并（`150ms` / `250ms`），`backfill()` 空闲等待由 `1s` 调整为 `5s`。
+  - [repair.py](server/market_stream/repair.py)：修复 1,400 条 `maintenance` 任务（100 币种 × 14 周期）在健康态仍一律 `delay = 60s` 导致的永久逾期空转问题，改为 `_healthy_maintenance_delay()` 按下一根 K 线收盘时间动态退避（`1m` 保持 `60s`，长周期上限 `3600s`）；`_first_gap()` 对 `>= 200` 根大跨度区间增加聚合快路径，并将 `:deep` 已校验跨度缓存 TTL 延长至 6 小时。
+- **MySQL 调优与过期 JWT 清理**：[compose.integrated.yaml](compose.integrated.yaml) 调整 MySQL 参数为 `--innodb-buffer-pool-size=384M` 与 `--performance-schema=OFF`（保留原有 2 年 `15m/1h/4h/1d` 留存策略不变）；[retention.py](server/market_stream/retention.py) 的 `purge_old_auth_artifacts()` 增加清理已过期 `OutstandingToken` 记录。
+- **调度器空模式短路**：[scheduler.py](server/trading/scheduler.py) 为 `ordinary` / `lead` 双模式作业增加 15 秒缓存的 `_has_active_bindings()` 短路，无活跃绑定的模式跳过锁竞争与空表扫描。
+- **Web 首屏拆包与 gzip 构建修正**：[App.tsx](frontend/trade-web/src/App.tsx) 对 `EquityPerpsPage`、`ContractAnalysisAssistant`、`PracticePage`、`SignalPage` 启用 `React.lazy` + `Suspense` 按需加载；[vite.config.ts](frontend/trade-web/vite.config.ts) 将预压缩 `.gz` 生成时机从 `generateBundle` 迁至 `closeBundle()` 以确保与最终落盘 chunk 字节完全一致。首屏传输体积由 `327.8 KB gz` 降至 `266.0 KB gz`（`-19%`）。
+- **Nginx 现代化与测试覆盖**：更新 [nginx-domain.conf](deploy/integrated/nginx-domain.conf) 与 [nginx-site.conf](deploy/integrated/nginx-site.conf) 为 `listen 443 ssl; http2 on;`；新增 [test_runtime_optimizations.py](server/market_stream/test_runtime_optimizations.py) 覆盖聚合快路径、维护周期退避、Token 清理、调度短路与 Redis 唤醒。验证：`test_signal_health` 5/5、Django 289 项 + `market_stream` 134 项全绿；Web `npm test`、`npm run build`、`staticAssets.test.mjs`（本地及线上 12 个 chunk）全绿。
+
 ## 2026-12-26 iOS K 线持仓图补齐自动止盈策略止盈线
 
 - 修复 [ChartOrderDrawingView.swift](frontend/ios-app/TradeTool/Features/Chart/ChartOrderDrawingView.swift)：`ChartPositionLine.lines(in:symbol:currentPrice:)` 原先仅在 `manual_take_profit_set == true` 时绘制手动止盈线，未渲染运行中的自动止盈策略层级（`strategy_status == 1` 且 `strategy_config` 含减仓档位），导致策略止盈（含移动止损至保本后）在 iOS 图表上无止盈线与右侧止盈价标。

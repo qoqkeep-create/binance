@@ -1,3 +1,19 @@
+## 运行态全面性能优化上线与前后实测对比（2026-12-27）
+
+北京时间 21:26–21:43，8.216.45.0（东京服务器）完成应用、Web 与主机侧全面性能优化上线（无数据库迁移，保留原有 `MySQL` 与 `Redis` 容器零停机）：
+- **后端**：通过 `deploy/integrated/quick_deploy.py` 依次切换至 `integrated-quick-048048d` → **`integrated-quick-3615037`**（对应提交 `048048d`、`3615037`）；切换前待处理/运行中/未知命令、活动持仓与待成交限价单均为 `0`；`market / worker / scheduler` 健康检查已切换为 `python /app/signal_health.py ...` 且 8 个容器全部 `healthy`，公网 `/integrated/v1/health` 返回正常。
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261227-perfopt-048048d`**（首屏 `index-B3jCtx1q.js` `235.4 KB gz` + `index-B9ysssL4.css` `30.6 KB gz`，合计 `-19%`），公网 `staticAssets.test.mjs` 12 个分包及 `.gz` 字节校验全部通过。
+- **主机与在线数据库调优**：
+  - 持久化启用 TCP BBR（`/etc/modules-load.d/tradetools-bbr.conf`、`/etc/sysctl.d/99-tradetools-bbr.conf`），实测 `net.ipv4.tcp_congestion_control = bbr`。
+  - 在线执行 `SET GLOBAL innodb_buffer_pool_size = 402653184`（`128 MiB -> 384 MiB`，无重启完成扩容；`--performance-schema=OFF` 已写入 `compose.integrated.yaml`，待下次计划维护重启 MySQL 时生效并预计再释放 `~200-250 MiB` 内存）。
+  - 立即执行 `purge_old_auth_artifacts()` 清理 `8,511` 条过期认证记录，`token_blacklist_outstandingtoken` 由 `11,280` 行降至 `2,871` 行。
+  - 更新 `/etc/nginx/sites-available/{ba-wow211,tradetools-integrated,tt-wow211}` 为 `listen 443 ssl; http2 on;`，`nginx -t` 零弃用告警通过并重载。
+- **前后稳态实测对比（8.216.45.0 东京服务器）**：
+  - 维护队列逾期任务（`due_now`）：`~1,130 / 1,400` → **`5 / 1,400`**（`-99.6%`）
+  - 1 分钟负载（Load Average）：`1.12–1.36` → **`0.29`**（`-74%~79%`）；20 秒整机平均 CPU：`~65-70%` → **`14.54%`**
+  - MySQL QPS：`~98.1/s` → **`36.33/s`**（`-63%`）；临时表：`~8.37/s` → **`1.03/s`**（`-88%`）；磁盘读（`Innodb_buffer_pool_reads`）：`~73/s` → **`0.33/s`**（`-99.5%`，Buffer Pool 命中率 **`99.978%`**）
+  - 容器资源：`market` `62.89% / 136.6 MiB` → `4.3-6.5% / 104.1 MiB`；`scheduler` `86.90% 尖刺 / 165.3 MiB` → `0.3-5.2% / 84.0 MiB`；`worker` `1.87% / 107.6 MiB` → `0.02-0.42% / 72.5 MiB`；主机可用内存 `1,098 MiB`（Swap `0`）。
+
 ## Web 扩大交易抽屉底部高度调节热区上线（2026-12-26）
 
 北京时间 20:12，8.216.45.0（东京服务器）将 Web 从 `trade-web-20261226-clearconfirm` 原子切换至 `trade-web-20261226-dockresize`（`index-DQjMV0n9.js`、`index-ChCaX_0q.css`；后端保留 `integrated-quick-acbc2b1`），Nginx 配置测试与重载通过（仍有原有 `listen ... http2` 弃用提示）。
