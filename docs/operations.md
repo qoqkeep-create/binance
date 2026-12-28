@@ -1,3 +1,9 @@
+## ST6 翻转双触扩展全周期（3m / 5m / 15m / 1h / 4h / 1d）上线（2026-12-28）
+
+北京时间 14:50–14:51，8.216.45.0（东京服务器）完成后端与 Web 完整同源发布（提交 `5ef45dd`，无新增数据库迁移，保留原有 `MySQL` 与 `Redis` 容器零停机）：
+- **后端**：通过 `deploy/integrated/quick_deploy.py` 切换至 **`integrated-quick-5ef45dd`**（`st6-flip-ema55-144` 覆盖 `3m / 5m / 15m / 1h / 4h / 1d` 全周期，按周期动态计算 `bars_since_ema_cross`）；公网 `/integrated/v1/health` 全项 `true`，6 个周期 `/integrated/v1/signal/list` 均返回 `200`。
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261228-st6all-5ef45dd`**，Nginx 配置检查与重载通过，公网 `staticAssets.test.mjs` 18 分包及 `.gz` 校验全部通过。
+
 ## 5M 黄色标记根数标注与主图右侧「统计」悬浮面板上线（2026-12-28）
 
 北京时间 14:45，8.216.45.0（东京服务器）完成 Web 原子更新（仅前端图表绘制与统计面板更新，后端保留 `integrated-quick-2785a00`）：
