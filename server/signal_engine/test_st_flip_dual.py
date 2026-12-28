@@ -36,8 +36,10 @@ class StFlipDualTests(SimpleTestCase):
         self.assertTrue(touches_both_ema55_ema144(100.25, 101.5, 101, 100))
         # Touches EMA55 but > 0.3% away from EMA144 -> rejected
         self.assertFalse(touches_both_ema55_ema144(98.5, 99.6, 99, 100))
-        # Touches EMA144 but does NOT touch EMA55 -> rejected
-        self.assertFalse(touches_both_ema55_ema144(100.5, 102, 100, 101))
+        # Direct EMA144 touch alone (without touching EMA55) -> allowed!
+        self.assertTrue(touches_both_ema55_ema144(100.5, 102, 100, 101))
+        # Neither touching EMA144 nor touching EMA55 -> rejected
+        self.assertFalse(touches_both_ema55_ema144(100.5, 100.8, 100, 101))
 
     def test_short_first_dual_touch_after_flip_fires_once(self):
         det = StFlipDualDetector("BTCUSDT", "5m")

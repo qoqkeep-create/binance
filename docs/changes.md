@@ -1,3 +1,12 @@
+## 2026-12-28 5 分钟 ST6 翻转双触指标升级至 v4：新增直接触及 EMA144 与 20 根 K 线亮紫/黄分色
+
+- **规则与分色升级（`rule_version: "4"`）**（[st_flip_dual.py](server/signal_engine/st_flip_dual.py)、[signals.ts](frontend/trade-web/src/lib/signals.ts)、[chartSignals.ts](frontend/trade-web/src/lib/chartSignals.ts)、[signalMarkerView.ts](frontend/trade-web/src/lib/signalMarkerView.ts)、[SignalTooltip.tsx](frontend/trade-web/src/SignalTooltip.tsx)）：
+  - **触线条件扩展**：新增「或直接接触 `EMA144`（`low <= ema144 <= high`）」，即满足「直接接触 `EMA144`」或「接触 `EMA55` 且距 `EMA144` ≤ `0.3%`」均可触发。
+  - **20 根 K 线分色**：记录 `ST6` 翻转后 `EMA21` 首次穿越 `EMA144` 的起始点（`ema_cross_time`）及间隔 K 线数（`bars_since_ema_cross`）：
+    - 穿越后 **≤ 20 根 K 线**内触发的信号标记为 **亮紫色（`#D946EF`）**；
+    - 穿越后 **> 20 根 K 线**触发的信号标记为 **黄色（`#FACC15`）**；
+    - 图表悬停 `SignalTooltip` 同步展示穿越后根数与对应色标。
+
 ## 2026-12-28 5 分钟 ST6 翻转双触指标升级至 v3：EMA21/EMA144 须在 ST6 切换之后形成
 
 - **规则收紧（`rule_version: "3"`）**（[st_flip_dual.py](server/signal_engine/st_flip_dual.py)、[signals.ts](frontend/trade-web/src/lib/signals.ts)、[chartSignals.ts](frontend/trade-web/src/lib/chartSignals.ts)）：

@@ -1,4 +1,4 @@
-import { ALIGN_MOMENTUM_TYPE, ALIGN_MOMENTUM_VERSION, ALIGN_MOMENTUM_COLOR, ALIGN_MOMENTUM_NAME, alignMomentumDirection, ST_FLIP_DUAL_TYPE, ST_FLIP_DUAL_VERSION, ST_FLIP_DUAL_COLOR, ST_FLIP_DUAL_NAME, stFlipDualDirection, ST_FLIP_TYPE, DAILY_TOUCH_TYPE, fetchRecentSignals, fetchSignalList, filterRecentSignals, readNotificationSignal, recentOrWatchedSignals, signalAge, signalIdentity, signalPeriodLabel, signalRowToMarker, signalsWithinRetentionWindow, SIGNAL_INTERVALS, SIGNAL_TYPES, ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, type SignalRow } from "../src/lib/signals.js";
+import { ALIGN_MOMENTUM_TYPE, ALIGN_MOMENTUM_VERSION, ALIGN_MOMENTUM_COLOR, ALIGN_MOMENTUM_NAME, alignMomentumDirection, ST_FLIP_DUAL_TYPE, ST_FLIP_DUAL_VERSION, ST_FLIP_DUAL_COLOR, ST_FLIP_DUAL_SLOW_COLOR, ST_FLIP_DUAL_NAME, stFlipDualDirection, ST_FLIP_TYPE, DAILY_TOUCH_TYPE, fetchRecentSignals, fetchSignalList, filterRecentSignals, readNotificationSignal, recentOrWatchedSignals, signalAge, signalIdentity, signalPeriodLabel, signalRowToMarker, signalsWithinRetentionWindow, SIGNAL_INTERVALS, SIGNAL_TYPES, ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, type SignalRow } from "../src/lib/signals.js";
 import { allArchiveSignals, archiveSymbol, fetchSignalArchive } from "../src/lib/signalArchive.js";
 
 function assert(condition: unknown, message: string): asserts condition { if (!condition) throw new Error(message); }
@@ -69,7 +69,7 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
   equal(stFlipDualDirection(98, 103, 97, 100, 102, "down"), "short", "5m ST6 flip short dual touch matches");
   equal(stFlipDualDirection(98, 101.75, 97, 100, 102, "down"), "short", "5m ST6 flip short touching EMA55 and within 0.3% of EMA144 matches");
   equal(stFlipDualDirection(98, 101.6, 97, 100, 102, "down"), null, "5m ST6 flip short touching EMA55 but > 0.3% away from EMA144 excluded");
-  equal(stFlipDualDirection(101, 103, 97, 100, 102, "down"), null, "5m ST6 flip short touching EMA144 without EMA55 excluded");
+  equal(stFlipDualDirection(101, 103, 97, 100, 102, "down"), "short", "5m ST6 flip short direct EMA144 touch alone matches");
   equal(stFlipDualDirection(98, 103, 101, 100, 102, "down"), "short", "5m ST6 flip short with ema21 < ema144 matches");
   equal(stFlipDualDirection(98, 103, 105, 100, 102, "up"), "long", "5m ST6 flip long dual touch matches");
   equal(stFlipDualDirection(98.25, 103, 105, 100, 98, "up"), "long", "5m ST6 flip long touching EMA55 and within 0.3% of EMA144 matches");
@@ -352,7 +352,11 @@ for (const [interval, width] of [["3m", 180_000], ["5m", 300_000]] as const) {
     equal(signals.length, 1, "active 5m ST6 dual-touch row enters the feed");
     const { details, ...marker } = signalRowToMarker(signals[0]);
     assert(details?.direction === "short" && details.ema55 === 100 && details.ema144 === 102, "5m ST6 dual-touch tooltip preserves EMAs");
-    equal(marker, { color: ST_FLIP_DUAL_COLOR, time: open / 1000, price: 103, position: "above-candle", shape: "triangle-down" }, "5m ST6 dual-touch short marker on high");
+    equal(marker, { color: ST_FLIP_DUAL_COLOR, time: open / 1000, price: 103, position: "above-candle", shape: "triangle-down" }, "5m ST6 dual-touch <= 20 bars marker is bright purple");
   });
+  const slowRow: SignalRow = { ...dualRow, ema_cross_time: open - 21 * 300_000, bars_since_ema_cross: 21 };
+  equal(signalRowToMarker(slowRow).color, ST_FLIP_DUAL_SLOW_COLOR, "5m ST6 dual-touch > 20 bars marker is yellow");
+  const fastRow: SignalRow = { ...dualRow, ema_cross_time: open - 20 * 300_000, bars_since_ema_cross: 20 };
+  equal(signalRowToMarker(fastRow).color, ST_FLIP_DUAL_COLOR, "5m ST6 dual-touch == 20 bars marker is bright purple");
   equal(readNotificationSignal(dualRow)?.trigger_open_time, open, "active 5m ST6 dual-touch notification opens its candle");
 }

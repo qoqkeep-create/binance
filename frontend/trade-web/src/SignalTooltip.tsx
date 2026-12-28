@@ -1,6 +1,6 @@
 import { memo, useLayoutEffect, useRef } from "react";
 import { Activity, ArrowDownRight, ArrowUpRight, CandlestickChart, Gauge, MoveDown, MoveUp, TrendingDown, TrendingUp, type LucideIcon } from "lucide-react";
-import { ALIGN_MOMENTUM_TYPE, EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, signalRule, touchAlignment } from "./lib/signals";
+import { ALIGN_MOMENTUM_TYPE, EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, ST_FLIP_DUAL_FAST_BARS, ST_FLIP_DUAL_SLOW_COLOR, ST_FLIP_DUAL_TYPE, signalRule, touchAlignment } from "./lib/signals";
 import type { SignalHover } from "./lib/signalMarkerView";
 import "./signal-tooltip.css";
 
@@ -36,9 +36,11 @@ export default memo(function SignalTooltip({ hit, symbol, interval }: { hit: Sig
     card.style.top = Math.max(8, Math.min(top, height - h - 8)) + "px";
   }, [hit]);
 
-  const { time, direction, low, high, open, close, ema21, ema55, ema144, momentum, flipBars } = hit.details;
+  const { time, direction, low, high, open, close, ema21, ema55, ema144, momentum, flipBars, crossBars } = hit.details;
   const long = direction === "long";
   const rule = signalRule(hit.details.signalType ?? (momentum ? ALIGN_MOMENTUM_TYPE : EMA_CROSS_TYPE));
+  const markerColor = rule.id === ST_FLIP_DUAL_TYPE && crossBars !== undefined && crossBars > ST_FLIP_DUAL_FAST_BARS
+    ? ST_FLIP_DUAL_SLOW_COLOR : rule.color;
   const alignMomentum = rule.id === ALIGN_MOMENTUM_TYPE;
   const cross = rule.id === EMA_CROSS_TYPE;
   const [fast, slow] = ema144 === undefined ? [] : pair(ema21, ema144);
@@ -53,7 +55,7 @@ export default memo(function SignalTooltip({ hit, symbol, interval }: { hit: Sig
   const lines = ema144 === undefined ? [[55, ema55]] : [[55, ema55], [144, ema144]];
   return <div className="signal-tooltip" role="tooltip" ref={ref} data-direction={direction}>
     <div className="signal-tooltip-heading">
-      <span style={{ color: rule.color }} aria-hidden="true">{long ? "▲" : "▼"}</span>
+      <span style={{ color: markerColor }} aria-hidden="true">{long ? "▲" : "▼"}</span>
       <strong>{rule.name}</strong>
       <span className="signal-tooltip-side"><Direction size={14} strokeWidth={2.4} aria-hidden="true" />{long ? "做多" : "做空"}</span>
     </div>
@@ -64,6 +66,10 @@ export default memo(function SignalTooltip({ hit, symbol, interval }: { hit: Sig
         : alignMomentum
           ? <Condition icon={long ? TrendingUp : TrendingDown} label={long ? "多头排列" : "空头排列"} value={`EMA21 ${compare} EMA55 ${compare} EMA144`} />
           : <Condition icon={long ? TrendingUp : TrendingDown} label={`EMA21 ${compare} EMA144`} value={`${fast} ${compare} ${slow}`} />}
+      {crossBars !== undefined && (
+        <Condition icon={Activity} label="EMA21 穿越后"
+          value={`第 ${crossBars} 根（${crossBars <= ST_FLIP_DUAL_FAST_BARS ? "≤ 20 根 · 亮紫" : "> 20 根 · 黄色"}）`} />
+      )}
       {!alignMomentum && aligned && <Condition icon={long ? TrendingUp : TrendingDown} label={long ? "多头排列" : "空头排列"}
         value={`EMA21 ${compare} EMA55 ${compare} EMA144`} />}
       {cross && <Condition icon={CandlestickChart} label={long ? "阳线实体" : "阴线实体"} value={`${from} → ${to}`} />}

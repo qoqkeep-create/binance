@@ -26,6 +26,8 @@ export interface SignalRow {
   ema155?: number;
   supertrend_flip_time?: number;
   supertrend_direction?: "up" | "down";
+  ema_cross_time?: number;
+  bars_since_ema_cross?: number;
   stoch_k?: number;
   previous_dif?: number;
   previous_dea?: number;
@@ -58,9 +60,11 @@ export const ST_FLIP_COLOR = "#089DB5";
 export const ST_FLIP_INTERVALS = ["3m", "5m"] as const;
 export const ST_FLIP_PARAMS = { supertrendPeriod: 10, supertrendMultiplier: 6 } as const;
 export const ST_FLIP_DUAL_TYPE = "st6-flip-ema55-144";
-export const ST_FLIP_DUAL_VERSION = "3";
+export const ST_FLIP_DUAL_VERSION = "4";
 export const ST_FLIP_DUAL_NAME = "5M ST6 翻转双触";
-export const ST_FLIP_DUAL_COLOR = "#089DB5";
+export const ST_FLIP_DUAL_COLOR = "#D946EF";
+export const ST_FLIP_DUAL_SLOW_COLOR = "#FACC15";
+export const ST_FLIP_DUAL_FAST_BARS = 20;
 export const ST_FLIP_DUAL_INTERVALS = ["5m"] as const;
 export const ST_FLIP_DUAL_EMA144_NEAR_RATIO = 0.003;
 export const SIGNAL_TYPES = [
@@ -73,10 +77,10 @@ export const SIGNAL_TYPES = [
   },
   {
     id: ST_FLIP_DUAL_TYPE, name: ST_FLIP_DUAL_NAME, version: ST_FLIP_DUAL_VERSION, color: ST_FLIP_DUAL_COLOR,
-    trigger: "仅在 5 分钟（5m）K 线收盘时确认，追踪 Supertrend (10, 6) 每次方向翻转后的首次 EMA55 触碰且接近 EMA144 信号。",
-    long: "ST6 由空头切换为多头后，EMA21 才上穿至 EMA21 > EMA144（切换前未提前形成），且首次出现 5m K 线接触 EMA55 并接触或非常接近 EMA144（距 EMA144 ≤ 0.3%）。",
-    short: "ST6 由多头切换为空头后，EMA21 才下穿至 EMA21 < EMA144（切换前未提前形成），且首次出现 5m K 线接触 EMA55 并接触或非常接近 EMA144（距 EMA144 ≤ 0.3%）。",
-    note: "每次 ST6 翻转后仅触发一次；固定使用 Supertrend (10, 6) 与 EMA (21, 55, 144)，不受主图指标参数影响。",
+    trigger: "仅在 5 分钟（5m）K 线收盘时确认，追踪 Supertrend (10, 6) 每次方向翻转后，EMA21 穿越 EMA144 后的首次触线信号。",
+    long: "ST6 由空头切换为多头后，EMA21 才上穿至 EMA21 > EMA144（切换前未提前形成），且首次出现 5m K 线接触 EMA144，或接触 EMA55 且距 EMA144 ≤ 0.3%。",
+    short: "ST6 由多头切换为空头后，EMA21 才下穿至 EMA21 < EMA144（切换前未提前形成），且首次出现 5m K 线接触 EMA144，或接触 EMA55 且距 EMA144 ≤ 0.3%。",
+    note: "EMA21 穿越 EMA144 后 ≤ 20 根 K 线内触发标记为亮紫色，超过 20 根标记为黄色；每次 ST6 翻转后仅触发一次；固定使用 Supertrend (10, 6) 与 EMA (21, 55, 144)。",
   },
 ].map(rule => ({
   ...rule,
@@ -115,10 +119,10 @@ export function stFlipDualDirection(
   slow: number,
   trendDirection: "up" | "down",
 ): "long" | "short" | null {
-  const touches55 = low <= mid && mid <= high;
-  const touchesOrNear144 = (low <= slow && slow <= high)
-    || (slow > 0 && Math.min(Math.abs(low - slow), Math.abs(high - slow)) <= slow * ST_FLIP_DUAL_EMA144_NEAR_RATIO);
-  if (!(touches55 && touchesOrNear144)) return null;
+  const touches144 = low <= slow && slow <= high;
+  const touches55AndNear144 = (low <= mid && mid <= high)
+    && slow > 0 && Math.min(Math.abs(low - slow), Math.abs(high - slow)) <= slow * ST_FLIP_DUAL_EMA144_NEAR_RATIO;
+  if (!(touches144 || touches55AndNear144)) return null;
   if (trendDirection === "down" && (fast < slow || (fast < mid && mid < slow))) return "short";
   if (trendDirection === "up" && (fast > slow || (fast > mid && mid > slow))) return "long";
   return null;
@@ -234,7 +238,11 @@ function validateRow(value: unknown, interval: string): SignalRow {
         || stFlipDualDirection(ohlc.low, ohlc.high, ema21, ema55, ema144, trend) !== row.direction
         || params.supertrendPeriod !== ST_FLIP_PARAMS.supertrendPeriod
         || params.supertrendMultiplier !== ST_FLIP_PARAMS.supertrendMultiplier) throw invalidResponse();
+    const emaCrossTime = finiteNumber(row.ema_cross_time) && row.ema_cross_time >= 0 ? row.ema_cross_time : undefined;
+    const barsSinceCross = finiteNumber(row.bars_since_ema_cross) && row.bars_since_ema_cross >= 0 ? row.bars_since_ema_cross : undefined;
     return { ...result, touch_levels: [55, 144], supertrend_flip_time: flip, supertrend_direction: trend,
+      ...(emaCrossTime !== undefined ? { ema_cross_time: emaCrossTime } : {}),
+      ...(barsSinceCross !== undefined ? { bars_since_ema_cross: barsSinceCross } : {}),
       parameters: { ...result.parameters, ...ST_FLIP_PARAMS } };
   }
   if (row.signal_type === ALIGN_MOMENTUM_TYPE) {
@@ -291,7 +299,10 @@ export function readNotificationSignal(value: unknown): SignalRow | undefined {
 
 export function candleSignalMarker(details: SignalDetails): SignalMarker {
   const { time, high, low, direction } = details;
-  const style = details.signalType === ST_FLIP_TYPE || details.signalType === ST_FLIP_DUAL_TYPE ? { color: ST_FLIP_DUAL_COLOR }
+  const stFlipDualColor = details.crossBars !== undefined && details.crossBars > ST_FLIP_DUAL_FAST_BARS
+    ? ST_FLIP_DUAL_SLOW_COLOR : ST_FLIP_DUAL_COLOR;
+  const style = details.signalType === ST_FLIP_DUAL_TYPE ? { color: stFlipDualColor }
+    : details.signalType === ST_FLIP_TYPE ? { color: ST_FLIP_COLOR }
     : details.signalType === DAILY_TOUCH_TYPE ? { color: DAILY_TOUCH_COLOR }
     : details.momentum ? { color: EMA55_COLOR } : {};
   return direction === "short"
@@ -304,9 +315,15 @@ export function signalRowToMarker(row: SignalRow): SignalMarker {
   const touch = row.signal_type === EMA55_TOUCH_TYPE || row.signal_type === ALIGN_MOMENTUM_TYPE;
   if ((row.signal_type === ST_FLIP_TYPE || row.signal_type === ST_FLIP_DUAL_TYPE) && trigger_open_time !== undefined && ohlc && finiteNumber(ema21)
       && finiteNumber(ema55) && finiteNumber(row.supertrend_flip_time)) {
+    const crossBars = finiteNumber(row.bars_since_ema_cross)
+      ? row.bars_since_ema_cross
+      : finiteNumber(row.ema_cross_time)
+        ? Math.max(0, Math.floor((trigger_open_time - row.ema_cross_time) / intervalMs[row.interval]))
+        : undefined;
     return candleSignalMarker({ signalType: row.signal_type, time: trigger_open_time / 1000, direction: row.direction,
       ...ohlc, ema21, ema55, ...(finiteNumber(ema144) ? { ema144 } : {}), touchLevels: row.touch_levels,
-      flipBars: (trigger_open_time - row.supertrend_flip_time) / intervalMs[row.interval] });
+      flipBars: (trigger_open_time - row.supertrend_flip_time) / intervalMs[row.interval],
+      ...(crossBars !== undefined ? { crossBars } : {}) });
   }
   const momentum = touch && finiteNumber(stoch_k) && finiteNumber(macd_dif) && finiteNumber(macd_dea)
     ? { k: stoch_k, dif: macd_dif, dea: macd_dea } : undefined;

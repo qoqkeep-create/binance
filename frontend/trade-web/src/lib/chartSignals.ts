@@ -68,6 +68,7 @@ export function detectChartSignals(candles: Candle[], symbol: string, interval: 
       const rule = signalRule(ST_FLIP_DUAL_TYPE);
       let prevDir: 1 | -1 | null = null;
       let pendingFlipOpenMs: number | null = null;
+      let pendingEmaCrossOpenMs: number | null = null;
       for (let i = 0; i < run.length; i++) {
         const dir = st[i].direction;
         if (dir === null) continue;
@@ -75,6 +76,7 @@ export function detectChartSignals(candles: Candle[], symbol: string, interval: 
           const a = fast[i], c = slow[i];
           const okAtFlip = a !== null && c !== null && (dir === 1 ? a <= c : a >= c);
           pendingFlipOpenMs = okAtFlip ? run[i].time * 1000 : null;
+          pendingEmaCrossOpenMs = null;
           prevDir = dir;
           continue;
         }
@@ -82,12 +84,18 @@ export function detectChartSignals(candles: Candle[], symbol: string, interval: 
         if (pendingFlipOpenMs === null || i < 143) continue;
         const a = fast[i], b = mid[i], c = slow[i];
         if (a === null || b === null || c === null) continue;
-        const { time, high, low, open, close } = run[i];
         const trendDir: "up" | "down" = dir === 1 ? "up" : "down";
+        const emaOk = trendDir === "down" ? (a < c || (a < b && b < c)) : (a > c || (a > b && b > c));
+        if (!emaOk) continue;
+        if (pendingEmaCrossOpenMs === null) pendingEmaCrossOpenMs = run[i].time * 1000;
+        const { time, high, low, open, close } = run[i];
         const direction = stFlipDualDirection(low, high, a, b, c, trendDir);
         if (!direction) continue;
         const flipMs = pendingFlipOpenMs;
+        const crossMs = pendingEmaCrossOpenMs;
+        const barsSinceCross = Math.max(0, Math.floor((time * 1000 - crossMs) / (seconds * 1000)));
         pendingFlipOpenMs = null;
+        pendingEmaCrossOpenMs = null;
         if (time < first) continue;
         result.push({
           symbol, interval, direction, level: 144, touch_levels: [55, 144],
@@ -96,6 +104,7 @@ export function detectChartSignals(candles: Candle[], symbol: string, interval: 
           trigger_open_time: time * 1000, trigger_time: (time + seconds) * 1000 - 1, score: 100, price: close,
           ohlc: { open, close, high, low }, ema21: a, ema55: b, ema144: c,
           supertrend_flip_time: flipMs, supertrend_direction: trendDir,
+          ema_cross_time: crossMs, bars_since_ema_cross: barsSinceCross,
           parameters: { emaFast: 21, emaMid: 55, emaSlow: 144, ...ST_FLIP_PARAMS },
         });
       }
