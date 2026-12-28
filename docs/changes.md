@@ -1,3 +1,9 @@
+## 2026-12-28 一键清除划线工具确认弹窗锚定至清除按钮正下方
+
+- **确认弹窗定位优化**（[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[styles.css](frontend/trade-web/src/styles.css)、[klineChart.test.mjs](frontend/trade-web/tests/klineChart.test.mjs)）：
+  - 将 `.chart-clear-confirm` 二次确认弹窗改为 `createPortal(..., document.body)` + `position: fixed`，按清除按钮（`clearBtnRef`）实时坐标锚定在按钮正下方 `6px` 处并水平居中（自动防视口溢出、不被工具栏或画布裁切），同时支持点击外部或按 `Esc` 关闭。
+  - 验证：前端 `npm test`（36 项单测）、`npm run build`、`staticAssets.test.mjs` 与 `git diff --check` 全绿。
+
 ## 2026-12-28 修复非 1h 周期下主图左上角隐藏「1H 排列回调」并支持一键切至 1h
 
 - **根因**：[ChartSignalLegend](frontend/trade-web/src/ChartSignals.tsx) 原按 `chartSupportsRule(id, interval)` 过滤已添加信号；因 `1H 排列回调` 仅作用于 `1h` 周期，在 `3m / 5m / 15m / 4h / 1d` 等非 `1h` 周期下，即使已在信号列表中点击「显示在 K 线」，主图左上角也会将其静默隐藏。

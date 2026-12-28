@@ -349,6 +349,44 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   const [activeFibTool, setActiveFibTool] = useState(false);
   const [clearToolsTick, setClearToolsTick] = useState(0);
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
+  const clearBtnRef = useRef<HTMLButtonElement>(null);
+  const clearConfirmRef = useRef<HTMLDivElement>(null);
+  const [clearConfirmPos, setClearConfirmPos] = useState<{ top: number; left: number } | null>(null);
+
+  useLayoutEffect(() => {
+    if (!clearConfirmOpen) {
+      setClearConfirmPos(null);
+      return;
+    }
+    const updatePosition = () => {
+      const rect = clearBtnRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const width = clearConfirmRef.current?.offsetWidth ?? 280;
+      const left = Math.max(8, Math.min(rect.left + rect.width / 2 - width / 2, window.innerWidth - width - 8));
+      setClearConfirmPos({ top: rect.bottom + 6, left });
+    };
+    updatePosition();
+    const raf = requestAnimationFrame(updatePosition);
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (target && (clearConfirmRef.current?.contains(target) || clearBtnRef.current?.contains(target))) return;
+      setClearConfirmOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setClearConfirmOpen(false);
+    };
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [clearConfirmOpen]);
   const viewModeRef = useRef<"auto" | "manual">("auto");
   const viewModeApplyRef = useRef<(mode: "auto" | "manual") => void>(() => {});
   const chartTickPendingRef = useRef(false);
@@ -1829,7 +1867,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
               </svg>
             </button>
             <span className="tool-sep" aria-hidden="true" />
-            <button type="button" className="chart-tool-clear" aria-label="一键清除所有划线工具" title="一键清除所有划线工具" disabled={status !== "ready"} onMouseDown={(e) => e.preventDefault()} onClick={(e) => { e.currentTarget.blur(); setClearConfirmOpen(true); }}><svg width="16" height="16" viewBox="0 0 1024 1024" aria-hidden="true"><path d="M448 448H224a32 32 0 0 0-32 32v64a32 32 0 0 0 32 32h576a32 32 0 0 0 32-32v-64a32 32 0 0 0-32-32h-224V160a32 32 0 0 0-32-32h-64a32 32 0 0 0-32 32v288z m-64-64V128a64 64 0 0 1 64-64h128a64 64 0 0 1 64 64v256h192a64 64 0 0 1 64 64v128a64 64 0 0 1-64 64v256a64 64 0 0 1-64 64H256a64 64 0 0 1-64-64v-256a64 64 0 0 1-64-64v-128a64 64 0 0 1 64-64h192z m384 256H256v224a32 32 0 0 0 32 32h448a32 32 0 0 0 32-32v-224z m-96 64a32 32 0 0 1 32 32v160h-64v-160a32 32 0 0 1 32-32z m-128 64a32 32 0 0 1 32 32v96h-64v-96a32 32 0 0 1 32-32z m-128 64a32 32 0 0 1 32 32v32h-64v-32a32 32 0 0 1 32-32z" fill="currentColor" /></svg></button>
+            <button ref={clearBtnRef} type="button" className="chart-tool-clear" aria-label="一键清除所有划线工具" title="一键清除所有划线工具" disabled={status !== "ready"} onMouseDown={(e) => e.preventDefault()} onClick={(e) => { e.currentTarget.blur(); if (clearConfirmOpen) setClearConfirmOpen(false); else setClearConfirmOpen(true); }}><svg width="16" height="16" viewBox="0 0 1024 1024" aria-hidden="true"><path d="M448 448H224a32 32 0 0 0-32 32v64a32 32 0 0 0 32 32h576a32 32 0 0 0 32-32v-64a32 32 0 0 0-32-32h-224V160a32 32 0 0 0-32-32h-64a32 32 0 0 0-32 32v288z m-64-64V128a64 64 0 0 1 64-64h128a64 64 0 0 1 64 64v256h192a64 64 0 0 1 64 64v128a64 64 0 0 1-64 64v256a64 64 0 0 1-64 64H256a64 64 0 0 1-64-64v-256a64 64 0 0 1-64-64v-128a64 64 0 0 1 64-64h192z m384 256H256v224a32 32 0 0 0 32 32h448a32 32 0 0 0 32-32v-224z m-96 64a32 32 0 0 1 32 32v160h-64v-160a32 32 0 0 1 32-32z m-128 64a32 32 0 0 1 32 32v96h-64v-96a32 32 0 0 1 32-32z m-128 64a32 32 0 0 1 32 32v32h-64v-32a32 32 0 0 1 32-32z" fill="currentColor" /></svg></button>
           </div>
         </div>
         {toolbarNote}
@@ -1858,11 +1896,20 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
       </div>
       {tradeDrawer}
       <div className={`kline-stage${activePositionTool || activeLineTool || activeFibTool ? " is-drawing" : ""}`} data-chart-theme={theme} style={{ "--position-tool-main-height": mainPaneHeight > 0 ? `${mainPaneHeight}px` : "100%", "--kline-axis-width": `${axisW || 70}px` } as CSSProperties}>
-        {clearConfirmOpen && <div className="chart-clear-confirm" role="dialog" aria-label="确认清除所有划线工具">
-          <span>清除全部横线、竖线与测量工具？</span>
-          <button type="button" className="is-danger" onClick={() => { setClearToolsTick((tick) => tick + 1); setClearConfirmOpen(false); }}>确认</button>
-          <button type="button" onClick={() => setClearConfirmOpen(false)}>取消</button>
-        </div>}
+        {clearConfirmOpen && createPortal(
+          <div
+            ref={clearConfirmRef}
+            className="chart-clear-confirm"
+            role="dialog"
+            aria-label="确认清除所有划线工具"
+            style={clearConfirmPos ? { top: `${clearConfirmPos.top}px`, left: `${clearConfirmPos.left}px` } : { visibility: "hidden" }}
+          >
+            <span>清除全部横线、竖线与测量工具？</span>
+            <button type="button" className="is-danger" onClick={() => { setClearToolsTick((tick) => tick + 1); setClearConfirmOpen(false); }}>确认</button>
+            <button type="button" onClick={() => setClearConfirmOpen(false)}>取消</button>
+          </div>,
+          document.body,
+        )}
         {signalAlerts}
         {replayControls}
         <div className="kline-main-overlays">
