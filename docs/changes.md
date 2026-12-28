@@ -1,3 +1,7 @@
+## 2026-12-28 信号「通知方式」改为三块统一纵向卡片布局
+
+- 更新 [SignalConfiguration.tsx](frontend/trade-web/src/SignalConfiguration.tsx) 与 [signal-configuration.css](frontend/trade-web/src/signal-configuration.css)：将「通知方式」统一重构为 3 个纵向独立区域（App 通知 / Web 通知 / EchoBell 通知双层：消息通知 + 语音电话），全部采用一致的三栏对齐网格（左侧标题、中间说明或地址输入＋说明、最右侧统一开关）。
+
 ## 2026-12-28 信号配置新增「通知方式」（App / Web / EchoBell 消息与语音电话）及分组币种快捷移除按钮
 
 - **分组币种快捷移除**（[SignalConfiguration.tsx](frontend/trade-web/src/SignalConfiguration.tsx)、[useSignalDetection.ts](frontend/trade-web/src/useSignalDetection.ts)、[signal-configuration.css](frontend/trade-web/src/signal-configuration.css)）：

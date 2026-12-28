@@ -1,3 +1,8 @@
+## 信号「通知方式」三块统一纵向布局上线（2026-12-28）
+
+北京时间 11:20，8.216.45.0（东京服务器）完成 Web 原子更新（仅前端布局与样式更新，后端保留 `integrated-quick-cd847cf`）：
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261228-notifycards`**（`SignalPage-cu_Rzd9k.js`、`SignalPage-DgmSxujJ.css`），Nginx 配置检查与重载通过，公网 `staticAssets.test.mjs` 18 分包及 `.gz` 校验全部通过。
+
 ## 信号配置「通知方式」（App / Web / EchoBell）与分组币种快捷移除上线（2026-12-28）
 
 北京时间 11:15–11:16，8.216.45.0（东京服务器）完成后端与 Web 完整同源发布（提交 `cd847cf`，无新增数据库迁移，保留原有 `MySQL` 与 `Redis` 容器零停机）：

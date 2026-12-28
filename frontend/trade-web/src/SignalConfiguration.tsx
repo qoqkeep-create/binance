@@ -1,7 +1,7 @@
 import { signalRule, SIGNAL_INTERVAL_LABEL, SIGNAL_INTERVALS } from "./lib/signals";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Bell, FolderPlus, LockKeyhole, PhoneCall, Plus, RefreshCw, X } from "lucide-react";
+import { Bell, FolderPlus, Globe, LockKeyhole, PhoneCall, Plus, RefreshCw, Smartphone, X } from "lucide-react";
 import {
   DEFAULT_SYMBOL_GROUP_ID,
   fixedSignalPeriods,
@@ -224,37 +224,59 @@ function SignalNotificationSection({ notifications, onUpdate }: {
     <section className="signal-config-notify" aria-label="通知方式">
       <div className="signal-config-notify-head">
         <h3>通知方式</h3>
-        <div className="signal-config-notify-channels" role="group" aria-label="基础通知方式">
-          <label className="signal-config-notify-check">
-            <input
-              type="checkbox"
-              checked={notifications.app}
-              onChange={(event) => onUpdate({ app: event.currentTarget.checked })}
-            />
-            <span>App 通知</span>
-          </label>
-          <label className="signal-config-notify-check">
-            <input
-              type="checkbox"
-              checked={notifications.web}
-              onChange={(event) => onUpdate({ web: event.currentTarget.checked })}
-            />
-            <span>Web 通知</span>
-          </label>
-        </div>
       </div>
-      <div className="signal-config-echobell" aria-label="EchoBell 通知">
-        <div className="signal-config-echobell-title">
-          <Bell size={13} aria-hidden="true" />
-          <span>EchoBell 通知</span>
+      <div className="signal-config-notify-list">
+        <div className="signal-config-notify-card">
+          <div className="signal-config-notify-row">
+            <div className="signal-config-notify-name">
+              <Smartphone size={14} aria-hidden="true" />
+              <span>App 通知</span>
+            </div>
+            <div className="signal-config-notify-body">
+              <p className="signal-config-notify-desc">信号触发时推送至已登录的 iOS App（默认开启）</p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              className={`signal-config-switch${notifications.app ? " is-on" : ""}`}
+              aria-checked={notifications.app}
+              aria-label="开启或关闭 App 通知"
+              onClick={() => onUpdate({ app: !notifications.app })}
+            >
+              <span className="signal-config-switch-thumb" />
+            </button>
+          </div>
         </div>
-        <div className="signal-config-echobell-rows">
-          <div className="signal-config-echobell-row">
-            <label className="signal-config-echobell-label" htmlFor="echobell-message-url">
-              <Bell size={12} aria-hidden="true" />
-              <span>消息通知：</span>
+
+        <div className="signal-config-notify-card">
+          <div className="signal-config-notify-row">
+            <div className="signal-config-notify-name">
+              <Globe size={14} aria-hidden="true" />
+              <span>Web 通知</span>
+            </div>
+            <div className="signal-config-notify-body">
+              <p className="signal-config-notify-desc">信号触发时在当前浏览器弹出系统通知（默认开启）</p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              className={`signal-config-switch${notifications.web ? " is-on" : ""}`}
+              aria-checked={notifications.web}
+              aria-label="开启或关闭 Web 通知"
+              onClick={() => onUpdate({ web: !notifications.web })}
+            >
+              <span className="signal-config-switch-thumb" />
+            </button>
+          </div>
+        </div>
+
+        <div className="signal-config-notify-card" aria-label="EchoBell 通知">
+          <div className="signal-config-notify-row is-echobell">
+            <label className="signal-config-notify-name" htmlFor="echobell-message-url">
+              <Bell size={14} aria-hidden="true" />
+              <span>EchoBell 消息通知</span>
             </label>
-            <div className="signal-config-echobell-field">
+            <div className="signal-config-notify-body">
               <input
                 id="echobell-message-url"
                 type="url"
@@ -278,7 +300,9 @@ function SignalNotificationSection({ notifications, onUpdate }: {
                   }
                 }}
               />
-              {messageError && <span className="signal-config-echobell-err" role="alert">{messageError}</span>}
+              {messageError
+                ? <p className="signal-config-echobell-err" role="alert">{messageError}</p>
+                : <p className="signal-config-notify-desc">填写 EchoBell 消息频道 Webhook 地址，配置后打开右侧开关启用</p>}
             </div>
             <button
               type="button"
@@ -293,12 +317,12 @@ function SignalNotificationSection({ notifications, onUpdate }: {
               <span className="signal-config-switch-thumb" />
             </button>
           </div>
-          <div className="signal-config-echobell-row">
-            <label className="signal-config-echobell-label" htmlFor="echobell-call-url">
-              <PhoneCall size={12} aria-hidden="true" />
-              <span>语音电话：</span>
+          <div className="signal-config-notify-row is-echobell">
+            <label className="signal-config-notify-name" htmlFor="echobell-call-url">
+              <PhoneCall size={14} aria-hidden="true" />
+              <span>EchoBell 语音电话</span>
             </label>
-            <div className="signal-config-echobell-field">
+            <div className="signal-config-notify-body">
               <input
                 id="echobell-call-url"
                 type="url"
@@ -322,7 +346,9 @@ function SignalNotificationSection({ notifications, onUpdate }: {
                   }
                 }}
               />
-              {callError && <span className="signal-config-echobell-err" role="alert">{callError}</span>}
+              {callError
+                ? <p className="signal-config-echobell-err" role="alert">{callError}</p>
+                : <p className="signal-config-notify-desc">填写 EchoBell 语音频道 Webhook 地址，配置后打开右侧开关启用</p>}
             </div>
             <button
               type="button"
