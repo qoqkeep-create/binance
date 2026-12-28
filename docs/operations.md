@@ -1,3 +1,9 @@
+## ST6 翻转双触指标 v9（先单触 EMA144 后继续双触 EMA55+144 再次提醒）上线（2026-12-28）
+
+北京时间 18:39–18:40，8.216.45.0（东京服务器）完成后端与 Web 完整同源发布（提交 `4c2efeb`，无新增数据库迁移，保留原有 `MySQL` 与 `Redis` 容器零停机）：
+- **后端**：通过 `deploy/integrated/quick_deploy.py` 切换至 **`integrated-quick-4c2efeb`**（`st6-flip-ema55-144` 升级至 `rule_version="9"`，支持同轮内先触 EMA144 提醒后，继续出现 EMA55+144 双触再提醒一次）；公网 `/integrated/v1/health` 全项 `true`。
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261228-st6v9-4c2efeb`**，Nginx 配置检查与重载通过，公网 `staticAssets.test.mjs` 18 分包及 `.gz` 校验全部通过。
+
 ## ST6 翻转双触指标 v8（过滤 > 30 根 + 统计面板避让价格轴去页签）上线（2026-12-28）
 
 北京时间 15:52–15:53，8.216.45.0（东京服务器）完成后端与 Web 完整同源发布（提交 `a4f215b`，无新增数据库迁移，保留原有 `MySQL` 与 `Redis` 容器零停机）：
