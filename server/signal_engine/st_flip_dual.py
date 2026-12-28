@@ -5,12 +5,12 @@ from signal_engine.ema import SLOW
 from signal_engine.ema_cross import EmaDetector
 from signal_engine.indicators import SupertrendState
 
-RULE_VERSION = "7"
+RULE_VERSION = "8"
 SUPERTREND_PERIOD = 10
 SUPERTREND_MULTIPLIER = 6
 EMA144_NEAR_RATIO = 0.003
 PRE_FLIP_CROSS_MAX_BARS = 10
-EMA_CROSS_FAST_BARS = 30
+EMA_CROSS_MAX_BARS = 30
 
 
 def st_flip_dual_ema_ok(direction, ema21, ema55, ema144):
@@ -98,6 +98,11 @@ class StFlipDualDetector(EmaDetector):
             return None
         if self.pending_ema_cross is None:
             self.pending_ema_cross = candle.open_time
+        bars_since_cross = max(0, (candle.open_time - self.pending_ema_cross) // self.duration)
+        if bars_since_cross > EMA_CROSS_MAX_BARS:
+            self.pending_flip = None
+            self.pending_ema_cross = None
+            return None
         if not touches_both_ema55_ema144(candle.low, candle.high, mid, slow):
             return None
 

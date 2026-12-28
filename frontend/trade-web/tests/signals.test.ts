@@ -1,4 +1,4 @@
-import { ALIGN_MOMENTUM_TYPE, ALIGN_MOMENTUM_VERSION, ALIGN_MOMENTUM_COLOR, ALIGN_MOMENTUM_NAME, alignMomentumDirection, ST_FLIP_DUAL_TYPE, ST_FLIP_DUAL_VERSION, ST_FLIP_DUAL_COLOR, ST_FLIP_DUAL_SLOW_COLOR, ST_FLIP_DUAL_NAME, stFlipDualDirection, ST_FLIP_TYPE, DAILY_TOUCH_TYPE, fetchRecentSignals, fetchSignalList, filterRecentSignals, readNotificationSignal, recentOrWatchedSignals, signalAge, signalIdentity, signalPeriodLabel, signalRowToMarker, signalsWithinRetentionWindow, SIGNAL_INTERVALS, SIGNAL_TYPES, ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, type SignalRow } from "../src/lib/signals.js";
+import { ALIGN_MOMENTUM_TYPE, ALIGN_MOMENTUM_VERSION, ALIGN_MOMENTUM_COLOR, ALIGN_MOMENTUM_NAME, alignMomentumDirection, ST_FLIP_DUAL_TYPE, ST_FLIP_DUAL_VERSION, ST_FLIP_DUAL_COLOR, ST_FLIP_DUAL_NAME, stFlipDualDirection, ST_FLIP_TYPE, DAILY_TOUCH_TYPE, fetchRecentSignals, fetchSignalList, filterRecentSignals, readNotificationSignal, recentOrWatchedSignals, signalAge, signalIdentity, signalPeriodLabel, signalRowToMarker, signalsWithinRetentionWindow, SIGNAL_INTERVALS, SIGNAL_TYPES, ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, type SignalRow } from "../src/lib/signals.js";
 import { allArchiveSignals, archiveSymbol, fetchSignalArchive } from "../src/lib/signalArchive.js";
 
 function assert(condition: unknown, message: string): asserts condition { if (!condition) throw new Error(message); }
@@ -354,9 +354,11 @@ for (const [interval, width] of [["3m", 180_000], ["5m", 300_000]] as const) {
     assert(details?.direction === "short" && details.ema55 === 100 && details.ema144 === 102, "5m ST6 dual-touch tooltip preserves EMAs");
     equal(marker, { color: ST_FLIP_DUAL_COLOR, time: open / 1000, price: 103, position: "above-candle", shape: "triangle-down" }, "5m ST6 dual-touch <= 20 bars marker is bright purple");
   });
-  const slowRow: SignalRow = { ...dualRow, ema_cross_time: open - 31 * 300_000, bars_since_ema_cross: 31 };
-  equal(signalRowToMarker(slowRow).color, ST_FLIP_DUAL_SLOW_COLOR, "ST6 dual-touch > 30 bars marker is yellow");
   const fastRow: SignalRow = { ...dualRow, ema_cross_time: open - 30 * 300_000, bars_since_ema_cross: 30 };
   equal(signalRowToMarker(fastRow).color, ST_FLIP_DUAL_COLOR, "ST6 dual-touch == 30 bars marker is bright purple");
+  const expiredRow: SignalRow = { ...dualRow, ema_cross_time: open - 31 * 300_000, bars_since_ema_cross: 31 };
+  await withFetch(async () => response("5m", [expiredRow]), async () => {
+    await rejected(fetchSignalList("5m"), "数据返回异常");
+  });
   equal(readNotificationSignal(dualRow)?.trigger_open_time, open, "active 5m ST6 dual-touch notification opens its candle");
 }

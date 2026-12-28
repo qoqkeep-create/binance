@@ -1,3 +1,11 @@
+## 2026-12-28 ST6 翻转双触指标升级至 v8：仅识别 ≤ 30 根内信号，右侧统计面板左移避让价格轴并去除页签
+
+- **过滤超过 30 根信号（`rule_version: "8"`）**（[st_flip_dual.py](server/signal_engine/st_flip_dual.py)、[signals.ts](frontend/trade-web/src/lib/signals.ts)、[chartSignals.ts](frontend/trade-web/src/lib/chartSignals.ts)、[SignalTooltip.tsx](frontend/trade-web/src/SignalTooltip.tsx)）：
+  - `EMA21` 穿越 `EMA144` 超过 30 根 K 线仍未触线时自动失效，不再识别和标记超过 30 根的信号；前后端单测同步验证 > 30 根被过滤。
+- **统计面板避让右侧价格条并简化为单列表**（[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[kline-chart.css](frontend/trade-web/src/kline-chart.css)）：
+  - `.chart-signal-stats-panel` 的 `right` 由 `10px` 调整为 `84px`，完整露出主图右侧价格轴与最新价标签；
+  - 移除顶部页签，直接以单列横向清单展示全部匹配信号（多/空 + 时间 + 穿越后 K 线根数），点击仍保持弹窗常驻并定位 K 线。
+
 ## 2026-12-28 ST6 翻转双触指标升级至 v7：消除未来函数，仅在 ST6 切换当根或之后触发
 
 - **严格因果逻辑（`rule_version: "7"`）**（[st_flip_dual.py](server/signal_engine/st_flip_dual.py)、[signals.ts](frontend/trade-web/src/lib/signals.ts)、[chartSignals.ts](frontend/trade-web/src/lib/chartSignals.ts)、[test_st_flip_dual.py](server/signal_engine/test_st_flip_dual.py)）：

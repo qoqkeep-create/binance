@@ -8,6 +8,7 @@ import {
   chartSupportsRule,
   SIGNAL_TYPES,
   signalRule,
+  ST_FLIP_DUAL_FAST_BARS,
   ST_FLIP_DUAL_PRE_FLIP_BARS,
   ST_FLIP_DUAL_TYPE,
   ST_FLIP_PARAMS,
@@ -136,6 +137,12 @@ export function detectChartSignals(candles: Candle[], symbol: string, interval: 
         const emaOk = trendDir === "down" ? (a < c || (a < b && b < c)) : (a > c || (a > b && b > c));
         if (!emaOk) continue;
         if (pendingEmaCrossOpenMs === null) pendingEmaCrossOpenMs = openMs;
+        const barsSinceCross = Math.max(0, Math.floor((openMs - pendingEmaCrossOpenMs) / barMs));
+        if (barsSinceCross > ST_FLIP_DUAL_FAST_BARS) {
+          pendingFlipOpenMs = null;
+          pendingEmaCrossOpenMs = null;
+          continue;
+        }
         const { time, high, low, open, close } = run[i];
         const direction = stFlipDualDirection(low, high, a, b, c, trendDir);
         if (!direction) continue;

@@ -31,7 +31,7 @@ import { fetchSignalWindow, signalCandleIndex, signalCandleTime, signalFocusRang
 import StochOverview from "./StochOverview";
 import SignalTooltip from "./SignalTooltip";
 import { ChartSignalLegend, type MainChartSignalControls } from "./ChartSignals";
-import { chartSupportsRule, signalRule, ST_FLIP_DUAL_FAST_BARS, ST_FLIP_DUAL_TYPE } from "./lib/signals";
+import { chartSupportsRule, signalRule } from "./lib/signals";
 import IndicatorSettingsPanel from "./IndicatorSettingsPanel";
 import IntervalSettingsPanel from "./IntervalSettingsPanel";
 import { readFavoriteIntervals, writeFavoriteIntervals } from "./lib/intervalPreferences";
@@ -228,7 +228,6 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     })), [markers, selectedInterval, signalInterval]);
   const markersRef = useRef(alignedMarkers);
   const [statsSignalType, setStatsSignalType] = useState<string | null>(null);
-  const [statsTab, setStatsTab] = useState<"fast" | "slow">("fast");
   const [localFocus, setLocalFocus] = useState<{ time: number; key: number } | null>(null);
   const externalFocusSigRef = useRef<string>("");
   const externalFocusSig = `${symbol}:${selectedInterval}:${focusTime ?? ""}:${focusKey ?? ""}`;
@@ -249,16 +248,6 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
       .filter((marker) => marker.details?.signalType === statsSignalType)
       .sort((a, b) => b.time - a.time);
   }, [alignedMarkers, statsSignalType]);
-  const statsHasBuckets = statsSignalType === ST_FLIP_DUAL_TYPE;
-  const statsFast = useMemo(
-    () => statsItems.filter((marker) => (marker.details?.crossBars ?? 0) <= ST_FLIP_DUAL_FAST_BARS),
-    [statsItems],
-  );
-  const statsSlow = useMemo(
-    () => statsItems.filter((marker) => (marker.details?.crossBars ?? 0) > ST_FLIP_DUAL_FAST_BARS),
-    [statsItems],
-  );
-  const visibleStatsItems = statsHasBuckets ? (statsTab === "fast" ? statsFast : statsSlow) : statsItems;
   // Automatic layers never request a pan. Only explicit navigation and the verification preview can focus.
   const effectiveFocusTime = localFocus ? localFocus.time : focusTime;
   const effectiveFocusKey = localFocus ? `stats:${localFocus.key}` : (focusKey ?? "");
@@ -1899,10 +1888,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
                 <ChartSignalLegend
                   {...signalControls}
                   interval={selectedInterval}
-                  onOpenStats={(id) => {
-                    setStatsSignalType(id);
-                    if (id === ST_FLIP_DUAL_TYPE) setStatsTab("fast");
-                  }}
+                  onOpenStats={(id) => setStatsSignalType(id)}
                 />
               )}
             </div>
@@ -1941,37 +1927,11 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
                 <X size={14} aria-hidden="true" />
               </button>
             </header>
-            {statsHasBuckets && (
-              <div className="chart-signal-stats-tabs" role="tablist" aria-label="按 K 线根数分组">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={statsTab === "fast"}
-                  className={`chart-signal-stats-tab${statsTab === "fast" ? " is-active" : ""}`}
-                  onClick={() => setStatsTab("fast")}
-                >
-                  <i className="is-fast" aria-hidden="true" />
-                  <span>≤ {ST_FLIP_DUAL_FAST_BARS} 根</span>
-                  <small>{statsFast.length}</small>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={statsTab === "slow"}
-                  className={`chart-signal-stats-tab${statsTab === "slow" ? " is-active" : ""}`}
-                  onClick={() => setStatsTab("slow")}
-                >
-                  <i className="is-slow" aria-hidden="true" />
-                  <span>&gt; {ST_FLIP_DUAL_FAST_BARS} 根</span>
-                  <small>{statsSlow.length}</small>
-                </button>
-              </div>
-            )}
             <div className="chart-signal-stats-list">
-              {visibleStatsItems.length === 0 ? (
+              {statsItems.length === 0 ? (
                 <p className="chart-signal-stats-empty">当前图表暂无匹配信号</p>
               ) : (
-                visibleStatsItems.map((marker) => {
+                statsItems.map((marker) => {
                   const dir = marker.details?.direction ?? "long";
                   const crossBars = marker.details?.crossBars;
                   const dt = new Date(marker.time * 1000);
@@ -1990,7 +1950,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
                       </span>
                       <span className="chart-signal-stats-time">{stamp}</span>
                       {crossBars !== undefined && (
-                        <span className={`chart-signal-stats-bars${crossBars > ST_FLIP_DUAL_FAST_BARS ? " is-slow" : " is-fast"}`}>
+                        <span className="chart-signal-stats-bars is-fast">
                           {crossBars} 根
                         </span>
                       )}

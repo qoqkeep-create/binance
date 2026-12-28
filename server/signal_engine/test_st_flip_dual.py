@@ -189,3 +189,18 @@ class StFlipDualTests(SimpleTestCase):
         self.assertGreaterEqual(hit["trigger_open_time"], hit["supertrend_flip_time"])
         self.assertEqual(hit["ema_cross_time"], bar(cross_idx, 100, 101, 99, 100)[0])
         self.assertIsNone(det.pending_flip)
+
+    def test_touch_after_30_bars_from_ema_cross_is_ignored(self):
+        det = StFlipDualDetector("BTCUSDT", "5m")
+        for i in range(150):
+            p = 100 + i * 0.1
+            feed(det, bar(i, p - 0.1, p + 0.4, p - 0.4, p))
+        for i in range(150, 225):
+            p = 115 - (i - 149) * 0.8
+            hit = feed(det, bar(i, p + 0.2, p + 0.4, p - 0.4, p))
+            self.assertIsNone(hit)
+        self.assertEqual(det.trend.direction, "down")
+        self.assertIsNone(det.pending_flip)
+        # Touching EMA144 after > 30 bars since EMA cross must NOT fire
+        hit = feed(det, bar(225, 50, max(det.emas[1].value, det.emas[2].value) + 1.0, 49.5, 50))
+        self.assertIsNone(hit)

@@ -1,5 +1,5 @@
 import { detectChartSignals, initialSignalLayers, visibleChartSignals, mergeSignalRows, signalCandleKey } from "../src/lib/chartSignals.js";
-import { ALIGN_MOMENTUM_TYPE, ALIGN_MOMENTUM_COLOR, ST_FLIP_DUAL_TYPE, ST_FLIP_DUAL_COLOR, ST_FLIP_DUAL_SLOW_COLOR, chartSupportsRule, alignMomentumDirection, signalRowToMarker, signalIdentity } from "../src/lib/signals.js";
+import { ALIGN_MOMENTUM_TYPE, ALIGN_MOMENTUM_COLOR, ST_FLIP_DUAL_TYPE, ST_FLIP_DUAL_COLOR, chartSupportsRule, alignMomentumDirection, signalRowToMarker, signalIdentity } from "../src/lib/signals.js";
 
 function check(value: unknown, message: string): asserts value {
   if (!value) throw new Error(message);
@@ -98,7 +98,7 @@ for (const [interval, width] of [["3m", 180], ["5m", 300], ["15m", 900], ["1h", 
     check(rows[0].direction === (sign > 0 ? "long" : "short"), `${interval} ST6 dual-touch direction matches flip`);
     check(rows[0].trigger_open_time === touch1.time * 1000, `${interval} ST6 dual-touch triggers on first qualifying candle`);
     const marker = signalRowToMarker(rows[0]);
-    check(marker.color === ST_FLIP_DUAL_COLOR || marker.color === ST_FLIP_DUAL_SLOW_COLOR, "ST6 dual-touch uses bright purple (<=20) or yellow (>20)");
+    check(marker.color === ST_FLIP_DUAL_COLOR, "ST6 dual-touch <= 30 bars uses bright purple");
     check(marker.shape === (sign > 0 ? "triangle-up" : "triangle-down"), "ST6 dual-touch marker shape matches");
   }
 }
