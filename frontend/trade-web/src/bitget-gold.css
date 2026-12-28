@@ -173,18 +173,22 @@
   color: #f6465d;
 }
 
-/* Main 2-column grid: full height KlineChart + right insight/order panel matching digital crypto width */
+/* Main 3-column grid matching digital crypto .workspace: market-rail + full height KlineChart + right insight/order panel */
 .bg-gold-body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 292px;
+  grid-template-columns: var(--market-rail-width, 256px) minmax(0, 1fr) 292px;
   grid-template-rows: minmax(0, 1fr);
   flex: 1 1 0%;
   min-height: 0;
   overflow: hidden;
 }
 
+.bg-gold-body[hidden] {
+  display: none;
+}
+
 .bg-gold-body.without-insight {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: var(--market-rail-width, 256px) minmax(0, 1fr);
 }
 
 .bg-gold-insight {

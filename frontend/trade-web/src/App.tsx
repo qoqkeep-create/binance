@@ -635,7 +635,7 @@ function BinanceEquityShell({ onSwitchWorkspace }: { onSwitchWorkspace: (next: M
   ];
 
   return (
-    <div className="terminal-shell">
+    <div className="terminal-shell is-equity-shell">
       <header className="topbar">
         <div className="brand-lockup">
           <img className="brand-logo" src={`${import.meta.env.BASE_URL}favicon.png`} alt="Binance Equities" />

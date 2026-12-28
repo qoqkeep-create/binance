@@ -8,6 +8,11 @@
   - 美股永续：`equity_perps.quotes()` 返回 `60` 个活跃美股与 ETF 合约（`NVDAUSDT #1`、`AAPLUSDT #2`、`MSFTUSDT #3`、`AMZNUSDT #4`、`GOOGLUSDT #5` 等），`equity_perps.klines('TSLAUSDT', '15m', 300)` 返回 `300` 根实时 K 线，消除 503「行情同步失败」。
   - 公网 `staticAssets.test.mjs https://ba.wow211.com/integrated/market/` 全部分包及 `.gz` 校验通过。
 
+## 三端等宽导航与黄金左侧标的/信号栏上线（2026-12-28）
+
+北京时间 10:09，8.216.45.0（东京服务器）完成 Web 原子更新（仅前端改动，后端保留 `integrated-quick-0d5de13`）：
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261228-goldrail`**（`index-NuhXIkEW.js`、`index-BfZePFLf.css`、`BitgetGoldWorkspace-CNP2p2r5.js` `21.4 KB gz`），本地与公网 `staticAssets.test.mjs` 16 分包及 `.gz` 校验全部通过。
+
 ## 黄金顶栏导航、K 线左上角报价与黄金账户页上线（2026-12-28）
 
 北京时间 10:03，8.216.45.0（东京服务器）完成 Web 原子更新（仅前端改动，后端保留 `integrated-quick-0d5de13`）：

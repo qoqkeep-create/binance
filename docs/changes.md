@@ -13,6 +13,14 @@
     - **Bitget黄金**：独立 `BitgetGoldShell`（独立 `行情 | 订单` 导航与底部状态栏），新增 `BitgetGoldOrdersPage` 全页管理黄金当前持仓、当前委托、历史订单与操作审计日志，与右侧双档下单卡及 `BitgetPositionsDock` 共享实时状态、与币安数据完全隔离。
 - **验证**：后端 `market_stream.test_equity_perps`、`bitget_cfd`、`web` 共 75 项测试（74 通过，1 跳过需 Redis）；前端 `npm test`、`npm run build`、`staticAssets.test.mjs` 全绿；`8.216.45.0`（东京服务器）线上实测 `BTCUSDT 15m`（600 根）、美股行情池（60 个合约，含 `NVDAUSDT / AAPLUSDT / MSFTUSDT / AMZNUSDT / GOOGLUSDT`）、`TSLAUSDT 15m`（300 根）及公网静态资源均正常。
 
+## 2026-12-28 统一三端导航按钮宽度与黄金页新增左侧标的栏 / 信号栏
+
+- **三端顶部导航按钮等宽对齐**（[App.tsx](frontend/trade-web/src/App.tsx)、[styles.css](frontend/trade-web/src/styles.css)）：
+  - 为币安美股（`is-equity-shell`）与 Bitget 黄金（`is-gold-shell`）解除 `.main-nav` 整条拉伸，将每枚 `.nav-item` 宽度精确锁定为数字货币 5 枚按钮的单键公式 `calc((clamp(320px, calc((100vw - 480px) / 2), 860px) - 24px) / 5)`，实现数字货币 / 美股 / 黄金三端导航按钮在任意视口下像素级等宽。
+- **黄金工作区新增左侧标的栏与信号栏**（[BitgetGoldWorkspace.tsx](frontend/trade-web/src/BitgetGoldWorkspace.tsx)、[bitget-gold.css](frontend/trade-web/src/bitget-gold.css)）：
+  - 改为与数字货币/美股一致的三栏网格（`var(--market-rail-width) minmax(0, 1fr) 292px`），左侧接入 `<MarketRailSwitch />`（「行情 / 信号」切换）：行情页展示 `XAU/USD` 标的（含账户模式、点差/休市、实时卖价与 24h 涨跌幅），信号页基于 `useIndicatorCandles()` + `detectChartSignals()` 实时扫描并展示 `<SignalRailList />`，支持点击定位 K 线、收藏关注与查看信号规则弹窗。
+- **验证**：Web `npm test`（38 组测试）、`npm run build`、`staticAssets.test.mjs` 与 `git diff --check` 全绿。
+
 ## 2026-12-28 黄金顶栏导航、K 线左上角行情与独立黄金账户绑定页重构
 
 - **顶栏导航统一固定宽度与黄金主色**（[App.tsx](frontend/trade-web/src/App.tsx)、[styles.css](frontend/trade-web/src/styles.css)）：

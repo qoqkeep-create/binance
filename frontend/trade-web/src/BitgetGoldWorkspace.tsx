@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeftRight,
   ChevronDown,
@@ -17,10 +17,16 @@ import { StrategyEditorDialog, type StrategyRow as AccountStrategyRow } from "./
 import { BitgetGoldAccountPage } from "./BitgetGoldAccountPage";
 import { BitgetPositionsDock } from "./BitgetPositionsDock";
 import { BitgetGoldOrdersPage } from "./BitgetGoldOrdersPage";
+import ChartSignalAlerts from "./ChartSignalAlerts";
+import { SignalLayerNotice, useChartSignals, type SignalFocusTarget } from "./ChartSignals";
 import { ErrorBoundary } from "./ErrorBoundary";
-import { IndicatorCandles } from "./IndicatorCandles";
+import { IndicatorCandles, useIndicatorCandles } from "./IndicatorCandles";
 import KlineChart from "./KlineChart";
 import { MarketData } from "./MarketData";
+import { MarketRailSwitch, type RailMode } from "./MarketRailSwitch";
+import { SignalRailList } from "./SignalMarketRail";
+import { useSignalClock, useSignalPageVisible } from "./useSignalClock";
+import { intervalSeconds, type ChartInterval } from "./lib/analysisIndicators";
 import {
   bitgetCfdApi,
   type GoldInstrument,
@@ -32,7 +38,9 @@ import {
   type GoldTicker,
 } from "./lib/bitgetCfdApi";
 import { goldMarket, goldRealtime, subscribeGoldKlineStatus } from "./lib/bitgetGoldMarket";
+import { detectChartSignals, mergeSignalRows, signalCandleKey } from "./lib/chartSignals";
 import { getCopiedPrice } from "./lib/priceClipboard";
+import { SIGNAL_TYPES, signalIdentity, signalRule, signalRowToMarker, type SignalRow } from "./lib/signals";
 import type { OrderRow, PositionRow } from "./lib/tradeApi";
 import "./bitget-gold.css";
 
@@ -537,6 +545,255 @@ function GoldStrategyDialog({
   );
 }
 
+const GOLD_SIGNAL_WATCHLIST_KEY = "integrated.goldSignalWatchlist";
+
+function readGoldStars(): string[] {
+  try {
+    const raw = window.localStorage.getItem(GOLD_SIGNAL_WATCHLIST_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function useGoldSignals(symbol: string) {
+  const { bars, now, loading } = useIndicatorCandles();
+  const scans = useRef(new Map<string, { last: unknown; rows: SignalRow[] }>());
+  const [snapshot, setSnapshot] = useState<{ symbol: string; rows: SignalRow[] }>();
+  useEffect(() => {
+    scans.current.clear();
+    setSnapshot(undefined);
+  }, [symbol]);
+  useEffect(() => {
+    let changed = false;
+    for (const [key, candles] of Object.entries(bars)) {
+      if (!candles?.length) continue;
+      const interval = key as ChartInterval;
+      const width = intervalSeconds[interval];
+      const cutoff = Math.floor(now / width) * width - width;
+      const last = candles[candles.length - 1]?.time <= cutoff ? candles[candles.length - 1] : candles[candles.length - 2];
+      if (!last || last === scans.current.get(interval)?.last) continue;
+      const first = candles[Math.max(0, candles.length - 300)].time;
+      scans.current.set(interval, { last, rows: detectChartSignals(candles, symbol, interval, first, cutoff) });
+      changed = true;
+    }
+    if (changed) {
+      setSnapshot({ symbol, rows: mergeSignalRows([], [...scans.current.values()].flatMap((item) => item.rows)) });
+    }
+  }, [symbol, bars, now]);
+  return { rows: snapshot?.symbol === symbol ? snapshot.rows : [], loading, incomplete: Object.keys(bars).length < 4 };
+}
+
+function GoldRailAndChart({
+  symbol,
+  accountMode,
+  ticker,
+  pricePrecision,
+  theme,
+  symbolQuote,
+  overviewContainer,
+  mappedPositions,
+  mappedPendingLimits,
+  onStopPrice,
+  onEditManualTakeProfit,
+  tradeToggle,
+  tradeDrawer,
+  insightToggle,
+}: {
+  symbol: string;
+  accountMode: string | undefined;
+  ticker: GoldTicker | null;
+  pricePrecision: number;
+  theme: "dark" | "light";
+  symbolQuote: ReactNode;
+  overviewContainer: HTMLElement | null;
+  mappedPositions: PositionRow[];
+  mappedPendingLimits: OrderRow[];
+  onStopPrice: (price: number) => void;
+  onEditManualTakeProfit: (row: PositionRow, price: number) => void;
+  tradeToggle: ReactNode;
+  tradeDrawer: ReactNode;
+  insightToggle: ReactNode;
+}) {
+  const [railMode, setRailMode] = useState<RailMode>("markets");
+  const [chartPref, setChartPref] = usePreference<{ interval: string }>("chart", { interval: "15m" });
+  const [target, setTarget] = useState<SignalFocusTarget>();
+  const [starred, setStarred] = useState<string[]>(readGoldStars);
+  const [explainedRules, setExplainedRules] = useState<typeof SIGNAL_TYPES | null>(null);
+  const ruleDialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    if (explainedRules) ruleDialogRef.current?.showModal();
+  }, [explainedRules]);
+
+  const signals = useChartSignals(symbol, chartPref.interval);
+  const { rows: signalRows, loading: signalLoading, incomplete: signalIncomplete } = useGoldSignals(symbol);
+  const pageVisible = useSignalPageVisible();
+  const signalNow = useSignalClock(railMode === "signals");
+
+  const watched = useMemo(() => new Set(starred), [starred]);
+  const toggleWatch = useCallback((row: SignalRow) => {
+    const key = signalIdentity(row);
+    setStarred((previous) => {
+      const next = previous.includes(key) ? previous.filter((s) => s !== key) : [...previous, key].slice(-300);
+      try {
+        window.localStorage.setItem(GOLD_SIGNAL_WATCHLIST_KEY, JSON.stringify(next));
+      } catch {
+        /* ignore storage errors */
+      }
+      return next;
+    });
+  }, []);
+
+  const focus =
+    target?.row.symbol === symbol &&
+    target.row.interval === chartPref.interval &&
+    signals.visible.has(signalCandleKey(target.row))
+      ? target
+      : null;
+
+  const openSignal = useCallback(
+    (row: SignalRow, onFocused?: () => void) => {
+      signals.setRowVisible(row, true);
+      setChartPref((previous) => ({ ...previous, interval: row.interval }));
+      setTarget((previous) => ({ row, onFocused, key: (previous?.key ?? 0) + 1 }));
+    },
+    [setChartPref, signals],
+  );
+
+  const changePct = ticker?.changePercent ?? null;
+  const changeTone = changePct === null ? "" : changePct >= 0 ? "positive" : "negative";
+  const changeText = changePct === null ? "—" : `${changePct >= 0 ? "+" : ""}${changePct.toFixed(2)}%`;
+
+  return (
+    <>
+      {signals.notice && <SignalLayerNotice added={signals.notice.added} />}
+      <aside className="market-rail bg-gold-rail" aria-label="Bitget 黄金标的与信号">
+        <MarketRailSwitch railMode={railMode} setRailMode={setRailMode} />
+        {railMode === "markets" ? (
+          <>
+            <div className="rail-label-row">
+              <span>标的</span>
+              <span>最新价 / 24H</span>
+            </div>
+            <div className="market-list">
+              <button type="button" className="market-row selected" aria-current="true">
+                <div className="market-name">
+                  <strong>
+                    XAU<span>/USD</span>
+                  </strong>
+                  <small>
+                    {shortModeLabel(accountMode)}
+                    {ticker?.marketClosed
+                      ? " · 休市中"
+                      : ticker?.spread !== null && ticker?.spread !== undefined
+                        ? ` · 点差 ${fmt(ticker.spread, 2)}`
+                        : ""}
+                  </small>
+                </div>
+                <div className="market-quote">
+                  <strong>{ticker?.bid ? fmt(ticker.bid, pricePrecision) : "—"}</strong>
+                  <small className={changeTone}>{changeText}</small>
+                </div>
+              </button>
+            </div>
+            <div className="rail-footer">
+              <div>
+                <span className={`status-light ${ticker && !ticker.marketClosed ? "is-live" : ""}`} /> Bitget TradFi
+              </div>
+              <span>1 个标的</span>
+            </div>
+          </>
+        ) : (
+          <SignalRailList
+            recent={signalRows}
+            watchRows={signalRows}
+            watched={watched}
+            now={signalNow}
+            loaded={!signalLoading && !signalIncomplete}
+            refreshing={signalLoading}
+            scanActive
+            selectedSymbol={symbol}
+            selectedInterval={chartPref.interval}
+            visibleSignals={signals.visible}
+            signalControls={signals.controls}
+            onOpenSignal={openSignal}
+            onCancelSignal={(row) => signals.setRowVisible(row, false)}
+            toggleWatch={toggleWatch}
+            onShowRules={() => setExplainedRules(SIGNAL_TYPES)}
+          />
+        )}
+      </aside>
+
+      <main className="chart-workspace">
+        <div className="chart-underlay">
+          <ErrorBoundary label="黄金 K 线图表">
+            <KlineChart
+              symbol={symbol}
+              symbolQuote={symbolQuote}
+              showStochOverview
+              overviewTarget={overviewContainer}
+              theme={theme}
+              markPrice={ticker?.bid ?? ticker?.mid ?? undefined}
+              externalPositions={mappedPositions}
+              externalPendingLimits={mappedPendingLimits}
+              signalAlerts={pageVisible && <ChartSignalAlerts source={symbol} detected={signalRows} onOpen={openSignal} />}
+              signalControls={{ ...signals.controls, onShowRule: (id) => setExplainedRules(id ? [signalRule(id)] : SIGNAL_TYPES) }}
+              markers={signals.markers}
+              focusKey={focus?.key}
+              onSignalFocused={focus?.onFocused}
+              focusTime={focus ? signalRowToMarker(focus.row).time : undefined}
+              onStopPrice={onStopPrice}
+              onEditManualTakeProfit={onEditManualTakeProfit}
+              tradeToggle={tradeToggle}
+              tradeDrawer={tradeDrawer}
+              insightToggle={insightToggle}
+            />
+          </ErrorBoundary>
+        </div>
+      </main>
+
+      <dialog
+        ref={ruleDialogRef}
+        className="signal-grade-dialog"
+        aria-labelledby="gold-signal-rule-title"
+        onClose={() => setExplainedRules(null)}
+        onClick={(event) => {
+          if (event.target === ruleDialogRef.current) ruleDialogRef.current?.close();
+        }}
+      >
+        <section>
+          <header>
+            <h2 id="gold-signal-rule-title">信号规则说明</h2>
+            <form method="dialog">
+              <button type="submit" className="icon-btn" aria-label="关闭规则说明">
+                <X size={16} />
+              </button>
+            </form>
+          </header>
+          {explainedRules?.map((rule) => (
+            <div key={rule.id} className="signal-rule-summary">
+              <strong>
+                <span aria-hidden="true" style={{ color: rule.color }}>▲</span> {rule.name}
+              </strong>
+              <p>{rule.trigger}</p>
+              <dl>
+                <dt className="is-long">做多</dt>
+                <dd>{rule.long}</dd>
+                <dt className="is-short">做空</dt>
+                <dd>{rule.short}</dd>
+              </dl>
+              <p>{rule.note}</p>
+            </div>
+          ))}
+        </section>
+      </dialog>
+    </>
+  );
+}
+
 export default function BitgetGoldWorkspace({
   theme,
   activeView = "market",
@@ -919,40 +1176,35 @@ export default function BitgetGoldWorkspace({
             />
           )}
 
-          {/* Main 2-Column Workspace: Full Parity KlineChart + Right Order Ticket & Indicator Overview */}
+          {/* Main 3-Column Workspace: Market/Signal Rail + Full Parity KlineChart + Right Order Ticket & Indicator Overview */}
           <div className={`bg-gold-body${showInsightPanel ? "" : " without-insight"}`} hidden={activeView !== "market"}>
-            <main className="chart-workspace">
-              <div className="chart-underlay">
-                <ErrorBoundary label="黄金 K 线图表">
-                  <KlineChart
-                    symbol={activeSymbol}
-                    symbolQuote={symbolQuote}
-                    showStochOverview
-                    overviewTarget={overviewContainer}
-                    theme={theme}
-                    markPrice={ticker?.bid ?? ticker?.mid ?? undefined}
-                    externalPositions={mappedPositions}
-                    externalPendingLimits={mappedPendingLimits}
-                    onStopPrice={handleChartStopPrice}
-                    onEditManualTakeProfit={handleChartEditManualTp}
-                    tradeToggle={tradeToggle}
-                    tradeDrawer={tradeDrawer}
-                    insightToggle={
-                      <button
-                        className="insight-toggle"
-                        type="button"
-                        aria-label={showInsightPanel ? "收起右侧下单面板" : "展开右侧下单面板"}
-                        title={showInsightPanel ? "收起右侧下单面板" : "展开右侧下单面板"}
-                        aria-pressed={showInsightPanel}
-                        onClick={() => setShowInsightPanel((show) => !show)}
-                      >
-                        {showInsightPanel ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}
-                      </button>
-                    }
-                  />
-                </ErrorBoundary>
-              </div>
-            </main>
+            <GoldRailAndChart
+              symbol={activeSymbol}
+              accountMode={summary?.binding.accountMode}
+              ticker={ticker}
+              pricePrecision={pricePrecision}
+              theme={theme}
+              symbolQuote={symbolQuote}
+              overviewContainer={overviewContainer}
+              mappedPositions={mappedPositions}
+              mappedPendingLimits={mappedPendingLimits}
+              onStopPrice={handleChartStopPrice}
+              onEditManualTakeProfit={handleChartEditManualTp}
+              tradeToggle={tradeToggle}
+              tradeDrawer={tradeDrawer}
+              insightToggle={
+                <button
+                  className="insight-toggle"
+                  type="button"
+                  aria-label={showInsightPanel ? "收起右侧下单面板" : "展开右侧下单面板"}
+                  title={showInsightPanel ? "收起右侧下单面板" : "展开右侧下单面板"}
+                  aria-pressed={showInsightPanel}
+                  onClick={() => setShowInsightPanel((show) => !show)}
+                >
+                  {showInsightPanel ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}
+                </button>
+              }
+            />
 
             {showInsightPanel && (
               <aside className="insight-panel digital-insight bg-gold-insight" aria-label="黄金下单与指标面板">
