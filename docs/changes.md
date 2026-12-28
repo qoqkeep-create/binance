@@ -1,3 +1,10 @@
+## 2026-12-28 精简 Web 信号列表：移除「最近/观察列表」分类与顶部「全市场历史」快捷按钮
+
+- **左侧信号栏精简**（[SignalMarketRail.tsx](frontend/trade-web/src/SignalMarketRail.tsx)、[signalPage.test.mjs](frontend/trade-web/tests/signalPage.test.mjs)）：
+  - 移除信号列表顶部的「全市场历史」快捷入口按钮（独立「信号」页中的「全市场历史」仍保留）；
+  - 移除信号类型列表中的「最近/观察列表」分类项与「仅看星标」栏，默认直接选中首个信号规则（`1H 排列回调`），并可切换 `ST6 翻转双触`（币安数字 / 美股 / Bitget 黄金三端信号栏同步生效）。
+  - 验证：前端 `npm test`（36 项单测）、`npm run build`、`staticAssets.test.mjs` 与 `git diff --check` 全绿。
+
 ## 2026-12-28 调整 Web 信号配色：ST6 翻转双触改为标准紫色、1H 排列回调改为柔和黄色
 
 - **信号配色更新**（[signals.ts](frontend/trade-web/src/lib/signals.ts)、[kline-chart.css](frontend/trade-web/src/kline-chart.css)、[signalMarkerView.ts](frontend/trade-web/src/lib/signalMarkerView.ts)、[chartSignals.test.ts](frontend/trade-web/tests/chartSignals.test.ts)、[signals.test.ts](frontend/trade-web/tests/signals.test.ts)）：

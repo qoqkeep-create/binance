@@ -26,8 +26,8 @@ const archive = readFileSync(new URL("../src/SignalArchive.tsx", import.meta.url
 const notifier = readFileSync(new URL("../src/useSignalNotifier.ts", import.meta.url), "utf8");
 assert(source.includes('["verify", "单币验证"]') && source.includes('["archive", "全市场历史"]') && source.includes('v1Path("/signal/history")'),
   "the single-symbol verification and all-market archive must remain distinct destinations");
-assert(rail.includes("onClick={() => onOpenArchive(type)}") && app.includes('setSignalView("archive")') && archive.includes("showTradeLevels={false}"),
-  "the market rail opens the isolated archive whose chart does not include trade tools");
+assert(!rail.includes("signal-archive-shortcut") && !rail.includes("最近/观察列表") && app.includes('setSignalView("archive")') && archive.includes("showTradeLevels={false}"),
+  "the market rail omits the archive shortcut and watch tab while the isolated archive page keeps trade tools hidden");
 assert(!/usePreference|useSignalNotifier|tradeApi|fetchRecentSignals|signalWatchlist/.test(archive) && !notifier.includes("fetchSignalArchive"),
   "archive results cannot enter live alerts, watchlists, or trade actions");
 
