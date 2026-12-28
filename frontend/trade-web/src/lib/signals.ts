@@ -41,7 +41,7 @@ export const MACD_REVERSAL_TYPE = "st-macd-reversal";
 export const ALIGN_MOMENTUM_TYPE = "ema-stoch10-macd";
 export const ALIGN_MOMENTUM_VERSION = "3";
 export const ALIGN_MOMENTUM_NAME = "1H 排列回调";
-export const ALIGN_MOMENTUM_COLOR = "#A855F7";
+export const ALIGN_MOMENTUM_COLOR = "#D4A017";
 export const ALIGN_MOMENTUM_INTERVALS = ["1h"] as const;
 export const EMA144_NEAR_RATIO = 0.005;
 export const EMA_MAX_SPREAD_RATIO = 0.05;
@@ -62,7 +62,7 @@ export const ST_FLIP_PARAMS = { supertrendPeriod: 10, supertrendMultiplier: 6 } 
 export const ST_FLIP_DUAL_TYPE = "st6-flip-ema55-144";
 export const ST_FLIP_DUAL_VERSION = "9";
 export const ST_FLIP_DUAL_NAME = "ST6 翻转双触";
-export const ST_FLIP_DUAL_COLOR = "#D946EF";
+export const ST_FLIP_DUAL_COLOR = "#A855F7";
 export const ST_FLIP_DUAL_FAST_BARS = 30;
 export const ST_FLIP_DUAL_PRE_FLIP_BARS = 10;
 export const ST_FLIP_DUAL_INTERVALS = ["3m", "5m", "15m", "1h", "4h", "1d"] as const;
@@ -309,6 +309,7 @@ export function readNotificationSignal(value: unknown): SignalRow | undefined {
 export function candleSignalMarker(details: SignalDetails): SignalMarker {
   const { time, high, low, direction } = details;
   const style = details.signalType === ST_FLIP_DUAL_TYPE ? { color: ST_FLIP_DUAL_COLOR }
+    : details.signalType === ALIGN_MOMENTUM_TYPE ? { color: ALIGN_MOMENTUM_COLOR }
     : details.signalType === ST_FLIP_TYPE ? { color: ST_FLIP_COLOR }
     : details.signalType === DAILY_TOUCH_TYPE ? { color: DAILY_TOUCH_COLOR }
     : details.momentum ? { color: EMA55_COLOR } : {};

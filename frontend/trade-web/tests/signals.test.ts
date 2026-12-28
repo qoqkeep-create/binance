@@ -352,10 +352,10 @@ for (const [interval, width] of [["3m", 180_000], ["5m", 300_000]] as const) {
     equal(signals.length, 1, "active 5m ST6 dual-touch row enters the feed");
     const { details, ...marker } = signalRowToMarker(signals[0]);
     assert(details?.direction === "short" && details.ema55 === 100 && details.ema144 === 102, "5m ST6 dual-touch tooltip preserves EMAs");
-    equal(marker, { color: ST_FLIP_DUAL_COLOR, time: open / 1000, price: 103, position: "above-candle", shape: "triangle-down" }, "5m ST6 dual-touch <= 20 bars marker is bright purple");
+    equal(marker, { color: ST_FLIP_DUAL_COLOR, time: open / 1000, price: 103, position: "above-candle", shape: "triangle-down" }, "5m ST6 dual-touch <= 20 bars marker is purple");
   });
   const fastRow: SignalRow = { ...dualRow, ema_cross_time: open - 30 * 300_000, bars_since_ema_cross: 30 };
-  equal(signalRowToMarker(fastRow).color, ST_FLIP_DUAL_COLOR, "ST6 dual-touch == 30 bars marker is bright purple");
+  equal(signalRowToMarker(fastRow).color, ST_FLIP_DUAL_COLOR, "ST6 dual-touch == 30 bars marker is purple");
   const expiredRow: SignalRow = { ...dualRow, ema_cross_time: open - 31 * 300_000, bars_since_ema_cross: 31 };
   await withFetch(async () => response("5m", [expiredRow]), async () => {
     await rejected(fetchSignalList("5m"), "数据返回异常");

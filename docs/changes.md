@@ -1,3 +1,10 @@
+## 2026-12-28 调整 Web 信号配色：ST6 翻转双触改为标准紫色、1H 排列回调改为柔和黄色
+
+- **信号配色更新**（[signals.ts](frontend/trade-web/src/lib/signals.ts)、[kline-chart.css](frontend/trade-web/src/kline-chart.css)、[signalMarkerView.ts](frontend/trade-web/src/lib/signalMarkerView.ts)、[chartSignals.test.ts](frontend/trade-web/tests/chartSignals.test.ts)、[signals.test.ts](frontend/trade-web/tests/signals.test.ts)）：
+  - `ST_FLIP_DUAL_COLOR`（ST6 翻转双触）由亮紫色 `#D946EF` 调整为标准柔和紫色 `#A855F7`；
+  - `ALIGN_MOMENTUM_COLOR`（1H 排列回调）由 `#A855F7` 调整为柔和黄色 `#D4A017`（不刺眼），并在 `candleSignalMarker` 中显式按 `ALIGN_MOMENTUM_TYPE` 绑定 `ALIGN_MOMENTUM_COLOR`，主图三角标记、图例、信号栏与统计面板徽章全部同步更新。
+  - 验证：前端 `npm test`（36 项单测）、`npm run build`、`staticAssets.test.mjs` 与 `git diff --check` 全绿。
+
 ## 2026-12-28 Web 副图（MACD / StochRSI / KDJ）左上角图例按暗色/亮色主题自适应高对比度
 
 - **副图图例高对比度适配**（[colorFormat.ts](frontend/trade-web/src/lib/colorFormat.ts)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[kline-chart.css](frontend/trade-web/src/kline-chart.css)、[colorFormat.test.ts](frontend/trade-web/tests/colorFormat.test.ts)、[klineChart.test.mjs](frontend/trade-web/tests/klineChart.test.mjs)）：

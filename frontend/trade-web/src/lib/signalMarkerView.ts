@@ -171,7 +171,7 @@ export function createSignalMarkerView(config: SignalMarkerViewConfig) {
             context.lineWidth = 2.5;
             context.strokeStyle = "rgba(15, 17, 21, 0.85)";
             context.strokeText(label, bar.x, topY - 2);
-            context.fillStyle = marker.color ?? "#FACC15";
+            context.fillStyle = marker.color ?? "#D4A017";
             context.fillText(label, bar.x, topY - 2);
             context.restore();
           }

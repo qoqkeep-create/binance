@@ -261,8 +261,8 @@
   border-radius: 50%;
   flex: none;
 }
-.chart-signal-stats-tab i.is-fast { background: #D946EF; }
-.chart-signal-stats-tab i.is-slow { background: #FACC15; }
+.chart-signal-stats-tab i.is-fast { background: #A855F7; }
+.chart-signal-stats-tab i.is-slow { background: #D4A017; }
 .chart-signal-stats-tab small {
   color: var(--muted-dark);
   font-size: 10px;
@@ -332,8 +332,8 @@
   font-weight: 600;
   white-space: nowrap;
 }
-.chart-signal-stats-bars.is-fast { color: #D946EF; background: rgba(217, 70, 239, 0.14); }
-.chart-signal-stats-bars.is-slow { color: #FACC15; background: rgba(250, 204, 21, 0.14); }
+.chart-signal-stats-bars.is-fast { color: #A855F7; background: rgba(168, 85, 247, 0.14); }
+.chart-signal-stats-bars.is-slow { color: #D4A017; background: rgba(212, 160, 23, 0.14); }
 
 @container market-chart (max-width: 665px) {
   .kline-symbol { column-gap: 5px; font-size: 12px; }

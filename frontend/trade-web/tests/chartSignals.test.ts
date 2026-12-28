@@ -50,7 +50,7 @@ for (const [interval, width] of [["3m", 180], ["5m", 300], ["15m", 900], ["1h", 
       check(row.direction === (sign > 0 ? "long" : "short"), "correct direction");
       check(row.trigger_time === (row.trigger_open_time! + width * 1000 - 1), "trigger_time is candle close");
       const marker = signalRowToMarker(row);
-      check(marker.color === ALIGN_MOMENTUM_COLOR, "purple marker color");
+      check(marker.color === ALIGN_MOMENTUM_COLOR && marker.color === "#D4A017", "muted yellow marker color");
       check(marker.shape === (sign > 0 ? "triangle-up" : "triangle-down"), "marker direction matches");
     }
     const sample = rows[0];
@@ -98,7 +98,7 @@ for (const [interval, width] of [["3m", 180], ["5m", 300], ["15m", 900], ["1h", 
     check(rows[0].direction === (sign > 0 ? "long" : "short"), `${interval} ST6 dual-touch direction matches flip`);
     check(rows[0].trigger_open_time === touch1.time * 1000, `${interval} ST6 dual-touch triggers on first qualifying candle`);
     const marker = signalRowToMarker(rows[0]);
-    check(marker.color === ST_FLIP_DUAL_COLOR, "ST6 dual-touch <= 30 bars uses bright purple");
+    check(marker.color === ST_FLIP_DUAL_COLOR && marker.color === "#A855F7", "ST6 dual-touch <= 30 bars uses purple");
     check(marker.shape === (sign > 0 ? "triangle-up" : "triangle-down"), "ST6 dual-touch marker shape matches");
   }
 }
