@@ -130,7 +130,10 @@ export function createSignalMarkerView(config: SignalMarkerViewConfig) {
       const bar = visibleBar(marker.time);
       if (!bar) continue;
       const price = markerPrice(marker, bar);
-      if (marker.position === "above-candle") above = Math.max(above, 6 + marker.offset + TRIANGLE_HEIGHT);
+      const hasTopCount = marker.details?.signalType === "st6-flip-ema55-144"
+        && typeof marker.details.crossBars === "number" && marker.details.crossBars > 20;
+      const extraTop = hasTopCount ? 14 : 0;
+      if (marker.position === "above-candle") above = Math.max(above, 6 + marker.offset + TRIANGLE_HEIGHT + extraTop);
       if (marker.position === "below-candle") below = Math.max(below, 6 + marker.offset + TRIANGLE_HEIGHT);
       min = Math.min(min, price);
       max = Math.max(max, price);
@@ -156,6 +159,22 @@ export function createSignalMarkerView(config: SignalMarkerViewConfig) {
           context.lineTo(bar.x + TRIANGLE_HALF_WIDTH, baseY);
           context.closePath();
           context.fill();
+          if (marker.details?.signalType === "st6-flip-ema55-144"
+              && typeof marker.details.crossBars === "number"
+              && marker.details.crossBars > 20) {
+            const label = String(marker.details.crossBars);
+            const topY = Math.min(tipY, baseY);
+            context.save();
+            context.font = "700 10px -apple-system, BlinkMacSystemFont, sans-serif";
+            context.textAlign = "center";
+            context.textBaseline = "bottom";
+            context.lineWidth = 2.5;
+            context.strokeStyle = "rgba(15, 17, 21, 0.85)";
+            context.strokeText(label, bar.x, topY - 2);
+            context.fillStyle = marker.color ?? "#FACC15";
+            context.fillText(label, bar.x, topY - 2);
+            context.restore();
+          }
           if (marker.details) {
             triangles.push({ details: marker.details, x: bar.x, y: (tipY + baseY) / 2,
               width: mediaSize.width, height: mediaSize.height });

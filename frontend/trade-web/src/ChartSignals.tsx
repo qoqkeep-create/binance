@@ -47,7 +47,10 @@ export function SignalLayerNotice({ added }: { added: boolean }) {
   </div>;
 }
 
-export function ChartSignalLegend({ layers, onChange, onShowRule, interval }: MainChartSignalControls & { interval: ChartInterval }) {
+export function ChartSignalLegend({ layers, onChange, onShowRule, onOpenStats, interval }: MainChartSignalControls & {
+  interval: ChartInterval;
+  onOpenStats?: (id: string) => void;
+}) {
   const attached = SIGNAL_TYPES.filter(({ id }) => layers[id] !== "removed" && chartSupportsRule(id, interval));
   if (!attached.length) return null;
   return <div className="chart-signals" role="group" aria-label="主图信号">
@@ -61,6 +64,17 @@ export function ChartSignalLegend({ layers, onChange, onShowRule, interval }: Ma
           </span>
           {name}
         </span>
+        {onOpenStats && (
+          <button
+            type="button"
+            className="chart-signal-stats-btn"
+            aria-label={`${name}统计`}
+            title="打开信号统计列表"
+            onClick={() => onOpenStats(id)}
+          >
+            统计
+          </button>
+        )}
         <button type="button" aria-label={name + "规则说明"} aria-haspopup="dialog" title="信号规则说明"
           onClick={() => onShowRule(id)}><Info size={14} aria-hidden="true" /></button>
         <button type="button" aria-label={action} title={action} aria-pressed={shown}

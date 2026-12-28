@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeftRight, Eye, Info, Minus, MoveVertical, SlidersHorizontal, TrendingDown, TrendingUp } from "lucide-react";
+import { ArrowLeftRight, Eye, Info, Minus, MoveVertical, SlidersHorizontal, TrendingDown, TrendingUp, X } from "lucide-react";
 import {
   createChart, ColorType, CrosshairMode,
   CandlestickSeries, LineSeries,
@@ -30,8 +30,8 @@ import { createSignalMarkerView, signalMarkerPoint, type SignalHover, type Signa
 import { fetchSignalWindow, signalCandleIndex, signalCandleTime, signalFocusRange } from "./lib/signalFocus";
 import StochOverview from "./StochOverview";
 import SignalTooltip from "./SignalTooltip";
-import { chartSupportsRule } from "./lib/signals";
 import { ChartSignalLegend, type MainChartSignalControls } from "./ChartSignals";
+import { chartSupportsRule, signalRule, ST_FLIP_DUAL_FAST_BARS, ST_FLIP_DUAL_TYPE } from "./lib/signals";
 import IndicatorSettingsPanel from "./IndicatorSettingsPanel";
 import IntervalSettingsPanel from "./IntervalSettingsPanel";
 import { readFavoriteIntervals, writeFavoriteIntervals } from "./lib/intervalPreferences";
@@ -227,9 +227,43 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
       useDisplayWick: signalInterval !== undefined && signalInterval !== selectedInterval,
     })), [markers, selectedInterval, signalInterval]);
   const markersRef = useRef(alignedMarkers);
+  const [statsSignalType, setStatsSignalType] = useState<string | null>(null);
+  const [statsTab, setStatsTab] = useState<"fast" | "slow">("fast");
+  const [localFocus, setLocalFocus] = useState<{ time: number; key: number } | null>(null);
+  const externalFocusSigRef = useRef<string>("");
+  const externalFocusSig = `${symbol}:${selectedInterval}:${focusTime ?? ""}:${focusKey ?? ""}`;
+  useEffect(() => {
+    if (externalFocusSigRef.current && externalFocusSigRef.current !== externalFocusSig) {
+      setLocalFocus(null);
+    }
+    externalFocusSigRef.current = externalFocusSig;
+  }, [externalFocusSig]);
+  useEffect(() => {
+    if (statsSignalType && !chartSupportsRule(statsSignalType, selectedInterval)) {
+      setStatsSignalType(null);
+    }
+  }, [statsSignalType, selectedInterval]);
+  const statsItems = useMemo(() => {
+    if (!statsSignalType) return [];
+    return alignedMarkers
+      .filter((marker) => marker.details?.signalType === statsSignalType)
+      .sort((a, b) => b.time - a.time);
+  }, [alignedMarkers, statsSignalType]);
+  const statsHasBuckets = statsSignalType === ST_FLIP_DUAL_TYPE;
+  const statsFast = useMemo(
+    () => statsItems.filter((marker) => (marker.details?.crossBars ?? 0) <= ST_FLIP_DUAL_FAST_BARS),
+    [statsItems],
+  );
+  const statsSlow = useMemo(
+    () => statsItems.filter((marker) => (marker.details?.crossBars ?? 0) > ST_FLIP_DUAL_FAST_BARS),
+    [statsItems],
+  );
+  const visibleStatsItems = statsHasBuckets ? (statsTab === "fast" ? statsFast : statsSlow) : statsItems;
   // Automatic layers never request a pan. Only explicit navigation and the verification preview can focus.
-  const targetTime = Number.isFinite(focusTime) ? focusTime! : !layers && alignedMarkers.length ? Math.max(...alignedMarkers.map((marker) => marker.time)) : null;
-  const focusIdentity = targetTime === null ? null : `${symbol}:${selectedInterval}:${targetTime}:${focusKey ?? ""}`;
+  const effectiveFocusTime = localFocus ? localFocus.time : focusTime;
+  const effectiveFocusKey = localFocus ? `stats:${localFocus.key}` : (focusKey ?? "");
+  const targetTime = Number.isFinite(effectiveFocusTime) ? effectiveFocusTime! : !layers && alignedMarkers.length ? Math.max(...alignedMarkers.map((marker) => marker.time)) : null;
+  const focusIdentity = targetTime === null ? null : `${symbol}:${selectedInterval}:${targetTime}:${effectiveFocusKey}`;
   const focusRequest = { identity: focusIdentity, symbol, interval: selectedInterval, time: targetTime, onSignalFocused };
   const focusRequestRef = useRef(focusRequest);
   focusRequestRef.current = focusRequest;
@@ -1861,7 +1895,16 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
                   </button>
                 )}
               </div>
-              {signalControls && <ChartSignalLegend {...signalControls} interval={selectedInterval} />}
+              {signalControls && (
+                <ChartSignalLegend
+                  {...signalControls}
+                  interval={selectedInterval}
+                  onOpenStats={(id) => {
+                    setStatsSignalType(id);
+                    if (id === ST_FLIP_DUAL_TYPE) setStatsTab("fast");
+                  }}
+                />
+              )}
             </div>
           </div>
         </div>
@@ -1878,6 +1921,86 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
         </div>}
         {status === "error" && <div className="chart-widget-notice chart-widget-error"><p role="status">{replayError || "K 线加载失败"}</p><button className="chart-restore" type="button" onClick={() => isReplay ? onReplayRetry?.() : setAttempt((previous) => previous + 1)}>重试</button></div>}
         <div ref={containerRef} className="kline-container" />
+        {status === "ready" && statsSignalType && (
+          <aside
+            className="chart-signal-stats-panel"
+            aria-label={`${signalRule(statsSignalType).name} 统计`}
+            onPointerDown={(event) => event.stopPropagation()}
+            onMouseDown={(event) => event.stopPropagation()}
+            onWheel={(event) => event.stopPropagation()}
+          >
+            <header className="chart-signal-stats-head">
+              <strong>{signalRule(statsSignalType).name} · 统计</strong>
+              <span className="chart-signal-stats-total">{statsItems.length}</span>
+              <button
+                type="button"
+                className="chart-signal-stats-close"
+                aria-label="关闭信号统计"
+                onClick={() => setStatsSignalType(null)}
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
+            </header>
+            {statsHasBuckets && (
+              <div className="chart-signal-stats-tabs" role="tablist" aria-label="按 K 线根数分组">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={statsTab === "fast"}
+                  className={`chart-signal-stats-tab${statsTab === "fast" ? " is-active" : ""}`}
+                  onClick={() => setStatsTab("fast")}
+                >
+                  <i className="is-fast" aria-hidden="true" />
+                  <span>≤ 20 根</span>
+                  <small>{statsFast.length}</small>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={statsTab === "slow"}
+                  className={`chart-signal-stats-tab${statsTab === "slow" ? " is-active" : ""}`}
+                  onClick={() => setStatsTab("slow")}
+                >
+                  <i className="is-slow" aria-hidden="true" />
+                  <span>&gt; 20 根</span>
+                  <small>{statsSlow.length}</small>
+                </button>
+              </div>
+            )}
+            <div className="chart-signal-stats-list">
+              {visibleStatsItems.length === 0 ? (
+                <p className="chart-signal-stats-empty">当前图表暂无匹配信号</p>
+              ) : (
+                visibleStatsItems.map((marker) => {
+                  const dir = marker.details?.direction ?? "long";
+                  const crossBars = marker.details?.crossBars;
+                  const dt = new Date(marker.time * 1000);
+                  const pad = (n: number) => String(n).padStart(2, "0");
+                  const stamp = `${pad(dt.getMonth() + 1)}-${pad(dt.getDate())} ${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+                  const active = localFocus?.time === marker.time;
+                  return (
+                    <button
+                      key={`${marker.time}:${dir}`}
+                      type="button"
+                      className={`chart-signal-stats-row${active ? " is-active" : ""}`}
+                      onClick={() => setLocalFocus({ time: marker.time, key: Date.now() })}
+                    >
+                      <span className={`chart-signal-stats-side ${dir === "long" ? "is-long" : "is-short"}`}>
+                        {dir === "long" ? "多" : "空"}
+                      </span>
+                      <span className="chart-signal-stats-time">{stamp}</span>
+                      {crossBars !== undefined && (
+                        <span className={`chart-signal-stats-bars${crossBars > ST_FLIP_DUAL_FAST_BARS ? " is-slow" : " is-fast"}`}>
+                          {crossBars} 根
+                        </span>
+                      )}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </aside>
+        )}
         {status === "ready" && signalHover && !clickMenu && <SignalTooltip hit={signalHover} symbol={symbol} interval={signalInterval ?? selectedInterval} />}
         {paneControls.map(({ key, element }) => settings[key].enabled && createPortal(
           <>

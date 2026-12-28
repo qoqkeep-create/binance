@@ -1,3 +1,12 @@
+## 2026-12-28 5M 黄色标记上方新增根数标注与主图右侧「统计」悬浮面板
+
+- **黄色标记上方数字标注**（[signalMarkerView.ts](frontend/trade-web/src/lib/signalMarkerView.ts)）：
+  - 对 `st6-flip-ema55-144` 中超过 20 根 K 线的黄色三角标记，在标记正上方直接绘制从 `EMA21` 穿越 `EMA144` 起的 K 线根数（带暗底描边防遮挡，并自动预留顶部自动缩放空间避免裁切）。
+- **左上角信号图例悬停新增「统计」按钮与贴右窄幅悬浮面板**（[ChartSignals.tsx](frontend/trade-web/src/ChartSignals.tsx)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[kline-chart.css](frontend/trade-web/src/kline-chart.css)）：
+  - 鼠标移至主图左上角信号名称后方显现「统计」按钮；点击在 K 线图右侧弹出 `224px` 宽的半透明贴右悬浮面板（三端主图自动通用）。
+  - 顶部提供 **≤ 20 根（亮紫） / > 20 根（黄色）** 切换页签及各自计数；下方横向单行依次列出「方向（多/空） + 触发时间 + 穿越后 K 线根数」。
+  - 点击任意信号行直接驱动 K 线图跳转定位到对应蜡烛，且保持统计弹窗常驻不关闭，方便连续逐条复盘。
+
 ## 2026-12-28 5 分钟 ST6 翻转双触指标升级至 v4：新增直接触及 EMA144 与 20 根 K 线亮紫/黄分色
 
 - **规则与分色升级（`rule_version: "4"`）**（[st_flip_dual.py](server/signal_engine/st_flip_dual.py)、[signals.ts](frontend/trade-web/src/lib/signals.ts)、[chartSignals.ts](frontend/trade-web/src/lib/chartSignals.ts)、[signalMarkerView.ts](frontend/trade-web/src/lib/signalMarkerView.ts)、[SignalTooltip.tsx](frontend/trade-web/src/SignalTooltip.tsx)）：
