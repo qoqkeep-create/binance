@@ -150,3 +150,41 @@ class StFlipDualTests(SimpleTestCase):
             hit = feed(det, (ot, 80.0, float(high_touch), 79.5, 80.0, ot + step_ms - 1))
             self.assertIsNotNone(hit, f"expected hit on {interval}")
             self.assertEqual(hit["interval"], interval)
+
+    def test_pre_flip_touch_within_10_bars_fires_on_flip_once(self):
+        det = StFlipDualDetector("BTCUSDT", "5m")
+        # High-volatility uptrend gives wide ST6 band
+        for i in range(150):
+            p = 100 + i * 0.1
+            feed(det, bar(i, p, p + 6.0, p - 6.0, p))
+        self.assertEqual(det.trend.direction, "up")
+        # Gently drift down until the exact bar EMA21 crosses below EMA144 (still ST6 up)
+        cross_idx = None
+        for i in range(150, 210):
+            p = 115 - (i - 149) * 0.35
+            feed(det, bar(i, p, p + 4.0, p - 4.0, p))
+            if det.emas[0].value < det.emas[2].value:
+                cross_idx = i
+                break
+        self.assertIsNotNone(cross_idx)
+        self.assertEqual(det.trend.direction, "up")
+        # 2 bars after EMA cross (still ST6 up), candle touches EMA144 -> recorded as pre-flip touch
+        pre_touch_idx = cross_idx + 1
+        slow = det.emas[2].value
+        self.assertIsNone(feed(det, bar(pre_touch_idx, slow - 2.0, slow + 0.5, slow - 2.5, slow - 2.0)))
+        self.assertIsNotNone(det.first_pre_touch_short)
+        # Drop hard 3 bars later (within 10 bars of EMA cross!) to flip ST6 down -> emits the pre-flip touch immediately!
+        flip_hit = None
+        for j in range(1, 6):
+            idx = pre_touch_idx + j
+            p = slow - 5.0 - j * 15.0
+            hit = feed(det, bar(idx, p, p + 1.0, p - 1.0, p))
+            if hit:
+                flip_hit = hit
+                break
+        self.assertIsNotNone(flip_hit)
+        self.assertEqual(flip_hit["direction"], "short")
+        # The cross bar itself already touched EMA144 within 10 bars before flip -> exact first touch!
+        self.assertEqual(flip_hit["trigger_open_time"], bar(cross_idx, 100, 101, 99, 100)[0])
+        self.assertLess(flip_hit["trigger_open_time"], flip_hit["supertrend_flip_time"])
+        self.assertIsNone(det.pending_flip)

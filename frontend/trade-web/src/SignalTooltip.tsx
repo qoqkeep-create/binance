@@ -62,7 +62,8 @@ export default memo(function SignalTooltip({ hit, symbol, interval }: { hit: Sig
     <div className="signal-tooltip-meta"><span>{symbol.replace(/USDT$/, "")}/USDT · {interval}</span><time>{stamp}</time></div>
     <dl>
       {flipBars !== undefined
-        ? <Condition icon={long ? TrendingUp : TrendingDown} label={long ? "ST6 翻多" : "ST6 翻空"} value={`翻转后第 ${flipBars} 根首触`} />
+        ? <Condition icon={long ? TrendingUp : TrendingDown} label={long ? "ST6 翻多" : "ST6 翻空"}
+            value={flipBars < 0 ? `翻转前第 ${-flipBars} 根首触` : flipBars === 0 ? "翻转当根首触" : `翻转后第 ${flipBars} 根首触`} />
         : alignMomentum
           ? <Condition icon={long ? TrendingUp : TrendingDown} label={long ? "多头排列" : "空头排列"} value={`EMA21 ${compare} EMA55 ${compare} EMA144`} />
           : <Condition icon={long ? TrendingUp : TrendingDown} label={`EMA21 ${compare} EMA144`} value={`${fast} ${compare} ${slow}`} />}

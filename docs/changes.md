@@ -1,3 +1,10 @@
+## 2026-12-28 ST6 翻转双触指标升级至 v6：切换前 10 根内 / 切换当根 / 切换后统一计入首次触线
+
+- **修复前 10 根触线遗漏（`rule_version: "6"`）**（[st_flip_dual.py](server/signal_engine/st_flip_dual.py)、[signals.ts](frontend/trade-web/src/lib/signals.ts)、[chartSignals.ts](frontend/trade-web/src/lib/chartSignals.ts)、[SignalTooltip.tsx](frontend/trade-web/src/SignalTooltip.tsx)、[test_st_flip_dual.py](server/signal_engine/test_st_flip_dual.py)）：
+  - 当 `EMA21` 在 `ST6` 趋势切换前 10 根 K 线内完成穿越 `EMA144` 时，同步记录该次穿越后的首次触线快照（同时接触 EMA55 与 EMA144 / 接触 EMA55 且距 EMA144 ≤ 0.3% / 单独接触 EMA144）。
+  - 在 `ST6` 正式翻转当根，若上述 10 根窗口内（含翻转当根）已发生首次触线，立即在对应首触 K 线发出信号并结束本轮翻转（不再重复触发）；若尚未触线，则继续等待翻转后的首次触线。
+  - 放宽前端 `validateRow` 对 `supertrend_flip_time` 与 `trigger_open_time` 的相对时间校验（允许最多提前 10 根），`SignalTooltip` 同步支持显示「翻转前第 N 根首触 / 翻转当根首触 / 翻转后第 N 根首触」。
+
 ## 2026-12-28 ST6 翻转双触指标升级至 v5：允许 ST6 切换前 10 根内穿越 EMA144，分色阈值改为 30 根
 
 - **规则与分色升级（`rule_version: "5"`）**（[st_flip_dual.py](server/signal_engine/st_flip_dual.py)、[signals.ts](frontend/trade-web/src/lib/signals.ts)、[chartSignals.ts](frontend/trade-web/src/lib/chartSignals.ts)、[signalMarkerView.ts](frontend/trade-web/src/lib/signalMarkerView.ts)、[SignalTooltip.tsx](frontend/trade-web/src/SignalTooltip.tsx)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)）：
