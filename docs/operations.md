@@ -1,3 +1,9 @@
+## ST6 翻转双触指标 v6（切换前 10 根/当根/切换后统一首触）上线（2026-12-28）
+
+北京时间 15:36–15:37，8.216.45.0（东京服务器）完成后端与 Web 完整同源发布（提交 `4ce3dee`，无新增数据库迁移，保留原有 `MySQL` 与 `Redis` 容器零停机）：
+- **后端**：通过 `deploy/integrated/quick_deploy.py` 切换至 **`integrated-quick-4ce3dee`**（`st6-flip-ema55-144` 升级至 `rule_version="6"`，补齐 ST6 翻转前 10 根内与翻转当根首触捕获）；公网 `/integrated/v1/health` 全项 `true`。
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261228-st6v6-4ce3dee`**，Nginx 配置检查与重载通过，公网 `staticAssets.test.mjs` 18 分包及 `.gz` 校验全部通过。
+
 ## ST6 翻转双触指标 v5（前 10 根内穿越 + 30 根分色）上线（2026-12-28）
 
 北京时间 14:56–14:57，8.216.45.0（东京服务器）完成后端与 Web 完整同源发布（提交 `541817f`，无新增数据库迁移，保留原有 `MySQL` 与 `Redis` 容器零停机）：
