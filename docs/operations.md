@@ -1,3 +1,8 @@
+## 信号配置「信号说明」卡片与 EchoBell 配置弹窗上线（2026-12-28）
+
+北京时间 14:22，8.216.45.0（东京服务器）完成 Web 原子更新（仅前端布局与弹窗交互更新，后端保留 `integrated-quick-7b4d5fc`）：
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261228-signalpolish`**，Nginx 配置检查与重载通过，公网 `staticAssets.test.mjs` 18 分包及 `.gz` 校验全部通过。
+
 ## EchoBell 测试按钮与 10 秒倒计时限频上线（2026-12-28）
 
 北京时间 11:57–11:58，8.216.45.0（东京服务器）完成后端与 Web 完整同源发布（提交 `7b4d5fc`，无新增数据库迁移，保留原有 `MySQL` 与 `Redis` 容器零停机）：

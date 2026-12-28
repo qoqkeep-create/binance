@@ -1,3 +1,10 @@
+## 2026-12-28 信号配置页重构：独立「信号说明」卡片、紧凑「通知方式」四卡与 EchoBell 配置弹窗
+
+- 更新 [SignalConfiguration.tsx](frontend/trade-web/src/SignalConfiguration.tsx) 与 [signal-configuration.css](frontend/trade-web/src/signal-configuration.css)：
+  - 页面顺序恢复为 **信号周期 → 信号说明 → 通知方式 → 扫描标的**。
+  - 信号周期下方新增独立「信号说明」区块，以结构化卡片展示触发条件、做多/做空双栏标签说明与备注。
+  - 「通知方式」改为四张紧凑横向卡片（宽屏 4 列、中屏 2×2）：App 通知与 Web 通知仅展示开关并通过悬浮提示展示说明；EchoBell 消息通知与语音电话展示可点击的「未配置 / 已配置」状态标签（点击弹出专属 `EchobellConfigDialog` 配置或清空 Webhook 地址），右侧排列「测试」（带 10 秒倒计时）与开关。
+
 ## 2026-12-28 EchoBell 开关下方新增「测试」按钮与 10 秒倒计时限频
 
 - **后端测试接口**（[views.py](server/web/views.py)、[urls.py](server/web/urls.py)、[tests.py](server/web/tests.py)）：

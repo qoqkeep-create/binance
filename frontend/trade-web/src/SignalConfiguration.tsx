@@ -1,7 +1,7 @@
 import { signalRule, SIGNAL_INTERVAL_LABEL, SIGNAL_INTERVALS } from "./lib/signals";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Bell, FolderPlus, Globe, LockKeyhole, PhoneCall, Plus, RefreshCw, Smartphone, X } from "lucide-react";
+import { Bell, CheckCircle2, FolderPlus, Globe, LockKeyhole, PhoneCall, Plus, RefreshCw, Settings2, Smartphone, X } from "lucide-react";
 import {
   DEFAULT_SYMBOL_GROUP_ID,
   fixedSignalPeriods,
@@ -57,6 +57,7 @@ export default function SignalConfiguration({ signalType, onOpenSymbol }: {
   } = useSignalDetection(signalType);
   const [dialog, setDialog] = useState<DialogState>(null);
   const fixed = fixedSignalPeriods(signalType);
+  const rule = signalRule(signalType);
   const selectedPeriods = PERIODS.filter((period) => config.intervals.includes(period.value));
 
   const targetOptions = useMemo(() => {
@@ -76,21 +77,37 @@ export default function SignalConfiguration({ signalType, onOpenSymbol }: {
   }, [symbolGroups]);
 
   return <section className="signal-configuration" aria-label="信号配置">
-    <div className="signal-config-top">
-      <div className="signal-config-periods">
-        <div className="signal-config-period-controls">
-          <h2>信号周期：</h2>
-          <div className="signal-config-selected-periods" aria-label="已配置检测周期">
-            {selectedPeriods.map((period) => <span className="signal-config-period" key={period.value}>{period.label}</span>)}
-            <button className="signal-config-add" type="button" aria-label={fixed ? "查看规则固定周期" : "设置检测周期"} title={fixed ? "查看规则固定周期" : "设置检测周期"} aria-haspopup="dialog" onClick={() => setDialog({ kind: "periods" })}>
-              {fixed ? <LockKeyhole size={13} aria-hidden="true" /> : <Plus size={15} aria-hidden="true" />}
-            </button>
-          </div>
+    <div className="signal-config-periods">
+      <div className="signal-config-period-controls">
+        <h2>信号周期</h2>
+        <div className="signal-config-selected-periods" aria-label="已配置检测周期">
+          {selectedPeriods.map((period) => <span className="signal-config-period" key={period.value}>{period.label}</span>)}
+          <button className="signal-config-add" type="button" aria-label={fixed ? "查看规则固定周期" : "设置检测周期"} title={fixed ? "查看规则固定周期" : "设置检测周期"} aria-haspopup="dialog" onClick={() => setDialog({ kind: "periods" })}>
+            {fixed ? <LockKeyhole size={13} aria-hidden="true" /> : <Plus size={15} aria-hidden="true" />}
+          </button>
         </div>
-        {fixed && <p className="signal-config-description">{signalRule(signalType).description}</p>}
       </div>
-      <SignalNotificationSection notifications={notifications} onUpdate={updateNotifications} />
     </div>
+    {fixed && (
+      <section className="signal-config-desc-section" aria-label="信号说明">
+        <h3>信号说明</h3>
+        <div className="signal-config-desc-card">
+          <p className="signal-config-desc-trigger">{rule.trigger}</p>
+          <div className="signal-config-desc-grid">
+            <div className="signal-config-desc-item is-long">
+              <span className="signal-config-desc-badge">做多</span>
+              <p>{rule.long}</p>
+            </div>
+            <div className="signal-config-desc-item is-short">
+              <span className="signal-config-desc-badge">做空</span>
+              <p>{rule.short}</p>
+            </div>
+          </div>
+          <p className="signal-config-desc-note">{rule.note}</p>
+        </div>
+      </section>
+    )}
+    <SignalNotificationSection notifications={notifications} onUpdate={updateNotifications} />
     <section className="signal-config-scan" aria-label="扫描标的">
       <div className="signal-config-scan-heading">
         <h3>扫描标的</h3>
@@ -188,26 +205,12 @@ function SignalNotificationSection({ notifications, onUpdate }: {
   notifications: SignalNotificationConfig;
   onUpdate: (patch: Partial<SignalNotificationConfig>) => void;
 }) {
-  const [messageUrl, setMessageUrl] = useState(notifications.echobellMessageUrl);
-  const [callUrl, setCallUrl] = useState(notifications.echobellCallUrl);
-  const [messageError, setMessageError] = useState<string | null>(null);
-  const [callError, setCallError] = useState<string | null>(null);
+  const [configChannel, setConfigChannel] = useState<"message" | "call" | null>(null);
   const [messageCooldown, setMessageCooldown] = useState(0);
   const [callCooldown, setCallCooldown] = useState(0);
   const [messageTesting, setMessageTesting] = useState(false);
   const [callTesting, setCallTesting] = useState(false);
-  const [messageFeedback, setMessageFeedback] = useState<string | null>(null);
-  const [callFeedback, setCallFeedback] = useState<string | null>(null);
-
-  useEffect(() => {
-    setMessageUrl(notifications.echobellMessageUrl);
-    setMessageError(null);
-  }, [notifications.echobellMessageUrl]);
-
-  useEffect(() => {
-    setCallUrl(notifications.echobellCallUrl);
-    setCallError(null);
-  }, [notifications.echobellCallUrl]);
+  const [statusMessage, setStatusMessage] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
 
   useEffect(() => {
     if (messageCooldown <= 0) return;
@@ -225,224 +228,286 @@ function SignalNotificationSection({ notifications, onUpdate }: {
     return () => window.clearInterval(timer);
   }, [callCooldown > 0]);
 
-  const commitUrl = (channel: "message" | "call", raw: string, nextEnabled?: boolean) => {
-    const trimmed = raw.trim();
-    const setErr = channel === "message" ? setMessageError : setCallError;
-    if (trimmed && !isValidEchobellUrl(trimmed)) {
-      setErr("地址须为 https://hook.echobell.one/t/... 格式");
-      return;
-    }
-    setErr(null);
-    if (channel === "message") {
-      const enabled = trimmed ? (nextEnabled ?? notifications.echobellMessageEnabled) : false;
-      onUpdate({ echobellMessageUrl: trimmed, echobellMessageEnabled: enabled });
-    } else {
-      const enabled = trimmed ? (nextEnabled ?? notifications.echobellCallEnabled) : false;
-      onUpdate({ echobellCallUrl: trimmed, echobellCallEnabled: enabled });
-    }
-  };
+  useEffect(() => {
+    if (!statusMessage) return;
+    const timer = window.setTimeout(() => setStatusMessage(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [statusMessage]);
+
+  const messageConfigured = isValidEchobellUrl(notifications.echobellMessageUrl);
+  const callConfigured = isValidEchobellUrl(notifications.echobellCallUrl);
 
   const sendTest = async (channel: "message" | "call") => {
-    const raw = (channel === "message" ? messageUrl : callUrl).trim();
-    const setErr = channel === "message" ? setMessageError : setCallError;
-    const setFeedback = channel === "message" ? setMessageFeedback : setCallFeedback;
-    const setCooldown = channel === "message" ? setMessageCooldown : setCallCooldown;
-    const setTesting = channel === "message" ? setMessageTesting : setCallTesting;
-    if (!isValidEchobellUrl(raw)) {
-      setErr("地址须为 https://hook.echobell.one/t/... 格式");
+    const url = (channel === "message" ? notifications.echobellMessageUrl : notifications.echobellCallUrl).trim();
+    const label = channel === "message" ? "EchoBell 消息通知" : "EchoBell 语音电话";
+    if (!isValidEchobellUrl(url)) {
+      setConfigChannel(channel);
       return;
     }
-    setErr(null);
-    setFeedback(null);
+    const setCooldown = channel === "message" ? setMessageCooldown : setCallCooldown;
+    const setTesting = channel === "message" ? setMessageTesting : setCallTesting;
+    setStatusMessage(null);
     setCooldown(10);
     setTesting(true);
     try {
-      await accountApi.testEchobell(channel, raw);
-      setFeedback("测试通知已发送");
+      await accountApi.testEchobell(channel, url);
+      setStatusMessage({ kind: "ok", text: `${label}测试通知已发送` });
     } catch (cause: unknown) {
-      setErr(cause instanceof Error ? cause.message : "测试通知发送失败");
+      setStatusMessage({ kind: "err", text: cause instanceof Error ? cause.message : `${label}测试发送失败` });
     } finally {
       setTesting(false);
     }
   };
 
-  const messageUrlValid = isValidEchobellUrl(messageUrl);
-  const callUrlValid = isValidEchobellUrl(callUrl);
-
   return (
     <section className="signal-config-notify" aria-label="通知方式">
       <div className="signal-config-notify-head">
         <h3>通知方式</h3>
+        {statusMessage && (
+          <span
+            className={`signal-config-notify-toast ${statusMessage.kind === "ok" ? "is-ok" : "is-err"}`}
+            role={statusMessage.kind === "err" ? "alert" : "status"}
+          >
+            {statusMessage.text}
+          </span>
+        )}
       </div>
-      <div className="signal-config-notify-list">
-        <div className="signal-config-notify-card">
-          <div className="signal-config-notify-row">
-            <div className="signal-config-notify-name">
-              <Smartphone size={14} aria-hidden="true" />
-              <span>App 通知</span>
+      <div className="signal-config-notify-grid">
+        <div className="signal-config-notify-tile" title="信号触发时推送至已登录的 iOS App（默认开启）">
+          <div className="signal-config-notify-tile-main">
+            <span className="signal-config-notify-icon"><Smartphone size={14} aria-hidden="true" /></span>
+            <span className="signal-config-notify-title">App 通知</span>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            className={`signal-config-switch${notifications.app ? " is-on" : ""}`}
+            aria-checked={notifications.app}
+            aria-label="开启或关闭 App 通知"
+            onClick={() => onUpdate({ app: !notifications.app })}
+          >
+            <span className="signal-config-switch-thumb" />
+          </button>
+        </div>
+
+        <div className="signal-config-notify-tile" title="信号触发时在当前浏览器弹出系统通知（默认开启）">
+          <div className="signal-config-notify-tile-main">
+            <span className="signal-config-notify-icon"><Globe size={14} aria-hidden="true" /></span>
+            <span className="signal-config-notify-title">Web 通知</span>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            className={`signal-config-switch${notifications.web ? " is-on" : ""}`}
+            aria-checked={notifications.web}
+            aria-label="开启或关闭 Web 通知"
+            onClick={() => onUpdate({ web: !notifications.web })}
+          >
+            <span className="signal-config-switch-thumb" />
+          </button>
+        </div>
+
+        <div className="signal-config-notify-tile is-echobell" title="通过 EchoBell 消息频道 Webhook 推送文本通知">
+          <div className="signal-config-notify-tile-main">
+            <span className="signal-config-notify-icon"><Bell size={14} aria-hidden="true" /></span>
+            <div className="signal-config-notify-meta">
+              <span className="signal-config-notify-title">EchoBell 消息通知</span>
+              <button
+                type="button"
+                className={`signal-config-echobell-state${messageConfigured ? " is-configured" : ""}`}
+                onClick={() => setConfigChannel("message")}
+                title={messageConfigured ? "点击修改 EchoBell 消息 Webhook 地址" : "点击配置 EchoBell 消息 Webhook 地址"}
+              >
+                {messageConfigured
+                  ? <><CheckCircle2 size={11} aria-hidden="true" /><span>已配置</span></>
+                  : <><Settings2 size={11} aria-hidden="true" /><span>未配置</span></>}
+              </button>
             </div>
-            <div className="signal-config-notify-body">
-              <p className="signal-config-notify-desc">信号触发时推送至已登录的 iOS App（默认开启）</p>
-            </div>
+          </div>
+          <div className="signal-config-notify-controls">
+            <button
+              type="button"
+              className="signal-config-test-btn"
+              disabled={!messageConfigured || messageTesting || messageCooldown > 0}
+              title={messageConfigured ? "发送一条 EchoBell 消息测试通知（10 秒内限发一次）" : "请先配置 EchoBell 消息 Webhook 地址"}
+              onClick={() => void sendTest("message")}
+            >
+              {messageCooldown > 0 ? `${messageCooldown}s` : messageTesting ? "发送中" : "测试"}
+            </button>
             <button
               type="button"
               role="switch"
-              className={`signal-config-switch${notifications.app ? " is-on" : ""}`}
-              aria-checked={notifications.app}
-              aria-label="开启或关闭 App 通知"
-              onClick={() => onUpdate({ app: !notifications.app })}
+              className={`signal-config-switch${notifications.echobellMessageEnabled && messageConfigured ? " is-on" : ""}`}
+              aria-checked={notifications.echobellMessageEnabled && messageConfigured}
+              aria-label="开启或关闭 EchoBell 消息通知"
+              title={messageConfigured ? "切换 EchoBell 消息通知开关" : "点击配置 EchoBell 消息 Webhook 地址"}
+              onClick={() => {
+                if (!messageConfigured) { setConfigChannel("message"); return; }
+                onUpdate({ echobellMessageEnabled: !notifications.echobellMessageEnabled });
+              }}
             >
               <span className="signal-config-switch-thumb" />
             </button>
           </div>
         </div>
 
-        <div className="signal-config-notify-card">
-          <div className="signal-config-notify-row">
-            <div className="signal-config-notify-name">
-              <Globe size={14} aria-hidden="true" />
-              <span>Web 通知</span>
+        <div className="signal-config-notify-tile is-echobell" title="通过 EchoBell 语音频道 Webhook 触发语音电话提醒">
+          <div className="signal-config-notify-tile-main">
+            <span className="signal-config-notify-icon"><PhoneCall size={14} aria-hidden="true" /></span>
+            <div className="signal-config-notify-meta">
+              <span className="signal-config-notify-title">EchoBell 语音电话</span>
+              <button
+                type="button"
+                className={`signal-config-echobell-state${callConfigured ? " is-configured" : ""}`}
+                onClick={() => setConfigChannel("call")}
+                title={callConfigured ? "点击修改 EchoBell 语音电话 Webhook 地址" : "点击配置 EchoBell 语音电话 Webhook 地址"}
+              >
+                {callConfigured
+                  ? <><CheckCircle2 size={11} aria-hidden="true" /><span>已配置</span></>
+                  : <><Settings2 size={11} aria-hidden="true" /><span>未配置</span></>}
+              </button>
             </div>
-            <div className="signal-config-notify-body">
-              <p className="signal-config-notify-desc">信号触发时在当前浏览器弹出系统通知（默认开启）</p>
-            </div>
+          </div>
+          <div className="signal-config-notify-controls">
+            <button
+              type="button"
+              className="signal-config-test-btn"
+              disabled={!callConfigured || callTesting || callCooldown > 0}
+              title={callConfigured ? "发送一条 EchoBell 语音电话测试通知（10 秒内限发一次）" : "请先配置 EchoBell 语音电话 Webhook 地址"}
+              onClick={() => void sendTest("call")}
+            >
+              {callCooldown > 0 ? `${callCooldown}s` : callTesting ? "发送中" : "测试"}
+            </button>
             <button
               type="button"
               role="switch"
-              className={`signal-config-switch${notifications.web ? " is-on" : ""}`}
-              aria-checked={notifications.web}
-              aria-label="开启或关闭 Web 通知"
-              onClick={() => onUpdate({ web: !notifications.web })}
+              className={`signal-config-switch${notifications.echobellCallEnabled && callConfigured ? " is-on" : ""}`}
+              aria-checked={notifications.echobellCallEnabled && callConfigured}
+              aria-label="开启或关闭 EchoBell 语音电话"
+              title={callConfigured ? "切换 EchoBell 语音电话开关" : "点击配置 EchoBell 语音电话 Webhook 地址"}
+              onClick={() => {
+                if (!callConfigured) { setConfigChannel("call"); return; }
+                onUpdate({ echobellCallEnabled: !notifications.echobellCallEnabled });
+              }}
             >
               <span className="signal-config-switch-thumb" />
             </button>
           </div>
         </div>
-
-        <div className="signal-config-notify-card" aria-label="EchoBell 通知">
-          <div className="signal-config-notify-row is-echobell">
-            <label className="signal-config-notify-name" htmlFor="echobell-message-url">
-              <Bell size={14} aria-hidden="true" />
-              <span>EchoBell 消息通知</span>
-            </label>
-            <div className="signal-config-notify-body">
-              <input
-                id="echobell-message-url"
-                type="url"
-                value={messageUrl}
-                maxLength={256}
-                placeholder="https://hook.echobell.one/t/..."
-                autoComplete="off"
-                spellCheck={false}
-                aria-invalid={messageError !== null}
-                onChange={(event) => {
-                  setMessageUrl(event.currentTarget.value);
-                  if (messageError) setMessageError(null);
-                  if (messageFeedback) setMessageFeedback(null);
-                }}
-                onBlur={() => {
-                  if (messageUrl.trim() !== notifications.echobellMessageUrl) commitUrl("message", messageUrl);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    commitUrl("message", messageUrl);
-                  }
-                }}
-              />
-              {messageError
-                ? <p className="signal-config-echobell-err" role="alert">{messageError}</p>
-                : messageFeedback
-                  ? <p className="signal-config-echobell-ok" role="status">{messageFeedback}</p>
-                  : <p className="signal-config-notify-desc">填写 EchoBell 消息频道 Webhook 地址，配置后打开右侧开关启用</p>}
-            </div>
-            <div className="signal-config-notify-actions">
-              <button
-                type="button"
-                role="switch"
-                className={`signal-config-switch${notifications.echobellMessageEnabled && messageUrlValid ? " is-on" : ""}`}
-                aria-checked={notifications.echobellMessageEnabled && messageUrlValid}
-                aria-label="开启或关闭 EchoBell 消息通知"
-                disabled={!messageUrlValid && !notifications.echobellMessageEnabled}
-                title={messageUrlValid ? "切换 EchoBell 消息通知开关" : "请先配置有效的 EchoBell Webhook 地址"}
-                onClick={() => commitUrl("message", messageUrl, !notifications.echobellMessageEnabled)}
-              >
-                <span className="signal-config-switch-thumb" />
-              </button>
-              <button
-                type="button"
-                className="signal-config-test-btn"
-                disabled={!messageUrlValid || messageTesting || messageCooldown > 0}
-                title={messageUrlValid ? "发送一条 EchoBell 消息测试通知（10 秒内限发一次）" : "请先配置有效的 EchoBell Webhook 地址"}
-                onClick={() => void sendTest("message")}
-              >
-                {messageCooldown > 0 ? `${messageCooldown}s` : messageTesting ? "发送中" : "测试"}
-              </button>
-            </div>
-          </div>
-          <div className="signal-config-notify-row is-echobell">
-            <label className="signal-config-notify-name" htmlFor="echobell-call-url">
-              <PhoneCall size={14} aria-hidden="true" />
-              <span>EchoBell 语音电话</span>
-            </label>
-            <div className="signal-config-notify-body">
-              <input
-                id="echobell-call-url"
-                type="url"
-                value={callUrl}
-                maxLength={256}
-                placeholder="https://hook.echobell.one/t/..."
-                autoComplete="off"
-                spellCheck={false}
-                aria-invalid={callError !== null}
-                onChange={(event) => {
-                  setCallUrl(event.currentTarget.value);
-                  if (callError) setCallError(null);
-                  if (callFeedback) setCallFeedback(null);
-                }}
-                onBlur={() => {
-                  if (callUrl.trim() !== notifications.echobellCallUrl) commitUrl("call", callUrl);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    commitUrl("call", callUrl);
-                  }
-                }}
-              />
-              {callError
-                ? <p className="signal-config-echobell-err" role="alert">{callError}</p>
-                : callFeedback
-                  ? <p className="signal-config-echobell-ok" role="status">{callFeedback}</p>
-                  : <p className="signal-config-notify-desc">填写 EchoBell 语音频道 Webhook 地址，配置后打开右侧开关启用</p>}
-            </div>
-            <div className="signal-config-notify-actions">
-              <button
-                type="button"
-                role="switch"
-                className={`signal-config-switch${notifications.echobellCallEnabled && callUrlValid ? " is-on" : ""}`}
-                aria-checked={notifications.echobellCallEnabled && callUrlValid}
-                aria-label="开启或关闭 EchoBell 语音电话"
-                disabled={!callUrlValid && !notifications.echobellCallEnabled}
-                title={callUrlValid ? "切换 EchoBell 语音电话开关" : "请先配置有效的 EchoBell Webhook 地址"}
-                onClick={() => commitUrl("call", callUrl, !notifications.echobellCallEnabled)}
-              >
-                <span className="signal-config-switch-thumb" />
-              </button>
-              <button
-                type="button"
-                className="signal-config-test-btn"
-                disabled={!callUrlValid || callTesting || callCooldown > 0}
-                title={callUrlValid ? "发送一条 EchoBell 语音电话测试通知（10 秒内限发一次）" : "请先配置有效的 EchoBell Webhook 地址"}
-                onClick={() => void sendTest("call")}
-              >
-                {callCooldown > 0 ? `${callCooldown}s` : callTesting ? "发送中" : "测试"}
-              </button>
-            </div>
-          </div>
-        </div>
       </div>
+      {configChannel && (
+        <EchobellConfigDialog
+          channel={configChannel}
+          initialUrl={configChannel === "message" ? notifications.echobellMessageUrl : notifications.echobellCallUrl}
+          onSave={(url) => {
+            if (configChannel === "message") {
+              onUpdate({
+                echobellMessageUrl: url,
+                ...(url ? {} : { echobellMessageEnabled: false }),
+              });
+            } else {
+              onUpdate({
+                echobellCallUrl: url,
+                ...(url ? {} : { echobellCallEnabled: false }),
+              });
+            }
+            setConfigChannel(null);
+          }}
+          onClose={() => setConfigChannel(null)}
+        />
+      )}
     </section>
+  );
+}
+
+function EchobellConfigDialog({ channel, initialUrl, onSave, onClose }: {
+  channel: "message" | "call";
+  initialUrl: string;
+  onSave: (url: string) => void;
+  onClose: () => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const titleId = useId();
+  const [url, setUrl] = useState(initialUrl);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    dialog?.showModal();
+    inputRef.current?.focus();
+    return () => dialog?.close();
+  }, []);
+
+  const title = channel === "message" ? "配置 EchoBell 消息通知" : "配置 EchoBell 语音电话";
+  const desc = channel === "message"
+    ? "请输入 EchoBell 消息频道的 Webhook 地址（配置后需在列表中手动打开开关启用）。"
+    : "请输入 EchoBell 语音频道的 Webhook 地址（配置后需在列表中手动打开开关启用）。";
+
+  const submit = () => {
+    const trimmed = url.trim();
+    if (trimmed && !isValidEchobellUrl(trimmed)) {
+      setError("地址须为 https://hook.echobell.one/t/... 格式");
+      return;
+    }
+    onSave(trimmed);
+  };
+
+  return createPortal(
+    <dialog
+      ref={dialogRef}
+      className="signal-selection-dialog signal-echobell-dialog"
+      aria-labelledby={titleId}
+      onCancel={(event) => { event.preventDefault(); onClose(); }}
+      onClick={(event) => {
+        if (event.target !== event.currentTarget) return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose();
+      }}
+    >
+      <form onSubmit={(event) => { event.preventDefault(); submit(); }}>
+        <header>
+          <h2 id={titleId}>{title}</h2>
+          <button className="signal-selection-close" type="button" aria-label="关闭 EchoBell 配置" onClick={onClose}>
+            <X size={17} aria-hidden="true" />
+          </button>
+        </header>
+        <div className="signal-echobell-dialog-body">
+          <p className="signal-echobell-dialog-desc">{desc}</p>
+          <label className="signal-echobell-dialog-label" htmlFor="echobell-dialog-input">Webhook 地址</label>
+          <input
+            ref={inputRef}
+            id="echobell-dialog-input"
+            type="url"
+            value={url}
+            maxLength={256}
+            placeholder="https://hook.echobell.one/t/..."
+            autoComplete="off"
+            spellCheck={false}
+            aria-invalid={error !== null}
+            onChange={(event) => {
+              setUrl(event.currentTarget.value);
+              if (error) setError(null);
+            }}
+          />
+          {error && <p className="signal-echobell-err" role="alert">{error}</p>}
+        </div>
+        <footer>
+          {initialUrl && (
+            <button
+              type="button"
+              className="signal-echobell-clear"
+              onClick={() => onSave("")}
+            >
+              清空地址
+            </button>
+          )}
+          <button className="signal-selection-cancel" type="button" onClick={onClose}>取消</button>
+          <button className="signal-selection-confirm" type="submit">保存</button>
+        </footer>
+      </form>
+    </dialog>,
+    document.body,
   );
 }
 
