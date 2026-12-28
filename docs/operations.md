@@ -1,3 +1,9 @@
+## 禁止未配置 EchoBell 的全局兜底推送并补齐 Web 通知页内拦截上线（2026-12-28）
+
+北京时间 23:07，8.216.45.0（东京服务器）完成后端与 Web 完整同源发布（对应提交 `e0115ad`，无新增数据库迁移，保留原有 `MySQL` 与 `Redis` 容器零停机）：
+- **后端**：通过 `deploy/integrated/quick_deploy.py` 切换至 **`integrated-quick-e0115ad`**（移除 `sync_signal_notifications` 与 `push.py` 的全局 `SIGNAL_NOTIFICATION_ECHOBELL_URL` 市场级兜底推送，仅按账号+信号种类显式配置且开启的 EchoBell 通道发送）；切换前待处理/运行中/未知命令与待成交限价单均为 `0`（活动持仓 `1`）；`/integrated/v1/health` 全项 `true`。
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261228-notifyfix-e0115ad`**（`index-BqPl5_92.js`、`BitgetGoldWorkspace-CfzxZGXv.js`、`EquityPerpsPage-aaegs8c3.js`），Nginx 配置检查与重载通过；本地 `staticAssets.test.mjs` 19 分包全过，8.216.45.0（东京服务器）本机 HTTPS 校验入口与核心分包均返回 `200`。
+
 ## Web 一键清除划线工具确认弹窗锚定至清除按钮正下方上线（2026-12-28）
 
 北京时间 22:33，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `41017af`，仅前端确认弹窗定位调整，后端保留 `integrated-quick-4c2efeb`）：
