@@ -1,3 +1,9 @@
+## 5 分钟 ST6 翻转双触指标 v2（EMA144 ≤ 0.3%）上线（2026-12-28）
+
+北京时间 11:07–11:08，8.216.45.0（东京服务器）完成后端与 Web 完整同源发布（提交 `a045eb5`，无新增数据库迁移，保留原有 `MySQL` 与 `Redis` 容器零停机）：
+- **后端**：通过 `deploy/integrated/quick_deploy.py` 切换至 **`integrated-quick-a045eb5`**（`st6-flip-ema55-144` 升级至 `rule_version="2"`，保留 EMA55 触碰，EMA144 放宽至触碰或距 EMA144 ≤ `0.3%`）；公网 `/integrated/v1/health` 返回 `database / migrations / scheduler` 全 `true`。
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261228-st6flipdualv2-a045eb5`**，Nginx 配置检查与重载通过，公网 `staticAssets.test.mjs` 18 分包及 `.gz` 校验全部通过。
+
 ## 新增 5 分钟 ST6 翻转双触指标（`st6-flip-ema55-144`）三模块同步上线（2026-12-28）
 
 北京时间 10:58–10:59，8.216.45.0（东京服务器）完成后端与 Web 完整同源发布（提交 `d6908c6`，无新增数据库迁移，保留原有 `MySQL` 与 `Redis` 容器零停机）：
