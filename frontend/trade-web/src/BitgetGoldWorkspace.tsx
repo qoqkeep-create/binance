@@ -10,12 +10,11 @@ import {
   PanelRightOpen,
   Pencil,
   Plus,
-  RefreshCw,
-  ShieldCheck,
   X,
 } from "lucide-react";
 import { usePreference } from "./AccountProvider";
 import { StrategyEditorDialog, type StrategyRow as AccountStrategyRow } from "./AccountDialogs";
+import { BitgetGoldAccountPage } from "./BitgetGoldAccountPage";
 import { BitgetPositionsDock } from "./BitgetPositionsDock";
 import { BitgetGoldOrdersPage } from "./BitgetGoldOrdersPage";
 import { ErrorBoundary } from "./ErrorBoundary";
@@ -80,10 +79,10 @@ function fmt(value: string | number | null | undefined, digits = 2): string {
   });
 }
 
-function modeLabel(mode: string | undefined): string {
-  if (mode === "zero_fee") return "Zero-Fee · XAUUSD.s";
-  if (mode === "pro") return "Pro · XAUUSD.pro";
-  return "ECN · XAUUSD";
+function shortModeLabel(mode: string | undefined): string {
+  if (mode === "zero_fee") return "Zero-Fee";
+  if (mode === "pro") return "Pro";
+  return "ECN";
 }
 
 function formatCooldownDuration(seconds: number): string {
@@ -545,8 +544,8 @@ export default function BitgetGoldWorkspace({
   onConnChange,
 }: {
   theme: "dark" | "light";
-  activeView?: "market" | "orders";
-  onViewChange?: (view: "market" | "orders") => void;
+  activeView?: "market" | "orders" | "account";
+  onViewChange?: (view: "market" | "orders" | "account") => void;
   onConnChange?: (conn: BitgetConnDiag) => void;
 }) {
   const [summary, setSummary] = useState<GoldSummary | null>(null);
@@ -571,13 +570,8 @@ export default function BitgetGoldWorkspace({
   const [notice, setNotice] = useState<{ tone: "info" | "success" | "error"; text: string } | null>(null);
 
   // Modals
-  const [bindModalOpen, setBindModalOpen] = useState(false);
-  const [bindForm, setBindForm] = useState({ apiKey: "", secretKey: "", passphrase: "", alias: "Bitget 黄金主账户" });
-  const [bindBusy, setBindBusy] = useState(false);
-  const [bindError, setBindError] = useState("");
   const [stopDialogOpen, setStopDialogOpen] = useState(false);
   const [strategyDialogOpen, setStrategyDialogOpen] = useState(false);
-  const [syncingSpec, setSyncingSpec] = useState(false);
 
   // Connection diagnostics refs
   const connRef = useRef<BitgetConnDiag>({
@@ -766,7 +760,7 @@ export default function BitgetGoldWorkspace({
 
   async function submitOrder(variant: "conservative" | "aggressive") {
     if (!summary?.binding.bound) {
-      setBindModalOpen(true);
+      onViewChange?.("account");
       return;
     }
     if (!dual) return;
@@ -803,80 +797,42 @@ export default function BitgetGoldWorkspace({
     }
   }
 
-  async function submitBind() {
-    setBindBusy(true);
-    setBindError("");
-    try {
-      await bitgetCfdApi.bind(bindForm);
-      setBindModalOpen(false);
-      setBindForm({ apiKey: "", secretKey: "", passphrase: "", alias: "Bitget 黄金主账户" });
-      setNotice({ tone: "success", text: "Bitget TradFi API 绑定成功，已同步合约规格与账户权益" });
-      await loadSummary(true);
-    } catch (err) {
-      setBindError(err instanceof Error ? err.message : "绑定失败，请核对 API Key / Secret / Passphrase");
-    } finally {
-      setBindBusy(false);
-    }
-  }
-
-  async function handleUnbind() {
-    setBindBusy(true);
-    setBindError("");
-    try {
-      await bitgetCfdApi.unbind();
-      setBindModalOpen(false);
-      setNotice({ tone: "info", text: "已解绑 Bitget TradFi API" });
-      await loadSummary(true);
-    } catch (err) {
-      setBindError(err instanceof Error ? err.message : "解绑失败");
-    } finally {
-      setBindBusy(false);
-    }
-  }
-
-  async function handleSyncSpec() {
-    setSyncingSpec(true);
-    try {
-      await bitgetCfdApi.refreshBinding();
-      await loadSummary(true);
-      setNotice({ tone: "info", text: "已从 Bitget 重新同步黄金规格与最高杠杆" });
-    } catch (err) {
-      setNotice({ tone: "error", text: err instanceof Error ? err.message : "同步规格失败" });
-    } finally {
-      setSyncingSpec(false);
-    }
-  }
-
-  const fund = summary?.fund ?? null;
   const bound = Boolean(summary?.binding.bound);
   const positions = summary?.positions ?? [];
   const orders = summary?.orders ?? [];
   const tradeBadgeCount = positions.length + orders.length;
 
-  const marginLevelNum = num(fund?.marginLevel, 0);
-  const marginCallNum = num(fund?.marginCall, 100);
-  const marginStopOutNum = num(fund?.marginStopOut, 50);
-  const marginTone =
-    marginLevelNum <= 0
-      ? ""
-      : marginLevelNum <= marginStopOutNum * 1.2
-        ? "is-down"
-        : marginLevelNum <= marginCallNum * 1.2
-          ? "is-warn"
-          : "is-up";
-
   const changePct = ticker?.changePercent ?? null;
   const changeTone = changePct === null ? "" : changePct >= 0 ? "positive" : "negative";
   const symbolQuote = (
-    <>
-      <span className="kline-price">{ticker?.bid ? fmt(ticker.bid, pricePrecision) : "—"}</span>
+    <span className="bg-chart-quote-strip">
+      <span className="bg-chart-mode-pill">{shortModeLabel(summary?.binding.accountMode)}</span>
+      <span className="bg-chart-bid-ask">
+        <small>卖</small>
+        <b className="is-down">{ticker?.bid ? fmt(ticker.bid, pricePrecision) : "—"}</b>
+      </span>
+      <span className="bg-chart-bid-ask">
+        <small>买</small>
+        <b className="is-up">{ticker?.ask ? fmt(ticker.ask, pricePrecision) : "—"}</b>
+      </span>
+      {ticker?.spread !== null && ticker?.spread !== undefined && (
+        <span className="bg-chart-spread">
+          <small>点差</small>
+          <b>{fmt(ticker.spread, 2)}</b>
+        </span>
+      )}
       <span className="kline-change">
         <small>24h</small>
         <span className={changeTone}>
           {changePct === null ? "—" : `${changePct >= 0 ? "+" : ""}${changePct.toFixed(2)}%`}
         </span>
       </span>
-    </>
+      {ticker?.marketClosed && (
+        <span className="bg-gold-closed-pill" title={instrument.tradeTime || "当前处于休市时段"}>
+          休市中
+        </span>
+      )}
+    </span>
   );
 
   const tradeToggle = (
@@ -945,100 +901,23 @@ export default function BitgetGoldWorkspace({
               bound={bound}
               summary={summary}
               ticker={ticker}
-              strategies={strategies}
-              contractSize={contractSize}
               pricePrecision={pricePrecision}
               onChanged={() => void loadSummary(true)}
-              onOpenBind={() => setBindModalOpen(true)}
+              onOpenAccount={() => onViewChange?.("account")}
               onBackToMarket={() => onViewChange?.("market")}
             />
           )}
-          {/* Top Compact Account & Quote Ribbon */}
-          <div className="bg-gold-ribbon" hidden={activeView !== "market"}>
-            <div className="bg-gold-identity">
-              <span className="bg-gold-badge">XAU/USD</span>
-              <span className="bg-gold-mode-pill">{modeLabel(summary?.binding.accountMode)}</span>
-              {ticker?.marketClosed && (
-                <span className="bg-gold-closed-pill" title={instrument.tradeTime || "当前处于休市时段"}>
-                  休市中
-                </span>
-              )}
-              <div className="bg-gold-quotes">
-                <div className="bg-gold-quote-item">
-                  <span>卖价 Bid</span>
-                  <strong className="is-down">{ticker?.bid ? fmt(ticker.bid, pricePrecision) : "—"}</strong>
-                </div>
-                <div className="bg-gold-quote-item">
-                  <span>买价 Ask</span>
-                  <strong className="is-up">{ticker?.ask ? fmt(ticker.ask, pricePrecision) : "—"}</strong>
-                </div>
-                <div className="bg-gold-quote-item">
-                  <span>点差</span>
-                  <strong>{ticker?.spread !== null && ticker?.spread !== undefined ? fmt(ticker.spread, 2) : "—"}</strong>
-                </div>
-                <div className="bg-gold-quote-item">
-                  <span>24H 高/低</span>
-                  <strong>
-                    {ticker?.highPrice ? fmt(ticker.highPrice, pricePrecision) : "—"} /{" "}
-                    {ticker?.lowPrice ? fmt(ticker.lowPrice, pricePrecision) : "—"}
-                  </strong>
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-gold-fund-bar">
-              {bound && fund && (
-                <div className="bg-gold-account-metrics">
-                  <span className="bg-gold-metric">
-                    <span>权益</span>
-                    <strong>${fmt(fund.equity)}</strong>
-                  </span>
-                  <span className="bg-gold-metric">
-                    <span>余额</span>
-                    <strong>${fmt(fund.balance)}</strong>
-                  </span>
-                  <span className="bg-gold-metric">
-                    <span>浮盈亏</span>
-                    <strong className={num(fund.unrealizedPnl) >= 0 ? "pd-up" : "pd-down"}>
-                      {num(fund.unrealizedPnl) >= 0 ? "+" : ""}${fmt(fund.unrealizedPnl)}
-                    </strong>
-                  </span>
-                  <span className="bg-gold-metric">
-                    <span>可用</span>
-                    <strong>${fmt(fund.available)}</strong>
-                  </span>
-                  <span className="bg-gold-metric">
-                    <span>保证金率</span>
-                    <strong className={marginTone}>
-                      {marginLevelNum > 0 ? `${fmt(marginLevelNum, 1)}%` : "—"}
-                    </strong>
-                  </span>
-                </div>
-              )}
-              <span className="bg-gold-lev-pill" title="已自动对齐 Bitget 该品种允许的最高杠杆">
-                MAX {maxLeverage}x
-              </span>
-              {bound && (
-                <button
-                  type="button"
-                  className="bg-gold-btn"
-                  disabled={syncingSpec}
-                  title="重新从 Bitget 同步合约规格与最高杠杆"
-                  onClick={() => void handleSyncSpec()}
-                >
-                  <RefreshCw size={13} className={syncingSpec ? "spin" : ""} /> 同步规格
-                </button>
-              )}
-              <button
-                type="button"
-                className={`bg-gold-btn ${bound ? "" : "is-primary"}`}
-                onClick={() => setBindModalOpen(true)}
-              >
-                {bound ? <ShieldCheck size={14} /> : <KeyRound size={14} />}
-                {bound ? `${summary?.binding.alias || "已绑定"} (${summary?.binding.apiKeyMasked})` : "绑定 Bitget API"}
-              </button>
-            </div>
-          </div>
+          {activeView === "account" && (
+            <BitgetGoldAccountPage
+              summary={summary}
+              instrument={instrument}
+              activeStrategy={activeStrategy}
+              presetRisk={presetRisk}
+              onRefresh={() => loadSummary(true)}
+              onOpenStopLoss={() => setStopDialogOpen(true)}
+              onOpenStrategy={() => setStrategyDialogOpen(true)}
+            />
+          )}
 
           {/* Main 2-Column Workspace: Full Parity KlineChart + Right Order Ticket & Indicator Overview */}
           <div className={`bg-gold-body${showInsightPanel ? "" : " without-insight"}`} hidden={activeView !== "market"}>
@@ -1310,7 +1189,7 @@ export default function BitgetGoldWorkspace({
                         className={`trade-submit ${isLongInferred ? "is-long" : dual ? "is-short" : ""}`}
                         disabled={submitting || !dual || !activeOption?.valid || Boolean(ticker?.marketClosed)}
                         onClick={() => {
-                          if (!bound) { setBindModalOpen(true); return; }
+                          if (!bound) { onViewChange?.("account"); return; }
                           setConfirmOpen(true);
                         }}
                       >
@@ -1325,9 +1204,9 @@ export default function BitgetGoldWorkspace({
                         <button
                           type="button"
                           className="trade-settings-btn bg-bind-btn-inline"
-                          onClick={() => setBindModalOpen(true)}
+                          onClick={() => onViewChange?.("account")}
                         >
-                          <KeyRound size={13} /> 绑定 Bitget API
+                          <KeyRound size={13} /> 前往账户绑定 Bitget API
                         </button>
                       )}
                     </div>
@@ -1371,79 +1250,6 @@ export default function BitgetGoldWorkspace({
                     {submitting ? "提交中…" : "确认"}
                   </button>
                 </footer>
-              </div>
-            </div>
-          )}
-
-          {/* API Bind Modal */}
-          {bindModalOpen && (
-            <div className="bg-gold-modal-backdrop" onClick={() => setBindModalOpen(false)}>
-              <div className="bg-gold-modal" role="dialog" aria-modal="true" aria-label="绑定 Bitget TradFi API" onClick={(e) => e.stopPropagation()}>
-                <header>
-                  <h3>{bound ? "管理 Bitget TradFi API" : "绑定 Bitget TradFi API"}</h3>
-                  <button type="button" className="bg-gold-mini-btn" onClick={() => setBindModalOpen(false)}>
-                    <X size={14} />
-                  </button>
-                </header>
-                {bound && (
-                  <div className="bg-gold-alert info">
-                    当前已绑定：{summary?.binding.alias}（{summary?.binding.apiKeyMasked}）· 品种 {activeSymbol} · 最高杠杆 {maxLeverage}x。
-                    如需更换请填写新密钥覆盖，或点击下方解绑。
-                  </div>
-                )}
-                <div className="bg-gold-field">
-                  <span className="bg-gold-field-head">备注名</span>
-                  <input
-                    className="bg-gold-input"
-                    value={bindForm.alias}
-                    onChange={(e) => setBindForm((f) => ({ ...f, alias: e.target.value }))}
-                  />
-                </div>
-                <div className="bg-gold-field">
-                  <span className="bg-gold-field-head">API Key</span>
-                  <input
-                    className="bg-gold-input"
-                    autoComplete="off"
-                    value={bindForm.apiKey}
-                    onChange={(e) => setBindForm((f) => ({ ...f, apiKey: e.target.value }))}
-                  />
-                </div>
-                <div className="bg-gold-field">
-                  <span className="bg-gold-field-head">Secret Key</span>
-                  <input
-                    className="bg-gold-input"
-                    type="password"
-                    autoComplete="off"
-                    value={bindForm.secretKey}
-                    onChange={(e) => setBindForm((f) => ({ ...f, secretKey: e.target.value }))}
-                  />
-                </div>
-                <div className="bg-gold-field">
-                  <span className="bg-gold-field-head">Passphrase</span>
-                  <input
-                    className="bg-gold-input"
-                    type="password"
-                    autoComplete="off"
-                    value={bindForm.passphrase}
-                    onChange={(e) => setBindForm((f) => ({ ...f, passphrase: e.target.value }))}
-                  />
-                </div>
-                {bindError && <div className="bg-gold-alert error">{bindError}</div>}
-                <div className="bg-modal-actions">
-                  {bound && (
-                    <button type="button" className="bg-gold-btn is-danger" disabled={bindBusy} onClick={() => void handleUnbind()}>
-                      解绑 API
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="bg-gold-btn is-primary"
-                    disabled={bindBusy || !bindForm.apiKey || !bindForm.secretKey || !bindForm.passphrase}
-                    onClick={() => void submitBind()}
-                  >
-                    {bindBusy ? "验证并绑定中…" : "验证并保存"}
-                  </button>
-                </div>
               </div>
             </div>
           )}

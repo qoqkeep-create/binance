@@ -734,7 +734,7 @@ interface BitgetConnDiag {
   accountDetail: string;
 }
 
-type GoldNavItem = "行情" | "订单";
+type GoldNavItem = "行情" | "订单" | "账户";
 
 function BitgetGoldShell({ onSwitchWorkspace }: { onSwitchWorkspace: (next: MarketWorkspace) => void }) {
   const [theme, setTheme] = usePreference<"dark" | "light">("theme", document.documentElement.dataset.theme === "light" ? "light" : "dark", isTheme);
@@ -786,7 +786,7 @@ function BitgetGoldShell({ onSwitchWorkspace }: { onSwitchWorkspace: (next: Mark
   ];
 
   return (
-    <div className="terminal-shell">
+    <div className="terminal-shell is-gold-shell">
       <header className="topbar">
         <div className="brand-lockup">
           <img className="brand-logo" src={`${import.meta.env.BASE_URL}favicon.png`} alt="Bitget TradFi" />
@@ -796,7 +796,7 @@ function BitgetGoldShell({ onSwitchWorkspace }: { onSwitchWorkspace: (next: Mark
           </div>
         </div>
         <nav className="main-nav" aria-label="Bitget黄金导航">
-          {(["行情", "订单"] as GoldNavItem[]).map((item) => (
+          {(["行情", "订单", "账户"] as GoldNavItem[]).map((item) => (
             <button key={item} className={`nav-item ${goldNav === item ? "active" : ""}`} onClick={() => setGoldNav(item)}>
               {item}
             </button>
@@ -847,8 +847,8 @@ function BitgetGoldShell({ onSwitchWorkspace }: { onSwitchWorkspace: (next: Mark
         <Suspense fallback={<div className="loading-row" role="status">正在加载 Bitget 黄金工作区…</div>}>
           <BitgetGoldWorkspace
             theme={theme}
-            activeView={goldNav === "订单" ? "orders" : "market"}
-            onViewChange={(view) => setGoldNav(view === "orders" ? "订单" : "行情")}
+            activeView={goldNav === "订单" ? "orders" : goldNav === "账户" ? "account" : "market"}
+            onViewChange={(view) => setGoldNav(view === "orders" ? "订单" : view === "account" ? "账户" : "行情")}
             onConnChange={setConn}
           />
         </Suspense>

@@ -13,6 +13,18 @@
     - **Bitget黄金**：独立 `BitgetGoldShell`（独立 `行情 | 订单` 导航与底部状态栏），新增 `BitgetGoldOrdersPage` 全页管理黄金当前持仓、当前委托、历史订单与操作审计日志，与右侧双档下单卡及 `BitgetPositionsDock` 共享实时状态、与币安数据完全隔离。
 - **验证**：后端 `market_stream.test_equity_perps`、`bitget_cfd`、`web` 共 75 项测试（74 通过，1 跳过需 Redis）；前端 `npm test`、`npm run build`、`staticAssets.test.mjs` 全绿；`8.216.45.0`（东京服务器）线上实测 `BTCUSDT 15m`（600 根）、美股行情池（60 个合约，含 `NVDAUSDT / AAPLUSDT / MSFTUSDT / AMZNUSDT / GOOGLUSDT`）、`TSLAUSDT 15m`（300 根）及公网静态资源均正常。
 
+## 2026-12-28 黄金顶栏导航、K 线左上角行情与独立黄金账户绑定页重构
+
+- **顶栏导航统一固定宽度与黄金主色**（[App.tsx](frontend/trade-web/src/App.tsx)、[styles.css](frontend/trade-web/src/styles.css)）：
+  - 统一所有工作区 `.nav-item` 固定宽度为 `72px`（居中对齐）；Bitget 黄金工作区主导航改为 **`行情` | `订单` | `账户`**，选中态采用黄金主色 `#f0b90b`。
+- **精简黄金 K 线顶栏并去重**（[BitgetGoldWorkspace.tsx](frontend/trade-web/src/BitgetGoldWorkspace.tsx)、[bitget-gold.css](frontend/trade-web/src/bitget-gold.css)）：
+  - 移除 K 线上方冗余的 `.bg-gold-ribbon` 独立横条与右上角重复的 `MAX 500x` 徽标；将 `ECN / Zero-Fee / Pro`、卖价（Bid）、买价（Ask）、点差、24h 涨跌幅与休市标志合并放入 K 线画布左上角 `XAUUSD` 右侧，避免重复展示并释放纵向图表空间。
+- **黄金订单页移除当前持仓**（[BitgetGoldOrdersPage.tsx](frontend/trade-web/src/BitgetGoldOrdersPage.tsx)）：
+  - 仅保留「当前委托」与「历史与日志」两页签（当前持仓已在 K 线工具栏「交易」抽屉中管理）。
+- **新增黄金独立「账户」页**（[BitgetGoldAccountPage.tsx](frontend/trade-web/src/BitgetGoldAccountPage.tsx)）：
+  - 绑定入口统一收口至顶部导航栏「账户」，采用与币安 [AccountPage](frontend/trade-web/src/Pages.tsx) / [ApiBindingCard](frontend/trade-web/src/ApiBindingCard.tsx) 一致的卡片布局与绑定/解绑流程（含白名单 IP `8.216.45.0` 一键复制、内联表单、解绑确认弹窗、账户权益/保证金卡片、规格同步及止盈策略/止损金额入口），并配以黄金色系。
+- **验证**：Web `npm test`（38 组测试）、`npm run build`、`staticAssets.test.mjs` 与 `git diff --check` 全绿。
+
 ## 2026-12-27 Bitget 黄金手数档位文案改为「方案 1 / 方案 2」并标注接近止损额的「推荐」标志
 
 - 更新 [BitgetGoldWorkspace.tsx](frontend/trade-web/src/BitgetGoldWorkspace.tsx) 与 [bitget-gold.css](frontend/trade-web/src/bitget-gold.css)：移除「保守 / 非保守」文案，统一改为 **`方案 1`** / **`方案 2`**；自动比较两档实际止损金额与预设止损额的差值，给更接近预设的那一项添加金色 **`推荐`** 徽标（若两档差值相等则优先标注 `方案 1`）。

@@ -5,13 +5,11 @@ import {
   type GoldActionLog,
   type GoldHistoryOrder,
   type GoldOrder,
-  type GoldPosition,
-  type GoldStrategyRow,
   type GoldSummary,
   type GoldTicker,
 } from "./lib/bitgetCfdApi";
 
-type OrdersTab = "positions" | "orders" | "history";
+type OrdersTab = "orders" | "history";
 
 function num(value: string | number | null | undefined): number {
   if (value === null || value === undefined || value === "") return 0;
@@ -36,54 +34,34 @@ function signedUsd(value: number): string {
   return value > 0 ? `+$${abs}` : value < 0 ? `-$${abs}` : "$0.00";
 }
 
-function livePositionPnl(pos: GoldPosition, ticker: GoldTicker | null, contractSize: number): number {
-  const qty = num(pos.qty);
-  const entry = num(pos.openPrice);
-  const isBuy = pos.side === "buy";
-  const closeRef = isBuy
-    ? (ticker?.bid ?? ticker?.mid ?? num(pos.currentPrice))
-    : (ticker?.ask ?? ticker?.mid ?? num(pos.currentPrice));
-  if (qty > 0 && entry > 0 && closeRef > 0 && contractSize > 0) {
-    return (isBuy ? closeRef - entry : entry - closeRef) * qty * contractSize;
-  }
-  return num(pos.livePnlUsd || pos.unrealizedPnl);
-}
-
 export function BitgetGoldOrdersPage({
   bound,
   summary,
   ticker,
-  strategies,
-  contractSize,
   pricePrecision,
   onChanged,
-  onOpenBind,
+  onOpenAccount,
   onBackToMarket,
 }: {
   bound: boolean;
   summary: GoldSummary | null;
   ticker: GoldTicker | null;
-  strategies: GoldStrategyRow[];
-  contractSize: number;
   pricePrecision: number;
   onChanged: () => void;
-  onOpenBind: () => void;
+  onOpenAccount: () => void;
   onBackToMarket: () => void;
 }) {
-  const [tab, setTab] = useState<OrdersTab>("positions");
+  const [tab, setTab] = useState<OrdersTab>("orders");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [historyState, setHistoryState] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [historyOrders, setHistoryOrders] = useState<GoldHistoryOrder[]>([]);
   const [historyLogs, setHistoryLogs] = useState<GoldActionLog[]>([]);
-  const [editPos, setEditPos] = useState<{ pos: GoldPosition; sl: string; tp: string } | null>(null);
   const [editOrder, setEditOrder] = useState<{ order: GoldOrder; price: string; sl: string; tp: string } | null>(null);
   const [confirmAction, setConfirmAction] = useState<{ title: string; body: string; run: () => Promise<void> } | null>(null);
 
-  const positions = summary?.positions ?? [];
   const orders = summary?.orders ?? [];
   const fund = summary?.fund ?? null;
-  const exposure = summary?.exposure ?? null;
 
   const loadHistory = useCallback(async () => {
     if (!bound) return;
@@ -124,11 +102,8 @@ export function BitgetGoldOrdersPage({
       <div className="pg-wrap bg-orders-page">
         <header className="pg-head">
           <h2>Bitget 黄金订单</h2>
-          <span className="pg-scope-badge is-gold">Bitget 黄金 · 独立视图</span>
+          <span className="pg-scope-badge is-gold">Bitget 黄金</span>
           <div className="pg-tabs">
-            <button type="button" className={tab === "positions" ? "active" : ""} onClick={() => setTab("positions")}>
-              当前持仓{positions.length ? ` (${positions.length})` : ""}
-            </button>
             <button type="button" className={tab === "orders" ? "active" : ""} onClick={() => setTab("orders")}>
               当前委托{orders.length ? ` (${orders.length})` : ""}
             </button>
@@ -152,20 +127,15 @@ export function BitgetGoldOrdersPage({
         <section className="pg-card bg-orders-summary">
           <div className="bg-orders-summary-head">
             <div className="bg-orders-summary-title">
-              <strong>XAUUSD 账户与敞口</strong>
-              {exposure && (
-                <span className="bg-dock-muted">
-                  多 {exposure.longLots} 手 · 空 {exposure.shortLots} 手 · 净 {exposure.netLots} 手
-                </span>
-              )}
+              <strong>XAUUSD 账户概览</strong>
             </div>
             <div className="bg-orders-summary-actions">
               <button type="button" className="bg-gold-btn" onClick={onBackToMarket}>
                 返回黄金行情
               </button>
-              <button type="button" className={`bg-gold-btn ${bound ? "" : "is-primary"}`} onClick={onOpenBind}>
+              <button type="button" className={`bg-gold-btn ${bound ? "" : "is-primary"}`} onClick={onOpenAccount}>
                 {bound ? <ShieldCheck size={13} /> : <KeyRound size={13} />}
-                {bound ? `${summary?.binding.alias || "已绑定"} (${summary?.binding.apiKeyMasked})` : "绑定 Bitget API"}
+                {bound ? `${summary?.binding.alias || "账户"} (${summary?.binding.apiKeyMasked})` : "前往账户绑定"}
               </button>
             </div>
           </div>
@@ -189,7 +159,7 @@ export function BitgetGoldOrdersPage({
               </div>
             </div>
           ) : (
-            <p className="bg-dock-muted">绑定 Bitget TradFi API Key 后可在此独立查看和管理黄金持仓、挂单与历史订单。</p>
+            <p className="bg-dock-muted">请在「账户」页绑定 Bitget TradFi API Key 后查看和管理黄金委托与历史订单。</p>
           )}
         </section>
 
@@ -198,103 +168,10 @@ export function BitgetGoldOrdersPage({
         {!bound ? (
           <div className="pg-empty">
             <span>尚未绑定 Bitget TradFi API Key</span>
-            <button type="button" onClick={onOpenBind}>立即绑定</button>
+            <button type="button" onClick={onOpenAccount}>前往账户绑定</button>
           </div>
         ) : (
           <>
-            {tab === "positions" && (
-              <>
-                {positions.length > 0 && (
-                  <div className="pg-filters">
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        setConfirmAction({
-                          title: "确认一键全平",
-                          body: `即将市价平掉全部 ${positions.length} 笔 Bitget 黄金持仓，实际成交以 Bitget 为准，确认继续？`,
-                          run: () => runAction(() => bitgetCfdApi.closeAll(), "已提交黄金一键全平"),
-                        })
-                      }
-                    >
-                      一键全平 ({positions.length})
-                    </button>
-                  </div>
-                )}
-                {positions.length === 0 && <div className="pg-empty"><span>暂无 Bitget 黄金持仓</span></div>}
-                {positions.map((pos) => {
-                  const isBuy = pos.side === "buy";
-                  const pnl = livePositionPnl(pos, ticker, contractSize);
-                  const mark = isBuy
-                    ? (ticker?.bid ?? ticker?.mid ?? num(pos.currentPrice))
-                    : (ticker?.ask ?? ticker?.mid ?? num(pos.currentPrice));
-                  const stratName = strategies.find((s) => s.id === pos.strategyId)?.name;
-                  return (
-                    <article key={pos.positionId} className="pg-card">
-                      <header>
-                        <span className={`pg-side ${isBuy ? "is-long" : "is-short"}`}>{isBuy ? "多" : "空"}</span>
-                        <span className="pg-symbol">{pos.symbol}</span>
-                        <span className="pg-tag">{pos.qty} 手</span>
-                        {pos.strategyStatus === 1 && stratName && <span className="pg-tag">策略：{stratName}</span>}
-                      </header>
-                      <div className="pg-grid">
-                        <div>
-                          <span>实时浮盈亏</span>
-                          <strong className={pnl >= 0 ? "up" : "down"}>{signedUsd(pnl)}</strong>
-                        </div>
-                        <div><span>开仓价</span><strong>{fmt(pos.openPrice, pricePrecision)}</strong></div>
-                        <div><span>现价</span><strong>{fmt(mark, pricePrecision)}</strong></div>
-                        <div><span>保证金</span><strong>${fmt(pos.margin)}</strong></div>
-                        <div><span>硬止损</span><strong>{num(pos.stopLoss) > 0 ? fmt(pos.stopLoss, pricePrecision) : "未设置"}</strong></div>
-                        <div><span>硬止盈</span><strong>{num(pos.takeProfit) > 0 ? fmt(pos.takeProfit, pricePrecision) : "未设置"}</strong></div>
-                      </div>
-                      <footer className="pg-order-actions">
-                        <button
-                          type="button"
-                          className="order-action"
-                          disabled={busy}
-                          onClick={() => setEditPos({ pos, sl: pos.stopLoss || "", tp: pos.takeProfit || "" })}
-                        >
-                          修改止盈止损
-                        </button>
-                        <button
-                          type="button"
-                          className="order-action"
-                          disabled={busy}
-                          onClick={() =>
-                            void runAction(
-                              () => bitgetCfdApi.breakEven(pos.positionId, "0"),
-                              "已将止损移至开仓价（保本）",
-                            )
-                          }
-                        >
-                          一键保本
-                        </button>
-                        <button
-                          type="button"
-                          className="order-action is-danger"
-                          disabled={busy}
-                          onClick={() =>
-                            setConfirmAction({
-                              title: "确认平仓",
-                              body: `确认以市价平掉 ${pos.symbol} ${isBuy ? "多单" : "空单"} ${pos.qty} 手？`,
-                              run: () =>
-                                runAction(
-                                  () => bitgetCfdApi.closePosition(pos.positionId, pos.qty),
-                                  `已平仓 ${pos.symbol} ${pos.qty} 手`,
-                                ),
-                            })
-                          }
-                        >
-                          立即平仓
-                        </button>
-                      </footer>
-                    </article>
-                  );
-                })}
-              </>
-            )}
-
             {tab === "orders" && (
               <>
                 {orders.length > 0 && (
@@ -419,59 +296,6 @@ export function BitgetGoldOrdersPage({
               </>
             )}
           </>
-        )}
-
-        {editPos && (
-          <div className="pg-confirm-backdrop" onClick={() => setEditPos(null)}>
-            <div className="pg-confirm" role="dialog" aria-modal="true" aria-label="修改黄金持仓止盈止损" onClick={(e) => e.stopPropagation()}>
-              <header>
-                <strong>修改持仓止盈止损 · {editPos.pos.symbol}</strong>
-                <button type="button" aria-label="关闭" onClick={() => setEditPos(null)}><X size={15} /></button>
-              </header>
-              <label className="bg-gold-field">
-                <span className="bg-gold-field-head">硬止损价</span>
-                <input
-                  className="bg-gold-input"
-                  value={editPos.sl}
-                  inputMode="decimal"
-                  onChange={(e) => setEditPos((cur) => cur ? { ...cur, sl: e.target.value.replace(/[^\d.]/g, "") } : null)}
-                />
-              </label>
-              <label className="bg-gold-field">
-                <span className="bg-gold-field-head">硬止盈价</span>
-                <input
-                  className="bg-gold-input"
-                  value={editPos.tp}
-                  inputMode="decimal"
-                  onChange={(e) => setEditPos((cur) => cur ? { ...cur, tp: e.target.value.replace(/[^\d.]/g, "") } : null)}
-                />
-              </label>
-              <footer>
-                <button type="button" disabled={busy} onClick={() => setEditPos(null)}>取消</button>
-                <button
-                  type="button"
-                  className="is-long"
-                  disabled={busy || (!editPos.sl.trim() && !editPos.tp.trim())}
-                  onClick={async () => {
-                    const target = editPos;
-                    await runAction(
-                      () =>
-                        bitgetCfdApi.modify({
-                          positionId: target.pos.positionId,
-                          orderId: target.pos.orderId || undefined,
-                          ...(target.sl.trim() ? { stopLoss: target.sl.trim() } : {}),
-                          ...(target.tp.trim() ? { takeProfit: target.tp.trim() } : {}),
-                        }),
-                      "黄金持仓止盈止损已更新",
-                    );
-                    setEditPos(null);
-                  }}
-                >
-                  {busy ? "提交中…" : "确认修改"}
-                </button>
-              </footer>
-            </div>
-          </div>
         )}
 
         {editOrder && (
