@@ -1,3 +1,8 @@
+## Web 做多/做空测量工具未选中时常驻显示中间信息栏上线（2026-12-28）
+
+北京时间 22:15，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `4be17e1`，仅前端图表测量工具展示调整，后端保留 `integrated-quick-4c2efeb`）：
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261228-postoolstats-4be17e1`**（`index-Dl8aFhaG.js`、`KlineChart-B0eEyP7g.js`），Nginx 配置检查与重载通过；本地 `staticAssets.test.mjs` 19 分包全过，8.216.45.0（东京服务器）本机 HTTPS 校验入口与核心分包均返回 `200`，`/integrated/v1/health` 全项 `true`。
+
 ## Web 信号列表移除「最近/观察列表」与顶部「全市场历史」按钮上线（2026-12-28）
 
 北京时间 22:07，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `1966d12`，仅前端信号列表精简，后端保留 `integrated-quick-4c2efeb`）：
