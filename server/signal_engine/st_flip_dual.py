@@ -5,7 +5,7 @@ from signal_engine.ema import SLOW
 from signal_engine.ema_cross import EmaDetector
 from signal_engine.indicators import SupertrendState
 
-RULE_VERSION = "2"
+RULE_VERSION = "3"
 SUPERTREND_PERIOD = 10
 SUPERTREND_MULTIPLIER = 6
 EMA144_NEAR_RATIO = 0.003
@@ -44,7 +44,11 @@ class StFlipDualDetector(EmaDetector):
         if previous is None or direction is None:
             return None
         if previous != direction:
-            self.pending_flip = candle.open_time
+            side = "long" if direction == "up" else "short"
+            if fast is not None and slow is not None and (fast <= slow if side == "long" else fast >= slow):
+                self.pending_flip = candle.open_time
+            else:
+                self.pending_flip = None
             return None
         if self.pending_flip is None or fast is None or mid is None or slow is None:
             return None

@@ -41,14 +41,16 @@ class StFlipDualTests(SimpleTestCase):
 
     def test_short_first_dual_touch_after_flip_fires_once(self):
         det = StFlipDualDetector("BTCUSDT", "5m")
-        # Warm up 150 bars in uptrend around 100
+        # Warm up 150 bars in uptrend so EMA21 > EMA144
         for i in range(150):
-            feed(det, bar(i, 100, 100.5, 99.5, 100))
+            p = 100 + i * 0.1
+            feed(det, bar(i, p - 0.1, p + 0.4, p - 0.4, p))
         self.assertEqual(det.trend.direction, "up")
-        # Gradual drop to flip ST6 from up -> down and pull EMA21 below EMA144
+        self.assertGreater(det.emas[0].value, det.emas[2].value)
+        # Sharp drop breaks ST6 while EMA21 is STILL > EMA144, then continues down so EMA21 < EMA144 forms AFTER flip
         flip_hit = None
         for i in range(150, 175):
-            p = 100 - (i - 149) * 1.0
+            p = 115 - (i - 149) * 1.4
             hit = feed(det, bar(i, p + 0.3, p + 0.5, p - 0.5, p))
             if hit:
                 flip_hit = hit
@@ -60,14 +62,14 @@ class StFlipDualTests(SimpleTestCase):
         # Single EMA55 touch only -> must NOT fire
         mid = det.emas[1].value
         slow = det.emas[2].value
-        single = feed(det, bar(175, 74, mid + 0.1, 73.5, 74))
+        single = feed(det, bar(175, 80, mid + 0.1, 79.5, 80))
         self.assertIsNone(single)
         self.assertIsNotNone(det.pending_flip)
 
         # Touches EMA55 and approaches within 0.3% of EMA144 without crossing it -> fires once!
         high_near = slow * (1 - 0.002)
         self.assertGreaterEqual(high_near, mid)
-        hit = feed(det, bar(176, 74, high_near, 73.5, 74))
+        hit = feed(det, bar(176, 80, high_near, 79.5, 80))
         self.assertIsNotNone(hit)
         self.assertEqual(hit["signal_type"], ST_FLIP_DUAL_TYPE)
         self.assertEqual(hit["direction"], "short")
@@ -77,20 +79,45 @@ class StFlipDualTests(SimpleTestCase):
         self.assertIsNone(det.pending_flip)
 
         # Second dual touch in the same down leg -> must NOT fire again
-        second = feed(det, bar(177, 74, max(mid, slow) + 0.5, 73.5, 74))
+        second = feed(det, bar(177, 80, max(mid, slow) + 0.5, 79.5, 80))
         self.assertIsNone(second)
+
+    def test_ema_already_crossed_before_flip_is_rejected(self):
+        det = StFlipDualDetector("BTCUSDT", "5m")
+        # High-volatility uptrend gives wide ST6 band so EMA21 can drift below EMA144 BEFORE ST6 flips down
+        for i in range(150):
+            p = 100 + i * 0.1
+            feed(det, bar(i, p, p + 6.0, p - 6.0, p))
+        self.assertEqual(det.trend.direction, "up")
+        # Gentle drift down: EMA21 crosses below EMA144 while ST6 is still up
+        for i in range(150, 185):
+            p = 115 - (i - 149) * 0.35
+            feed(det, bar(i, p, p + 4.0, p - 4.0, p))
+        self.assertEqual(det.trend.direction, "up")
+        self.assertLess(det.emas[0].value, det.emas[2].value)
+        # Now drop hard enough to flip ST6 down (EMA21 < EMA144 was ALREADY true before flip!)
+        for i in range(185, 200):
+            p = 102 - (i - 184) * 5.0
+            feed(det, bar(i, p, p + 1.0, p - 1.0, p))
+        self.assertEqual(det.trend.direction, "down")
+        self.assertIsNone(det.pending_flip)
+        # Dual touch must NOT fire because EMA21 < EMA144 formed before ST6 switched
+        hit = feed(det, bar(200, 27, max(det.emas[1].value, det.emas[2].value) + 1.0, 26.5, 27))
+        self.assertIsNone(hit)
 
     def test_symmetric_long_and_state_roundtrip(self):
         det = StFlipDualDetector("BTCUSDT", "5m")
         for i in range(150):
-            feed(det, bar(i, 100, 100.5, 99.5, 100))
+            p = 100 + i * 0.1
+            feed(det, bar(i, p - 0.1, p + 0.4, p - 0.4, p))
         for i in range(150, 175):
-            p = 100 - (i - 149) * 1.0
+            p = 115 - (i - 149) * 1.4
             feed(det, bar(i, p + 0.3, p + 0.5, p - 0.5, p))
         self.assertEqual(det.trend.direction, "down")
-        # Gradual rally to flip back up -> EMA21 > EMA144
+        self.assertLess(det.emas[0].value, det.emas[2].value)
+        # Sharp rally flips ST6 up while EMA21 is STILL < EMA144, then EMA21 crosses above EMA144 AFTER flip
         for i in range(175, 225):
-            p = 75 + (i - 174) * 1.0
+            p = 80 + (i - 174) * 1.4
             feed(det, bar(i, p - 0.3, p + 0.5, p - 0.5, p))
         self.assertEqual(det.trend.direction, "up")
         self.assertIsNotNone(det.pending_flip)
@@ -98,7 +125,7 @@ class StFlipDualTests(SimpleTestCase):
 
         restored = StFlipDualDetector.from_state(det.to_state())
         low_touch = min(restored.emas[1].value, restored.emas[2].value) - 0.5
-        hit = feed(restored, bar(225, 125, 125.5, low_touch, 125))
+        hit = feed(restored, bar(225, 150, 150.5, low_touch, 150))
         self.assertIsNotNone(hit)
         self.assertEqual(hit["direction"], "long")
         self.assertEqual(hit["supertrend_direction"], "up")

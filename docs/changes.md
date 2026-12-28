@@ -1,3 +1,11 @@
+## 2026-12-28 5 分钟 ST6 翻转双触指标升级至 v3：EMA21/EMA144 须在 ST6 切换之后形成
+
+- **规则收紧（`rule_version: "3"`）**（[st_flip_dual.py](server/signal_engine/st_flip_dual.py)、[signals.ts](frontend/trade-web/src/lib/signals.ts)、[chartSignals.ts](frontend/trade-web/src/lib/chartSignals.ts)）：
+  - 在 `ST6` 方向翻转当根 K 线校验 `EMA21` 与 `EMA144` 相对位置：
+    - **空头（`up → down`）**：翻转时须尚未形成 `EMA21 < EMA144`（即翻转当根须满足 `EMA21 >= EMA144`），仅在翻转**之后**才下穿形成 `EMA21 < EMA144` 的波段才允许触发；若翻转前已处于 `EMA21 < EMA144`，本次翻转直接忽略。
+    - **多头（`down → up`）**：对称要求翻转当根须满足 `EMA21 <= EMA144`，仅在翻转**之后**才上穿形成 `EMA21 > EMA144` 的波段才允许触发。
+  - 同步更新前后端规则文案及单测（[test_st_flip_dual.py](server/signal_engine/test_st_flip_dual.py)、[chartSignals.test.ts](frontend/trade-web/tests/chartSignals.test.ts)），新增「翻转前已穿越时拒绝触发」回归用例。
+
 ## 2026-12-28 信号配置页重构：独立「信号说明」卡片、紧凑「通知方式」四卡与 EchoBell 配置弹窗
 
 - 更新 [SignalConfiguration.tsx](frontend/trade-web/src/SignalConfiguration.tsx) 与 [signal-configuration.css](frontend/trade-web/src/signal-configuration.css)：

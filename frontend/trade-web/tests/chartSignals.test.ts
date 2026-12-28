@@ -108,3 +108,27 @@ for (const [interval, width] of [["3m", 180], ["5m", 300], ["15m", 900], ["1h", 
 }
 
 console.log("Main chart 5M ST6 flip dual-touch signal detection checks passed");
+
+{
+  // Reject flip when EMA21 < EMA144 already formed BEFORE ST6 flipped down
+  const width = 300;
+  const candles = [
+    ...Array.from({ length: 150 }, (_, i) => {
+      const p = 100 + i * 0.1;
+      return { time: i * width, open: p, close: p, high: p + 6, low: p - 6, volume: 1 };
+    }),
+    ...Array.from({ length: 35 }, (_, j) => {
+      const p = 115 - (j + 1) * 0.35;
+      return { time: (150 + j) * width, open: p, close: p, high: p + 4, low: p - 4, volume: 1 };
+    }),
+    ...Array.from({ length: 15 }, (_, j) => {
+      const p = 102 - (j + 1) * 5.0;
+      return { time: (185 + j) * width, open: p, close: p, high: p + 1, low: p - 1, volume: 1 };
+    }),
+  ];
+  const touch = { time: candles.length * width, open: 27, close: 27, high: 120, low: 26.5, volume: 1 };
+  candles.push(touch);
+  const rows = detectChartSignals(candles, "XAUUSD", "5m", 0, touch.time)
+    .filter((r) => r.signal_type === ST_FLIP_DUAL_TYPE);
+  check(rows.length === 0, "5m ST6 dual-touch rejects flip when EMA21 < EMA144 formed before ST6 switch");
+}

@@ -58,7 +58,7 @@ export const ST_FLIP_COLOR = "#089DB5";
 export const ST_FLIP_INTERVALS = ["3m", "5m"] as const;
 export const ST_FLIP_PARAMS = { supertrendPeriod: 10, supertrendMultiplier: 6 } as const;
 export const ST_FLIP_DUAL_TYPE = "st6-flip-ema55-144";
-export const ST_FLIP_DUAL_VERSION = "2";
+export const ST_FLIP_DUAL_VERSION = "3";
 export const ST_FLIP_DUAL_NAME = "5M ST6 翻转双触";
 export const ST_FLIP_DUAL_COLOR = "#089DB5";
 export const ST_FLIP_DUAL_INTERVALS = ["5m"] as const;
@@ -74,8 +74,8 @@ export const SIGNAL_TYPES = [
   {
     id: ST_FLIP_DUAL_TYPE, name: ST_FLIP_DUAL_NAME, version: ST_FLIP_DUAL_VERSION, color: ST_FLIP_DUAL_COLOR,
     trigger: "仅在 5 分钟（5m）K 线收盘时确认，追踪 Supertrend (10, 6) 每次方向翻转后的首次 EMA55 触碰且接近 EMA144 信号。",
-    long: "ST6 由空头切换为多头后的首次触发：EMA21 > EMA144（含 EMA21 > EMA55 > EMA144），且当根 5m K 线接触 EMA55 并接触或非常接近 EMA144（距 EMA144 ≤ 0.3%）。",
-    short: "ST6 由多头切换为空头后的首次触发：EMA21 < EMA144（含 EMA21 < EMA55 < EMA144），且当根 5m K 线接触 EMA55 并接触或非常接近 EMA144（距 EMA144 ≤ 0.3%）。",
+    long: "ST6 由空头切换为多头后，EMA21 才上穿至 EMA21 > EMA144（切换前未提前形成），且首次出现 5m K 线接触 EMA55 并接触或非常接近 EMA144（距 EMA144 ≤ 0.3%）。",
+    short: "ST6 由多头切换为空头后，EMA21 才下穿至 EMA21 < EMA144（切换前未提前形成），且首次出现 5m K 线接触 EMA55 并接触或非常接近 EMA144（距 EMA144 ≤ 0.3%）。",
     note: "每次 ST6 翻转后仅触发一次；固定使用 Supertrend (10, 6) 与 EMA (21, 55, 144)，不受主图指标参数影响。",
   },
 ].map(rule => ({

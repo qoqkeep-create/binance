@@ -72,7 +72,9 @@ export function detectChartSignals(candles: Candle[], symbol: string, interval: 
         const dir = st[i].direction;
         if (dir === null) continue;
         if (prevDir !== null && prevDir !== dir) {
-          pendingFlipOpenMs = run[i].time * 1000;
+          const a = fast[i], c = slow[i];
+          const okAtFlip = a !== null && c !== null && (dir === 1 ? a <= c : a >= c);
+          pendingFlipOpenMs = okAtFlip ? run[i].time * 1000 : null;
           prevDir = dir;
           continue;
         }
