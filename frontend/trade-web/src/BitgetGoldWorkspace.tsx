@@ -22,6 +22,8 @@ import { SignalLayerNotice, useChartSignals, type SignalFocusTarget } from "./Ch
 import { ErrorBoundary } from "./ErrorBoundary";
 import { IndicatorCandles, useIndicatorCandles } from "./IndicatorCandles";
 import KlineChart from "./KlineChart";
+import ChartNote from "./ChartNote";
+import MarketSignalPage from "./MarketSignalPage";
 import { MarketData } from "./MarketData";
 import { MarketRailSwitch, type RailMode } from "./MarketRailSwitch";
 import { SignalRailList } from "./SignalMarketRail";
@@ -723,6 +725,7 @@ function GoldRailAndChart({
             onCancelSignal={(row) => signals.setRowVisible(row, false)}
             toggleWatch={toggleWatch}
             onShowRules={() => setExplainedRules(SIGNAL_TYPES)}
+            scopeLabel={null}
           />
         )}
       </aside>
@@ -733,6 +736,7 @@ function GoldRailAndChart({
             <KlineChart
               symbol={symbol}
               symbolQuote={symbolQuote}
+              toolbarNote={<ChartNote />}
               showStochOverview
               overviewTarget={overviewContainer}
               theme={theme}
@@ -801,8 +805,8 @@ export default function BitgetGoldWorkspace({
   onConnChange,
 }: {
   theme: "dark" | "light";
-  activeView?: "market" | "orders" | "account";
-  onViewChange?: (view: "market" | "orders" | "account") => void;
+  activeView?: "market" | "signal" | "orders" | "account";
+  onViewChange?: (view: "market" | "signal" | "orders" | "account") => void;
   onConnChange?: (conn: BitgetConnDiag) => void;
 }) {
   const [summary, setSummary] = useState<GoldSummary | null>(null);
@@ -1153,6 +1157,17 @@ export default function BitgetGoldWorkspace({
     <MarketData.Provider value={goldMarket}>
       <IndicatorCandles symbol={activeSymbol} active={activeView === "market"}>
         <div className="bg-gold-workspace">
+          {activeView === "signal" && (
+            <MarketSignalPage
+              title="Bitget 黄金信号"
+              badge="Bitget 黄金 · 独立信号"
+              source={goldMarket}
+              symbols={[activeSymbol]}
+              intervals={["5m", "15m", "1h", "4h", "1d"]}
+              theme={theme}
+              onOpenSymbol={() => onViewChange?.("market")}
+            />
+          )}
           {activeView === "orders" && (
             <BitgetGoldOrdersPage
               bound={bound}

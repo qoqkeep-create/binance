@@ -13,6 +13,11 @@
     - **Bitget黄金**：独立 `BitgetGoldShell`（独立 `行情 | 订单` 导航与底部状态栏），新增 `BitgetGoldOrdersPage` 全页管理黄金当前持仓、当前委托、历史订单与操作审计日志，与右侧双档下单卡及 `BitgetPositionsDock` 共享实时状态、与币安数据完全隔离。
 - **验证**：后端 `market_stream.test_equity_perps`、`bitget_cfd`、`web` 共 75 项测试（74 通过，1 跳过需 Redis）；前端 `npm test`、`npm run build`、`staticAssets.test.mjs` 全绿；`8.216.45.0`（东京服务器）线上实测 `BTCUSDT 15m`（600 根）、美股行情池（60 个合约，含 `NVDAUSDT / AAPLUSDT / MSFTUSDT / AMZNUSDT / GOOGLUSDT`）、`TSLAUSDT 15m`（300 根）及公网静态资源均正常。
 
+## 2026-12-28 黄金页去除「各周期近 300 根」提示并全站控件统一黄金色系
+
+- **移除黄金信号栏误导文案**（[SignalMarketRail.tsx](frontend/trade-web/src/SignalMarketRail.tsx)、[BitgetGoldWorkspace.tsx](frontend/trade-web/src/BitgetGoldWorkspace.tsx)）：为 `SignalRailList` 增加可选 `scopeLabel` 属性并在黄金页传入 `null`，移除原有的 `XAUUSD / USDT · 各周期近 300 根` 提示行（该数字仅是前端信号扫描窗口，黄金本地 MySQL 缓存已具备 1,000–3,000 根历史）。
+- **黄金工作区全站按钮与控件统一为黄金色系**（[styles.css](frontend/trade-web/src/styles.css)）：在 `.terminal-shell.is-gold-shell` 下将 `--green` / `--action-bg` / `--action-text` 统一切换为黄金色（`#f0b90b` / `#14161a`），覆盖主导航、K 线顶部周期与指标激活按钮、划线激活态、工具栏「交易」按钮、左侧行情/信号切换与选中项、交易抽屉页签及下单/弹窗确认按钮；同时保持 K 线红绿蜡烛及涨跌/浮盈/买卖价语义绿红不变。
+
 ## 2026-12-28 修复黄金 K 线异常崩溃与左侧行情栏排版对齐
 
 - **根因修复（黄金 K 线图表异常）**（[App.tsx](frontend/trade-web/src/App.tsx)）：上一版为黄金页接入 `<ChartSignalAlerts />` 时，`BitgetGoldShell` 未包裹 `<SignalAlertProvider>`，导致 `useContext(AlertContext)` 返回 `null` 解构抛出运行时异常并被 `ErrorBoundary` 拦截；现按数字货币/美股一致方式包裹 `<SignalAlertProvider key={`${user.id}:gold`}>`。

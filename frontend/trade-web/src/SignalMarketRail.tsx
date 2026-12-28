@@ -109,7 +109,7 @@ export default function SignalMarketRail({ notificationActions, active, selected
 
 export function SignalRailList({ recent, watchRows, watched, now, loaded, refreshing, error, updatedAt, toggleWatch,
   notificationActions, selectedSymbol, selectedInterval, visibleSignals, signalControls, onOpenSignal, onCancelSignal,
-  onOpenArchive, scanActive, refresh, onShowRules }: {
+  onOpenArchive, scanActive, refresh, onShowRules, scopeLabel }: {
   recent: SignalRow[];
   watchRows: SignalRow[];
   watched: ReadonlySet<string>;
@@ -130,6 +130,7 @@ export function SignalRailList({ recent, watchRows, watched, now, loaded, refres
   scanActive: boolean;
   refresh?: () => void;
   onShowRules?: () => void;
+  scopeLabel?: string | null;
 }) {
   const [type, setType] = useState(WATCH_TYPE);
   const [starsOnly, setStarsOnly] = useState(false);
@@ -153,7 +154,7 @@ export function SignalRailList({ recent, watchRows, watched, now, loaded, refres
       {refresh && <button type="button" className="signal-market-refresh" aria-label="刷新最近信号" title="刷新最近信号" disabled={refreshing || !scanActive} onClick={refresh}><RefreshCw size={13} className={refreshing ? "spin" : ""} /></button>}
     </span></div>
     {onOpenArchive ? <button type="button" className="signal-archive-shortcut" onClick={() => onOpenArchive(type)}><Archive size={14} aria-hidden="true" />全市场历史<ChevronRight size={14} aria-hidden="true" /></button>
-      : <div className="equity-signal-scope"><b>{selectedSymbol.replace(/USDT$/, "")} / USDT</b><span>各周期近 300 根</span></div>}
+      : scopeLabel === null ? null : <div className="equity-signal-scope"><b>{selectedSymbol.replace(/USDT$/, "")} / USDT</b><span>{scopeLabel ?? "各周期近 300 根"}</span></div>}
     <div className="signal-market-types" role="group" aria-label="信号类型">
       <div className="signal-category">
         <button type="button" className="signal-market-type-watch" aria-pressed={isWatchMode} onClick={() => setType(WATCH_TYPE)}>
