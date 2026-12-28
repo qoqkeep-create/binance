@@ -15,7 +15,7 @@ from mobile.models import NotificationDelivery, NotificationEvent
 from mobile.push import (MARKET_SIGNAL_ECHO_TARGET, MARKET_SIGNAL_PREFIX, enqueue_app_notification,
                          is_fresh_signal)
 from positions.profit_alerts import validate_echobell_url
-from signal_engine.constants import ALIGN_MOMENTUM_TYPE, DAILY_TOUCH_TYPE, ECHOBELL_INTERVALS, EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, RULE_INTERVALS, ST_FLIP_TYPE
+from signal_engine.constants import ALIGN_MOMENTUM_TYPE, DAILY_TOUCH_TYPE, ECHOBELL_INTERVALS, EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, RULE_INTERVALS, ST_FLIP_DUAL_TYPE, ST_FLIP_TYPE
 from web.signal_monitor import selected_symbols_by_user
 
 RULE_NAMES = {
@@ -24,6 +24,7 @@ RULE_NAMES = {
     EMA55_TOUCH_TYPE: "EMA55/144 触线",
     DAILY_TOUCH_TYPE: "日线双触",
     ST_FLIP_TYPE: "ST6 翻转首触 EMA55",
+    ST_FLIP_DUAL_TYPE: "5M ST6 翻转双触",
 }
 DISPLAY_TZ = dt_timezone(timedelta(hours=8))
 logger = logging.getLogger(__name__)

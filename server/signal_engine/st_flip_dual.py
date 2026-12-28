@@ -1,0 +1,77 @@
+"""5m ST6 (10, 6) flip first dual-EMA (55 & 144) contact signal."""
+
+from signal_engine.constants import ST_FLIP_DUAL_INTERVALS, ST_FLIP_DUAL_TYPE
+from signal_engine.ema import SLOW
+from signal_engine.ema_cross import EmaDetector
+from signal_engine.indicators import SupertrendState
+
+RULE_VERSION = "1"
+SUPERTREND_PERIOD = 10
+SUPERTREND_MULTIPLIER = 6
+
+
+def st_flip_dual_ema_ok(direction, ema21, ema55, ema144):
+    if direction == "short":
+        return ema21 < ema144 or (ema21 < ema55 and ema55 < ema144)
+    if direction == "long":
+        return ema21 > ema144 or (ema21 > ema55 and ema55 > ema144)
+    return False
+
+
+def touches_both_ema55_ema144(low, high, ema55, ema144):
+    return low <= ema55 <= high and low <= ema144 <= high
+
+
+class StFlipDualDetector(EmaDetector):
+    signal_type = ST_FLIP_DUAL_TYPE
+    rule_version = RULE_VERSION
+
+    def reset(self):
+        super().reset()
+        self.trend = SupertrendState(period=SUPERTREND_PERIOD, multiplier=SUPERTREND_MULTIPLIER)
+        self.pending_flip = None
+
+    def evaluate(self, candle, fast, mid, slow):
+        if self.interval not in ST_FLIP_DUAL_INTERVALS:
+            return None
+        previous = self.trend.direction if self.trend.atr is not None else None
+        _, direction = self.trend.feed(candle)
+        if previous is None or direction is None:
+            return None
+        if previous != direction:
+            self.pending_flip = candle.open_time
+            return None
+        if self.pending_flip is None or fast is None or mid is None or slow is None:
+            return None
+
+        side = "long" if direction == "up" else "short"
+        if not st_flip_dual_ema_ok(side, fast, mid, slow):
+            return None
+        if not touches_both_ema55_ema144(candle.low, candle.high, mid, slow):
+            return None
+
+        name = "5M ST6 翻转双触做多" if side == "long" else "5M ST6 翻转双触做空"
+        hit = self.result(candle, side, name, SLOW, fast, mid, slow)
+        hit["touch_levels"] = [55, 144]
+        hit["supertrend_flip_time"] = self.pending_flip
+        hit["supertrend_direction"] = direction
+        hit["parameters"].update(
+            supertrendPeriod=self.trend.period,
+            supertrendMultiplier=self.trend.multiplier,
+        )
+        self.pending_flip = None
+        return hit
+
+    def to_state(self):
+        return {
+            **super().to_state(),
+            "trend": self.trend.to_state(),
+            "pending_flip": self.pending_flip,
+        }
+
+    @classmethod
+    def from_state(cls, state):
+        detector = super().from_state(state)
+        detector.trend = SupertrendState.from_state(state["trend"])
+        detector.pending_flip = state["pending_flip"]
+        return detector

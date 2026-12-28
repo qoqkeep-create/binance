@@ -57,6 +57,11 @@ export const ST_FLIP_TYPE = "st-flip-ema55";
 export const ST_FLIP_COLOR = "#089DB5";
 export const ST_FLIP_INTERVALS = ["3m", "5m"] as const;
 export const ST_FLIP_PARAMS = { supertrendPeriod: 10, supertrendMultiplier: 6 } as const;
+export const ST_FLIP_DUAL_TYPE = "st6-flip-ema55-144";
+export const ST_FLIP_DUAL_VERSION = "1";
+export const ST_FLIP_DUAL_NAME = "5M ST6 翻转双触";
+export const ST_FLIP_DUAL_COLOR = "#089DB5";
+export const ST_FLIP_DUAL_INTERVALS = ["5m"] as const;
 export const SIGNAL_TYPES = [
   {
     id: ALIGN_MOMENTUM_TYPE, name: ALIGN_MOMENTUM_NAME, version: ALIGN_MOMENTUM_VERSION, color: ALIGN_MOMENTUM_COLOR,
@@ -64,6 +69,13 @@ export const SIGNAL_TYPES = [
     long: "EMA21 > EMA55 > EMA144 且 (EMA21 - EMA144) / EMA144 ≤ 5%，K 线触及 EMA144（或最低价距 EMA144 ≤ 0.5%），StochRSI %K < 10，MACD 在 0 轴上方处于死叉状态（0 < DIF < DEA）。",
     short: "EMA21 < EMA55 < EMA144 且 (EMA144 - EMA21) / EMA144 ≤ 5%，K 线触及 EMA144（或最高价距 EMA144 ≤ 0.5%），StochRSI %K > 90，MACD 在 0 轴下方处于金叉状态（DEA < DIF < 0）。",
     note: "固定使用 EMA (21, 55, 144)、StochRSI (14, 14, 3, 3) 与 MACD (12, 26, 9)，不受主图指标参数影响。",
+  },
+  {
+    id: ST_FLIP_DUAL_TYPE, name: ST_FLIP_DUAL_NAME, version: ST_FLIP_DUAL_VERSION, color: ST_FLIP_DUAL_COLOR,
+    trigger: "仅在 5 分钟（5m）K 线收盘时确认，追踪 Supertrend (10, 6) 每次方向翻转后的首次双均线触碰信号。",
+    long: "ST6 由空头切换为多头后的首次触发：EMA21 > EMA144（含 EMA21 > EMA55 > EMA144），且当根 5m K 线同时接触 EMA55 与 EMA144。",
+    short: "ST6 由多头切换为空头后的首次触发：EMA21 < EMA144（含 EMA21 < EMA55 < EMA144），且当根 5m K 线同时接触 EMA55 与 EMA144。",
+    note: "每次 ST6 翻转后仅触发一次；固定使用 Supertrend (10, 6) 与 EMA (21, 55, 144)，不受主图指标参数影响。",
   },
 ].map(rule => ({
   ...rule,
@@ -91,6 +103,20 @@ export function alignMomentumDirection(low: number, high: number, fast: number, 
   if (fast < mid && mid < slow && k > 90 && dif < 0 && dif > dea) {
     return touchesOrNearEma144(low, high, slow, "short") ? "short" : null;
   }
+  return null;
+}
+
+export function stFlipDualDirection(
+  low: number,
+  high: number,
+  fast: number,
+  mid: number,
+  slow: number,
+  trendDirection: "up" | "down",
+): "long" | "short" | null {
+  if (!(low <= mid && mid <= high && low <= slow && slow <= high)) return null;
+  if (trendDirection === "down" && (fast < slow || (fast < mid && mid < slow))) return "short";
+  if (trendDirection === "up" && (fast > slow || (fast > mid && mid > slow))) return "long";
   return null;
 }
 
@@ -129,13 +155,15 @@ export const EMA_INTERVALS = ["15m", "1h", "4h", "1d"] as const;
 export const SIGNAL_INTERVALS = [...ST_FLIP_INTERVALS, ...EMA_INTERVALS] as const;
 export const signalIntervals = (kind: string): readonly (typeof SIGNAL_INTERVALS)[number][] =>
   kind === ALIGN_MOMENTUM_TYPE ? ALIGN_MOMENTUM_INTERVALS
+    : kind === ST_FLIP_DUAL_TYPE ? ST_FLIP_DUAL_INTERVALS
     : kind === DAILY_TOUCH_TYPE ? ["1d"]
     : kind === ST_FLIP_TYPE ? ST_FLIP_INTERVALS
     : EMA_INTERVALS;
 
-// Only matching source intervals project the 1H alignment rule.
+// Only matching source intervals project each fixed-interval rule.
 export function chartSupportsRule(kind: string | undefined, interval: string, sourceInterval?: string) {
   if (kind === ALIGN_MOMENTUM_TYPE) return interval === "1h" && (sourceInterval === undefined || sourceInterval === "1h");
+  if (kind === ST_FLIP_DUAL_TYPE) return interval === "5m" && (sourceInterval === undefined || sourceInterval === "5m");
   if (kind === DAILY_TOUCH_TYPE) return interval === "1d";
   if (kind === ST_FLIP_TYPE) return ST_FLIP_INTERVALS.some(period => period === interval)
     && (sourceInterval === undefined || sourceInterval === interval);
@@ -194,6 +222,17 @@ function validateRow(value: unknown, interval: string): SignalRow {
   }
   if (!finiteNumber(ema144) || ema144 <= 0) throw invalidResponse();
   result.ema144 = ema144;
+  if (row.signal_type === ST_FLIP_DUAL_TYPE) {
+    const { supertrend_flip_time: flip, supertrend_direction: trend } = row;
+    if (row.level !== 144 || interval !== "5m"
+        || !finiteNumber(flip) || !Number.isSafeInteger(flip) || flip < 0 || flip >= stamp || flip % intervalMs[interval] !== 0
+        || (trend !== "up" && trend !== "down")
+        || stFlipDualDirection(ohlc.low, ohlc.high, ema21, ema55, ema144, trend) !== row.direction
+        || params.supertrendPeriod !== ST_FLIP_PARAMS.supertrendPeriod
+        || params.supertrendMultiplier !== ST_FLIP_PARAMS.supertrendMultiplier) throw invalidResponse();
+    return { ...result, touch_levels: [55, 144], supertrend_flip_time: flip, supertrend_direction: trend,
+      parameters: { ...result.parameters, ...ST_FLIP_PARAMS } };
+  }
   if (row.signal_type === ALIGN_MOMENTUM_TYPE) {
     const { stoch_k, previous_dif, previous_dea, macd_dif, macd_dea } = row;
     if (row.level !== 144 || interval !== "1h"
@@ -248,7 +287,7 @@ export function readNotificationSignal(value: unknown): SignalRow | undefined {
 
 export function candleSignalMarker(details: SignalDetails): SignalMarker {
   const { time, high, low, direction } = details;
-  const style = details.signalType === ST_FLIP_TYPE ? { color: ST_FLIP_COLOR }
+  const style = details.signalType === ST_FLIP_TYPE || details.signalType === ST_FLIP_DUAL_TYPE ? { color: ST_FLIP_DUAL_COLOR }
     : details.signalType === DAILY_TOUCH_TYPE ? { color: DAILY_TOUCH_COLOR }
     : details.momentum ? { color: EMA55_COLOR } : {};
   return direction === "short"
@@ -259,10 +298,11 @@ export function candleSignalMarker(details: SignalDetails): SignalMarker {
 export function signalRowToMarker(row: SignalRow): SignalMarker {
   const { trigger_open_time, ohlc, ema21, ema55, ema144, stoch_k, macd_dif, macd_dea } = row;
   const touch = row.signal_type === EMA55_TOUCH_TYPE || row.signal_type === ALIGN_MOMENTUM_TYPE;
-  if (row.signal_type === ST_FLIP_TYPE && trigger_open_time !== undefined && ohlc && finiteNumber(ema21)
+  if ((row.signal_type === ST_FLIP_TYPE || row.signal_type === ST_FLIP_DUAL_TYPE) && trigger_open_time !== undefined && ohlc && finiteNumber(ema21)
       && finiteNumber(ema55) && finiteNumber(row.supertrend_flip_time)) {
-    return candleSignalMarker({ signalType: ST_FLIP_TYPE, time: trigger_open_time / 1000, direction: row.direction,
-      ...ohlc, ema21, ema55, flipBars: (trigger_open_time - row.supertrend_flip_time) / intervalMs[row.interval] });
+    return candleSignalMarker({ signalType: row.signal_type, time: trigger_open_time / 1000, direction: row.direction,
+      ...ohlc, ema21, ema55, ...(finiteNumber(ema144) ? { ema144 } : {}), touchLevels: row.touch_levels,
+      flipBars: (trigger_open_time - row.supertrend_flip_time) / intervalMs[row.interval] });
   }
   const momentum = touch && finiteNumber(stoch_k) && finiteNumber(macd_dif) && finiteNumber(macd_dea)
     ? { k: stoch_k, dif: macd_dif, dea: macd_dea } : undefined;

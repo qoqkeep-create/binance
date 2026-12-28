@@ -15,7 +15,7 @@ from django.db.models import OuterRef, Q, Subquery
 from market_stream.models import MarketCandle, MarketSymbol
 from signal_engine import ema
 from signal_engine.constants import (ACTIVE_SIGNAL_TYPES, ALIGN_MOMENTUM_TYPE, DAILY_TOUCH_TYPE, EMA55_TOUCH_TYPE, RULES_BY_INTERVAL, ENTRY_SIGNAL_RETENTION_MS, REVERSAL_BACKGROUND, REVERSAL_INTERVAL,
-                                     REVERSAL_TYPE, RULE_INTERVALS, ST_FLIP_INTERVALS, ST_FLIP_TYPE, TRIGGER_INTERVALS, WARMUP_BARS)
+                                     REVERSAL_TYPE, RULE_INTERVALS, ST_FLIP_DUAL_TYPE, ST_FLIP_INTERVALS, ST_FLIP_TYPE, TRIGGER_INTERVALS, WARMUP_BARS)
 from signal_engine.models import (PatternHistoryRun, PatternHistorySignal,
                                   PatternMonitoringStart, PatternScanState, PatternSignal)
 from signal_engine.align_momentum import AlignMomentumDetector
@@ -23,6 +23,7 @@ from signal_engine.ema_cross import EmaCrossDetector, RULE_VERSION, SIGNAL_TYPE
 from signal_engine.daily_touch import DailyTouchDetector
 from signal_engine.ema55_touch import Ema55TouchDetector
 from signal_engine.flip_touch import FlipTouchDetector
+from signal_engine.st_flip_dual import StFlipDualDetector
 from signal_engine.multiframe_reversal import RULE_VERSION as REVERSAL_VERSION, MultiframeReversalDetector
 
 ROW_FIELDS = ("open_time", "open_price", "high_price", "low_price", "close_price", "close_time")
@@ -44,6 +45,8 @@ def rule_for_interval(interval, signal_type=None):
         raise ValueError("该信号仅支持 " + "/".join(RULE_INTERVALS[signal_type]))
     if signal_type == ALIGN_MOMENTUM_TYPE:
         return ALIGN_MOMENTUM_TYPE, AlignMomentumDetector.rule_version, AlignMomentumDetector
+    if signal_type == ST_FLIP_DUAL_TYPE:
+        return ST_FLIP_DUAL_TYPE, StFlipDualDetector.rule_version, StFlipDualDetector
     if signal_type == ST_FLIP_TYPE:
         return ST_FLIP_TYPE, FlipTouchDetector.rule_version, FlipTouchDetector
     if signal_type == DAILY_TOUCH_TYPE:

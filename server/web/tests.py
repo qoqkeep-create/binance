@@ -204,7 +204,7 @@ class WebSettingsTests(TestCase):
         }, format="json")
         self.assertEqual(response.status_code, 200)
         targets = self.client.get("/api/web/signal-monitor/targets", HTTP_X_SIGNAL_MONITOR_KEY="test-monitor-key")
-        self.assertEqual(targets.json()["data"], {"symbols": [], "align_symbols": [], "ema55_symbols": [], "daily_symbols": [], "flip_symbols": [], "reversal_symbols": []})
+        self.assertEqual(targets.json()["data"], {"symbols": [], "align_symbols": [], "ema55_symbols": [], "daily_symbols": [], "flip_symbols": [], "flip_dual_symbols": [], "reversal_symbols": []})
 
     @override_settings(SIGNAL_MONITOR_KEY="test-monitor-key")
     def test_monitor_feed_uses_only_explicit_active_account_targets(self):

@@ -1,14 +1,14 @@
 from django.test import TestCase
 
 from signal_engine.align_momentum import AlignMomentumDetector, align_momentum_direction
-from signal_engine.constants import ACTIVE_SIGNAL_TYPES, ALIGN_MOMENTUM_TYPE, RULE_INTERVALS
+from signal_engine.constants import ACTIVE_SIGNAL_TYPES, ALIGN_MOMENTUM_TYPE, RULE_INTERVALS, ST_FLIP_DUAL_TYPE
 from signal_engine.patterns import rule_for_interval
 
 
 class AlignMomentumRuleTests(TestCase):
     def test_only_new_1h_rule_is_active(self):
-        self.assertEqual(ACTIVE_SIGNAL_TYPES, (ALIGN_MOMENTUM_TYPE,))
-        self.assertEqual(RULE_INTERVALS, {ALIGN_MOMENTUM_TYPE: ("1h",)})
+        self.assertEqual(ACTIVE_SIGNAL_TYPES, (ALIGN_MOMENTUM_TYPE, ST_FLIP_DUAL_TYPE))
+        self.assertEqual(RULE_INTERVALS, {ALIGN_MOMENTUM_TYPE: ("1h",), ST_FLIP_DUAL_TYPE: ("5m",)})
         signal_type, version, detector_cls = rule_for_interval("1h", ALIGN_MOMENTUM_TYPE)
         self.assertEqual(signal_type, ALIGN_MOMENTUM_TYPE)
         self.assertEqual(version, "3")

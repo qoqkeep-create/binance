@@ -1,5 +1,5 @@
 import { detectChartSignals, initialSignalLayers, visibleChartSignals, mergeSignalRows, signalCandleKey } from "../src/lib/chartSignals.js";
-import { ALIGN_MOMENTUM_TYPE, ALIGN_MOMENTUM_COLOR, chartSupportsRule, alignMomentumDirection, signalRowToMarker, signalIdentity } from "../src/lib/signals.js";
+import { ALIGN_MOMENTUM_TYPE, ALIGN_MOMENTUM_COLOR, ST_FLIP_DUAL_TYPE, ST_FLIP_DUAL_COLOR, chartSupportsRule, alignMomentumDirection, signalRowToMarker, signalIdentity } from "../src/lib/signals.js";
 
 function check(value: unknown, message: string): asserts value {
   if (!value) throw new Error(message);
@@ -41,7 +41,7 @@ for (const [interval, width] of [["3m", 180], ["5m", 300], ["15m", 900], ["1h", 
     const last = candles[candles.length - 1];
     const rows = detectChartSignals(candles, symbol, interval, 0, last.time);
     if (interval !== "1h") {
-      check(rows.length === 0, "no signals emitted outside 1h");
+      check(rows.filter((r) => r.signal_type === ALIGN_MOMENTUM_TYPE).length === 0, "no 1h align-momentum signals emitted outside 1h");
       continue;
     }
     check(rows.length >= 1, "1h detects the aligned pullback");
@@ -68,3 +68,43 @@ for (const [interval, width] of [["3m", 180], ["5m", 300], ["15m", 900], ["1h", 
 }
 
 console.log("Main chart 1H align-momentum signal detection and selection checks passed");
+
+for (const [interval, width] of [["3m", 180], ["5m", 300], ["15m", 900], ["1h", 3600]] as const) {
+  check(chartSupportsRule(ST_FLIP_DUAL_TYPE, interval) === (interval === "5m"), "5m ST6 dual-touch only runs on 5m");
+  for (const sign of [-1, 1] as const) {
+    const base = 100;
+    const candles = Array.from({ length: 190 }, (_, i) => {
+      let close = base;
+      if (i < 150) close = base - sign * i * 0.1;
+      else if (i < 170) close = (base - sign * 14.9) + sign * (i - 149) * 1.4;
+      else close = (base - sign * 14.9) + sign * 28.0 + sign * (i - 169) * 0.2;
+      return { time: i * width, open: close - sign * 0.1, close, high: close + 0.5, low: close - 0.5, volume: 1 };
+    });
+    // Add two qualifying dual-touch candles after flip: only the first should fire.
+    const refClose = candles[candles.length - 1].close;
+    const touch1 = {
+      time: candles.length * width,
+      open: refClose,
+      close: refClose,
+      high: Math.max(refClose + 1, 125),
+      low: Math.min(refClose - 1, 75),
+      volume: 1,
+    };
+    const touch2 = { ...touch1, time: (candles.length + 1) * width };
+    candles.push(touch1, touch2);
+    const rows = detectChartSignals(candles, "XAUUSD", interval, 0, touch2.time)
+      .filter((r) => r.signal_type === ST_FLIP_DUAL_TYPE);
+    if (interval !== "5m") {
+      check(rows.length === 0, "no 5m ST6 dual-touch outside 5m");
+      continue;
+    }
+    check(rows.length === 1, "5m ST6 dual-touch fires exactly once per flip");
+    check(rows[0].direction === (sign > 0 ? "long" : "short"), "5m ST6 dual-touch direction matches flip");
+    check(rows[0].trigger_open_time === touch1.time * 1000, "5m ST6 dual-touch triggers on first qualifying candle");
+    const marker = signalRowToMarker(rows[0]);
+    check(marker.color === ST_FLIP_DUAL_COLOR, "5m ST6 dual-touch uses teal marker color");
+    check(marker.shape === (sign > 0 ? "triangle-up" : "triangle-down"), "5m ST6 dual-touch marker shape matches");
+  }
+}
+
+console.log("Main chart 5M ST6 flip dual-touch signal detection checks passed");

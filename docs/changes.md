@@ -1,3 +1,16 @@
+## 2026-12-28 新增 5 分钟 ST6 翻转双触指标（`st6-flip-ema55-144`）并同步至三大模块
+
+- **规则定义**：仅作用于 `5m` 收盘 K 线，固定使用 `Supertrend(ATR 10, 倍数 6)` + `EMA21 / EMA55 / EMA144`，在每次 `ST6` 方向翻转后的首次满足条件时触发一次（每次翻转最多触发 1 次）：
+  - **空头（`short`）**：`ST6` 从多头翻为空头后，首次 `EMA21 < EMA144`（含 `EMA21 < EMA55 < EMA144`）且该根 5m K 线同时接触 `EMA55` 与 `EMA144`（`low <= ema55 <= high && low <= ema144 <= high`）。
+  - **多头（`long`）**：对称规则，`ST6` 从空头翻为多头后，首次 `EMA21 > EMA144` 且同时接触 `EMA55` 与 `EMA144`。
+- **后端信号引擎与通知**（[st_flip_dual.py](server/signal_engine/st_flip_dual.py)、[constants.py](server/signal_engine/constants.py)、[patterns.py](server/signal_engine/patterns.py)、[monitor_targets.py](server/signal_engine/monitor_targets.py)、[signal_monitor.py](server/web/signal_monitor.py)、[signal_notifications.py](server/mobile/signal_notifications.py)）：
+  - 新增 `StFlipDualDetector` 并在 `RULE_INTERVALS["st6-flip-ema55-144"] = ("5m",)` 注册，支持状态持久化与增量扫描；监控目标新增 `flip_dual_symbols` 同步；移动端推送标题新增 `5M ST6 翻转双触`。
+- **Web 三大模块全量同步**（[signals.ts](frontend/trade-web/src/lib/signals.ts)、[chartSignals.ts](frontend/trade-web/src/lib/chartSignals.ts)、[signalConfig.ts](frontend/trade-web/src/lib/signalConfig.ts)、[SignalContractLabel.tsx](frontend/trade-web/src/SignalContractLabel.tsx)、[SignalMarketRail.tsx](frontend/trade-web/src/SignalMarketRail.tsx)、[App.tsx](frontend/trade-web/src/App.tsx)）：
+  - **币安数字**：后端信号流 + 信号页 / 左侧信号栏 / 主图三角标记（青色 `#089DB5`）+ 监控分组配置继承与推送。
+  - **币安美股**：`EquityPerpsPage` 与 `MarketSignalPage`（补齐 `5m` 周期筛选）+ 主图实时检测与标记。
+  - **Bitget 黄金**：`BitgetGoldWorkspace` 左侧信号栏、`MarketSignalPage`（含 `5m`）+ 主图实时检测与标记，修正非 USDT 标的标签展示。
+- **验证**：后端 `signal_engine.test_st_flip_dual`、`signal_engine.test_align_momentum`（7/7）、`web.tests`、`mobile.test_signal_notifications`（44/44）与 `makemigrations --check --dry-run` 全绿；前端 `npm test`（含新增 5m ST6 双触检测/配置/校验单测）、`npm run build`、`staticAssets.test.mjs` 与 `git diff --check` 全绿。
+
 ## 2026-12-27 修复数字货币/美股 K 线加载失败并拆分为三大独立板块（币安数字 / 币安美股 / Bitget黄金）及独立订单与交易显示
 
 - **修复数字货币与黄金 K 线塌陷为 0px**（[styles.css](frontend/trade-web/src/styles.css)、[kline-chart.css](frontend/trade-web/src/kline-chart.css)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[klineChart.test.mjs](frontend/trade-web/tests/klineChart.test.mjs)）：

@@ -1,13 +1,16 @@
 import type { Candle } from "./binance.js";
 import { intervalSeconds, type ChartInterval } from "./analysisIndicators.js";
 import { closedCandleRuns } from "./closedCandles.js";
-import { ema, macd, stochRsi } from "./chartIndicators.js";
+import { ema, macd, stochRsi, supertrend } from "./chartIndicators.js";
 import {
   ALIGN_MOMENTUM_TYPE,
   alignMomentumDirection,
   chartSupportsRule,
   SIGNAL_TYPES,
   signalRule,
+  ST_FLIP_DUAL_TYPE,
+  ST_FLIP_PARAMS,
+  stFlipDualDirection,
   TOUCH_GAP_BARS,
   type SignalRow,
 } from "./signals.js";
@@ -30,31 +33,70 @@ export function touchTracker() {
 
 // Chart indicators are configurable. The signals always use their own fixed parameters.
 export function detectChartSignals(candles: Candle[], symbol: string, interval: ChartInterval, first: number, closedThrough: number): SignalRow[] {
-  if (!chartSupportsRule(ALIGN_MOMENTUM_TYPE, interval)) return [];
+  const runAlign = chartSupportsRule(ALIGN_MOMENTUM_TYPE, interval);
+  const runFlipDual = chartSupportsRule(ST_FLIP_DUAL_TYPE, interval);
+  if (!runAlign && !runFlipDual) return [];
   const seconds = intervalSeconds[interval];
   const result: SignalRow[] = [];
   for (const run of closedCandleRuns(candles, seconds, closedThrough)) {
     if (run.length < 144) continue;
     const closes = run.map(c => c.close);
     const fast = ema(closes, 21), mid = ema(closes, 55), slow = ema(closes, 144);
-    const oscillator = stochRsi(closes), convergence = macd(closes);
-    const rule = signalRule(ALIGN_MOMENTUM_TYPE);
-    for (let i = 143; i < run.length; i++) {
-      const { time, high, low, open, close } = run[i];
-      if (time < first) continue;
-      const a = fast[i], b = mid[i], c = slow[i];
-      const { dif, dea } = convergence[i];
-      const k = oscillator[i].k;
-      if (a === null || b === null || c === null || k === null || dif === null || dea === null) continue;
-      const direction = alignMomentumDirection(low, high, a, b, c, k, dif, dea);
-      if (!direction) continue;
-      result.push({
-        symbol, interval, direction, level: 144, signal_type: ALIGN_MOMENTUM_TYPE, rule_version: rule.version,
-        name: direction === "long" ? "EMA 排列回调做多" : "EMA 排列反弹做空",
-        trigger_open_time: time * 1000, trigger_time: (time + seconds) * 1000 - 1, score: 100, price: close,
-        ohlc: { open, close, high, low }, ema21: a, ema55: b, ema144: c,
-        stoch_k: k, macd_dif: dif, macd_dea: dea,
-      });
+    if (runAlign) {
+      const oscillator = stochRsi(closes), convergence = macd(closes);
+      const rule = signalRule(ALIGN_MOMENTUM_TYPE);
+      for (let i = 143; i < run.length; i++) {
+        const { time, high, low, open, close } = run[i];
+        if (time < first) continue;
+        const a = fast[i], b = mid[i], c = slow[i];
+        const { dif, dea } = convergence[i];
+        const k = oscillator[i].k;
+        if (a === null || b === null || c === null || k === null || dif === null || dea === null) continue;
+        const direction = alignMomentumDirection(low, high, a, b, c, k, dif, dea);
+        if (!direction) continue;
+        result.push({
+          symbol, interval, direction, level: 144, signal_type: ALIGN_MOMENTUM_TYPE, rule_version: rule.version,
+          name: direction === "long" ? "EMA 排列回调做多" : "EMA 排列反弹做空",
+          trigger_open_time: time * 1000, trigger_time: (time + seconds) * 1000 - 1, score: 100, price: close,
+          ohlc: { open, close, high, low }, ema21: a, ema55: b, ema144: c,
+          stoch_k: k, macd_dif: dif, macd_dea: dea,
+        });
+      }
+    }
+    if (runFlipDual) {
+      const st = supertrend(run, ST_FLIP_PARAMS.supertrendPeriod, ST_FLIP_PARAMS.supertrendMultiplier);
+      const rule = signalRule(ST_FLIP_DUAL_TYPE);
+      let prevDir: 1 | -1 | null = null;
+      let pendingFlipOpenMs: number | null = null;
+      for (let i = 0; i < run.length; i++) {
+        const dir = st[i].direction;
+        if (dir === null) continue;
+        if (prevDir !== null && prevDir !== dir) {
+          pendingFlipOpenMs = run[i].time * 1000;
+          prevDir = dir;
+          continue;
+        }
+        prevDir = dir;
+        if (pendingFlipOpenMs === null || i < 143) continue;
+        const a = fast[i], b = mid[i], c = slow[i];
+        if (a === null || b === null || c === null) continue;
+        const { time, high, low, open, close } = run[i];
+        const trendDir: "up" | "down" = dir === 1 ? "up" : "down";
+        const direction = stFlipDualDirection(low, high, a, b, c, trendDir);
+        if (!direction) continue;
+        const flipMs = pendingFlipOpenMs;
+        pendingFlipOpenMs = null;
+        if (time < first) continue;
+        result.push({
+          symbol, interval, direction, level: 144, touch_levels: [55, 144],
+          signal_type: ST_FLIP_DUAL_TYPE, rule_version: rule.version,
+          name: direction === "long" ? "5M ST6 翻转双触做多" : "5M ST6 翻转双触做空",
+          trigger_open_time: time * 1000, trigger_time: (time + seconds) * 1000 - 1, score: 100, price: close,
+          ohlc: { open, close, high, low }, ema21: a, ema55: b, ema144: c,
+          supertrend_flip_time: flipMs, supertrend_direction: trendDir,
+          parameters: { emaFast: 21, emaMid: 55, emaSlow: 144, ...ST_FLIP_PARAMS },
+        });
+      }
     }
   }
   return result;

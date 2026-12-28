@@ -1,4 +1,4 @@
-import { ALIGN_MOMENTUM_TYPE, ALIGN_MOMENTUM_VERSION, ALIGN_MOMENTUM_COLOR, ALIGN_MOMENTUM_NAME, alignMomentumDirection, ST_FLIP_TYPE, DAILY_TOUCH_TYPE, fetchRecentSignals, fetchSignalList, filterRecentSignals, readNotificationSignal, recentOrWatchedSignals, signalAge, signalIdentity, signalPeriodLabel, signalRowToMarker, signalsWithinRetentionWindow, SIGNAL_INTERVALS, SIGNAL_TYPES, ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, type SignalRow } from "../src/lib/signals.js";
+import { ALIGN_MOMENTUM_TYPE, ALIGN_MOMENTUM_VERSION, ALIGN_MOMENTUM_COLOR, ALIGN_MOMENTUM_NAME, alignMomentumDirection, ST_FLIP_DUAL_TYPE, ST_FLIP_DUAL_VERSION, ST_FLIP_DUAL_COLOR, ST_FLIP_DUAL_NAME, stFlipDualDirection, ST_FLIP_TYPE, DAILY_TOUCH_TYPE, fetchRecentSignals, fetchSignalList, filterRecentSignals, readNotificationSignal, recentOrWatchedSignals, signalAge, signalIdentity, signalPeriodLabel, signalRowToMarker, signalsWithinRetentionWindow, SIGNAL_INTERVALS, SIGNAL_TYPES, ST_EMA_WICK_TYPE, MACD_REVERSAL_TYPE, EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, type SignalRow } from "../src/lib/signals.js";
 import { allArchiveSignals, archiveSymbol, fetchSignalArchive } from "../src/lib/signalArchive.js";
 
 function assert(condition: unknown, message: string): asserts condition { if (!condition) throw new Error(message); }
@@ -65,7 +65,12 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
   const open = 500_000 * 3_600_000;
   const current = row("BTCUSDT", "1h", open + 3_600_000 - 1);
   current.trigger_open_time = open;
-  equal(SIGNAL_TYPES.map(({ id }) => id), [ALIGN_MOMENTUM_TYPE], "only the new 1H rule is active");
+  equal(SIGNAL_TYPES.map(({ id }) => id), [ALIGN_MOMENTUM_TYPE, ST_FLIP_DUAL_TYPE], "active 1H and 5M rules are enabled");
+  equal(stFlipDualDirection(98, 103, 97, 100, 102, "down"), "short", "5m ST6 flip short dual touch matches");
+  equal(stFlipDualDirection(98, 103, 101, 100, 102, "down"), "short", "5m ST6 flip short with ema21 < ema144 matches");
+  equal(stFlipDualDirection(98, 101, 97, 100, 102, "down"), null, "5m ST6 flip single-EMA touch excluded");
+  equal(stFlipDualDirection(98, 103, 105, 100, 102, "up"), "long", "5m ST6 flip long dual touch matches");
+  equal(stFlipDualDirection(98, 103, 97, 100, 102, "up"), null, "5m ST6 flip wrong EMA direction excluded");
   equal(alignMomentumDirection(99.3, 101, 102, 100, 99, 9.99, 0.2, 0.5), "long", "long near EMA144 predicate");
   equal(alignMomentumDirection(98.8, 99.2, 102, 100, 99, 9.99, 0.2, 0.5), "long", "long touches EMA144 predicate");
   equal(alignMomentumDirection(99.8, 100.2, 102, 100, 99, 9.99, 0.2, 0.5), null, "long EMA55-only touch excluded");
@@ -328,4 +333,23 @@ for (const [interval, width] of [["3m", 180_000], ["5m", 300_000]] as const) {
     trigger_open_time: stamp(9) + 1 - width, supertrend_flip_time: stamp(9) + 1 - 3 * width, supertrend_direction: "up" as const,
     parameters: { emaFast: 21, emaMid: 55, emaSlow: 144, supertrendPeriod: 10, supertrendMultiplier: 6 } };
   assert(!readNotificationSignal(retiredFlip), "retired ST6 flip notifications are ignored");
+}
+
+{
+  const open = 6_000_000 * 300_000;
+  const dualRow: SignalRow = {
+    symbol: "BTCUSDT", interval: "5m", trigger_time: open + 299_999, trigger_open_time: open,
+    signal_type: ST_FLIP_DUAL_TYPE, direction: "short", name: ST_FLIP_DUAL_NAME, rule_version: ST_FLIP_DUAL_VERSION,
+    level: 144, price: 98.5, score: 100, ohlc: { open: 99, high: 103, low: 98, close: 98.5 },
+    ema21: 97, ema55: 100, ema144: 102, supertrend_direction: "down", supertrend_flip_time: open - 600_000,
+    parameters: { emaFast: 21, emaMid: 55, emaSlow: 144, supertrendPeriod: 10, supertrendMultiplier: 6 },
+  };
+  await withFetch(async () => response("5m", [dualRow]), async () => {
+    const signals = await fetchSignalList("5m");
+    equal(signals.length, 1, "active 5m ST6 dual-touch row enters the feed");
+    const { details, ...marker } = signalRowToMarker(signals[0]);
+    assert(details?.direction === "short" && details.ema55 === 100 && details.ema144 === 102, "5m ST6 dual-touch tooltip preserves EMAs");
+    equal(marker, { color: ST_FLIP_DUAL_COLOR, time: open / 1000, price: 103, position: "above-candle", shape: "triangle-down" }, "5m ST6 dual-touch short marker on high");
+  });
+  equal(readNotificationSignal(dualRow)?.trigger_open_time, open, "active 5m ST6 dual-touch notification opens its candle");
 }
