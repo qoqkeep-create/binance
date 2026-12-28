@@ -1,3 +1,8 @@
+## Web 信号配色调整（ST6 翻转双触改为标准紫色、1H 排列回调改为柔和黄色）上线（2026-12-28）
+
+北京时间 21:56，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `4b69f41`，仅前端信号配色更新，后端保留 `integrated-quick-4c2efeb`）：
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261228-signalcolors-4b69f41`**（`index-BvLA2QFg.js`、`KlineChart-Bn3ktxro.js`、`KlineChart-EQCjhHOd.css`），Nginx 配置检查与重载通过；本地 `staticAssets.test.mjs` 18 分包全过，8.216.45.0（东京服务器）本机 HTTPS 校验新版入口、核心分包均返回 `200`，`/integrated/v1/health` 全项 `true`（本机跨境直连公网执行 `staticAssets.test.mjs` 时个别分包偶发网络超时）。
+
 ## Web 副图（MACD / StochRSI / KDJ）左上角图例高对比度主题适配上线（2026-12-28）
 
 北京时间 21:52，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `933dfe1`，仅前端样式与图例配色调整，后端保留 `integrated-quick-4c2efeb`）：
