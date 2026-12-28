@@ -136,7 +136,7 @@ export function SignalRailList({ recent, watchRows, watched, now, loaded, refres
   const [starsOnly, setStarsOnly] = useState(false);
   const [preferredInterval, setInterval] = useState("all");
   const periods = type === ALIGN_MOMENTUM_TYPE ? ["1h"]
-    : type === ST_FLIP_DUAL_TYPE ? ["5m"]
+    : type === ST_FLIP_DUAL_TYPE ? ["3m", "5m", "15m", "1h", "4h", "1d"]
     : type === DAILY_TOUCH_TYPE ? ["1d"]
     : ["all", ...(type === ST_FLIP_TYPE ? ST_FLIP_INTERVALS : SIGNAL_INTERVALS)];
   const interval = periods.includes(preferredInterval) ? preferredInterval : periods[0];

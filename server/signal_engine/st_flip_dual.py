@@ -1,4 +1,4 @@
-"""5m ST6 (10, 6) flip first EMA144 touch or EMA55 touch + near-EMA144 (<= 0.3%) signal."""
+"""ST6 (10, 6) flip first EMA144 touch or EMA55 touch + near-EMA144 (<= 0.3%) signal across 3m/5m/15m/1h/4h/1d."""
 
 from signal_engine.constants import ST_FLIP_DUAL_INTERVALS, ST_FLIP_DUAL_TYPE
 from signal_engine.ema import SLOW
@@ -10,7 +10,6 @@ SUPERTREND_PERIOD = 10
 SUPERTREND_MULTIPLIER = 6
 EMA144_NEAR_RATIO = 0.003
 EMA_CROSS_FAST_BARS = 20
-FIVE_MIN_MS = 300_000
 
 
 def st_flip_dual_ema_ok(direction, ema21, ema55, ema144):
@@ -65,8 +64,8 @@ class StFlipDualDetector(EmaDetector):
         if not touches_both_ema55_ema144(candle.low, candle.high, mid, slow):
             return None
 
-        bars_since_cross = max(0, (candle.open_time - self.pending_ema_cross) // FIVE_MIN_MS)
-        name = "5M ST6 翻转双触做多" if side == "long" else "5M ST6 翻转双触做空"
+        bars_since_cross = max(0, (candle.open_time - self.pending_ema_cross) // self.duration)
+        name = "ST6 翻转双触做多" if side == "long" else "ST6 翻转双触做空"
         hit = self.result(candle, side, name, SLOW, fast, mid, slow)
         hit["touch_levels"] = [55, 144]
         hit["supertrend_flip_time"] = self.pending_flip

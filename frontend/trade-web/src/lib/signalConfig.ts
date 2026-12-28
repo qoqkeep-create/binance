@@ -219,7 +219,7 @@ export function normalizeSignalTargetGroups(value: unknown): SignalTargetGroup[]
 export function isSignalConfigurations(value: unknown): value is SignalConfigurations {
   return isRecord(value) && Object.entries(value).every(([type, config]) => signalTypes.has(type)
     && (isSignalDetectionConfig(config) || isLegacySignalDetectionConfig(config))
-    && (type === MULTIFRAME_TYPE || type === ST_FLIP_TYPE || !config.intervals.includes("3m")));
+    && (type === MULTIFRAME_TYPE || type === ST_FLIP_TYPE || type === ST_FLIP_DUAL_TYPE || !config.intervals.includes("3m")));
 }
 
 export function getSignalNotificationConfig(configs: unknown, type: string): SignalNotificationConfig {

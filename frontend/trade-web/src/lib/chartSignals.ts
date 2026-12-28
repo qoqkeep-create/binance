@@ -100,7 +100,7 @@ export function detectChartSignals(candles: Candle[], symbol: string, interval: 
         result.push({
           symbol, interval, direction, level: 144, touch_levels: [55, 144],
           signal_type: ST_FLIP_DUAL_TYPE, rule_version: rule.version,
-          name: direction === "long" ? "5M ST6 翻转双触做多" : "5M ST6 翻转双触做空",
+          name: direction === "long" ? "ST6 翻转双触做多" : "ST6 翻转双触做空",
           trigger_open_time: time * 1000, trigger_time: (time + seconds) * 1000 - 1, score: 100, price: close,
           ohlc: { open, close, high, low }, ema21: a, ema55: b, ema144: c,
           supertrend_flip_time: flipMs, supertrend_direction: trendDir,

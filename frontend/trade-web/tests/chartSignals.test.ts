@@ -69,8 +69,8 @@ for (const [interval, width] of [["3m", 180], ["5m", 300], ["15m", 900], ["1h", 
 
 console.log("Main chart 1H align-momentum signal detection and selection checks passed");
 
-for (const [interval, width] of [["3m", 180], ["5m", 300], ["15m", 900], ["1h", 3600]] as const) {
-  check(chartSupportsRule(ST_FLIP_DUAL_TYPE, interval) === (interval === "5m"), "5m ST6 dual-touch only runs on 5m");
+for (const [interval, width] of [["3m", 180], ["5m", 300], ["15m", 900], ["1h", 3600], ["4h", 14400], ["1d", 86400]] as const) {
+  check(chartSupportsRule(ST_FLIP_DUAL_TYPE, interval), `ST6 dual-touch runs on ${interval}`);
   for (const sign of [-1, 1] as const) {
     const base = 100;
     const candles = Array.from({ length: 190 }, (_, i) => {
@@ -94,18 +94,15 @@ for (const [interval, width] of [["3m", 180], ["5m", 300], ["15m", 900], ["1h", 
     candles.push(touch1, touch2);
     const rows = detectChartSignals(candles, "XAUUSD", interval, 0, touch2.time)
       .filter((r) => r.signal_type === ST_FLIP_DUAL_TYPE);
-    if (interval !== "5m") {
-      check(rows.length === 0, "no 5m ST6 dual-touch outside 5m");
-      continue;
-    }
-    check(rows.length === 1, "5m ST6 dual-touch fires exactly once per flip");
-    check(rows[0].direction === (sign > 0 ? "long" : "short"), "5m ST6 dual-touch direction matches flip");
-    check(rows[0].trigger_open_time === touch1.time * 1000, "5m ST6 dual-touch triggers on first qualifying candle");
+    check(rows.length === 1, `${interval} ST6 dual-touch fires exactly once per flip`);
+    check(rows[0].direction === (sign > 0 ? "long" : "short"), `${interval} ST6 dual-touch direction matches flip`);
+    check(rows[0].trigger_open_time === touch1.time * 1000, `${interval} ST6 dual-touch triggers on first qualifying candle`);
     const marker = signalRowToMarker(rows[0]);
-    check(marker.color === ST_FLIP_DUAL_COLOR || marker.color === ST_FLIP_DUAL_SLOW_COLOR, "5m ST6 dual-touch uses bright purple (<=20) or yellow (>20)");
-    check(marker.shape === (sign > 0 ? "triangle-up" : "triangle-down"), "5m ST6 dual-touch marker shape matches");
+    check(marker.color === ST_FLIP_DUAL_COLOR || marker.color === ST_FLIP_DUAL_SLOW_COLOR, "ST6 dual-touch uses bright purple (<=20) or yellow (>20)");
+    check(marker.shape === (sign > 0 ? "triangle-up" : "triangle-down"), "ST6 dual-touch marker shape matches");
   }
 }
+check(!chartSupportsRule(ST_FLIP_DUAL_TYPE, "30m"), "unsupported 30m interval is excluded");
 
 console.log("Main chart 5M ST6 flip dual-touch signal detection checks passed");
 

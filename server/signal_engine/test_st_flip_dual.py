@@ -132,7 +132,21 @@ class StFlipDualTests(SimpleTestCase):
         self.assertEqual(hit["direction"], "long")
         self.assertEqual(hit["supertrend_direction"], "up")
 
-    def test_non_5m_interval_ignored(self):
-        det = StFlipDualDetector("BTCUSDT", "15m")
-        for i in range(170):
-            self.assertIsNone(feed(det, bar(i, 100, 105, 95, 100)))
+    def test_supported_intervals_cover_3m_through_1d(self):
+        for interval, step_ms in (("3m", 180_000), ("5m", 300_000), ("15m", 900_000), ("1h", 3_600_000), ("4h", 14_400_000), ("1d", 86_400_000)):
+            det = StFlipDualDetector("BTCUSDT", interval)
+            self.assertEqual(det.duration, step_ms)
+            base = 1_700_000_000_000 - (1_700_000_000_000 % step_ms)
+            for i in range(150):
+                p = 100 + i * 0.1
+                ot = base + i * step_ms
+                feed(det, (ot, float(p - 0.1), float(p + 0.4), float(p - 0.4), float(p), ot + step_ms - 1))
+            for i in range(150, 175):
+                p = 115 - (i - 149) * 1.4
+                ot = base + i * step_ms
+                feed(det, (ot, float(p + 0.3), float(p + 0.5), float(p - 0.5), float(p), ot + step_ms - 1))
+            ot = base + 175 * step_ms
+            high_touch = max(det.emas[1].value, det.emas[2].value) + 0.5
+            hit = feed(det, (ot, 80.0, float(high_touch), 79.5, 80.0, ot + step_ms - 1))
+            self.assertIsNotNone(hit, f"expected hit on {interval}")
+            self.assertEqual(hit["interval"], interval)

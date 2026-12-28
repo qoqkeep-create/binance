@@ -1163,7 +1163,7 @@ export default function BitgetGoldWorkspace({
               badge="Bitget 黄金 · 独立信号"
               source={goldMarket}
               symbols={[activeSymbol]}
-              intervals={["5m", "15m", "1h", "4h", "1d"]}
+              intervals={["3m", "5m", "15m", "1h", "4h", "1d"]}
               theme={theme}
               onOpenSymbol={() => onViewChange?.("market")}
             />

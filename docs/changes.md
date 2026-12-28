@@ -1,3 +1,9 @@
+## 2026-12-28 扩展 ST6 翻转双触指标至全周期（3m / 5m / 15m / 1h / 4h / 1d）
+
+- **全周期覆盖**（[constants.py](server/signal_engine/constants.py)、[st_flip_dual.py](server/signal_engine/st_flip_dual.py)、[signal_notifications.py](server/mobile/signal_notifications.py)、[signals.ts](frontend/trade-web/src/lib/signals.ts)、[signalConfig.ts](frontend/trade-web/src/lib/signalConfig.ts)、[SignalMarketRail.tsx](frontend/trade-web/src/SignalMarketRail.tsx)、[App.tsx](frontend/trade-web/src/App.tsx)、[BitgetGoldWorkspace.tsx](frontend/trade-web/src/BitgetGoldWorkspace.tsx)）：
+  - `ST_FLIP_DUAL_INTERVALS` 由 `("5m",)` 扩展为 `("3m", "5m", "15m", "1h", "4h", "1d")`，后端 `bars_since_ema_cross` 按 `self.duration` 动态按对应周期计算根数。
+  - 前端三大模块（币安数字、币安美股、Bitget 黄金）主图实时检测、左侧信号栏、信号配置与单币验证页同步支持全部 6 个周期，名称更新为「ST6 翻转双触」。
+
 ## 2026-12-28 5M 黄色标记上方新增根数标注与主图右侧「统计」悬浮面板
 
 - **黄色标记上方数字标注**（[signalMarkerView.ts](frontend/trade-web/src/lib/signalMarkerView.ts)）：

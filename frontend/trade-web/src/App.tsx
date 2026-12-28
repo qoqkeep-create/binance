@@ -727,7 +727,7 @@ function BinanceEquityShell({ onSwitchWorkspace }: { onSwitchWorkspace: (next: M
               badgeClassName="is-equity"
               source={equityMarket}
               symbols={equitySignalSymbols}
-              intervals={["5m", "15m", "1h", "4h", "1d"]}
+              intervals={["3m", "5m", "15m", "1h", "4h", "1d"]}
               theme={theme}
               onOpenSymbol={(sym, interval) => {
                 setEquitySymbol(sym);
