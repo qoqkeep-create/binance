@@ -999,7 +999,7 @@ export default function PositionToolOverlay({ currentPrice, readOnly = false, ac
           <div className={`position-tool-line stop-line ${topHandle === "stopY" ? "label-above" : "label-below"}`} style={{ top: `${yStop}px` }} {...toolPress((event) => beginHandle(event, position.id, "stopY"))}>
             {showDetails && <span>止损 {formatPrice(metrics.stopPrice)}</span>}
           </div>
-          {(showDetails || position === previewPosition) && <div className="position-tool-stats" style={{ top: `${yEntry}px` }}>入场 {formatPrice(metrics.entryPrice)} · RR {metrics.riskReward.toFixed(2)} · {formatMoney(metrics.openPnl)}</div>}
+          <div className="position-tool-stats" style={{ top: `${yEntry}px` }}>入场 {formatPrice(metrics.entryPrice)} · RR {metrics.riskReward.toFixed(2)} · {formatMoney(metrics.openPnl)}</div>
           {showDetails && !readOnly && !previewPosition && <div className="position-tool-handles">
             <button type="button" className="position-tool-resize-handle top-left" style={{ top: `${topHandleY}px` }} aria-label="调整上方高度" {...toolPress((event) => beginHandle(event, position.id, topHandle))} />
             <button type="button" className="position-tool-resize-handle bottom-left" style={{ top: `${bottomHandleY}px` }} aria-label="调整下方高度" {...toolPress((event) => beginHandle(event, position.id, bottomHandle))} />

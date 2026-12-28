@@ -1,3 +1,9 @@
+## 2026-12-28 做多/做空测量工具未选中时常驻显示中间信息栏
+
+- **测量工具中间信息常驻**（[PositionToolOverlay.tsx](frontend/trade-web/src/PositionToolOverlay.tsx)、[klineChart.test.mjs](frontend/trade-web/tests/klineChart.test.mjs)）：
+  - 移除 `.position-tool-stats`（「入场 / RR / 浮动盈亏」）对 `showDetails` 的显隐条件，使做多与做空测量工具在未选中状态下仍常驻显示中间信息栏，止盈/止损标签与拖拽手柄仍仅在选中或悬停时显示。
+  - 验证：前端 `npm test`（36 项单测）、`npm run build`、`staticAssets.test.mjs` 与 `git diff --check` 全绿。
+
 ## 2026-12-28 精简 Web 信号列表：移除「最近/观察列表」分类与顶部「全市场历史」快捷按钮
 
 - **左侧信号栏精简**（[SignalMarketRail.tsx](frontend/trade-web/src/SignalMarketRail.tsx)、[signalPage.test.mjs](frontend/trade-web/tests/signalPage.test.mjs)）：
