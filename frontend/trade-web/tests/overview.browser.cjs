@@ -846,8 +846,6 @@ async function run(browser) {
     const alignedRight = box => Math.abs(pane.x + pane.width - box.x - box.width - 10) < 3;
     assert(alignedRight(table) && Math.abs(table.y - pane.y - 8) < 2 &&
       [quote, a, b].every(box => box.x + box.width <= table.x), "indicator table at the top right at " + width);
-    const zones = await page.locator(".price-zones").boundingBox();
-    assert(zones.x + zones.width <= table.x && zones.y >= b.y + b.height, "zones fit below signals at " + width);
     const stoch = await panel.locator(".stoch-heading").boundingBox(), macd = await panel.locator(".macd-heading").boundingBox();
     assert(macd.x === stoch.x && macd.y >= stoch.y + stoch.height, "MACD below StochRSI at " + width);
   };
@@ -1192,119 +1190,12 @@ async function run(browser) {
   }
   await page.locator(".pane-hide-indicator").first().waitFor({ state: "detached" });
   await checkLayout();
-  const zones = page.getByRole("group", { name: "支撑压力" });
-  const info = zones.getByRole("button", { name: "支撑压力规则说明" });
-  assert.match(await info.innerText(), /待确认/);
-  await page.evaluate(() => window.bands = []);
-  await switchTo("5m");
-  await zones.getByText("支撑 193.20").waitFor({ timeout: 3000 });
-  await zones.getByText("压力 206.80").waitFor({ timeout: 3000 });
-  await page.waitForFunction(() => new Set(window.bands.map(b => b.color)).size >= 2, undefined, { timeout: 3000 });
-  const bands = await page.evaluate(() => window.bands.slice(-2));
-  assert(bands[0].x > bands[1].x && bands[1].x > 0 && bands[0].y > bands[1].y, "bands start at their respective confirmations");
-  assert((await page.evaluate(() => window.zoneTags)).includes("5m 支撑 193.20 · 3次"), "price tag in empty right margin");
-  await checkLayout();
-  if (process.env.SHOTS) await page.locator(".kline-stage").screenshot({ path: process.env.SHOTS + "/zones-" + settings.theme + ".png" });
-  await info.click();
-  const details = page.getByRole("dialog", { name: "支撑与压力 · 5m" });
-  await details.waitFor({ timeout: 3000 });
-  assert.equal(await details.getByText("3 次确认", { exact: true }).count(), 2);
-  assert.match(await details.innerText(), /ATR\(14\)/);
-  const [support, resistance] = await details.locator("dd").evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect()));
-  assert(support.x === resistance.x && support.bottom < resistance.top, "price and test count on a separate row per side");
-  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/zone-rules-" + settings.theme + ".png" });
-  await page.keyboard.press("Escape");
-  await page.setViewportSize({ width: 930, height: 850 });
-  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-  await checkLayout();
-  if (process.env.SHOTS) await page.locator(".kline-stage").screenshot({ path: process.env.SHOTS + "/narrow-zones.png" });
-  assert(await zones.evaluate(el => el.scrollWidth <= el.clientWidth), "both zone prices fit at 930px");
-  await page.setViewportSize({ width: 1920, height: 850 });
-  await info.hover();
-  await zones.getByRole("button", { name: "隐藏支撑压力" }).click();
-  assert.equal(await page.evaluate(() => localStorage.getItem("trade-web.price-zones.1")), "off");
-  await page.evaluate(() => window.bands = []);
-  await switchTo("1h");
-  await switchTo("5m");
-  assert.deepEqual(await page.evaluate(() => window.bands), []);
-  await zones.getByRole("button", { name: "显示支撑压力" }).click();
-  await page.waitForFunction(() => window.bands.length >= 2, undefined, { timeout: 3000 });
-  const box = await page.locator(".kline-container canvas").first().boundingBox();
-  const y = box.y + box.height * .55;
-  await page.mouse.move(box.x + 40, y);
-  await page.mouse.down();
-  await page.mouse.move(box.x + box.width - 40, y, { steps: 12 });
-  await page.mouse.up();
-  await zones.locator('.zone-row[data-layer="current"]').getByText(/待确认/).waitFor({ timeout: 3000 });
-  const auto = page.locator(".view-mode");
-  if (await auto.getAttribute("aria-pressed") === "true") await auto.click();
-  await auto.click();
-  await zones.getByText("压力 206.80").waitFor({ timeout: 3000 });
-  await switchTo("1h");
-  assert.match(await info.innerText(), /待确认/);
-  manyZones = true;
-  for (const [tf, upper] of [["3m","5m"], ["5m","15m"], ["15m","1h"], ["1h","4h"], ["4h","1d"], ["1d","1w"]]) {
-    await page.evaluate(() => { window.bands = []; window.zoneTags = []; });
+  for (const tf of ["3m", "5m", "15m", "1h", "4h", "1d"]) {
     await switchTo(tf);
     await checkCurrentColumn(panel, tf);
     if (tf === "1d") await page.waitForFunction(() => /[0-9]/.test(
       document.querySelector(".macd-overview td:last-child").textContent), null, { timeout: 3000 });
     if (process.env.SHOTS) await panel.screenshot({ path: process.env.SHOTS + "/column-" + tf + ".png" });
-    await page.waitForFunction(() => document.querySelectorAll(".zone-row small").length === 4, undefined, { timeout: 5000 });
-    assert.deepEqual(await zones.locator(".zone-row b").allTextContents(), [tf, upper]);
-    assert.deepEqual(await zones.locator(".zone-row small").allTextContents(), ["+2", "+2", "+2", "+2"]);
-    await page.waitForFunction(() => window.bands.slice(-12).filter(b => b.color.endsWith("0.22)")).length === 6,
-      undefined, { timeout: 3000 });
-    const fills = await page.evaluate(() => window.bands.slice(-12));
-    assert.equal(fills.filter(b => b.color.endsWith("0.11)")).length, 6);
-    for (const band of fills) {
-      const upperLayer = band.color.endsWith("0.22)");
-      assert(band.h <= (upperLayer ? 5 : 3), "limit the highlight even for wide ATR zones");
-      assert.equal(band.dash.length === 0, upperLayer, "solid upper levels and dashed current levels");
-      assert.equal(band.lineWidth, 1);
-      assert.equal(band.path.length, 2);
-      assert(band.path.every(([, y]) => Math.abs(y - band.y - band.h / 2) < 0.001), "stroke stays centered");
-    }
-    const tags = await page.evaluate(() => window.zoneTags.slice(-12));
-    assert.equal(new Set(tags).size, 12, "all twelve right labels fit in the wide chart");
-    assert(tags.some(t => t.startsWith(tf + " ")) && tags.some(t => t.startsWith(upper + " ")));
-    assert(tags.every(t => t.endsWith(" · 2次")), "independent right side test counts");
-    if (tf === "15m" && process.env.SHOTS) await page.locator(".kline-stage").screenshot({ path: process.env.SHOTS + "/multi-" + settings.theme + ".png" });
-    await info.click();
-    const modal = page.getByRole("dialog", { name: "支撑与压力 · " + tf });
-    assert.match(await modal.innerText(), /完整价格区间/);
-    assert.equal(await modal.getByText("2 次确认", { exact: true }).count(), 12);
-    for (const group of await modal.locator(".zone-levels").all()) {
-      assert.deepEqual(await group.locator("dt").allTextContents(), ["支撑 1", "支撑 2", "支撑 3", "压力 1", "压力 2", "压力 3"]);
-    }
-    if (tf === "15m" && process.env.SHOTS) await modal.screenshot({ path: process.env.SHOTS + "/multi-rules-" + settings.theme + ".png" });
-    await page.keyboard.press("Escape");
-    if (tf === "15m") {
-      await page.setViewportSize({ width: 930, height: 850 });
-      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-      await checkLayout();
-      assert(await zones.evaluate(el => el.scrollWidth <= el.clientWidth), "two periods fit in the narrow chart");
-      await page.setViewportSize({ width: 1920, height: 850 });
-      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-      // Earliest test in the fixture confirms on candle 205. Pan past it
-      // on the short chart while the parent has moved back only ~35 bars.
-      // Re-measure after resizing the panes. Start above the bottom-right notification.
-      const pane = await page.locator(".kline-container canvas").first().boundingBox();
-      const panY = pane.y + pane.height * .45;
-      assert(!await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest(".chart-alert-stack") != null,
-        [pane.x + 20, panY]));
-      for (const end of [pane.x + pane.width - 20, pane.x + 220]) {
-        await page.mouse.move(pane.x + 20, panY);
-        await page.mouse.down();
-        await page.mouse.move(end, panY, { steps: 16 });
-        await page.mouse.up();
-      }
-      await zones.locator('[data-layer="current"]').getByText(/待确认/).waitFor({ timeout: 3000 });
-      assert.match(await zones.locator('[data-layer="upper"]').innerText(), /支撑/);
-      if (await auto.getAttribute("aria-pressed") === "true") await auto.click();
-      await auto.click();
-      await page.waitForFunction(() => document.querySelectorAll(".zone-row small").length === 4);
-    }
   }
   await page.setViewportSize({ width: 930, height: 850 });
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));

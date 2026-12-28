@@ -13,6 +13,11 @@
     - **Bitget黄金**：独立 `BitgetGoldShell`（独立 `行情 | 订单` 导航与底部状态栏），新增 `BitgetGoldOrdersPage` 全页管理黄金当前持仓、当前委托、历史订单与操作审计日志，与右侧双档下单卡及 `BitgetPositionsDock` 共享实时状态、与币安数据完全隔离。
 - **验证**：后端 `market_stream.test_equity_perps`、`bitget_cfd`、`web` 共 75 项测试（74 通过，1 跳过需 Redis）；前端 `npm test`、`npm run build`、`staticAssets.test.mjs` 全绿；`8.216.45.0`（东京服务器）线上实测 `BTCUSDT 15m`（600 根）、美股行情池（60 个合约，含 `NVDAUSDT / AAPLUSDT / MSFTUSDT / AMZNUSDT / GOOGLUSDT`）、`TSLAUSDT 15m`（300 根）及公网静态资源均正常。
 
+## 2026-12-28 移除 K 线图压力位与支撑位绘制逻辑及显示
+
+- 删除 `PriceZoneLayer.tsx`、`useUpperZones.ts`、`lib/priceZones.ts`、`lib/priceZoneView.ts`、`price-zones.css` 及对应测试 `tests/priceZones.test.ts`、`tests/priceZoneReplay.test.mjs`。
+- 清理 [KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[run-analysis-tests.mjs](frontend/trade-web/tests/run-analysis-tests.mjs) 与 [overview.browser.cjs](frontend/trade-web/tests/overview.browser.cjs) 中的全部引用，彻底移除图表支撑/压力带绘制与左上角支撑压力信息条。
+
 ## 2026-12-28 币安美股工作区全站控件统一蓝色主题
 
 - 更新 [styles.css](frontend/trade-web/src/styles.css)：参考黄金工作区的金色主题方式，在 `.terminal-shell.is-equity-shell` 下将 `--green / --action-bg / --action-text` 统一切换为蓝色系（深色 `#3b82f6 / #2563eb`，浅色 `#2563eb` 配 `#eff6ff / #bfdbfe` 控件底色，主按钮白字），覆盖美股主导航、K 线周期/指标激活态、工具栏「交易」、左侧标的/信号栏、交易抽屉及弹窗按钮，同时保持 K 线蜡烛及涨跌/浮盈/多单标签语义绿红不变（同步为黄金页 `.positive` 补齐 `!important` 优先级）。

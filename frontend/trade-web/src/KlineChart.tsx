@@ -28,7 +28,6 @@ import { attachPaneSeparatorResize, syncIndicatorPanes, type IndicatorPanes } fr
 import type { MacdBarPoint, MacdHistogramConfig } from "./lib/macdHistogram";
 import { createSignalMarkerView, signalMarkerPoint, type SignalHover, type SignalMarker, type SignalMarkerPoint } from "./lib/signalMarkerView";
 import { fetchSignalWindow, signalCandleIndex, signalCandleTime, signalFocusRange } from "./lib/signalFocus";
-import PriceZoneLayer from "./PriceZoneLayer";
 import StochOverview from "./StochOverview";
 import SignalTooltip from "./SignalTooltip";
 import { chartSupportsRule } from "./lib/signals";
@@ -1863,10 +1862,6 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
                 )}
               </div>
               {signalControls && <ChartSignalLegend {...signalControls} interval={selectedInterval} />}
-              {signalControls && chartRef.current && candleRef.current && user && <PriceZoneLayer
-                key={user.id} owner={chartKey === "chart" ? user.id : chartKey + "." + user.id} symbol={symbol} interval={selectedInterval} theme={theme}
-                chart={chartRef.current} series={candleRef.current} history={status === "ready" ? signalControls.history : undefined}
-              />}
             </div>
           </div>
         </div>

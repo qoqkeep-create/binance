@@ -8,6 +8,11 @@
   - 美股永续：`equity_perps.quotes()` 返回 `60` 个活跃美股与 ETF 合约（`NVDAUSDT #1`、`AAPLUSDT #2`、`MSFTUSDT #3`、`AMZNUSDT #4`、`GOOGLUSDT #5` 等），`equity_perps.klines('TSLAUSDT', '15m', 300)` 返回 `300` 根实时 K 线，消除 503「行情同步失败」。
   - 公网 `staticAssets.test.mjs https://ba.wow211.com/integrated/market/` 全部分包及 `.gz` 校验通过。
 
+## 移除 K 线压力位与支撑位上线（2026-12-28）
+
+北京时间 10:40，8.216.45.0（东京服务器）完成 Web 原子更新（仅前端改动，后端保留 `integrated-quick-9347352`）：
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261228-nozones`**，本地与公网 `staticAssets.test.mjs` 18 分包及 `.gz` 校验全部通过。
+
 ## 币安美股全页蓝色主题上线（2026-12-28）
 
 北京时间 10:30，8.216.45.0（东京服务器）完成 Web 原子更新（仅样式更新，后端保留 `integrated-quick-9347352`）：
