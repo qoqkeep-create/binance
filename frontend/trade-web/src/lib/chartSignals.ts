@@ -13,6 +13,7 @@ import {
   ST_FLIP_DUAL_TYPE,
   ST_FLIP_PARAMS,
   stFlipDualDirection,
+  stFlipDualTouches55And144,
   TOUCH_GAP_BARS,
   type SignalRow,
 } from "./signals.js";
@@ -71,6 +72,7 @@ export function detectChartSignals(candles: Candle[], symbol: string, interval: 
       let prevDir: 1 | -1 | null = null;
       let pendingFlipOpenMs: number | null = null;
       let pendingEmaCrossOpenMs: number | null = null;
+      let fired144 = false;
       let prevFast: number | null = null;
       let prevSlow: number | null = null;
       let lastCrossUpMs: number | null = null;
@@ -82,11 +84,12 @@ export function detectChartSignals(candles: Candle[], symbol: string, interval: 
         trendDir: "up" | "down",
         a: number, b: number, c: number,
         flipMs: number, crossMs: number,
+        touchLevels: number[],
       ) => {
         if (bar.time < first) return;
         const barsSinceCross = Math.max(0, Math.floor((bar.time * 1000 - crossMs) / barMs));
         result.push({
-          symbol, interval, direction, level: 144, touch_levels: [55, 144],
+          symbol, interval, direction, level: 144, touch_levels: touchLevels,
           signal_type: ST_FLIP_DUAL_TYPE, rule_version: rule.version,
           name: direction === "long" ? "ST6 翻转双触做多" : "ST6 翻转双触做空",
           trigger_open_time: bar.time * 1000, trigger_time: (bar.time + seconds) * 1000 - 1, score: 100, price: bar.close,
@@ -112,6 +115,7 @@ export function detectChartSignals(candles: Candle[], symbol: string, interval: 
         if (prevDir !== null && prevDir !== dir) {
           pendingFlipOpenMs = null;
           pendingEmaCrossOpenMs = null;
+          fired144 = false;
           prevDir = dir;
           if (a !== null && c !== null) {
             if ((dir === 1 && a <= c) || (dir === -1 && a >= c)) {
@@ -141,6 +145,7 @@ export function detectChartSignals(candles: Candle[], symbol: string, interval: 
         if (barsSinceCross > ST_FLIP_DUAL_FAST_BARS) {
           pendingFlipOpenMs = null;
           pendingEmaCrossOpenMs = null;
+          fired144 = false;
           continue;
         }
         const { time, high, low, open, close } = run[i];
@@ -148,9 +153,15 @@ export function detectChartSignals(candles: Candle[], symbol: string, interval: 
         if (!direction) continue;
         const flipMs = pendingFlipOpenMs;
         const crossMs = pendingEmaCrossOpenMs;
-        pendingFlipOpenMs = null;
-        pendingEmaCrossOpenMs = null;
-        pushHit({ time, open, high, low, close }, direction, trendDir, a, b, c, flipMs, crossMs);
+        if (stFlipDualTouches55And144(low, high, b, c)) {
+          pendingFlipOpenMs = null;
+          pendingEmaCrossOpenMs = null;
+          fired144 = false;
+          pushHit({ time, open, high, low, close }, direction, trendDir, a, b, c, flipMs, crossMs, [55, 144]);
+        } else if (!fired144 && low <= c && c <= high) {
+          fired144 = true;
+          pushHit({ time, open, high, low, close }, direction, trendDir, a, b, c, flipMs, crossMs, [144]);
+        }
       }
     }
   }

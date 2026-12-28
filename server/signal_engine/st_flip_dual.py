@@ -5,7 +5,7 @@ from signal_engine.ema import SLOW
 from signal_engine.ema_cross import EmaDetector
 from signal_engine.indicators import SupertrendState
 
-RULE_VERSION = "8"
+RULE_VERSION = "9"
 SUPERTREND_PERIOD = 10
 SUPERTREND_MULTIPLIER = 6
 EMA144_NEAR_RATIO = 0.003
@@ -21,12 +21,16 @@ def st_flip_dual_ema_ok(direction, ema21, ema55, ema144):
     return False
 
 
-def touches_both_ema55_ema144(low, high, ema55, ema144):
-    if low <= ema144 <= high:
-        return True
+def touches_ema55_and_ema144(low, high, ema55, ema144):
     if not (low <= ema55 <= high):
         return False
+    if low <= ema144 <= high:
+        return True
     return ema144 > 0 and min(abs(low - ema144), abs(high - ema144)) <= ema144 * EMA144_NEAR_RATIO
+
+
+def touches_both_ema55_ema144(low, high, ema55, ema144):
+    return (low <= ema144 <= high) or touches_ema55_and_ema144(low, high, ema55, ema144)
 
 
 class StFlipDualDetector(EmaDetector):
@@ -38,16 +42,17 @@ class StFlipDualDetector(EmaDetector):
         self.trend = SupertrendState(period=SUPERTREND_PERIOD, multiplier=SUPERTREND_MULTIPLIER)
         self.pending_flip = None
         self.pending_ema_cross = None
+        self.fired_144 = False
         self.prev_fast = None
         self.prev_slow = None
         self.last_cross_up = None
         self.last_cross_down = None
 
-    def _emit(self, candle, side, direction, fast, mid, slow, flip_time, cross_time):
+    def _emit(self, candle, side, direction, fast, mid, slow, flip_time, cross_time, touch_levels):
         bars_since_cross = max(0, (candle.open_time - cross_time) // self.duration)
         name = "ST6 翻转双触做多" if side == "long" else "ST6 翻转双触做空"
         hit = self.result(candle, side, name, SLOW, fast, mid, slow)
-        hit["touch_levels"] = [55, 144]
+        hit["touch_levels"] = touch_levels
         hit["supertrend_flip_time"] = flip_time
         hit["supertrend_direction"] = direction
         hit["ema_cross_time"] = cross_time
@@ -78,6 +83,7 @@ class StFlipDualDetector(EmaDetector):
             side = "long" if direction == "up" else "short"
             self.pending_flip = None
             self.pending_ema_cross = None
+            self.fired_144 = False
             if fast is not None and slow is not None:
                 if (side == "long" and fast <= slow) or (side == "short" and fast >= slow):
                     self.pending_flip = candle.open_time
@@ -102,14 +108,22 @@ class StFlipDualDetector(EmaDetector):
         if bars_since_cross > EMA_CROSS_MAX_BARS:
             self.pending_flip = None
             self.pending_ema_cross = None
-            return None
-        if not touches_both_ema55_ema144(candle.low, candle.high, mid, slow):
+            self.fired_144 = False
             return None
 
-        hit = self._emit(candle, side, direction, fast, mid, slow, self.pending_flip, self.pending_ema_cross)
-        self.pending_flip = None
-        self.pending_ema_cross = None
-        return hit
+        dual_hit = touches_ema55_and_ema144(candle.low, candle.high, mid, slow)
+        if dual_hit:
+            hit = self._emit(candle, side, direction, fast, mid, slow, self.pending_flip, self.pending_ema_cross, [55, 144])
+            self.pending_flip = None
+            self.pending_ema_cross = None
+            self.fired_144 = False
+            return hit
+
+        if not self.fired_144 and (candle.low <= slow <= candle.high):
+            self.fired_144 = True
+            return self._emit(candle, side, direction, fast, mid, slow, self.pending_flip, self.pending_ema_cross, [144])
+
+        return None
 
     def to_state(self):
         return {
@@ -117,6 +131,7 @@ class StFlipDualDetector(EmaDetector):
             "trend": self.trend.to_state(),
             "pending_flip": self.pending_flip,
             "pending_ema_cross": self.pending_ema_cross,
+            "fired_144": self.fired_144,
             "prev_fast": self.prev_fast,
             "prev_slow": self.prev_slow,
             "last_cross_up": self.last_cross_up,
@@ -129,6 +144,7 @@ class StFlipDualDetector(EmaDetector):
         detector.trend = SupertrendState.from_state(state["trend"])
         detector.pending_flip = state["pending_flip"]
         detector.pending_ema_cross = state.get("pending_ema_cross")
+        detector.fired_144 = bool(state.get("fired_144", False))
         detector.prev_fast = state.get("prev_fast")
         detector.prev_slow = state.get("prev_slow")
         detector.last_cross_up = state.get("last_cross_up")

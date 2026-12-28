@@ -1,3 +1,8 @@
+## 2026-12-28 ST6 翻转双触指标升级至 v9：同轮先单独触及 EMA144 后，继续出现 EMA55+144 双触仍再次提醒
+
+- **双阶段触发不漏双触（`rule_version: "9"`）**（[st_flip_dual.py](server/signal_engine/st_flip_dual.py)、[signals.ts](frontend/trade-web/src/lib/signals.ts)、[chartSignals.ts](frontend/trade-web/src/lib/chartSignals.ts)、[test_st_flip_dual.py](server/signal_engine/test_st_flip_dual.py)）：
+  - 在同一次 ST6 翻转机会（且 `EMA21` 穿越 `EMA144` 后 ≤ 30 根 K 线）内，若先出现单独触及 `EMA144`（如 K 线穿过 EMA21 与 EMA144，未触及 EMA55）触发一次（`touch_levels=[144]`）后，不提前结束本轮监听；后续若继续出现同时触及 `EMA55` 与 `EMA144`（或触及 `EMA55` 且距 `EMA144` ≤ `0.3%`）仍会再次触发提醒（`touch_levels=[55, 144]`），随后结束本轮翻转，避免重复刷屏。
+
 ## 2026-12-28 ST6 翻转双触指标升级至 v8：仅识别 ≤ 30 根内信号，右侧统计面板左移避让价格轴并去除页签
 
 - **过滤超过 30 根信号（`rule_version: "8"`）**（[st_flip_dual.py](server/signal_engine/st_flip_dual.py)、[signals.ts](frontend/trade-web/src/lib/signals.ts)、[chartSignals.ts](frontend/trade-web/src/lib/chartSignals.ts)、[SignalTooltip.tsx](frontend/trade-web/src/SignalTooltip.tsx)）：

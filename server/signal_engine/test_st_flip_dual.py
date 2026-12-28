@@ -204,3 +204,47 @@ class StFlipDualTests(SimpleTestCase):
         # Touching EMA144 after > 30 bars since EMA cross must NOT fire
         hit = feed(det, bar(225, 50, max(det.emas[1].value, det.emas[2].value) + 1.0, 49.5, 50))
         self.assertIsNone(hit)
+
+    def test_ema144_only_touch_followed_by_dual_55_144_touch_both_fire(self):
+        det = StFlipDualDetector("BTCUSDT", "5m")
+        for i in range(150):
+            p = 100 + i * 0.1
+            feed(det, bar(i, p - 0.1, p + 0.4, p - 0.4, p))
+        for i in range(150, 175):
+            p = 115 - (i - 149) * 1.4
+            feed(det, bar(i, p + 0.3, p + 0.5, p - 0.5, p))
+        self.assertEqual(det.trend.direction, "down")
+        self.assertIsNotNone(det.pending_flip)
+        mid = det.emas[1].value
+        slow = det.emas[2].value
+        self.assertLess(mid, slow)
+        # Flip with moderate volatility so ST6 upper band sits above EMA144 while mid < slow
+        det = StFlipDualDetector("BTCUSDT", "5m")
+        for i in range(150):
+            p = 100 + i * 0.1
+            feed(det, bar(i, p, p + 1.5, p - 1.5, p))
+        for i in range(150, 175):
+            p = 115 - (i - 149) * 1.4
+            feed(det, bar(i, p + 0.3, p + 3.0, p - 3.0, p))
+        self.assertEqual(det.trend.direction, "down")
+        self.assertIsNotNone(det.pending_flip)
+        mid, slow = det.emas[1].value, det.emas[2].value
+        self.assertLess(mid, slow)
+        close_safe = min(slow - 0.1, det.trend.upper - 1.0)
+        self.assertGreater(close_safe, mid + 0.2)
+        first = feed(det, bar(175, close_safe, slow + 0.4, mid + 0.2, close_safe))
+        self.assertIsNotNone(first)
+        self.assertEqual(first["touch_levels"], [144])
+        self.assertIsNotNone(det.pending_flip)
+        self.assertTrue(det.fired_144)
+        # Another EMA144-only bar must NOT fire a second [144]
+        dup144 = feed(det, bar(176, close_safe, det.emas[2].value + 0.4, det.emas[1].value + 0.2, close_safe))
+        self.assertIsNone(dup144)
+        # Next bar touches BOTH EMA55 and EMA144 -> fires [55, 144] and finishes this flip!
+        second = feed(det, bar(177, 80, max(det.emas[1].value, det.emas[2].value) + 0.5, 79.5, 80))
+        self.assertIsNotNone(second)
+        self.assertEqual(second["touch_levels"], [55, 144])
+        self.assertIsNone(det.pending_flip)
+        # Subsequent dual touch must NOT fire again
+        third = feed(det, bar(178, 80, max(det.emas[1].value, det.emas[2].value) + 0.5, 79.5, 80))
+        self.assertIsNone(third)

@@ -60,7 +60,7 @@ export const ST_FLIP_COLOR = "#089DB5";
 export const ST_FLIP_INTERVALS = ["3m", "5m"] as const;
 export const ST_FLIP_PARAMS = { supertrendPeriod: 10, supertrendMultiplier: 6 } as const;
 export const ST_FLIP_DUAL_TYPE = "st6-flip-ema55-144";
-export const ST_FLIP_DUAL_VERSION = "8";
+export const ST_FLIP_DUAL_VERSION = "9";
 export const ST_FLIP_DUAL_NAME = "ST6 翻转双触";
 export const ST_FLIP_DUAL_COLOR = "#D946EF";
 export const ST_FLIP_DUAL_FAST_BARS = 30;
@@ -80,7 +80,7 @@ export const SIGNAL_TYPES = [
     trigger: "在 3m / 5m / 15m / 1h / 4h / 1d K 线收盘时确认，追踪 Supertrend (10, 6) 每次方向翻转后，EMA21 穿越 EMA144（允许在翻转前 10 根 K 线内或翻转后形成）后的首次触线信号。",
     long: "ST6 由空头切换为多头，且 EMA21 上穿形成 EMA21 > EMA144（允许在切换前 10 根内或切换后形成），在切换当根或切换后首次出现 K 线接触 EMA144，或接触 EMA55 且距 EMA144 ≤ 0.3%。",
     short: "ST6 由多头切换为空头，且 EMA21 下穿形成 EMA21 < EMA144（允许在切换前 10 根内或切换后形成），在切换当根或切换后首次出现 K 线接触 EMA144，或接触 EMA55 且距 EMA144 ≤ 0.3%。",
-    note: "仅识别 EMA21 穿越 EMA144 后 ≤ 30 根 K 线内的首次触线（超过 30 根不再识别）；每次 ST6 翻转后仅触发一次；固定使用 Supertrend (10, 6) 与 EMA (21, 55, 144)。",
+    note: "仅识别 EMA21 穿越 EMA144 后 ≤ 30 根 K 线内的触线；若先单独触及 EMA144 触发一次后，同轮继续出现同时触及 EMA55 与 EMA144（或触及 EMA55 且距 EMA144 ≤ 0.3%）仍会再次提醒；固定使用 Supertrend (10, 6) 与 EMA (21, 55, 144)。",
   },
 ].map(rule => ({
   ...rule,
@@ -111,6 +111,12 @@ export function alignMomentumDirection(low: number, high: number, fast: number, 
   return null;
 }
 
+export function stFlipDualTouches55And144(low: number, high: number, mid: number, slow: number): boolean {
+  if (!(low <= mid && mid <= high)) return false;
+  if (low <= slow && slow <= high) return true;
+  return slow > 0 && Math.min(Math.abs(low - slow), Math.abs(high - slow)) <= slow * ST_FLIP_DUAL_EMA144_NEAR_RATIO;
+}
+
 export function stFlipDualDirection(
   low: number,
   high: number,
@@ -120,9 +126,7 @@ export function stFlipDualDirection(
   trendDirection: "up" | "down",
 ): "long" | "short" | null {
   const touches144 = low <= slow && slow <= high;
-  const touches55AndNear144 = (low <= mid && mid <= high)
-    && slow > 0 && Math.min(Math.abs(low - slow), Math.abs(high - slow)) <= slow * ST_FLIP_DUAL_EMA144_NEAR_RATIO;
-  if (!(touches144 || touches55AndNear144)) return null;
+  if (!(touches144 || stFlipDualTouches55And144(low, high, mid, slow))) return null;
   if (trendDirection === "down" && (fast < slow || (fast < mid && mid < slow))) return "short";
   if (trendDirection === "up" && (fast > slow || (fast > mid && mid > slow))) return "long";
   return null;
@@ -242,7 +246,10 @@ function validateRow(value: unknown, interval: string): SignalRow {
     const emaCrossTime = finiteNumber(row.ema_cross_time) && row.ema_cross_time >= 0 ? row.ema_cross_time : undefined;
     const barsSinceCross = finiteNumber(row.bars_since_ema_cross) && row.bars_since_ema_cross >= 0 ? row.bars_since_ema_cross : undefined;
     if (barsSinceCross !== undefined && barsSinceCross > ST_FLIP_DUAL_FAST_BARS) throw invalidResponse();
-    return { ...result, touch_levels: [55, 144], supertrend_flip_time: flip, supertrend_direction: trend,
+    const levels = Array.isArray(row.touch_levels) && row.touch_levels.every((v) => v === 55 || v === 144) && row.touch_levels.length > 0
+      ? row.touch_levels
+      : (stFlipDualTouches55And144(ohlc.low, ohlc.high, ema55, ema144) ? [55, 144] : [144]);
+    return { ...result, touch_levels: levels, supertrend_flip_time: flip, supertrend_direction: trend,
       ...(emaCrossTime !== undefined ? { ema_cross_time: emaCrossTime } : {}),
       ...(barsSinceCross !== undefined ? { bars_since_ema_cross: barsSinceCross } : {}),
       parameters: { ...result.parameters, ...ST_FLIP_PARAMS } };
