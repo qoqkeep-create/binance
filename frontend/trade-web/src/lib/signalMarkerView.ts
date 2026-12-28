@@ -131,7 +131,7 @@ export function createSignalMarkerView(config: SignalMarkerViewConfig) {
       if (!bar) continue;
       const price = markerPrice(marker, bar);
       const hasTopCount = marker.details?.signalType === "st6-flip-ema55-144"
-        && typeof marker.details.crossBars === "number" && marker.details.crossBars > 20;
+        && typeof marker.details.crossBars === "number" && marker.details.crossBars > 30;
       const extraTop = hasTopCount ? 14 : 0;
       if (marker.position === "above-candle") above = Math.max(above, 6 + marker.offset + TRIANGLE_HEIGHT + extraTop);
       if (marker.position === "below-candle") below = Math.max(below, 6 + marker.offset + TRIANGLE_HEIGHT);
@@ -161,7 +161,7 @@ export function createSignalMarkerView(config: SignalMarkerViewConfig) {
           context.fill();
           if (marker.details?.signalType === "st6-flip-ema55-144"
               && typeof marker.details.crossBars === "number"
-              && marker.details.crossBars > 20) {
+              && marker.details.crossBars > 30) {
             const label = String(marker.details.crossBars);
             const topY = Math.min(tipY, baseY);
             context.save();

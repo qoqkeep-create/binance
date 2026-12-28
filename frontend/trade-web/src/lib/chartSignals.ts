@@ -8,6 +8,7 @@ import {
   chartSupportsRule,
   SIGNAL_TYPES,
   signalRule,
+  ST_FLIP_DUAL_PRE_FLIP_BARS,
   ST_FLIP_DUAL_TYPE,
   ST_FLIP_PARAMS,
   stFlipDualDirection,
@@ -69,25 +70,48 @@ export function detectChartSignals(candles: Candle[], symbol: string, interval: 
       let prevDir: 1 | -1 | null = null;
       let pendingFlipOpenMs: number | null = null;
       let pendingEmaCrossOpenMs: number | null = null;
+      let prevFast: number | null = null;
+      let prevSlow: number | null = null;
+      let lastCrossUpMs: number | null = null;
+      let lastCrossDownMs: number | null = null;
+      const barMs = seconds * 1000;
       for (let i = 0; i < run.length; i++) {
+        const a = fast[i], b = mid[i], c = slow[i];
+        const openMs = run[i].time * 1000;
+        if (a !== null && c !== null) {
+          if (prevFast !== null && prevSlow !== null) {
+            if (prevFast <= prevSlow && a > c) lastCrossUpMs = openMs;
+            else if (prevFast >= prevSlow && a < c) lastCrossDownMs = openMs;
+          }
+          prevFast = a;
+          prevSlow = c;
+        }
         const dir = st[i].direction;
         if (dir === null) continue;
         if (prevDir !== null && prevDir !== dir) {
-          const a = fast[i], c = slow[i];
-          const okAtFlip = a !== null && c !== null && (dir === 1 ? a <= c : a >= c);
-          pendingFlipOpenMs = okAtFlip ? run[i].time * 1000 : null;
+          pendingFlipOpenMs = null;
           pendingEmaCrossOpenMs = null;
+          if (a !== null && c !== null) {
+            if ((dir === 1 && a <= c) || (dir === -1 && a >= c)) {
+              pendingFlipOpenMs = openMs;
+            } else {
+              const crossMs = dir === 1 ? lastCrossUpMs : lastCrossDownMs;
+              if (crossMs !== null && openMs - crossMs >= 0 && openMs - crossMs <= ST_FLIP_DUAL_PRE_FLIP_BARS * barMs) {
+                pendingFlipOpenMs = openMs;
+                pendingEmaCrossOpenMs = crossMs;
+              }
+            }
+          }
           prevDir = dir;
           continue;
         }
         prevDir = dir;
         if (pendingFlipOpenMs === null || i < 143) continue;
-        const a = fast[i], b = mid[i], c = slow[i];
         if (a === null || b === null || c === null) continue;
         const trendDir: "up" | "down" = dir === 1 ? "up" : "down";
         const emaOk = trendDir === "down" ? (a < c || (a < b && b < c)) : (a > c || (a > b && b > c));
         if (!emaOk) continue;
-        if (pendingEmaCrossOpenMs === null) pendingEmaCrossOpenMs = run[i].time * 1000;
+        if (pendingEmaCrossOpenMs === null) pendingEmaCrossOpenMs = openMs;
         const { time, high, low, open, close } = run[i];
         const direction = stFlipDualDirection(low, high, a, b, c, trendDir);
         if (!direction) continue;

@@ -5,11 +5,12 @@ from signal_engine.ema import SLOW
 from signal_engine.ema_cross import EmaDetector
 from signal_engine.indicators import SupertrendState
 
-RULE_VERSION = "4"
+RULE_VERSION = "5"
 SUPERTREND_PERIOD = 10
 SUPERTREND_MULTIPLIER = 6
 EMA144_NEAR_RATIO = 0.003
-EMA_CROSS_FAST_BARS = 20
+PRE_FLIP_CROSS_MAX_BARS = 10
+EMA_CROSS_FAST_BARS = 30
 
 
 def st_flip_dual_ema_ok(direction, ema21, ema55, ema144):
@@ -37,21 +38,39 @@ class StFlipDualDetector(EmaDetector):
         self.trend = SupertrendState(period=SUPERTREND_PERIOD, multiplier=SUPERTREND_MULTIPLIER)
         self.pending_flip = None
         self.pending_ema_cross = None
+        self.prev_fast = None
+        self.prev_slow = None
+        self.last_cross_up = None
+        self.last_cross_down = None
 
     def evaluate(self, candle, fast, mid, slow):
         if self.interval not in ST_FLIP_DUAL_INTERVALS:
             return None
+        if fast is not None and slow is not None:
+            if self.prev_fast is not None and self.prev_slow is not None:
+                if self.prev_fast <= self.prev_slow and fast > slow:
+                    self.last_cross_up = candle.open_time
+                elif self.prev_fast >= self.prev_slow and fast < slow:
+                    self.last_cross_down = candle.open_time
+            self.prev_fast = fast
+            self.prev_slow = slow
+
         previous = self.trend.direction if self.trend.atr is not None else None
         _, direction = self.trend.feed(candle)
         if previous is None or direction is None:
             return None
         if previous != direction:
             side = "long" if direction == "up" else "short"
+            self.pending_flip = None
             self.pending_ema_cross = None
-            if fast is not None and slow is not None and (fast <= slow if side == "long" else fast >= slow):
-                self.pending_flip = candle.open_time
-            else:
-                self.pending_flip = None
+            if fast is not None and slow is not None:
+                if (side == "long" and fast <= slow) or (side == "short" and fast >= slow):
+                    self.pending_flip = candle.open_time
+                else:
+                    cross_time = self.last_cross_up if side == "long" else self.last_cross_down
+                    if cross_time is not None and 0 <= candle.open_time - cross_time <= PRE_FLIP_CROSS_MAX_BARS * self.duration:
+                        self.pending_flip = candle.open_time
+                        self.pending_ema_cross = cross_time
             return None
         if self.pending_flip is None or fast is None or mid is None or slow is None:
             return None
@@ -86,6 +105,10 @@ class StFlipDualDetector(EmaDetector):
             "trend": self.trend.to_state(),
             "pending_flip": self.pending_flip,
             "pending_ema_cross": self.pending_ema_cross,
+            "prev_fast": self.prev_fast,
+            "prev_slow": self.prev_slow,
+            "last_cross_up": self.last_cross_up,
+            "last_cross_down": self.last_cross_down,
         }
 
     @classmethod
@@ -94,4 +117,8 @@ class StFlipDualDetector(EmaDetector):
         detector.trend = SupertrendState.from_state(state["trend"])
         detector.pending_flip = state["pending_flip"]
         detector.pending_ema_cross = state.get("pending_ema_cross")
+        detector.prev_fast = state.get("prev_fast")
+        detector.prev_slow = state.get("prev_slow")
+        detector.last_cross_up = state.get("last_cross_up")
+        detector.last_cross_down = state.get("last_cross_down")
         return detector

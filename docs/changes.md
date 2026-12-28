@@ -1,3 +1,9 @@
+## 2026-12-28 ST6 翻转双触指标升级至 v5：允许 ST6 切换前 10 根内穿越 EMA144，分色阈值改为 30 根
+
+- **规则与分色升级（`rule_version: "5"`）**（[st_flip_dual.py](server/signal_engine/st_flip_dual.py)、[signals.ts](frontend/trade-web/src/lib/signals.ts)、[chartSignals.ts](frontend/trade-web/src/lib/chartSignals.ts)、[signalMarkerView.ts](frontend/trade-web/src/lib/signalMarkerView.ts)、[SignalTooltip.tsx](frontend/trade-web/src/SignalTooltip.tsx)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)）：
+  - **10 根回溯窗口**：`EMA21` 上穿/下穿 `EMA144` 不再强制要求在 `ST6` 翻转之后形成，放宽为 **`ST6` 切换往前数 10 根 K 线内或切换之后形成**均可计入有效翻转（超过 10 根前已穿越的仍过滤）；根数起点统一从该次 `EMA21` 穿越 `EMA144` 起算。
+  - **30 根亮紫 / 黄分色**：分色、黄色标记上方根数标注、悬停提示与右侧「统计」弹窗切页同步从 `20` 根调整为 **`≤ 30 根（亮紫 `#D946EF`）` / `> 30 根（黄色 `#FACC15` + 根数标注）`**。
+
 ## 2026-12-28 扩展 ST6 翻转双触指标至全周期（3m / 5m / 15m / 1h / 4h / 1d）
 
 - **全周期覆盖**（[constants.py](server/signal_engine/constants.py)、[st_flip_dual.py](server/signal_engine/st_flip_dual.py)、[signal_notifications.py](server/mobile/signal_notifications.py)、[signals.ts](frontend/trade-web/src/lib/signals.ts)、[signalConfig.ts](frontend/trade-web/src/lib/signalConfig.ts)、[SignalMarketRail.tsx](frontend/trade-web/src/SignalMarketRail.tsx)、[App.tsx](frontend/trade-web/src/App.tsx)、[BitgetGoldWorkspace.tsx](frontend/trade-web/src/BitgetGoldWorkspace.tsx)）：

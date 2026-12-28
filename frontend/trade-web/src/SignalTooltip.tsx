@@ -68,7 +68,7 @@ export default memo(function SignalTooltip({ hit, symbol, interval }: { hit: Sig
           : <Condition icon={long ? TrendingUp : TrendingDown} label={`EMA21 ${compare} EMA144`} value={`${fast} ${compare} ${slow}`} />}
       {crossBars !== undefined && (
         <Condition icon={Activity} label="EMA21 穿越后"
-          value={`第 ${crossBars} 根（${crossBars <= ST_FLIP_DUAL_FAST_BARS ? "≤ 20 根 · 亮紫" : "> 20 根 · 黄色"}）`} />
+          value={`第 ${crossBars} 根（${crossBars <= ST_FLIP_DUAL_FAST_BARS ? `≤ ${ST_FLIP_DUAL_FAST_BARS} 根 · 亮紫` : `> ${ST_FLIP_DUAL_FAST_BARS} 根 · 黄色`}）`} />
       )}
       {!alignMomentum && aligned && <Condition icon={long ? TrendingUp : TrendingDown} label={long ? "多头排列" : "空头排列"}
         value={`EMA21 ${compare} EMA55 ${compare} EMA144`} />}

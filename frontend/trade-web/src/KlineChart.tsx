@@ -1951,7 +1951,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
                   onClick={() => setStatsTab("fast")}
                 >
                   <i className="is-fast" aria-hidden="true" />
-                  <span>≤ 20 根</span>
+                  <span>≤ {ST_FLIP_DUAL_FAST_BARS} 根</span>
                   <small>{statsFast.length}</small>
                 </button>
                 <button
@@ -1962,7 +1962,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
                   onClick={() => setStatsTab("slow")}
                 >
                   <i className="is-slow" aria-hidden="true" />
-                  <span>&gt; 20 根</span>
+                  <span>&gt; {ST_FLIP_DUAL_FAST_BARS} 根</span>
                   <small>{statsSlow.length}</small>
                 </button>
               </div>
