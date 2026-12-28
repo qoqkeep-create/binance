@@ -1,3 +1,10 @@
+## 2026-12-28 EchoBell 开关下方新增「测试」按钮与 10 秒倒计时限频
+
+- **后端测试接口**（[views.py](server/web/views.py)、[urls.py](server/web/urls.py)、[tests.py](server/web/tests.py)）：
+  - 新增 `POST /api/web/signal-notifications/echobell-test`（登录鉴权 + `validate_echobell_url` 严格域名/路径校验防 SSRF + 按 `(user_id, channel)` 服务端 `cache.add` 10 秒限频，超频返回 `429`），分别支持 `message` 与 `call` 渠道即时发送测试通知。
+- **前端测试按钮与 10 秒倒计时**（[account.ts](frontend/trade-web/src/lib/account.ts)、[SignalConfiguration.tsx](frontend/trade-web/src/SignalConfiguration.tsx)、[signal-configuration.css](frontend/trade-web/src/signal-configuration.css)）：
+  - 在 EchoBell 消息通知与 EchoBell 语音电话的开关下方各新增一枚「测试」按钮，点击后立即发送测试通知并启动本机 10 秒倒计时（`10s`→`1s` 期间禁用防重复点击），下方展示发送成功/失败反馈。
+
 ## 2026-12-28 信号「通知方式」移至「信号周期」右侧并列 50/50 布局
 
 - 更新 [SignalConfiguration.tsx](frontend/trade-web/src/SignalConfiguration.tsx) 与 [signal-configuration.css](frontend/trade-web/src/signal-configuration.css)：新增 `.signal-config-top` 两栏网格（`repeat(2, minmax(0, 1fr))`），将「信号周期」压缩至左半区、右侧以竖线分隔并列放置「通知方式」，大幅释放下方「扫描标的」纵向空间（窄屏 `≤ 1020px` 自动回退为上下布局）。

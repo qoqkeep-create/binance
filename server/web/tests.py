@@ -738,3 +738,44 @@ class WebSettingsTests(TestCase):
         )
         self.assertEqual(unchecked.status_code, 200)
         self.assertEqual(unchecked.data["data"]["settings"]["signalConfigs"]["ema-pullback"]["targetGroups"], [])
+
+    @patch("positions.profit_alerts.send_echobell")
+    def test_echobell_test_notification_and_rate_limit(self, send_echo):
+        from django.core.cache import cache
+
+        cache.clear()
+        url = "https://hook.echobell.one/t/test_channel_01"
+        bad = self.client.post(
+            "/api/web/signal-notifications/echobell-test",
+            {"channel": "message", "url": "https://evil.example/t/abc"},
+            format="json",
+        )
+        self.assertEqual(bad.status_code, 400)
+        send_echo.assert_not_called()
+
+        first = self.client.post(
+            "/api/web/signal-notifications/echobell-test",
+            {"channel": "message", "url": url},
+            format="json",
+        )
+        self.assertEqual(first.status_code, 200, first.data)
+        send_echo.assert_called_once()
+        self.assertEqual(send_echo.call_args.kwargs["channel_url"], url)
+        self.assertTrue(send_echo.call_args.args[0]["test"])
+
+        # Immediate repeat on same channel is rate-limited for 10 seconds
+        repeat = self.client.post(
+            "/api/web/signal-notifications/echobell-test",
+            {"channel": "message", "url": url},
+            format="json",
+        )
+        self.assertEqual(repeat.status_code, 429)
+
+        # Separate channel ("call") is independent
+        call_resp = self.client.post(
+            "/api/web/signal-notifications/echobell-test",
+            {"channel": "call", "url": url},
+            format="json",
+        )
+        self.assertEqual(call_resp.status_code, 200)
+        self.assertEqual(send_echo.call_count, 2)

@@ -22,7 +22,10 @@
 .signal-config-notify-row + .signal-config-notify-row { border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
 .signal-config-notify-row.is-echobell { align-items: start; }
 .signal-config-notify-row.is-echobell .signal-config-notify-name { min-height: 28px; }
-.signal-config-notify-row.is-echobell .signal-config-switch { margin-top: 4px; }
+.signal-config-notify-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; padding-top: 4px; }
+.signal-config-test-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 42px; height: 22px; padding: 0 7px; border: 1px solid var(--line); border-radius: 4px; color: var(--text); background: var(--bg-elevated); font: 500 10px/1 var(--font-ui); font-variant-numeric: tabular-nums; cursor: pointer; }
+.signal-config-test-btn:hover:not(:disabled) { border-color: var(--green); color: var(--green); background: color-mix(in srgb, var(--green) 10%, var(--bg-elevated)); }
+.signal-config-test-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .signal-config-notify-name { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-size: 11px; font-weight: 600; white-space: nowrap; }
 .signal-config-notify-name svg { flex: none; color: var(--muted); }
 .signal-config-notify-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
@@ -30,6 +33,7 @@
 .signal-config-notify-body input:focus { outline: none; border-color: var(--green); }
 .signal-config-notify-body input[aria-invalid="true"] { border-color: var(--red); }
 .signal-config-notify-desc { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.45; }
+.signal-config-echobell-ok { margin: 0; color: var(--green); font-size: 10px; line-height: 1.45; }
 .signal-config-echobell-err { margin: 0; color: var(--red); font-size: 10px; line-height: 1.45; }
 .signal-config-switch { position: relative; flex: none; width: 34px; height: 18px; padding: 0; border: 1px solid var(--line-bright); border-radius: 999px; background: var(--bg-elevated); transition: background-color 140ms ease, border-color 140ms ease; cursor: pointer; }
 .signal-config-switch.is-on { border-color: var(--green); background: var(--green); }
@@ -43,7 +47,9 @@
 @media (max-width: 640px) {
   .signal-config-notify-row { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; }
   .signal-config-notify-body { grid-column: 1 / -1; }
-  .signal-config-notify-row .signal-config-switch { grid-row: 1; grid-column: 2; margin-top: 0; }
+  .signal-config-notify-row .signal-config-switch,
+  .signal-config-notify-row .signal-config-notify-actions { grid-row: 1; grid-column: 2; padding-top: 0; }
+  .signal-config-notify-actions { flex-direction: row; align-items: center; }
 }
 .signal-config-scan { display: flex; flex: 1; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
 .signal-config-scan-heading { flex: none; }

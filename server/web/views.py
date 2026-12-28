@@ -1,7 +1,9 @@
 import logging
 import os
+from datetime import timedelta, timezone as dt_timezone
 from decimal import Decimal, InvalidOperation
 
+from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
 from django.utils.decorators import method_decorator
@@ -123,3 +125,52 @@ class PlanEntryAlertView(APIView):
             )
             return fail("EchoBell 通知发送失败")
         return ok({"sent": True, "symbol": symbol, "entry_price": raw_entry})
+
+
+ECHOBELL_TEST_COOLDOWN_SECONDS = 10
+_BEIJING_TZ = dt_timezone(timedelta(hours=8))
+
+
+@method_decorator(never_cache, name="dispatch")
+class EchobellTestView(APIView):
+    """Send a rate-limited (1 per 10s per channel) EchoBell test notification."""
+
+    def post(self, request):
+        payload = request_data_mapping(request)
+        if payload is None:
+            return fail("请求参数必须是对象")
+        channel = str(payload.get("channel") or "").strip().lower()
+        if channel not in ("message", "call"):
+            return fail("通知渠道无效")
+        raw_url = str(payload.get("url") or "").strip()
+        from positions.profit_alerts import EchobellRejected, send_echobell, validate_echobell_url
+
+        try:
+            channel_url = validate_echobell_url(raw_url)
+        except ValueError:
+            return fail("EchoBell 地址须为 https://hook.echobell.one/t/... 格式")
+
+        rate_key = f"web:echobell-test:{request.user.pk}:{channel}"
+        if not cache.add(rate_key, 1, timeout=ECHOBELL_TEST_COOLDOWN_SECONDS):
+            return fail("测试通知发送过于频繁，请 10 秒后再试。", code=429, status=429)
+
+        clock = timezone.now().astimezone(_BEIJING_TZ).strftime("%m-%d %H:%M:%S")
+        if channel == "call":
+            title = "EchoBell 语音电话测试"
+            body = f"这是一条来自交易终端的语音电话测试通知 · {clock}（北京时间）"
+        else:
+            title = "EchoBell 消息通知测试"
+            body = f"这是一条来自交易终端的消息测试通知 · {clock}（北京时间）"
+
+        try:
+            send_echobell(
+                {"title": title, "body": body, "message": body, "channel": channel, "test": True},
+                channel_url=channel_url,
+            )
+        except EchobellRejected:
+            logger.warning("echobell test rejected user=%s channel=%s", request.user.pk, channel)
+            return fail("EchoBell 拒绝了测试通知，请检查 Webhook 地址是否正确")
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("echobell test failed user=%s channel=%s err=%s", request.user.pk, channel, type(exc).__name__)
+            return fail("EchoBell 测试通知发送失败，请稍后重试")
+        return ok({"sent": True, "channel": channel})
