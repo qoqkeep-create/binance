@@ -1,3 +1,9 @@
+## ST6 翻转双触指标 v8（过滤 > 30 根 + 统计面板避让价格轴去页签）上线（2026-12-28）
+
+北京时间 15:52–15:53，8.216.45.0（东京服务器）完成后端与 Web 完整同源发布（提交 `a4f215b`，无新增数据库迁移，保留原有 `MySQL` 与 `Redis` 容器零停机）：
+- **后端**：通过 `deploy/integrated/quick_deploy.py` 切换至 **`integrated-quick-a4f215b`**（`st6-flip-ema55-144` 升级至 `rule_version="8"`，超过 30 根 K 线不再识别）；公网 `/integrated/v1/health` 全项 `true`。
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261228-st6v8-a4f215b`**（右侧统计面板左移至 `right: 84px` 露出价格轴并移除页签），Nginx 配置检查与重载通过，公网 `staticAssets.test.mjs` 18 分包及 `.gz` 校验全部通过。
+
 ## ST6 翻转双触指标 v7（无未来函数因果触发）上线（2026-12-28）
 
 北京时间 15:41–15:42，8.216.45.0（东京服务器）完成后端与 Web 完整同源发布（提交 `637913a`，无新增数据库迁移，保留原有 `MySQL` 与 `Redis` 容器零停机）：
