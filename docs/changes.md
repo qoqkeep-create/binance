@@ -1,3 +1,11 @@
+## 2026-12-28 修复非 1h 周期下主图左上角隐藏「1H 排列回调」并支持一键切至 1h
+
+- **根因**：[ChartSignalLegend](frontend/trade-web/src/ChartSignals.tsx) 原按 `chartSupportsRule(id, interval)` 过滤已添加信号；因 `1H 排列回调` 仅作用于 `1h` 周期，在 `3m / 5m / 15m / 4h / 1d` 等非 `1h` 周期下，即使已在信号列表中点击「显示在 K 线」，主图左上角也会将其静默隐藏。
+- **修复**（[ChartSignals.tsx](frontend/trade-web/src/ChartSignals.tsx)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[kline-chart.css](frontend/trade-web/src/kline-chart.css)、[klineChart.test.mjs](frontend/trade-web/tests/klineChart.test.mjs)）：
+  - 主图左上角信号图例改为始终展示全部已添加到 K 线（`layers[id] !== "removed"`）的信号；
+  - 当当前周期不支持该规则（如非 `1h` 周期查看 `1H 排列回调`）时，在名称右侧常驻显示可点击的 **`仅 1h`** 标签按钮，点击直接将 K 线图切换至 `1h` 周期查看信号标记与统计。
+  - 验证：前端 `npm test`（36 项单测）、`npm run build`、`staticAssets.test.mjs` 与 `git diff --check` 全绿。
+
 ## 2026-12-28 做多/做空测量工具未选中时常驻显示中间信息栏
 
 - **测量工具中间信息常驻**（[PositionToolOverlay.tsx](frontend/trade-web/src/PositionToolOverlay.tsx)、[klineChart.test.mjs](frontend/trade-web/tests/klineChart.test.mjs)）：

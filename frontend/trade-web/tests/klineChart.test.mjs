@@ -373,6 +373,10 @@ if (!styles.includes(".pg-card footer.pg-times { flex-direction: column; align-i
   throw new Error("History open/close times must sit at the card bottom-left");
 }
 const positionToolsCss = readFileSync(fileURLToPath(new URL("../src/position-tools.css", import.meta.url)), "utf8");
+const chartSignalsSrc = readFileSync(fileURLToPath(new URL("../src/ChartSignals.tsx", import.meta.url)), "utf8");
+if (!chartSignalsSrc.includes('SIGNAL_TYPES.filter(({ id }) => layers[id] !== "removed")') || !chartSignalsSrc.includes("chart-signal-interval-hint") || !source.includes("onSwitchInterval={selectInterval}")) {
+  throw new Error("ChartSignalLegend must display all attached signals and offer a one-click interval switch for period-specific rules");
+}
 if (positionOverlay.includes("(showDetails || position === previewPosition) && <div className=\"position-tool-stats\"")) {
   throw new Error("Position tool middle stats bar must remain visible even when unselected");
 }

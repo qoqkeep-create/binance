@@ -137,6 +137,7 @@
 .kline-stage[data-chart-theme="light"] .chart-signal-icon { background: color-mix(in srgb, currentColor 14%, white); }
 .kline-stage[data-chart-theme="light"] .chart-signal-icon svg { color: color-mix(in srgb, currentColor 90%, black); }
 .chart-signal-row[data-visible="false"] .chart-signal-name { opacity: .55; }
+.chart-signal-row[data-supported="false"] .chart-signal-name { opacity: .78; }
 .chart-signal-row button {
   display: grid;
   place-items: center;
@@ -149,6 +150,25 @@
   color: var(--muted);
   opacity: 0;
   pointer-events: none;
+}
+.chart-signal-row button.chart-signal-interval-hint {
+  width: auto;
+  height: 18px;
+  padding: 0 5px;
+  margin-right: 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--panel) 84%, transparent);
+  color: var(--muted);
+  font: 500 10px/1 var(--font-ui);
+  opacity: 1;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.chart-signal-row button.chart-signal-interval-hint:hover {
+  border-color: var(--line-bright);
+  color: var(--text);
+  background: var(--panel-hover);
 }
 .chart-signal-row:is(:hover, :has(:focus-visible)) button {
   opacity: 1;

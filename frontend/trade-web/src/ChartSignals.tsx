@@ -4,7 +4,7 @@ import type { Candle } from "./lib/binance";
 import { useMarketData } from "./MarketData";
 import { intervalSeconds, type ChartInterval } from "./lib/analysisIndicators";
 import { detectChartSignals, initialSignalLayers, signalCandleKey, visibleChartSignals, type SignalDisplay, type SignalLayers } from "./lib/chartSignals";
-import { chartSupportsRule, SIGNAL_TYPES, signalRowToMarker, signalsWithinRetentionWindow, type SignalRow } from "./lib/signals";
+import { chartSupportsRule, SIGNAL_TYPES, signalIntervals, signalRowToMarker, signalsWithinRetentionWindow, type SignalRow } from "./lib/signals";
 
 export type SignalFocusTarget = { row: SignalRow; key: number; onFocused?: () => void };
 
@@ -47,24 +47,38 @@ export function SignalLayerNotice({ added }: { added: boolean }) {
   </div>;
 }
 
-export function ChartSignalLegend({ layers, onChange, onShowRule, onOpenStats, interval }: MainChartSignalControls & {
+export function ChartSignalLegend({ layers, onChange, onShowRule, onOpenStats, onSwitchInterval, interval }: MainChartSignalControls & {
   interval: ChartInterval;
   onOpenStats?: (id: string) => void;
+  onSwitchInterval?: (interval: ChartInterval) => void;
 }) {
-  const attached = SIGNAL_TYPES.filter(({ id }) => layers[id] !== "removed" && chartSupportsRule(id, interval));
+  const attached = SIGNAL_TYPES.filter(({ id }) => layers[id] !== "removed");
   if (!attached.length) return null;
   return <div className="chart-signals" role="group" aria-label="主图信号">
     {attached.map(({ id, color, name }) => {
       const shown = layers[id] === "visible";
+      const supported = chartSupportsRule(id, interval);
+      const targetInterval = signalIntervals(id)[0] as ChartInterval | undefined;
       const action = (shown ? "隐藏" : "显示") + name;
-      return <div key={id} className="chart-signal-row" data-visible={shown}>
+      return <div key={id} className="chart-signal-row" data-visible={shown} data-supported={supported}>
         <span className="chart-signal-name">
           <span className="chart-signal-icon" style={{ color }} aria-hidden="true">
             <Triangle size={10} fill="currentColor" />
           </span>
           {name}
         </span>
-        {onOpenStats && (
+        {!supported && targetInterval && (
+          <button
+            type="button"
+            className="chart-signal-interval-hint"
+            title={`当前为 ${interval} 周期，点击切换到 ${targetInterval} 查看${name}`}
+            aria-label={`切换到 ${targetInterval} 周期查看${name}`}
+            onClick={() => onSwitchInterval?.(targetInterval)}
+          >
+            仅 {targetInterval === "1d" ? "1D" : targetInterval}
+          </button>
+        )}
+        {supported && onOpenStats && (
           <button
             type="button"
             className="chart-signal-stats-btn"

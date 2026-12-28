@@ -1892,6 +1892,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
                   {...signalControls}
                   interval={selectedInterval}
                   onOpenStats={(id) => setStatsSignalType(id)}
+                  onSwitchInterval={selectInterval}
                 />
               )}
             </div>
