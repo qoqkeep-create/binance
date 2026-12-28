@@ -1,3 +1,8 @@
+## 信号周期与通知方式并列 50/50 布局上线（2026-12-28）
+
+北京时间 11:23，8.216.45.0（东京服务器）完成 Web 原子更新（仅前端布局更新，后端保留 `integrated-quick-cd847cf`）：
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261228-notifysplit`**，Nginx 配置检查与重载通过，公网 `staticAssets.test.mjs` 18 分包及 `.gz` 校验全部通过。
+
 ## 信号「通知方式」三块统一纵向布局上线（2026-12-28）
 
 北京时间 11:20，8.216.45.0（东京服务器）完成 Web 原子更新（仅前端布局与样式更新，后端保留 `integrated-quick-cd847cf`）：

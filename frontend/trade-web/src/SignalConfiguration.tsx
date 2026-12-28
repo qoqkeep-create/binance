@@ -75,19 +75,21 @@ export default function SignalConfiguration({ signalType, onOpenSymbol }: {
   }, [symbolGroups]);
 
   return <section className="signal-configuration" aria-label="信号配置">
-    <div className="signal-config-periods">
-      <div className="signal-config-period-controls">
-        <h2>信号周期：</h2>
-        <div className="signal-config-selected-periods" aria-label="已配置检测周期">
-          {selectedPeriods.map((period) => <span className="signal-config-period" key={period.value}>{period.label}</span>)}
-          <button className="signal-config-add" type="button" aria-label={fixed ? "查看规则固定周期" : "设置检测周期"} title={fixed ? "查看规则固定周期" : "设置检测周期"} aria-haspopup="dialog" onClick={() => setDialog({ kind: "periods" })}>
-            {fixed ? <LockKeyhole size={13} aria-hidden="true" /> : <Plus size={15} aria-hidden="true" />}
-          </button>
+    <div className="signal-config-top">
+      <div className="signal-config-periods">
+        <div className="signal-config-period-controls">
+          <h2>信号周期：</h2>
+          <div className="signal-config-selected-periods" aria-label="已配置检测周期">
+            {selectedPeriods.map((period) => <span className="signal-config-period" key={period.value}>{period.label}</span>)}
+            <button className="signal-config-add" type="button" aria-label={fixed ? "查看规则固定周期" : "设置检测周期"} title={fixed ? "查看规则固定周期" : "设置检测周期"} aria-haspopup="dialog" onClick={() => setDialog({ kind: "periods" })}>
+              {fixed ? <LockKeyhole size={13} aria-hidden="true" /> : <Plus size={15} aria-hidden="true" />}
+            </button>
+          </div>
         </div>
+        {fixed && <p className="signal-config-description">{signalRule(signalType).description}</p>}
       </div>
-      {fixed && <p className="signal-config-description">{signalRule(signalType).description}</p>}
+      <SignalNotificationSection notifications={notifications} onUpdate={updateNotifications} />
     </div>
-    <SignalNotificationSection notifications={notifications} onUpdate={updateNotifications} />
     <section className="signal-config-scan" aria-label="扫描标的">
       <div className="signal-config-scan-heading">
         <h3>扫描标的</h3>

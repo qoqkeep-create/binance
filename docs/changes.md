@@ -1,3 +1,7 @@
+## 2026-12-28 信号「通知方式」移至「信号周期」右侧并列 50/50 布局
+
+- 更新 [SignalConfiguration.tsx](frontend/trade-web/src/SignalConfiguration.tsx) 与 [signal-configuration.css](frontend/trade-web/src/signal-configuration.css)：新增 `.signal-config-top` 两栏网格（`repeat(2, minmax(0, 1fr))`），将「信号周期」压缩至左半区、右侧以竖线分隔并列放置「通知方式」，大幅释放下方「扫描标的」纵向空间（窄屏 `≤ 1020px` 自动回退为上下布局）。
+
 ## 2026-12-28 信号「通知方式」改为三块统一纵向卡片布局
 
 - 更新 [SignalConfiguration.tsx](frontend/trade-web/src/SignalConfiguration.tsx) 与 [signal-configuration.css](frontend/trade-web/src/signal-configuration.css)：将「通知方式」统一重构为 3 个纵向独立区域（App 通知 / Web 通知 / EchoBell 通知双层：消息通知 + 语音电话），全部采用一致的三栏对齐网格（左侧标题、中间说明或地址输入＋说明、最右侧统一开关）。
