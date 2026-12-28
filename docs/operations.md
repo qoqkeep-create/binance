@@ -1,3 +1,8 @@
+## Web 一键清除划线工具确认弹窗锚定至清除按钮正下方上线（2026-12-28）
+
+北京时间 22:33，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `41017af`，仅前端确认弹窗定位调整，后端保留 `integrated-quick-4c2efeb`）：
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261228-clearpos-41017af`**（`index-Bthplr_Q.js`、`index-BTwvfOIg.css`、`KlineChart-BjilfwkB.js`），Nginx 配置检查与重载通过；本地 `staticAssets.test.mjs` 19 分包全过，8.216.45.0（东京服务器）本机 HTTPS 校验入口与核心分包均返回 `200`，`/integrated/v1/health` 全项 `true`。
+
 ## Web 修复非 1h 周期主图左上角隐藏「1H 排列回调」并支持一键切至 1h 上线（2026-12-28）
 
 北京时间 22:21，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `20e1bd5`，仅前端主图信号图例展示与周期切换优化，后端保留 `integrated-quick-4c2efeb`）：
