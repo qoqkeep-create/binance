@@ -1,3 +1,9 @@
+## EchoBell 测试按钮与 10 秒倒计时限频上线（2026-12-28）
+
+北京时间 11:57–11:58，8.216.45.0（东京服务器）完成后端与 Web 完整同源发布（提交 `7b4d5fc`，无新增数据库迁移，保留原有 `MySQL` 与 `Redis` 容器零停机）：
+- **后端**：通过 `deploy/integrated/quick_deploy.py` 切换至 **`integrated-quick-7b4d5fc`**（新增 `POST /api/web/signal-notifications/echobell-test`，含 EchoBell URL 校验与按 `(user_id, channel)` 10 秒限频）；公网 `/integrated/v1/health` 返回 `database / migrations / scheduler` 全 `true`。
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261228-echotest-7b4d5fc`**（`SignalPage-B5212Y9-.js`、`SignalPage-C1QfvFJ8.css`），Nginx 配置检查与重载通过，公网 `staticAssets.test.mjs` 18 分包及 `.gz` 校验全部通过。
+
 ## 信号周期与通知方式并列 50/50 布局上线（2026-12-28）
 
 北京时间 11:23，8.216.45.0（东京服务器）完成 Web 原子更新（仅前端布局更新，后端保留 `integrated-quick-cd847cf`）：
