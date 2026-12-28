@@ -909,7 +909,7 @@ function AuthenticatedApp() {
     return <ErrorBoundary label="模拟合约交易"><Suspense fallback={<div className="loading-row" role="status">正在加载练习模式…</div>}><PracticePage /></Suspense></ErrorBoundary>;
   }
   if (workspace === "bitget_gold") {
-    return <BitgetGoldShell onSwitchWorkspace={setWorkspace} />;
+    return <SignalAlertProvider key={`${user.id}:gold`}><BitgetGoldShell onSwitchWorkspace={setWorkspace} /></SignalAlertProvider>;
   }
   if (workspace === "binance_equity") {
     return <SignalAlertProvider key={`${user.id}:equity`}><BinanceEquityShell onSwitchWorkspace={setWorkspace} /></SignalAlertProvider>;

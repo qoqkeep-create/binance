@@ -1177,7 +1177,7 @@ export default function BitgetGoldWorkspace({
           )}
 
           {/* Main 3-Column Workspace: Market/Signal Rail + Full Parity KlineChart + Right Order Ticket & Indicator Overview */}
-          <div className={`bg-gold-body${showInsightPanel ? "" : " without-insight"}`} hidden={activeView !== "market"}>
+          <div className={`workspace bg-gold-body${showInsightPanel ? "" : " without-insight"}`} hidden={activeView !== "market"}>
             <GoldRailAndChart
               symbol={activeSymbol}
               accountMode={summary?.binding.accountMode}

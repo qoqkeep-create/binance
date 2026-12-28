@@ -13,6 +13,11 @@
     - **Bitget黄金**：独立 `BitgetGoldShell`（独立 `行情 | 订单` 导航与底部状态栏），新增 `BitgetGoldOrdersPage` 全页管理黄金当前持仓、当前委托、历史订单与操作审计日志，与右侧双档下单卡及 `BitgetPositionsDock` 共享实时状态、与币安数据完全隔离。
 - **验证**：后端 `market_stream.test_equity_perps`、`bitget_cfd`、`web` 共 75 项测试（74 通过，1 跳过需 Redis）；前端 `npm test`、`npm run build`、`staticAssets.test.mjs` 全绿；`8.216.45.0`（东京服务器）线上实测 `BTCUSDT 15m`（600 根）、美股行情池（60 个合约，含 `NVDAUSDT / AAPLUSDT / MSFTUSDT / AMZNUSDT / GOOGLUSDT`）、`TSLAUSDT 15m`（300 根）及公网静态资源均正常。
 
+## 2026-12-28 修复黄金 K 线异常崩溃与左侧行情栏排版对齐
+
+- **根因修复（黄金 K 线图表异常）**（[App.tsx](frontend/trade-web/src/App.tsx)）：上一版为黄金页接入 `<ChartSignalAlerts />` 时，`BitgetGoldShell` 未包裹 `<SignalAlertProvider>`，导致 `useContext(AlertContext)` 返回 `null` 解构抛出运行时异常并被 `ErrorBoundary` 拦截；现按数字货币/美股一致方式包裹 `<SignalAlertProvider key={`${user.id}:gold`}>`。
+- **修复黄金左侧行情栏与右侧面板内边距缺失**（[BitgetGoldWorkspace.tsx](frontend/trade-web/src/BitgetGoldWorkspace.tsx)、[bitget-gold.css](frontend/trade-web/src/bitget-gold.css)）：为 `.bg-gold-body` 补齐 `workspace` 基类以继承 `--market-panel-inset: 12px`（恢复 `.rail-label-row`、`.market-row`、`.rail-footer` 与 `.trade-controls` 与数字货币一致的间距与排版），并补充左侧列表顶部留白与黄金选中态配色。
+
 ## 2026-12-28 统一三端导航按钮宽度与黄金页新增左侧标的栏 / 信号栏
 
 - **三端顶部导航按钮等宽对齐**（[App.tsx](frontend/trade-web/src/App.tsx)、[styles.css](frontend/trade-web/src/styles.css)）：
