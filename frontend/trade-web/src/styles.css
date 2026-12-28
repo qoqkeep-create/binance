@@ -76,10 +76,8 @@ button { color: inherit; border: 0; cursor: pointer; }
 .exchange-tab { padding: 5px 10px; border-radius: 6px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .02em; white-space: nowrap; transition: background .15s, color .15s; }
 .exchange-tab:hover { color: var(--text); }
 .exchange-tab.active { background: var(--action-bg); color: var(--action-text); }
-.exchange-tab.is-equity.active { background: rgba(56, 130, 246, 0.18); color: #60a5fa; box-shadow: inset 0 0 0 1px rgba(56, 130, 246, 0.45); }
-:root[data-theme="light"] .exchange-tab.is-equity.active { background: rgba(37, 99, 235, 0.12); color: #1d4ed8; box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.35); }
-.exchange-tab.is-gold.active { background: rgba(240, 185, 11, 0.18); color: #f0b90b; box-shadow: inset 0 0 0 1px rgba(240, 185, 11, 0.45); }
-:root[data-theme="light"] .exchange-tab.is-gold.active { background: rgba(217, 119, 6, 0.12); color: #b45309; box-shadow: inset 0 0 0 1px rgba(217, 119, 6, 0.38); }
+.exchange-tab.is-equity.active { background: #2563eb; color: #ffffff; }
+.exchange-tab.is-gold.active { background: #f0b90b; color: #14161a; }
 .brand-logo { width: 26px; height: 26px; border-radius: 6px; }
 
 
