@@ -1,3 +1,9 @@
+## 新增 5 分钟 ST6 翻转双触指标（`st6-flip-ema55-144`）三模块同步上线（2026-12-28）
+
+北京时间 10:58–10:59，8.216.45.0（东京服务器）完成后端与 Web 完整同源发布（提交 `d6908c6`，无新增数据库迁移，保留原有 `MySQL` 与 `Redis` 容器零停机）：
+- **后端**：通过 `deploy/integrated/quick_deploy.py` 切换至 **`integrated-quick-d6908c6`**（含 `StFlipDualDetector` 5m 增量扫描、`flip_dual_symbols` 监控同步与移动端推送标题）；切换前待处理/运行中/未知命令、活动持仓与待成交限价单均为 `0`；公网 `/integrated/v1/health` 返回 `database / migrations / scheduler` 全 `true`，`/integrated/v1/signal/list?interval=5m` 返回 `200`。
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261228-st6flipdual-d6908c6`**（`index-CvPtwP82.js`、`KlineChart-clxqWpY8.js`、`SignalPage-mvdYJTtJ.js`、`MarketSignalPage-k5GFkWvP.js`、`BitgetGoldWorkspace-DRIE7tH9.js`）；Nginx 配置检查与重载通过，公网 `staticAssets.test.mjs` 18 分包及 `.gz` 校验全部通过。
+
 ## Web 三板块拆分（币安数字 / 币安美股 / Bitget黄金）与数字/美股 K 线修复上线（2026-12-27）
 
 北京时间 22:57–22:59，8.216.45.0（东京服务器）完成后端与 Web 完整同源发布（提交 `0d5de13`，无新增数据库迁移，保留原有 `MySQL` 与 `Redis` 容器零停机）：
