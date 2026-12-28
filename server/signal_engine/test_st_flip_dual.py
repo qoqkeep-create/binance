@@ -31,7 +31,12 @@ class StFlipDualTests(SimpleTestCase):
         self.assertFalse(st_flip_dual_ema_ok("long", 99, 101, 100))
 
         self.assertTrue(touches_both_ema55_ema144(99, 102, 100, 101))
-        self.assertFalse(touches_both_ema55_ema144(99, 100.5, 100, 101))
+        # Touches EMA55 and within 0.3% of EMA144 (100 * 0.003 = 0.3) -> allowed
+        self.assertTrue(touches_both_ema55_ema144(98.5, 99.75, 99, 100))
+        self.assertTrue(touches_both_ema55_ema144(100.25, 101.5, 101, 100))
+        # Touches EMA55 but > 0.3% away from EMA144 -> rejected
+        self.assertFalse(touches_both_ema55_ema144(98.5, 99.6, 99, 100))
+        # Touches EMA144 but does NOT touch EMA55 -> rejected
         self.assertFalse(touches_both_ema55_ema144(100.5, 102, 100, 101))
 
     def test_short_first_dual_touch_after_flip_fires_once(self):
@@ -59,9 +64,10 @@ class StFlipDualTests(SimpleTestCase):
         self.assertIsNone(single)
         self.assertIsNotNone(det.pending_flip)
 
-        # Dual touch wick (covers both EMA55 and EMA144 while staying in ST6 down) -> fires once!
-        high_touch = max(mid, slow) + 0.5
-        hit = feed(det, bar(176, 74, high_touch, 73.5, 74))
+        # Touches EMA55 and approaches within 0.3% of EMA144 without crossing it -> fires once!
+        high_near = slow * (1 - 0.002)
+        self.assertGreaterEqual(high_near, mid)
+        hit = feed(det, bar(176, 74, high_near, 73.5, 74))
         self.assertIsNotNone(hit)
         self.assertEqual(hit["signal_type"], ST_FLIP_DUAL_TYPE)
         self.assertEqual(hit["direction"], "short")
@@ -71,7 +77,7 @@ class StFlipDualTests(SimpleTestCase):
         self.assertIsNone(det.pending_flip)
 
         # Second dual touch in the same down leg -> must NOT fire again
-        second = feed(det, bar(177, 74, high_touch + 1, 73.5, 74))
+        second = feed(det, bar(177, 74, max(mid, slow) + 0.5, 73.5, 74))
         self.assertIsNone(second)
 
     def test_symmetric_long_and_state_roundtrip(self):

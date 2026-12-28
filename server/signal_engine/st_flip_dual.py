@@ -1,13 +1,14 @@
-"""5m ST6 (10, 6) flip first dual-EMA (55 & 144) contact signal."""
+"""5m ST6 (10, 6) flip first EMA55 touch + near-EMA144 (<= 0.3%) signal."""
 
 from signal_engine.constants import ST_FLIP_DUAL_INTERVALS, ST_FLIP_DUAL_TYPE
 from signal_engine.ema import SLOW
 from signal_engine.ema_cross import EmaDetector
 from signal_engine.indicators import SupertrendState
 
-RULE_VERSION = "1"
+RULE_VERSION = "2"
 SUPERTREND_PERIOD = 10
 SUPERTREND_MULTIPLIER = 6
+EMA144_NEAR_RATIO = 0.003
 
 
 def st_flip_dual_ema_ok(direction, ema21, ema55, ema144):
@@ -19,7 +20,11 @@ def st_flip_dual_ema_ok(direction, ema21, ema55, ema144):
 
 
 def touches_both_ema55_ema144(low, high, ema55, ema144):
-    return low <= ema55 <= high and low <= ema144 <= high
+    if not (low <= ema55 <= high):
+        return False
+    if low <= ema144 <= high:
+        return True
+    return ema144 > 0 and min(abs(low - ema144), abs(high - ema144)) <= ema144 * EMA144_NEAR_RATIO
 
 
 class StFlipDualDetector(EmaDetector):

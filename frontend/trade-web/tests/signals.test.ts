@@ -67,9 +67,12 @@ async function rejected(operation: Promise<unknown>, expected?: string): Promise
   current.trigger_open_time = open;
   equal(SIGNAL_TYPES.map(({ id }) => id), [ALIGN_MOMENTUM_TYPE, ST_FLIP_DUAL_TYPE], "active 1H and 5M rules are enabled");
   equal(stFlipDualDirection(98, 103, 97, 100, 102, "down"), "short", "5m ST6 flip short dual touch matches");
+  equal(stFlipDualDirection(98, 101.75, 97, 100, 102, "down"), "short", "5m ST6 flip short touching EMA55 and within 0.3% of EMA144 matches");
+  equal(stFlipDualDirection(98, 101.6, 97, 100, 102, "down"), null, "5m ST6 flip short touching EMA55 but > 0.3% away from EMA144 excluded");
+  equal(stFlipDualDirection(101, 103, 97, 100, 102, "down"), null, "5m ST6 flip short touching EMA144 without EMA55 excluded");
   equal(stFlipDualDirection(98, 103, 101, 100, 102, "down"), "short", "5m ST6 flip short with ema21 < ema144 matches");
-  equal(stFlipDualDirection(98, 101, 97, 100, 102, "down"), null, "5m ST6 flip single-EMA touch excluded");
   equal(stFlipDualDirection(98, 103, 105, 100, 102, "up"), "long", "5m ST6 flip long dual touch matches");
+  equal(stFlipDualDirection(98.25, 103, 105, 100, 98, "up"), "long", "5m ST6 flip long touching EMA55 and within 0.3% of EMA144 matches");
   equal(stFlipDualDirection(98, 103, 97, 100, 102, "up"), null, "5m ST6 flip wrong EMA direction excluded");
   equal(alignMomentumDirection(99.3, 101, 102, 100, 99, 9.99, 0.2, 0.5), "long", "long near EMA144 predicate");
   equal(alignMomentumDirection(98.8, 99.2, 102, 100, 99, 9.99, 0.2, 0.5), "long", "long touches EMA144 predicate");

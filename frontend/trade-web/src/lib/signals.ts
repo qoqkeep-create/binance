@@ -58,10 +58,11 @@ export const ST_FLIP_COLOR = "#089DB5";
 export const ST_FLIP_INTERVALS = ["3m", "5m"] as const;
 export const ST_FLIP_PARAMS = { supertrendPeriod: 10, supertrendMultiplier: 6 } as const;
 export const ST_FLIP_DUAL_TYPE = "st6-flip-ema55-144";
-export const ST_FLIP_DUAL_VERSION = "1";
+export const ST_FLIP_DUAL_VERSION = "2";
 export const ST_FLIP_DUAL_NAME = "5M ST6 翻转双触";
 export const ST_FLIP_DUAL_COLOR = "#089DB5";
 export const ST_FLIP_DUAL_INTERVALS = ["5m"] as const;
+export const ST_FLIP_DUAL_EMA144_NEAR_RATIO = 0.003;
 export const SIGNAL_TYPES = [
   {
     id: ALIGN_MOMENTUM_TYPE, name: ALIGN_MOMENTUM_NAME, version: ALIGN_MOMENTUM_VERSION, color: ALIGN_MOMENTUM_COLOR,
@@ -72,9 +73,9 @@ export const SIGNAL_TYPES = [
   },
   {
     id: ST_FLIP_DUAL_TYPE, name: ST_FLIP_DUAL_NAME, version: ST_FLIP_DUAL_VERSION, color: ST_FLIP_DUAL_COLOR,
-    trigger: "仅在 5 分钟（5m）K 线收盘时确认，追踪 Supertrend (10, 6) 每次方向翻转后的首次双均线触碰信号。",
-    long: "ST6 由空头切换为多头后的首次触发：EMA21 > EMA144（含 EMA21 > EMA55 > EMA144），且当根 5m K 线同时接触 EMA55 与 EMA144。",
-    short: "ST6 由多头切换为空头后的首次触发：EMA21 < EMA144（含 EMA21 < EMA55 < EMA144），且当根 5m K 线同时接触 EMA55 与 EMA144。",
+    trigger: "仅在 5 分钟（5m）K 线收盘时确认，追踪 Supertrend (10, 6) 每次方向翻转后的首次 EMA55 触碰且接近 EMA144 信号。",
+    long: "ST6 由空头切换为多头后的首次触发：EMA21 > EMA144（含 EMA21 > EMA55 > EMA144），且当根 5m K 线接触 EMA55 并接触或非常接近 EMA144（距 EMA144 ≤ 0.3%）。",
+    short: "ST6 由多头切换为空头后的首次触发：EMA21 < EMA144（含 EMA21 < EMA55 < EMA144），且当根 5m K 线接触 EMA55 并接触或非常接近 EMA144（距 EMA144 ≤ 0.3%）。",
     note: "每次 ST6 翻转后仅触发一次；固定使用 Supertrend (10, 6) 与 EMA (21, 55, 144)，不受主图指标参数影响。",
   },
 ].map(rule => ({
@@ -114,7 +115,10 @@ export function stFlipDualDirection(
   slow: number,
   trendDirection: "up" | "down",
 ): "long" | "short" | null {
-  if (!(low <= mid && mid <= high && low <= slow && slow <= high)) return null;
+  const touches55 = low <= mid && mid <= high;
+  const touchesOrNear144 = (low <= slow && slow <= high)
+    || (slow > 0 && Math.min(Math.abs(low - slow), Math.abs(high - slow)) <= slow * ST_FLIP_DUAL_EMA144_NEAR_RATIO);
+  if (!(touches55 && touchesOrNear144)) return null;
   if (trendDirection === "down" && (fast < slow || (fast < mid && mid < slow))) return "short";
   if (trendDirection === "up" && (fast > slow || (fast > mid && mid > slow))) return "long";
   return null;

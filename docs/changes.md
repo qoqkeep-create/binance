@@ -1,3 +1,9 @@
+## 2026-12-28 优化 5 分钟 ST6 翻转双触指标（`st6-flip-ema55-144` v2）：EMA144 放宽至接触或非常接近（≤ 0.3%）
+
+- **规则升级（`rule_version: "2"`）**（[st_flip_dual.py](server/signal_engine/st_flip_dual.py)、[signals.ts](frontend/trade-web/src/lib/signals.ts)）：
+  - 保留 K 线接触 `EMA55`（`low <= ema55 <= high`），将 `EMA144` 条件放宽为接触或非常接近（`low <= ema144 <= high` 或 K 线区间距 `EMA144` ≤ `0.3%`，即 `min(|low - ema144|, |high - ema144|) <= ema144 * 0.003`），兼顾 5m 加密货币与黄金 XAUUSD 波动。
+  - 同步更新后端/前端单测（[test_st_flip_dual.py](server/signal_engine/test_st_flip_dual.py)、[signals.test.ts](frontend/trade-web/tests/signals.test.ts)）与规则说明文案，前后端全量单测与构建通过。
+
 ## 2026-12-28 新增 5 分钟 ST6 翻转双触指标（`st6-flip-ema55-144`）并同步至三大模块
 
 - **规则定义**：仅作用于 `5m` 收盘 K 线，固定使用 `Supertrend(ATR 10, 倍数 6)` + `EMA21 / EMA55 / EMA144`，在每次 `ST6` 方向翻转后的首次满足条件时触发一次（每次翻转最多触发 1 次）：
