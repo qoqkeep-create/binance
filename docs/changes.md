@@ -1,3 +1,12 @@
+## 2026-12-28 移除未配置 EchoBell 的全局兜底推送并补齐 Web 通知开关对页内弹窗的拦截
+
+- **后端禁止未配置 EchoBell 时回落全局通道**（[signal_notifications.py](server/mobile/signal_notifications.py)、[push.py](server/mobile/push.py)、[test_signal_notifications.py](server/mobile/test_signal_notifications.py)）：
+  - 移除 `sync_signal_notifications()` 中按 `SIGNAL_NOTIFICATION_ECHOBELL_URL` 对 `4h/1d` 信号发送市场级全局 EchoBell（`MARKET_SIGNAL_ECHO_TARGET`）的旧兜底逻辑；
+  - `push.py` 对残留的 `MARKET_SIGNAL_ECHO_TARGET` 或空 `channelUrl` 的用户级 EchoBell 投递一律取消，仅在账号针对对应信号种类显式开启并配置合法 EchoBell Webhook 时才发送。
+- **前端补齐 Web 通知开关对页面内通知浮卡与提示音的控制**（[useSignalNotifier.ts](frontend/trade-web/src/useSignalNotifier.ts)、[ChartSignalAlerts.tsx](frontend/trade-web/src/ChartSignalAlerts.tsx)）：
+  - 关闭某个信号种类的「Web 通知」开关后，不仅屏蔽浏览器系统通知，也同步屏蔽页面内右上角通知浮卡与三音提示音（图表三角标记仍正常显示）。
+- **验证**：后端 `mobile.test_signal_notifications`、`mobile.test_push`、`web.tests`（65/65）与 `makemigrations --check --dry-run` 全绿；前端 `npm test`（36 项）、`npm run build`、`staticAssets.test.mjs`（19 分包）与 `git diff --check` 全绿。
+
 ## 2026-12-28 一键清除划线工具确认弹窗锚定至清除按钮正下方
 
 - **确认弹窗定位优化**（[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[styles.css](frontend/trade-web/src/styles.css)、[klineChart.test.mjs](frontend/trade-web/tests/klineChart.test.mjs)）：

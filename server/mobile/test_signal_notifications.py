@@ -160,3 +160,51 @@ class MarketSignalNotificationTests(TestCase):
             self.assertEqual(dispatch_notifications(), 2)
         urls = {call.kwargs["channel_url"] for call in echo.call_args_list}
         self.assertEqual(urls, {msg_url, call_url})
+
+    @patch("positions.profit_alerts.send_echobell")
+    @patch("mobile.push.send_apns")
+    def test_unconfigured_echobell_never_falls_back_to_global_and_signal_types_are_isolated(self, apns, echo):
+        st6_url = "https://hook.echobell.one/t/st6-only-channel"
+        owner_settings = WebSettings.objects.get(user=self.owner)
+        owner_settings.settings["signalConfigs"] = {
+            ALIGN_MOMENTUM_TYPE: {
+                "targetGroups": ["watchlist"],
+                "notifications": {
+                    "app": True,
+                    "web": True,
+                    "echobellMessageEnabled": False,
+                    "echobellMessageUrl": "",
+                    "echobellCallEnabled": False,
+                    "echobellCallUrl": "",
+                },
+            },
+            "st6-flip-ema55-144": {
+                "targetGroups": ["watchlist"],
+                "notifications": {
+                    "app": False,
+                    "web": False,
+                    "echobellMessageEnabled": True,
+                    "echobellMessageUrl": st6_url,
+                    "echobellCallEnabled": False,
+                    "echobellCallUrl": "",
+                },
+            },
+        }
+        owner_settings.save(update_fields=["settings"])
+        # Even for 4h/1d intervals with global SIGNAL_NOTIFICATION_ECHOBELL_URL set,
+        # no global fallback EchoBell is sent; only the per-signal configured channel fires.
+        self.sync([
+            self.signal("1h", signal_type=ALIGN_MOMENTUM_TYPE),
+            self.signal("4h", signal_type="st6-flip-ema55-144"),
+            self.signal("1d", signal_type="st6-flip-ema55-144"),
+        ])
+        self.assertFalse(NotificationDelivery.objects.filter(target=MARKET_SIGNAL_ECHO_TARGET).exists())
+        with patch("mobile.push.timezone.now", return_value=self.now):
+            self.assertEqual(dispatch_notifications(), 3)
+        # 1H align-momentum: APNs only (app=True, no EchoBell)
+        self.assertEqual(apns.call_count, 1)
+        self.assertEqual(apns.call_args.args[1]["strategyName"], "EMA 排列回调")
+        # ST6 4h & 1d: EchoBell only via st6_url (app=False, message=True)
+        self.assertEqual(echo.call_count, 2)
+        self.assertEqual({c.kwargs["channel_url"] for c in echo.call_args_list}, {st6_url})
+        self.assertEqual({c.args[0]["strategy"] for c in echo.call_args_list}, {"ST6 翻转双触"})

@@ -4,8 +4,10 @@ import { useMarketData } from "./MarketData";
 import { BellRing, ChevronDown, Volume2, VolumeX, X } from "lucide-react";
 import { mergeSignalRows, signalCandleKey } from "./lib/chartSignals";
 import { priceScaleFormatter } from "./lib/priceFormat";
+import { getSignalNotificationConfig } from "./lib/signalConfig";
 import type { SignalRow } from "./lib/signals";
 import { useSignalChime } from "./useSignalChime";
+import { useSignalConfigurations } from "./useSignalDetection";
 import "./chart-signal-alerts.css";
 
 const time = new Intl.DateTimeFormat("zh-CN", {
@@ -79,6 +81,7 @@ export default function ChartSignalAlerts({ source, detected, onOpen, monitored 
   const { ring, blocked } = useSignalChime();
   const { user } = useAccount();
   const { chartKey } = useMarketData();
+  const [configs] = useSignalConfigurations();
   const readKey = `trade-web.chartAlerts.readThrough.${user!.id}.${chartKey}`;
   // The current chart and the monitored intervals arrive independently. Both must see the
   // same entry boundary, even when a newer local hit precedes the first network response.
@@ -100,6 +103,7 @@ export default function ChartSignalAlerts({ source, detected, onOpen, monitored 
     function collect(rows: SignalRow[], since: number) {
       for (const row of rows) {
         if (row.trigger_time < since || row.trigger_time > now || excluded?.includes(row.symbol)) continue;
+        if (!getSignalNotificationConfig(configs, row.signal_type).web) continue;
         const key = signalCandleKey(row);
         if (seen.current.has(key)) continue;
         seen.current.set(key, row.trigger_time);
@@ -112,7 +116,7 @@ export default function ChartSignalAlerts({ source, detected, onOpen, monitored 
     setInboxes(previous => ({ ...previous, [chartKey]: mergeSignalRows(fresh, previous[chartKey] ?? EMPTY) }));
     if (stack.current) stack.current.scrollTop = 0;
     void ring();
-  }, [source, detected, monitored, excluded, entryRead, ring, chartKey, setInboxes]);
+  }, [source, detected, monitored, excluded, configs, entryRead, ring, chartKey, setInboxes]);
 
   const visible = useMemo(() => alerts.filter(row => !excluded?.includes(row.symbol)), [alerts, excluded]);
   // Only a foreground render can acknowledge delivery. Never advance on an empty poll.

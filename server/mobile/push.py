@@ -143,19 +143,17 @@ def _claim(delivery_id, now):
             return None
         payload = item.event.payload or {}
         market_signal = item.event.event_key.startswith(MARKET_SIGNAL_PREFIX)
-        market_echo = (market_signal and item.target == MARKET_SIGNAL_ECHO_TARGET
-                       and payload.get('interval') in ECHOBELL_INTERVALS)
         user_echo = market_signal and item.target.startswith(USER_SIGNAL_ECHO_PREFIX)
         apns = item.target.startswith('apns:')
         external_source = str(payload.get('source') or '').strip().lower() in {'external', 'tradingview', 'tv'}
-        if (market_echo or user_echo) and expired:
+        if user_echo and expired:
             # A timed-out webhook may already have reached the channel.
             item.status = 'unknown'
             item.lease_until = None
             item.last_error = 'interrupted_delivery'
             item.save(update_fields=['status', 'lease_until', 'last_error'])
             return None
-        if (not (apns or market_echo or user_echo) or payload.get('route') == 'reference.trade.notification' or external_source
+        if (not (apns or user_echo) or payload.get('route') == 'reference.trade.notification' or external_source
                 or (market_signal and not is_fresh_signal(payload.get('triggerTimeMs'), now))):
             item.status = 'cancelled'
             item.lease_until = None
@@ -171,9 +169,12 @@ def _claim(delivery_id, now):
             return None
         if item.event.created_at < now - timedelta(hours=1):
             item.status = 'cancelled'; item.save(update_fields=['status']); return None
-        if market_echo and not settings.SIGNAL_NOTIFICATION_ECHOBELL_URL:
-            return None
         if user_echo:
+            if not str(payload.get('channelUrl') or '').strip():
+                item.status = 'cancelled'
+                item.lease_until = None
+                item.save(update_fields=['status', 'lease_until'])
+                return None
             excluded = WebSettings.objects.filter(user_id=item.user_id_snapshot).values_list(
                 'settings__excludedSymbols', flat=True
             ).first()
@@ -209,8 +210,6 @@ def dispatch_notifications(limit=100):
     if not getattr(settings, 'TRADE_NOTIFICATION_ENABLED', True):
         # Paused trade entries must not fill the batch and starve live signals.
         due &= ~Q(event__payload__route='trade.notification') | Q(event__payload__route__isnull=True)
-    if not settings.SIGNAL_NOTIFICATION_ECHOBELL_URL:
-        due &= ~Q(target=MARKET_SIGNAL_ECHO_TARGET)
     ids = list(NotificationDelivery.objects.filter(due & (Q(attempts__lt=8) | Q(status="sending"))).order_by('id').values_list('id', flat=True)[:limit])
     sent = 0
     for delivery_id in ids:
@@ -219,14 +218,10 @@ def dispatch_notifications(limit=100):
         if item is None:
             continue
         status, error = 'sent', ''
-        if item.target == MARKET_SIGNAL_ECHO_TARGET or item.target.startswith(USER_SIGNAL_ECHO_PREFIX):
+        if item.target.startswith(USER_SIGNAL_ECHO_PREFIX):
             from positions.profit_alerts import EchobellRejected, send_echobell
 
-            channel_url = (
-                settings.SIGNAL_NOTIFICATION_ECHOBELL_URL
-                if item.target == MARKET_SIGNAL_ECHO_TARGET
-                else item.event.payload.get('channelUrl', '')
-            )
+            channel_url = item.event.payload.get('channelUrl', '')
             try:
                 send_echobell(item.event.payload['webhook'], channel_url=channel_url)
             except (EchobellRejected, ValueError):

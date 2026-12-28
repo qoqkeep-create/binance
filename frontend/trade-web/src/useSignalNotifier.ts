@@ -60,7 +60,8 @@ export function useSignalNotifier({ enabled, chartActive, markets, watchlistSymb
         if (!scanChart && !active()) return;
         const rows = await fetchScopedSignals(scopesRef.current, controller.signal);
         if (controller.signal.aborted) return;
-        if (scanChart) setMonitored(rows.filter(row => inNotifyScope(row, scopesRef.current)));
+        if (scanChart) setMonitored(rows.filter(row => inNotifyScope(row, scopesRef.current)
+          && scopesRef.current.get(row.signal_type)?.webNotify !== false));
         if (!active()) return;
         await withNotifyTabLock(async () => {
           if (!active()) return;

@@ -12,10 +12,10 @@ from django.utils import timezone
 
 from market_stream.core import is_market_symbol
 from mobile.models import NotificationDelivery, NotificationEvent
-from mobile.push import (MARKET_SIGNAL_ECHO_TARGET, MARKET_SIGNAL_PREFIX, USER_SIGNAL_ECHO_PREFIX,
+from mobile.push import (MARKET_SIGNAL_PREFIX, USER_SIGNAL_ECHO_PREFIX,
                          enqueue_app_notification, is_fresh_signal)
 from positions.profit_alerts import validate_echobell_url
-from signal_engine.constants import ALIGN_MOMENTUM_TYPE, DAILY_TOUCH_TYPE, ECHOBELL_INTERVALS, EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, RULE_INTERVALS, ST_FLIP_DUAL_TYPE, ST_FLIP_TYPE
+from signal_engine.constants import ALIGN_MOMENTUM_TYPE, DAILY_TOUCH_TYPE, EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, RULE_INTERVALS, ST_FLIP_DUAL_TYPE, ST_FLIP_TYPE
 from web.signal_monitor import DEFAULT_SIGNAL_NOTIFICATIONS, notification_channels_by_user, selected_symbols_by_user
 
 RULE_NAMES = {
@@ -69,22 +69,6 @@ def _message(row):
     }
 
 
-def _queue_echo(payload, event_key):
-    alert = payload["aps"]["alert"]
-    webhook = {
-        **alert, "message": alert["body"], "symbol": payload["symbol"], "interval": payload["interval"],
-        "direction": payload["direction"], "strategy": payload["strategyName"], "price": payload["triggerPrice"],
-        "triggerTime": payload["triggerTimeMs"], "eventId": payload["id"],
-    }
-    with transaction.atomic():
-        event, _ = NotificationEvent.objects.get_or_create(
-            event_key=event_key + ":echo",
-            defaults={"payload": {"interval": payload["interval"], "triggerTimeMs": payload["triggerTimeMs"],
-                                  "webhook": webhook}},
-        )
-        NotificationDelivery.objects.get_or_create(event=event, target=MARKET_SIGNAL_ECHO_TARGET)
-
-
 def _queue_user_echo(payload, event_key, *, user_id, kind_label, channel_url):
     try:
         validated_url = validate_echobell_url(channel_url)
@@ -117,17 +101,10 @@ def _queue_user_echo(payload, event_key, *, user_id, kind_label, channel_url):
 
 def sync_signal_notifications():
     url = settings.SIGNAL_NOTIFICATION_SOURCE_URL
-    echo = settings.SIGNAL_NOTIFICATION_ECHOBELL_URL
     if not url:
         return
     if urlsplit(url).scheme != "https":
         raise ValueError("signal notification source requires HTTPS")
-    if echo:
-        try:
-            validate_echobell_url(echo)
-        except ValueError:
-            logger.warning("invalid signal Echobell channel configuration")
-            echo = ""
     response = requests.get(url, headers={"Accept": "application/json"}, timeout=(2, 4), allow_redirects=False)
     if response.status_code != 200:
         raise RuntimeError("signal notification source unavailable")
@@ -163,5 +140,3 @@ def sync_signal_notifications():
             if prefs.get("echobellCallEnabled") and prefs.get("echobellCallUrl"):
                 _queue_user_echo(payload, key, user_id=user_id, kind_label="call",
                                  channel_url=prefs["echobellCallUrl"])
-        if echo and row["interval"] in ECHOBELL_INTERVALS:
-            _queue_echo(payload, key)
