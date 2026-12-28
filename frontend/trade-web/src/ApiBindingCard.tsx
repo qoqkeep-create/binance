@@ -39,10 +39,11 @@ interface Props {
   api: ApiInfo | null | undefined;
   login: string;
   lead: boolean;
+  mode?: "ordinary" | "equity";
   onRefresh: () => Promise<void>;
 }
 
-export function ApiBindingCard({ api, login, lead, onRefresh }: Props) {
+export function ApiBindingCard({ api, login, lead, mode = "ordinary", onRefresh }: Props) {
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -100,7 +101,7 @@ export function ApiBindingCard({ api, login, lead, onRefresh }: Props) {
     <div className="api-summary">
       <dl className={api ? "api-details is-bound" : "api-details"}>
         <div><dt>登录账号</dt><dd title={login}>{login}</dd></div>
-        <div><dt>交易类型</dt><dd>{platform} {lead ? "带单" : "合约"}</dd></div>
+        <div><dt>交易类型</dt><dd>{platform} {lead ? "带单" : mode === "equity" ? "美股子账户合约" : "数字合约"}</dd></div>
         {api && <>
           <div><dt>API 别名</dt><dd title={api.alias}>{api.alias || "—"}</dd></div>
           <div><dt>API Key</dt><dd><code>{api.api_key_masked}</code></dd></div>
@@ -117,7 +118,7 @@ export function ApiBindingCard({ api, login, lead, onRefresh }: Props) {
     {api?.status === 0 && <p className="api-message">请检查 API 权限、密钥和 IP 白名单。</p>}
     {editing && api === null && <form className="api-form" onSubmit={bind} autoComplete="off">
       <div className="api-fields">
-        <label><span>API 别名</span><input autoFocus required maxLength={20} value={alias} placeholder="例如：主账户"
+        <label><span>API 别名</span><input autoFocus required maxLength={20} value={alias} placeholder={mode === "equity" ? "例如：美股子账户" : "例如：主账户"}
           disabled={busy} onChange={e => setAlias(e.target.value)} /></label>
         <label><span>API Key</span><input type="password" required autoComplete="new-password" value={key}
           placeholder={`输入 ${platform} API Key`} disabled={busy} onChange={e => setKey(e.target.value.trim())} /></label>
@@ -125,7 +126,7 @@ export function ApiBindingCard({ api, login, lead, onRefresh }: Props) {
           placeholder="输入 Secret Key" disabled={busy} onChange={e => setSecret(e.target.value.trim())} /></label>
       </div>
       <div className="api-submit">
-        <span>请使用已开启合约交易权限的 API Key。</span>
+        <span>{mode === "equity" ? "请使用独立币安子账户且开启合约交易权限的 API Key（不可与数字货币共用同一 API）。" : "请使用已开启合约交易权限的 API Key。"}</span>
         <button type="button" className="api-action" disabled={busy} onClick={reset}>取消</button>
         <button type="submit" className="api-action is-primary" disabled={busy || !ready}>{busy ? "绑定中…" : "确认绑定"}</button>
       </div>

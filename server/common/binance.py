@@ -24,6 +24,7 @@ from common.binance_rate_limit import (
     reserve_request_budget,
 )
 from common.errors import safe_error_summary
+from common.trading_mode import TradingMode, contract_type_for_mode
 
 try:
     import requests  # type: ignore
@@ -39,6 +40,33 @@ ALGO_CLIENT_ID_DUPLICATE_CODE = "-20132"
 CANCEL_ALREADY_ABSENT_CODES = frozenset({"-2011", "-2013"})
 PUBLIC_EGRESS_IP_CACHE_TTL_SECONDS = 600
 _PUBLIC_EGRESS_IP_CACHE: dict[str, Any] = {"value": "", "expires_at": 0.0}
+_EQUITY_SYMBOLS_CACHE_TTL_SECONDS = 300
+_EQUITY_SYMBOLS_CACHE: dict[str, Any] = {"symbols": None, "expires_at": 0.0}
+
+
+def _cached_equity_symbols() -> Optional[set[str]]:
+    now = time.monotonic()
+    cached = _EQUITY_SYMBOLS_CACHE.get("symbols")
+    if cached is not None and now < float(_EQUITY_SYMBOLS_CACHE.get("expires_at") or 0.0):
+        return cached
+    try:
+        exchange_info = _public_json_request("/fapi/v1/exchangeInfo", timeout_seconds=5.0)
+        rows = exchange_info.get("symbols") if isinstance(exchange_info, dict) else []
+        if not isinstance(rows, list):
+            return cached
+        symbols = {
+            str(row.get("symbol") or "").upper()
+            for row in rows
+            if isinstance(row, dict)
+            and str(row.get("contractType") or "") == "TRADIFI_PERPETUAL"
+            and str(row.get("underlyingType") or "") == "EQUITY"
+            and str(row.get("quoteAsset") or "") == "USDT"
+        }
+        _EQUITY_SYMBOLS_CACHE["symbols"] = symbols
+        _EQUITY_SYMBOLS_CACHE["expires_at"] = now + _EQUITY_SYMBOLS_CACHE_TTL_SECONDS
+        return symbols
+    except Exception:
+        return cached
 
 
 class BinanceApiError(Exception):
@@ -2615,6 +2643,14 @@ class BinanceFuturesClient:
         if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
             raise BinanceApiError("仓位查询返回格式异常，不能确认持仓状态")
         result: list[dict[str, Any]] = []
+        equity_symbols: Optional[set[str]] = None
+        if not target_symbol and len(rows) > 0:
+            if self.credentials.trading_mode == TradingMode.EQUITY:
+                equity_symbols = _cached_equity_symbols()
+            elif self.credentials.trading_mode == TradingMode.ORDINARY:
+                cached = _EQUITY_SYMBOLS_CACHE.get("symbols")
+                if cached is not None and time.monotonic() < float(_EQUITY_SYMBOLS_CACHE.get("expires_at") or 0.0):
+                    equity_symbols = cached
         for row in rows:
             symbol = str(row.get("symbol") or "")
             if not symbol:
@@ -2625,6 +2661,12 @@ class BinanceFuturesClient:
                 if target_symbol:
                     raise BinanceApiError("仓位查询返回不支持的合约")
                 continue
+            if equity_symbols is not None:
+                upper_symbol = symbol.upper()
+                if self.credentials.trading_mode == TradingMode.EQUITY and upper_symbol not in equity_symbols:
+                    continue
+                if self.credentials.trading_mode == TradingMode.ORDINARY and upper_symbol in equity_symbols:
+                    continue
             try:
                 qty = Decimal(str(row.get("positionAmt")))
             except (InvalidOperation, TypeError, ValueError) as exc:
@@ -2674,14 +2716,41 @@ class BinanceFuturesClient:
             )
         return _ok(result)
 
-    def get_instruments(self, inst_type: str = "SWAP", uly: str = "") -> dict[str, Any]:
+    def sign_tradfi_agreement(self) -> dict[str, Any]:
+        """Sign Binance's TradFi-Perps agreement for the bound futures account."""
+        payload = self._request(
+            "POST",
+            "/fapi/v1/stock/contract",
+            signed=True,
+            budget_priority=RequestPriority.CRITICAL,
+        )
+        return _ok([payload if isinstance(payload, dict) else {"msg": str(payload or "SUCCESS")}])
+
+    def get_trading_schedule(self) -> dict[str, Any]:
+        """Read TradFi underlying market trading schedule (best-effort)."""
+        payload = _public_json_request("/fapi/v1/tradingSchedule", timeout_seconds=5.0)
+        return _ok([payload if isinstance(payload, dict) else {}])
+
+    def get_instruments(self, inst_type: str = "SWAP", uly: str = "", contract_type: str = "") -> dict[str, Any]:
         exchange_info = _public_json_request("/fapi/v1/exchangeInfo")
         symbols = exchange_info.get("symbols") or []
+        target_contract_type = str(contract_type or "").strip() or contract_type_for_mode(self.credentials.trading_mode)
         result: list[dict[str, Any]] = []
         underlying = str(uly or "").replace("-", "").upper()
         for row in symbols:
-            if str(row.get("contractType") or "") != "PERPETUAL":
-                continue
+            row_contract_type = str(row.get("contractType") or "")
+            if target_contract_type == "ALL":
+                if row_contract_type == "PERPETUAL":
+                    pass
+                elif row_contract_type == "TRADIFI_PERPETUAL" and str(row.get("underlyingType") or "") == "EQUITY":
+                    pass
+                else:
+                    continue
+            else:
+                if row_contract_type != target_contract_type:
+                    continue
+                if target_contract_type == "TRADIFI_PERPETUAL" and str(row.get("underlyingType") or "") != "EQUITY":
+                    continue
             if str(row.get("quoteAsset") or "") != "USDT":
                 continue
             symbol = str(row.get("symbol") or "")
@@ -3535,9 +3604,12 @@ def validate_binance_binding(credentials: BinanceCredentials) -> dict[str, Any]:
     if "trade" not in perm:
         raise BinanceApiError(f"{_environment_label()} API 缺少合约交易权限")
 
-    if credentials.trading_mode == "lead":
+    if credentials.trading_mode == TradingMode.LEAD:
         from trading.adapters import LeadTradingAdapter
         LeadTradingAdapter().validate_binding(client, config=config)
+    elif credentials.trading_mode == TradingMode.EQUITY:
+        from trading.adapters import EquityTradingAdapter
+        EquityTradingAdapter().validate_binding(client, config=config)
 
     return {
         "perm": config.get("perm"),
@@ -3802,8 +3874,14 @@ def _public_client() -> BinanceFuturesClient:
     return BinanceFuturesClient(BinanceCredentials("", ""))
 
 
-def binance_get_instruments(inst_type: str = "SWAP", inst_id: str = "", uly: str = "") -> dict[str, Any]:
-    payload = _public_client().get_instruments(inst_type=inst_type, uly=uly)
+def binance_get_instruments(
+    inst_type: str = "SWAP",
+    inst_id: str = "",
+    uly: str = "",
+    contract_type: str = "",
+) -> dict[str, Any]:
+    effective_contract_type = str(contract_type or "").strip() or ("ALL" if inst_id else "PERPETUAL")
+    payload = _public_client().get_instruments(inst_type=inst_type, uly=uly, contract_type=effective_contract_type)
     rows = payload.get("data") or []
     if inst_id:
         rows = [row for row in rows if str(row.get("instId") or "") == inst_id]

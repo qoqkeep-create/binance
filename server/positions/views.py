@@ -4079,7 +4079,7 @@ def _get_ct_val_map(rows: list) -> dict[str, Decimal]:
 
     ct_val_map: dict[str, Decimal] = {}
     try:
-        payload = binance_get_instruments(inst_type="SWAP")
+        payload = binance_get_instruments(inst_type="SWAP", contract_type="ALL")
         instruments = payload.get("data") or []
         for inst in instruments:
             inst_id = str(inst.get("instId") or "")

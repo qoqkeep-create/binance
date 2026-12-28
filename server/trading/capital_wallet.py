@@ -51,7 +51,8 @@ def _plan(user, client, action):
     plan["target_balance"] = futures - plan["futures_collect"] + plan["funding_to_futures"] + plan["spot_to_futures"]
     operation_amount = sum(plan[key] for key in ("funding_to_futures", "spot_to_futures",
                                                "futures_collect", "funding_collect", "collection_total"))
-    state = {**cap._wallet_state(user, futures, available, funding, spot), **activity,
+    mode = cap._client_trading_mode(client)
+    state = {**cap._wallet_state(user, futures, available, funding, spot, trading_mode=mode), **activity,
              **{key: format(value, "f") for key, value in plan.items()},
              "operation": action, "operation_amount": format(operation_amount, "f"),
              "transfer_amount": format(plan["collection_total"], "f"),
@@ -86,12 +87,13 @@ def _plan(user, client, action):
 
 
 def _pending_state(user, client):
-    sweep = cap._pending_sweep(user)
+    mode = cap._client_trading_mode(client)
+    sweep = cap._pending_sweep(user, trading_mode=mode)
     if sweep and cap._current_step_submitted(sweep):
         cap._continue_pending_sweep(user, client, sweep, "manual_sweep", allow_submit=False)
     if sweep and sweep.active_slot:
         return _result(user, sweep)
-    if CapitalSweep.objects.filter(user=user, active_slot=1).exists():
+    if CapitalSweep.objects.filter(user=user, trading_mode=mode, active_slot=1).exists():
         return {"status": "blocked", "message": "存在其他 API 绑定的未确认资金流水，请先核对"}
     return None
 
@@ -106,10 +108,11 @@ def execute_wallet_operation(user, client, *, action, request_id, expected_plan=
     if action not in WALLET_ACTIONS:
         raise ValueError("不支持的资金操作")
     with cap._capital_activity_lock(user, client) as fingerprint:
+        mode = cap._client_trading_mode(client)
         # Replay uses the original journal even if balances/settings have since changed.
-        sweep = cap._sweeps_for_current_binding(user).filter(request_id=request_id).first()
+        sweep = cap._sweeps_for_current_binding(user, trading_mode=mode).filter(request_id=request_id).first()
         if collection_id is not None:
-            identified = cap._sweeps_for_current_binding(user).filter(pk=collection_id).first()
+            identified = cap._sweeps_for_current_binding(user, trading_mode=mode).filter(pk=collection_id).first()
             if not identified or identified.operation != action:
                 raise ValueError("资金流水不属于当前账户或操作")
             if sweep and sweep.pk != identified.pk:
@@ -144,7 +147,7 @@ def execute_wallet_operation(user, client, *, action, request_id, expected_plan=
                 return plan
             sweep = cap._create_capital_sweep(
                 user, plan, account_type=plan.get("account_type", cap.ACCOUNT_TYPE_UNKNOWN),
-                api_key_fingerprint=fingerprint, operation=action, request_id=request_id)
+                api_key_fingerprint=fingerprint, operation=action, request_id=request_id, trading_mode=mode)
         def validate_step(current):
             fresh = _plan(user, client, action)
             destination_changed = action == "transfer" and (

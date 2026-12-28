@@ -131,12 +131,17 @@ class ClientLayoutLogSerializer(serializers.Serializer):
 
 class AccountInfoView(APIView):
     def get(self, request):
-        if request_trading_mode(request) == TradingMode.LEAD:
+        mode = request_trading_mode(request)
+        fresh = str(request.query_params.get("fresh") or "").strip().lower() in {"1", "true", "yes"}
+        if mode == TradingMode.LEAD:
             from accounts.mode_settings import lead_account_info
-            return ok(data=lead_account_info(request.user, fresh=request.query_params.get("fresh") == "1"))
+            return ok(data=lead_account_info(request.user, fresh=fresh))
+        if mode == TradingMode.EQUITY:
+            from accounts.mode_settings import equity_account_info
+            return ok(data=equity_account_info(request.user, fresh=fresh))
         total_started = time.perf_counter()
         touch_pending_stop_loss(request.user)
-        credentials = get_user_binance_credentials(request.user, trading_mode=request_trading_mode(request))
+        credentials = get_user_binance_credentials(request.user, trading_mode=mode)
         if not credentials:
             return ok(
                 data={
@@ -207,7 +212,11 @@ class AccountInfoView(APIView):
                 "funding_balance": funding_balance,
                 "today_pnl": today_pnl,
                 "stop_loss_amount": format(request.user.stop_loss_amount, "f"),
-                "pending_capital_collection": CapitalSweep.objects.filter(user=request.user, active_slot=1).exists(),
+                "pending_capital_collection": CapitalSweep.objects.filter(
+                    user=request.user,
+                    trading_mode=TradingMode.ORDINARY,
+                    active_slot=1,
+                ).exists(),
             }
         )
 
@@ -253,11 +262,13 @@ class TransferHistoryView(APIView):
         if not query.is_valid():
             return fail("分页参数无效")
         try:
+            mode = request_trading_mode(request)
             return ok(
                 data=get_cached_transfer_history(
                     request.user,
                     page=query.validated_data["page"],
                     page_size=query.validated_data["page_size"],
+                    trading_mode=mode,
                 )
             )
         except BinanceApiError as exc:
@@ -274,9 +285,10 @@ class TransferHistoryView(APIView):
 class TransferHistorySyncView(APIView):
     def post(self, request):
         try:
-            sync_transfer_history_for_user(request.user)
+            mode = request_trading_mode(request)
+            sync_transfer_history_for_user(request.user, trading_mode=mode)
             return ok(
-                data=get_cached_transfer_history(request.user, page=1, page_size=20),
+                data=get_cached_transfer_history(request.user, page=1, page_size=20, trading_mode=mode),
                 message="转账历史已同步",
             )
         except BinanceApiError as exc:
@@ -294,9 +306,13 @@ class StopLossSettingView(APIView):
     def get(self, request):
         try:
             fresh = str(request.query_params.get("fresh") or "").strip().lower() in {"1", "true", "yes"}
-            if request_trading_mode(request) == TradingMode.LEAD:
+            mode = request_trading_mode(request)
+            if mode == TradingMode.LEAD:
                 from accounts.mode_settings import lead_stop_loss_state
                 return ok(data=lead_stop_loss_state(request.user, fresh=fresh))
+            if mode == TradingMode.EQUITY:
+                from accounts.mode_settings import equity_stop_loss_state
+                return ok(data=equity_stop_loss_state(request.user, fresh=fresh))
             state = get_stop_loss_state(request.user, fresh=fresh)
             return ok(data=state)
         except BinanceApiError as exc:
@@ -320,9 +336,17 @@ class StopLossSettingView(APIView):
             return fail("请求参数错误")
 
         try:
-            if request_trading_mode(request) == TradingMode.LEAD:
+            mode = request_trading_mode(request)
+            if mode == TradingMode.LEAD:
                 from accounts.mode_settings import update_lead_stop_loss_amount
                 message, state = update_lead_stop_loss_amount(
+                    request.user,
+                    amount=serializer.validated_data["amount"],
+                )
+                return ok(message=message, data=state)
+            if mode == TradingMode.EQUITY:
+                from accounts.mode_settings import update_equity_stop_loss_amount
+                message, state = update_equity_stop_loss_amount(
                     request.user,
                     amount=serializer.validated_data["amount"],
                 )
@@ -346,9 +370,13 @@ class StopLossSettingView(APIView):
 class StopLossCancelView(APIView):
     def post(self, request):
         try:
-            if request_trading_mode(request) == TradingMode.LEAD:
+            mode = request_trading_mode(request)
+            if mode == TradingMode.LEAD:
                 from accounts.mode_settings import lead_stop_loss_state
                 return ok(data=lead_stop_loss_state(request.user))
+            if mode == TradingMode.EQUITY:
+                from accounts.mode_settings import equity_stop_loss_state
+                return ok(data=equity_stop_loss_state(request.user))
             state = cancel_pending_stop_loss(request.user)
             return ok(message="已取消待生效止损调整", data=state)
         except Exception as exc:  # noqa: BLE001

@@ -26,7 +26,7 @@ import ContractQuote from "./ContractQuote";
 import ChartNote from "./ChartNote";
 import TradePanel from "./TradePanel";
 import { IndicatorCandles } from "./IndicatorCandles";
-import { tradeApi, isLongSide, type PositionRow } from "./lib/tradeApi";
+import { tradeApi, setTradeApiMode, isLongSide, type PositionRow } from "./lib/tradeApi";
 import { HistoryPage, AccountPage } from "./Pages";
 import { PositionsDock } from "./PositionsDock";
 import { prefetchKlines } from "./lib/klineCache";
@@ -40,7 +40,7 @@ import { ErrorBoundary } from "./ErrorBoundary";
 import type { SignalView } from "./SignalPage";
 
 const EquityPerpsPage = lazy(() => import("./EquityPerpsPage"));
-const EquityOrdersPage = lazy(() => import("./EquityOrdersPage"));
+const MarketSignalPage = lazy(() => import("./MarketSignalPage"));
 const ContractAnalysisAssistant = lazy(() => import("./ContractAnalysisAssistant"));
 const PracticePage = lazy(() => import("./PracticePage"));
 const SignalPage = lazy(() => import("./SignalPage"));
@@ -561,13 +561,17 @@ function TerminalApp({ onSwitchWorkspace }: { onSwitchWorkspace: (next: MarketWo
   );
 }
 
-type EquityNavItem = "行情" | "订单";
+type EquityNavItem = "行情" | "信号" | "订单" | "账户";
 
 function BinanceEquityShell({ onSwitchWorkspace }: { onSwitchWorkspace: (next: MarketWorkspace) => void }) {
   const { user } = useAccount();
   const [theme, setTheme] = usePreference<"dark" | "light">("theme", document.documentElement.dataset.theme === "light" ? "light" : "dark", isTheme);
   const [showInsightPanel, setShowInsightPanel] = usePreference("showInsightPanel", true, isBoolean);
+  const [, setEquitySymbol] = usePreference("equitySymbol", "TSLAUSDT");
+  const [, setEquityChart] = usePreference<{ interval: string }>("equityChart", { interval: "15m" });
   const [equityNav, setEquityNav] = useState<EquityNavItem>("行情");
+  const [equityAccountFocus, setEquityAccountFocus] = useState<{ kind: "stop-loss" | "strategy"; at: number } | null>(null);
+  const [equitySignalSymbols, setEquitySignalSymbols] = useState<string[]>(["TSLAUSDT", "NVDAUSDT", "AAPLUSDT", "MSFTUSDT", "AMZNUSDT", "METAUSDT", "GOOGLUSDT", "QQQUSDT"]);
   const [equityStatus, setEquityStatus] = useState<"loading" | "ready" | "error">("loading");
   const [connection, setConnection] = useState<"connecting" | "live" | "disconnected">("connecting");
   const [latency, setLatency] = useState<number | null>(null);
@@ -645,7 +649,7 @@ function BinanceEquityShell({ onSwitchWorkspace }: { onSwitchWorkspace: (next: M
           </div>
         </div>
         <nav className="main-nav" aria-label="币安美股导航">
-          {(["行情", "订单"] as EquityNavItem[]).map((item) => (
+          {(["行情", "信号", "订单", "账户"] as EquityNavItem[]).map((item) => (
             <button key={item} className={`nav-item ${equityNav === item ? "active" : ""}`} onClick={() => setEquityNav(item)}>
               {item}
             </button>
@@ -695,24 +699,64 @@ function BinanceEquityShell({ onSwitchWorkspace }: { onSwitchWorkspace: (next: M
         </section>
       </dialog>
 
-      {equityNav === "行情" ? (
+      <div hidden={equityNav !== "行情"} style={{ flex: 1, minHeight: 0, display: equityNav === "行情" ? "flex" : "none", flexDirection: "column" }}>
         <ErrorBoundary label="币安美股">
           <Suspense fallback={<div className="loading-row" role="status">正在加载币安美股…</div>}>
             <EquityPerpsPage
               theme={theme}
               expanded={showInsightPanel}
+              active={equityNav === "行情"}
               onToggle={() => setShowInsightPanel((show) => !show)}
               onStatus={setEquityStatus}
               onRule={(id) => setExplainedRules(id ? [signalRule(id)] : SIGNAL_TYPES)}
+              onNavigateAccount={(kind) => {
+                setEquityAccountFocus({ kind, at: Date.now() });
+                setEquityNav("账户");
+              }}
+              onSymbolsReady={setEquitySignalSymbols}
             />
           </Suspense>
         </ErrorBoundary>
-      ) : (
-        <ErrorBoundary label="币安美股订单">
-          <Suspense fallback={<div className="loading-row" role="status">正在加载币安美股订单…</div>}>
-            <EquityOrdersPage onBackToMarket={() => setEquityNav("行情")} />
+      </div>
+      {equityNav === "信号" && (
+        <ErrorBoundary label="币安美股信号">
+          <Suspense fallback={<div className="loading-row" role="status">正在加载币安美股信号…</div>}>
+            <MarketSignalPage
+              title="币安美股信号"
+              badge="币安美股 · 独立信号"
+              badgeClassName="is-equity"
+              source={equityMarket}
+              symbols={equitySignalSymbols}
+              intervals={["15m", "1h", "4h", "1d"]}
+              theme={theme}
+              onOpenSymbol={(sym, interval) => {
+                setEquitySymbol(sym);
+                setEquityChart((prev) => ({ ...prev, interval }));
+                setEquityNav("行情");
+              }}
+            />
           </Suspense>
         </ErrorBoundary>
+      )}
+      {equityNav === "订单" && (
+        <div className="pg-scroll">
+          <ErrorBoundary label="币安美股订单">
+            <HistoryPage
+              mode="equity"
+              onOpenSymbol={(sym) => {
+                setEquitySymbol(sym);
+                setEquityNav("行情");
+              }}
+            />
+          </ErrorBoundary>
+        </div>
+      )}
+      {equityNav === "账户" && (
+        <div className="pg-scroll">
+          <ErrorBoundary label="币安美股账户">
+            <AccountPage mode="equity" focus={equityAccountFocus} />
+          </ErrorBoundary>
+        </div>
       )}
       <footer className="statusbar">
         <span><Wifi size={13} /> 币安美股 API <strong>{equityStatus === "ready" ? "已同步" : equityStatus === "loading" ? "同步中" : "同步失败"}</strong></span>
@@ -734,7 +778,7 @@ interface BitgetConnDiag {
   accountDetail: string;
 }
 
-type GoldNavItem = "行情" | "订单" | "账户";
+type GoldNavItem = "行情" | "信号" | "订单" | "账户";
 
 function BitgetGoldShell({ onSwitchWorkspace }: { onSwitchWorkspace: (next: MarketWorkspace) => void }) {
   const [theme, setTheme] = usePreference<"dark" | "light">("theme", document.documentElement.dataset.theme === "light" ? "light" : "dark", isTheme);
@@ -796,7 +840,7 @@ function BitgetGoldShell({ onSwitchWorkspace }: { onSwitchWorkspace: (next: Mark
           </div>
         </div>
         <nav className="main-nav" aria-label="Bitget黄金导航">
-          {(["行情", "订单", "账户"] as GoldNavItem[]).map((item) => (
+          {(["行情", "信号", "订单", "账户"] as GoldNavItem[]).map((item) => (
             <button key={item} className={`nav-item ${goldNav === item ? "active" : ""}`} onClick={() => setGoldNav(item)}>
               {item}
             </button>
@@ -847,8 +891,8 @@ function BitgetGoldShell({ onSwitchWorkspace }: { onSwitchWorkspace: (next: Mark
         <Suspense fallback={<div className="loading-row" role="status">正在加载 Bitget 黄金工作区…</div>}>
           <BitgetGoldWorkspace
             theme={theme}
-            activeView={goldNav === "订单" ? "orders" : goldNav === "账户" ? "account" : "market"}
-            onViewChange={(view) => setGoldNav(view === "orders" ? "订单" : view === "account" ? "账户" : "行情")}
+            activeView={goldNav === "信号" ? "signal" : goldNav === "订单" ? "orders" : goldNav === "账户" ? "account" : "market"}
+            onViewChange={(view) => setGoldNav(view === "signal" ? "信号" : view === "orders" ? "订单" : view === "account" ? "账户" : "行情")}
             onConnChange={setConn}
           />
         </Suspense>
@@ -909,10 +953,13 @@ function AuthenticatedApp() {
     return <ErrorBoundary label="模拟合约交易"><Suspense fallback={<div className="loading-row" role="status">正在加载练习模式…</div>}><PracticePage /></Suspense></ErrorBoundary>;
   }
   if (workspace === "bitget_gold") {
+    setTradeApiMode("ordinary");
     return <SignalAlertProvider key={`${user.id}:gold`}><BitgetGoldShell onSwitchWorkspace={setWorkspace} /></SignalAlertProvider>;
   }
   if (workspace === "binance_equity") {
+    setTradeApiMode("equity");
     return <SignalAlertProvider key={`${user.id}:equity`}><BinanceEquityShell onSwitchWorkspace={setWorkspace} /></SignalAlertProvider>;
   }
+  setTradeApiMode("ordinary");
   return <SignalAlertProvider key={user.id}><TerminalApp onSwitchWorkspace={setWorkspace} /></SignalAlertProvider>;
 }

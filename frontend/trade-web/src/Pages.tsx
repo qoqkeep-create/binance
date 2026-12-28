@@ -35,7 +35,11 @@ function orderKindLabel(value: string) {
   return ({ limit: "限价", maker: "Maker", stop_loss: "止损", take_profit: "止盈" } as Record<string, string>)[value] ?? value;
 }
 
-export function HistoryPage({ onOpenSymbol }: { onOpenSymbol?: (symbol: string) => void } = {}) {
+export function HistoryPage({ onOpenSymbol, mode = "ordinary" }: { onOpenSymbol?: (symbol: string) => void; mode?: "ordinary" | "equity" } = {}) {
+  const isEquity = mode === "equity";
+  const scopeTitle = isEquity ? "币安美股订单" : "币安数字订单";
+  const scopeBadge = isEquity ? "币安美股 · 独立子账户" : "币安数字 · 独立视图";
+  const emptyPrefix = isEquity ? "币安美股" : "币安数字";
   const [tab, setTab] = useState<"positions" | "orders" | "history">("orders");
   const [filter, setFilter] = useState<string>("all");
   const [positions, setPositions] = useState<PositionRow[]>([]);
@@ -103,21 +107,21 @@ export function HistoryPage({ onOpenSymbol }: { onOpenSymbol?: (symbol: string) 
 
   return <div className="pg-wrap">
     <header className="pg-head">
-      <h2>币安数字订单</h2>
-      <span className="pg-scope-badge">币安数字 · 独立视图</span>
+      <h2>{scopeTitle}</h2>
+      <span className={`pg-scope-badge ${isEquity ? "is-equity" : ""}`}>{scopeBadge}</span>
       <div className="pg-tabs">
         <button type="button" className={tab === "positions" ? "active" : ""} onClick={() => setTab("positions")}>当前持仓</button>
         <button type="button" className={tab === "orders" ? "active" : ""} onClick={() => setTab("orders")}>委托订单</button>
         <button type="button" className={tab === "history" ? "active" : ""} onClick={() => setTab("history")}>历史仓位</button>
       </div>
-      <button type="button" className="pg-refresh" onClick={() => void load(tab, filter, 1, false)} aria-label="刷新币安数字订单"><RefreshCw size={14} /></button>
+      <button type="button" className="pg-refresh" onClick={() => void load(tab, filter, 1, false)} aria-label={`刷新${scopeTitle}`}><RefreshCw size={14} /></button>
     </header>
     {tab === "history" && <div className="pg-filters">
       {HISTORY_FILTERS.map(([value, label]) => <button key={value} type="button" className={filter === value ? "active" : ""} onClick={() => setFilter(value)}>{label}</button>)}
     </div>}
     {state === "error" && <ErrorNote message={error} onRetry={() => void load(tab, filter, 1, false)} />}
     {state === "loading" && page === 1 && <div className="pg-empty"><RefreshCw size={14} className="spin" /> 正在加载…</div>}
-    {tab === "positions" && state === "ready" && positions.length === 0 && <div className="pg-empty"><span>暂无币安数字持仓</span></div>}
+    {tab === "positions" && state === "ready" && positions.length === 0 && <div className="pg-empty"><span>暂无{emptyPrefix}持仓</span></div>}
     {tab === "positions" && positions.map((row) => {
       const pnl = num(row.pnl);
       return <article key={row.id} className="pg-card">
@@ -179,9 +183,11 @@ export function HistoryPage({ onOpenSymbol }: { onOpenSymbol?: (symbol: string) 
   </div>;
 }
 
-export function AccountPage({ focus }: {
+export function AccountPage({ focus, mode = "ordinary" }: {
   focus?: { kind: "stop-loss" | "strategy"; at: number } | null;
+  mode?: "ordinary" | "equity";
 }) {
+  const isEquity = mode === "equity";
   const { user } = useAccount();
   const [info, setInfo] = useState<AccountInfo | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -229,7 +235,11 @@ export function AccountPage({ focus }: {
   }, [focus, state]);
 
   return <div className="pg-wrap">
-    <header className="pg-head"><h2>账户</h2><button type="button" className="pg-refresh" onClick={() => void load(true)} aria-label="刷新余额"><RefreshCw size={14} /></button></header>
+    <header className="pg-head">
+      <h2>{isEquity ? "币安美股账户" : "币安数字账户"}</h2>
+      <span className={`pg-scope-badge ${isEquity ? "is-equity" : ""}`}>{isEquity ? "币安美股 · 独立子账户" : "币安数字 · 独立账户"}</span>
+      <button type="button" className="pg-refresh" onClick={() => void load(true)} aria-label="刷新余额"><RefreshCw size={14} /></button>
+    </header>
     {state === "loading" && <div className="pg-empty"><RefreshCw size={14} className="spin" /> 正在加载账户…</div>}
     {state === "error" && <ErrorNote message={error} onRetry={() => void load(false)} />}
     {state === "ready" && <>
@@ -243,9 +253,9 @@ export function AccountPage({ focus }: {
         </div>
         <div className="pg-row"><span>划转、转账与资金记录</span><button type="button" disabled={api?.status !== 1} onClick={() => setCapitalOpen(true)}>归集余额</button></div>
       </section>
-      <ApiBindingCard key={api ? `${user?.id}:${api.api_key_masked}:${api.alias}` : user?.id}
+      <ApiBindingCard key={api ? `${user?.id}:${mode}:${api.api_key_masked}:${api.alias}` : `${user?.id}:${mode}`}
         api={api} login={user?.email || user?.displayName || "—"}
-        lead={false} onRefresh={() => load(false)} />
+        lead={false} mode={mode} onRefresh={() => load(false)} />
       <section className="pg-card" id="account-strategy">
         <AccountRow label="止盈策略" value={strategies.find((s) => s.is_active)?.name ?? "未启用"} onClick={() => setStrategyDialogOpen(true)} ariaLabel="查看止盈策略" />
 
@@ -255,7 +265,7 @@ export function AccountPage({ focus }: {
       </section>
       <StopLossDialog open={stopDialogOpen} onClose={() => setStopDialogOpen(false)} onSaved={() => void load(false)} />
       <StrategyDialog open={strategyDialogOpen} onClose={() => setStrategyDialogOpen(false)} onChanged={() => void load(false)} />
-      {capitalOpen && user && api?.status === 1 && <CapitalSweepDialog key={`${user.id}:${api.api_key_masked}:${api.alias}`} scope={`${user.id}:ordinary:${api.api_key_masked}:${api.alias}`} onClose={() => setCapitalOpen(false)} onUpdated={() => void load(false)} />}
+      {capitalOpen && user && api?.status === 1 && <CapitalSweepDialog key={`${user.id}:${mode}:${api.api_key_masked}:${api.alias}`} scope={`${user.id}:${mode}:${api.api_key_masked}:${api.alias}`} onClose={() => setCapitalOpen(false)} onUpdated={() => void load(false)} />}
     </>}
     <AccountSwitcherCard />
   </div>;

@@ -34,6 +34,7 @@ from common.binance import (
     is_binance_rate_limit_error,
 )
 from common.errors import safe_error_summary
+from common.trading_mode import TradingMode, normalize_trading_mode
 from trading.locks import user_trading_activity_lock
 from trading.models import CapitalSweep
 from users.models import User
@@ -68,14 +69,22 @@ WITHDRAW_COMPLETED_STATUS = "6"
 UNCERTAIN_WITHDRAW_ERROR_CODES = {"-1001", "-1003", "-1006", "-1007", "-1021", "-1022"}
 
 
+def _client_trading_mode(client: Optional[BinanceFuturesClient] = None) -> str:
+    raw = getattr(getattr(client, "credentials", None), "trading_mode", TradingMode.ORDINARY)
+    if isinstance(raw, str) and raw in TradingMode.values:
+        return raw
+    return TradingMode.ORDINARY
+
+
 def retention_threshold(user: User) -> Decimal:
     """Return the fixed USDT futures retention cap, independent of risk settings."""
     return FUTURES_RETENTION_CAP
 
 
-def refill_trigger_threshold(user: User) -> Decimal:
+def refill_trigger_threshold(user: User, *, trading_mode: str = TradingMode.ORDINARY) -> Decimal:
     """Return the 1.5x stop-loss line used for opening and top-up reminders."""
-    return Decimal(user.stop_loss_amount or 0) * REFILL_TRIGGER_MULTIPLIER
+    from accounts.mode_settings import mode_stop_loss_amount
+    return mode_stop_loss_amount(user, trading_mode=trading_mode) * REFILL_TRIGGER_MULTIPLIER
 
 
 def required_futures_balance(user: User) -> Decimal:
@@ -173,17 +182,19 @@ def _futures_balance(client: BinanceFuturesClient) -> tuple[Decimal, Decimal]:
     return _decimal(row.get("eq")), _decimal(row.get("availEq"))
 
 
-def _sweeps_for_current_binding(user: User):
-    fingerprint, binding_created_at = get_user_binding_generation(user)
+def _sweeps_for_current_binding(user: User, *, trading_mode: str = TradingMode.ORDINARY):
+    mode = normalize_trading_mode(trading_mode)
+    fingerprint, binding_created_at = get_user_binding_generation(user, trading_mode=mode)
     return scope_queryset_to_trading_account(
-        CapitalSweep.objects.filter(user=user),
+        CapitalSweep.objects.filter(user=user, trading_mode=mode),
         api_key_fingerprint=fingerprint,
         binding_created_at=binding_created_at,
+        trading_mode=mode,
     )
 
 
-def _pending_sweep(user: User):
-    return _sweeps_for_current_binding(user).filter(
+def _pending_sweep(user: User, *, trading_mode: str = TradingMode.ORDINARY):
+    return _sweeps_for_current_binding(user, trading_mode=trading_mode).filter(
         active_slot=1,
         status__in=[
             CapitalSweep.STATUS_FUNDING_REFILL_PENDING,
@@ -195,8 +206,8 @@ def _pending_sweep(user: User):
     ).first()
 
 
-def _recent_completed_sweep(user: User):
-    latest = _sweeps_for_current_binding(user).filter(operation="").order_by("-updated_at", "-id").first()
+def _recent_completed_sweep(user: User, *, trading_mode: str = TradingMode.ORDINARY):
+    latest = _sweeps_for_current_binding(user, trading_mode=trading_mode).filter(operation="").order_by("-updated_at", "-id").first()
     if not latest or latest.status != CapitalSweep.STATUS_COMPLETED:
         return None
     if latest.updated_at < timezone.now() - timedelta(seconds=COMPLETED_SWEEP_GUARD_SECONDS):
@@ -973,10 +984,12 @@ def _wallet_state(
     available: Decimal,
     funding: Decimal,
     spot: Decimal,
+    *,
+    trading_mode: str = TradingMode.ORDINARY,
 ) -> dict:
     """预检与补资提醒共用的钱包状态基础字段，键名只在此处定义一份。"""
     maximum = retention_threshold(user)
-    minimum = refill_trigger_threshold(user)
+    minimum = refill_trigger_threshold(user, trading_mode=trading_mode)
     usable_total = (
         futures
         + _transferable_wallet_balance(funding)
@@ -1026,8 +1039,9 @@ def capital_precheck(
     purpose: str = "entry",
     activity_snapshot: Optional[ExchangeActivitySnapshot] = None,
 ) -> dict:
+    mode = _client_trading_mode(client)
     maximum = retention_threshold(user)
-    minimum = refill_trigger_threshold(user)
+    minimum = refill_trigger_threshold(user, trading_mode=mode)
     if maximum <= 0:
         raise ValueError("止损金额配置无效")
     activity = (activity_snapshot or load_exchange_activity(client)).flags()
@@ -1038,10 +1052,10 @@ def capital_precheck(
         return {"status": "blocked", "reason": "open_exchange_orders", **activity}
     # 开仓资格只看交易所实时状态。待确认流水仅作为账户页的数据源透出，
     # 不能阻塞交易，也不能在这个只读预检中被终结或改写。
-    pending_sweep = _pending_sweep(user)
+    pending_sweep = _pending_sweep(user, trading_mode=mode)
     has_foreign_pending_sweep = (
         pending_sweep is None
-        and CapitalSweep.objects.filter(user=user, active_slot=1).exists()
+        and CapitalSweep.objects.filter(user=user, trading_mode=mode, active_slot=1).exists()
     )
     if purpose == "manual_sweep" and has_foreign_pending_sweep:
         return {
@@ -1061,7 +1075,7 @@ def capital_precheck(
     )
     plan = _capital_plan(futures, funding, spot, minimum, maximum)
     base = {
-        **_wallet_state(user, futures, available, funding, spot),
+        **_wallet_state(user, futures, available, funding, spot, trading_mode=mode),
         **{key: format(value, "f") for key, value in plan.items()},
         **activity,
     }
@@ -1078,7 +1092,7 @@ def capital_precheck(
     if pending_sweep:
         # 仅作为账户页归集确认弹窗的数据源透出，不参与开仓判定。
         base["pending_collection"] = _sweep_state(pending_sweep)
-    recent_sweep = _recent_completed_sweep(user) if purpose == "manual_sweep" else None
+    recent_sweep = _recent_completed_sweep(user, trading_mode=mode) if purpose == "manual_sweep" else None
     if recent_sweep and _wallets_clean(funding, spot) and minimum <= futures <= maximum:
         return {
             **_completed_sweep_state(user, recent_sweep),
@@ -1304,7 +1318,7 @@ def _continue_pending_sweep(
     if sweep.amount < DUST_AMOUNT:
         _finish_sweep(sweep, CapitalSweep.STATUS_COMPLETED)
         completed = _completed_sweep_state(user, sweep)
-        if allow_submit and not sweep.operation and sweep.target_balance < refill_trigger_threshold(user):
+        if allow_submit and not sweep.operation and sweep.target_balance < refill_trigger_threshold(user, trading_mode=_client_trading_mode(client)):
             shortfall = capital_shortfall_reminder_preview(user, client)
             return {**completed, **shortfall, "reason": "normalization_completed"}
         return completed
@@ -1356,15 +1370,18 @@ def _create_capital_sweep(
     api_key_fingerprint: str,
     operation: str = "",
     request_id=None,
+    trading_mode: str = TradingMode.ORDINARY,
 ) -> CapitalSweep:
+    mode = normalize_trading_mode(trading_mode)
     status = CapitalSweep.STATUS_FUNDING_REFILL_PENDING
     try:
         with transaction.atomic():
             User.objects.select_for_update().only("id").get(pk=user.pk)
-            if CapitalSweep.objects.filter(user=user, active_slot=1).exists():
+            if CapitalSweep.objects.filter(user=user, trading_mode=mode, active_slot=1).exists():
                 raise ValueError("存在未完结的资金流水，请先完成确认")
             return CapitalSweep.objects.create(
                 user=user,
+                trading_mode=mode,
                 api_key_fingerprint=api_key_fingerprint,
                 operation=operation,
                 request_id=request_id,
@@ -1394,7 +1411,8 @@ def _create_capital_sweep(
 
 @contextmanager
 def _capital_activity_lock(user: User, client: BinanceFuturesClient):
-    api_key_fingerprint, binding_created_at = get_user_binding_generation(user)
+    mode = _client_trading_mode(client)
+    api_key_fingerprint, binding_created_at = get_user_binding_generation(user, trading_mode=mode)
     client_api_key = str(getattr(getattr(client, "credentials", None), "api_key", "") or "")
     if (
         not api_key_fingerprint
@@ -1404,11 +1422,12 @@ def _capital_activity_lock(user: User, client: BinanceFuturesClient):
     account_identity = build_trading_account_identity(
         user_id=user.id,
         api_key_fingerprint=api_key_fingerprint,
+        trading_mode=mode,
     )
     with user_trading_activity_lock(account_identity) as locked:
         if not locked:
             raise ValueError("资金或交易请求正在处理中，请稍后重试")
-        if get_user_binding_generation(user) != (api_key_fingerprint, binding_created_at):
+        if get_user_binding_generation(user, trading_mode=mode) != (api_key_fingerprint, binding_created_at):
             raise ValueError("API 绑定已发生变化，请刷新后重新检查资金")
         yield api_key_fingerprint
 
@@ -1416,7 +1435,8 @@ def _capital_activity_lock(user: User, client: BinanceFuturesClient):
 def refresh_capital_precheck(user: User, client: BinanceFuturesClient, *, purpose: str = "manual_sweep") -> dict:
     """Manual panel refresh: settle submitted receipts, never submit a transfer."""
     with _capital_activity_lock(user, client):
-        sweep = _pending_sweep(user)
+        mode = _client_trading_mode(client)
+        sweep = _pending_sweep(user, trading_mode=mode)
         if sweep and sweep.operation:
             return capital_precheck(user, client, purpose=purpose)
         if sweep and _current_step_submitted(sweep):
@@ -1442,11 +1462,12 @@ def normalize_capital(
     expected_plan: str = "",
 ) -> dict:
     with _capital_activity_lock(user, client) as api_key_fingerprint:
+        mode = _client_trading_mode(client)
         sweep = None
         if collection_id is not None:
             if expected_status != "collection_pending":
                 raise ValueError("归集编号仅用于继续确认原流水")
-            sweep = _sweeps_for_current_binding(user).filter(pk=collection_id).first()
+            sweep = _sweeps_for_current_binding(user, trading_mode=mode).filter(pk=collection_id).first()
             if not sweep:
                 raise ValueError("归集流水不属于当前 API 账户，请重新检查")
             if sweep.status == CapitalSweep.STATUS_COMPLETED:
@@ -1454,8 +1475,8 @@ def normalize_capital(
             if sweep.status == CapitalSweep.STATUS_FAILED:
                 return capital_precheck(user, client, purpose=purpose)
         elif expected_status == "collection_pending":
-            sweep = _pending_sweep(user)
-        pending = sweep or _pending_sweep(user)
+            sweep = _pending_sweep(user, trading_mode=mode)
+        pending = sweep or _pending_sweep(user, trading_mode=mode)
         if pending and pending.operation:
             raise ValueError("请在划转 / 转账面板核对该笔资金操作")
         # Receipt queries don't depend on present-day balances or positions.
@@ -1481,7 +1502,7 @@ def normalize_capital(
             return {**before, "plan_changed": True}
         if expected_status != "normalization_required" or before["status"] != expected_status:
             raise ValueError("账户资金状态已变化，请重新检查")
-        if _pending_sweep(user):
+        if _pending_sweep(user, trading_mode=mode):
             raise ValueError("存在未完结的归集流水，请先完成确认")
         collection_total = _decimal(before.get("collection_total"))
         account_type = ACCOUNT_TYPE_UNKNOWN
@@ -1503,13 +1524,15 @@ def normalize_capital(
             before,
             account_type=account_type,
             api_key_fingerprint=api_key_fingerprint,
+            trading_mode=_client_trading_mode(client),
         )
         return _continue_pending_sweep(user, client, sweep, purpose)
 
 
 def capital_shortfall_reminder_preview(user: User, client: BinanceFuturesClient) -> dict:
+    mode = _client_trading_mode(client)
     maximum = retention_threshold(user)
-    minimum = refill_trigger_threshold(user)
+    minimum = refill_trigger_threshold(user, trading_mode=mode)
     if maximum <= 0:
         raise ValueError("止损金额配置无效")
     futures, available = _futures_balance(client)
@@ -1535,12 +1558,12 @@ def capital_shortfall_reminder_preview(user: User, client: BinanceFuturesClient)
             if plan["minimum_refill_remaining"] >= DUST_AMOUNT
             else "ready"
         ),
-        **_wallet_state(user, futures, available, funding, spot),
+        **_wallet_state(user, futures, available, funding, spot, trading_mode=mode),
         **shortfall_fields,
     }
     if state["status"] != "shortfall":
         return state
-    binding = ApiBinding.objects.filter(user=user, trading_mode="ordinary").first()
+    binding = ApiBinding.objects.filter(user=user, trading_mode=mode).first()
     account_name = (
         getattr(binding, "binance_label", "")
         or getattr(binding, "alias", "")
@@ -1579,13 +1602,14 @@ def send_capital_shortfall_reminder(user: User, client: BinanceFuturesClient) ->
 def run_capital_reminder_cycle() -> int:
     """Read-only reminder cycle; this function never transfers funds."""
     processed = 0
-    seen_users: set[int] = set()
-    for binding in ApiBinding.objects.filter(status=1, trading_mode="ordinary").select_related("user").order_by("-updated_at"):
+    seen_scopes: set[tuple[int, str]] = set()
+    for binding in ApiBinding.objects.filter(status=1, trading_mode__in=[TradingMode.ORDINARY, TradingMode.EQUITY]).select_related("user").order_by("-updated_at"):
         user = binding.user
-        if not user or user.id in seen_users or not user.email:
+        scope = (user.id, binding.trading_mode) if user else None
+        if not user or scope in seen_scopes or not user.email:
             continue
-        seen_users.add(user.id)
-        credentials = get_user_binance_credentials(user)
+        seen_scopes.add(scope)
+        credentials = get_user_binance_credentials(user, trading_mode=binding.trading_mode)
         if not credentials:
             continue
         try:

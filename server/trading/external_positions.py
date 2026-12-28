@@ -16,7 +16,7 @@ from django.core.cache import cache
 from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
-from accounts.mode_settings import lead_stop_loss_amount
+from accounts.mode_settings import mode_stop_loss_amount
 from accounts.services import touch_pending_stop_loss
 from api_bindings.context import build_trading_account_identity
 from api_bindings.models import ApiBinding
@@ -1274,8 +1274,8 @@ def reconcile_external_order(order, client, pos_mode, position):
 
 
 def _risk_amount(user, mode):
-    if mode == TradingMode.LEAD:
-        return finite_decimal(lead_stop_loss_amount(user))
+    if mode in {TradingMode.LEAD, TradingMode.EQUITY}:
+        return finite_decimal(mode_stop_loss_amount(user, trading_mode=mode))
     touch_pending_stop_loss(user)
     return finite_decimal(user.stop_loss_amount)
 

@@ -414,11 +414,11 @@ def _local_datetime(value: Optional[datetime]) -> datetime:
     return result.astimezone(TRANSFER_HISTORY_ZONE)
 
 
-def _current_fingerprint(user) -> str:
-    fingerprint = get_user_api_key_fingerprint(user)
+def _current_fingerprint(user, *, trading_mode: str = "ordinary") -> str:
+    fingerprint = get_user_api_key_fingerprint(user, trading_mode=trading_mode)
     if fingerprint:
         return fingerprint
-    if not ApiBinding.objects.filter(user=user, trading_mode="ordinary").exists():
+    if not ApiBinding.objects.filter(user=user, trading_mode=trading_mode).exists():
         raise BinanceApiError("请先绑定 Binance API")
     raise BinanceApiError("当前 Binance API 绑定无效，请重新绑定")
 
@@ -433,8 +433,9 @@ def build_transfer_history(
     start_at: Optional[datetime] = None,
     now: Optional[datetime] = None,
     credentials=None,
+    trading_mode: str = "ordinary",
 ) -> dict[str, Any]:
-    credentials = credentials or get_user_binance_credentials(user)
+    credentials = credentials or get_user_binance_credentials(user, trading_mode=trading_mode)
     if not credentials:
         raise BinanceApiError("请先绑定 Binance API")
 
@@ -584,15 +585,16 @@ def _sync_transfer_history_for_user(
     }
 
 
-def sync_transfer_history_for_user(user, *, now: Optional[datetime] = None) -> dict[str, Any]:
-    fingerprint, binding_created_at = get_user_binding_generation(user)
+def sync_transfer_history_for_user(user, *, now: Optional[datetime] = None, trading_mode: str = "ordinary") -> dict[str, Any]:
+    fingerprint, binding_created_at = get_user_binding_generation(user, trading_mode=trading_mode)
     if not fingerprint or binding_created_at is None:
-        _current_fingerprint(user)
+        _current_fingerprint(user, trading_mode=trading_mode)
         raise BinanceApiError("当前 Binance API 绑定无效，请重新绑定")
     credentials = get_user_binance_credentials_for_generation(
         user,
         api_key_fingerprint=fingerprint,
         binding_created_at=binding_created_at,
+        trading_mode=trading_mode,
     )
     if not credentials:
         raise BinanceApiError("API 绑定已发生变化，请重新同步")
@@ -614,11 +616,11 @@ def sync_transfer_history_for_user(user, *, now: Optional[datetime] = None) -> d
 
 def sync_all_transfer_histories(*, now: Optional[datetime] = None) -> dict[str, int]:
     result = {"attempted": 0, "synced": 0, "failed": 0, "stored_records": 0}
-    bindings = ApiBinding.objects.filter(status=1, trading_mode="ordinary").select_related("user").order_by("user_id")
+    bindings = ApiBinding.objects.filter(status=1, trading_mode__in=["ordinary", "equity"]).select_related("user").order_by("user_id", "trading_mode")
     for binding in bindings.iterator():
         result["attempted"] += 1
         try:
-            sync_result = sync_transfer_history_for_user(binding.user, now=now)
+            sync_result = sync_transfer_history_for_user(binding.user, now=now, trading_mode=binding.trading_mode)
         except Exception as exc:
             result["failed"] += 1
             if is_binance_rate_limit_error(exc):
@@ -644,8 +646,9 @@ def get_cached_transfer_history(
     *,
     page: int = 1,
     page_size: int = 20,
+    trading_mode: str = "ordinary",
 ) -> dict[str, Any]:
-    fingerprint = _current_fingerprint(user)
+    fingerprint = _current_fingerprint(user, trading_mode=trading_mode)
     state = TransferHistorySyncState.objects.filter(
         user=user,
         api_key_fingerprint=fingerprint,

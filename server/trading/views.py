@@ -3913,7 +3913,7 @@ class LimitOrderListView(APIView):
         inst_ids = set(to_inst_id(s) for s in symbols)
         ct_val_map: dict[str, Decimal] = {}
         try:
-            payload = binance_get_instruments(inst_type="SWAP")
+            payload = binance_get_instruments(inst_type="SWAP", contract_type="ALL")
             instruments = payload.get("data") or []
             for inst in instruments:
                 inst_id = str(inst.get("instId") or "")

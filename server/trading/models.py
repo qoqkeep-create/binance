@@ -149,6 +149,7 @@ class CapitalSweep(models.Model):
     ]
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="capital_sweeps")
+    trading_mode = models.CharField(max_length=16, default="ordinary", db_default="ordinary", db_index=True)
     api_key_fingerprint = models.CharField(max_length=64, blank=True, null=True, db_index=True)
     operation = models.CharField(max_length=24, blank=True, default="", db_default="")
     request_id = models.UUIDField(null=True, blank=True, db_index=True)
@@ -185,7 +186,7 @@ class CapitalSweep(models.Model):
         ordering = ["-created_at", "-id"]
         indexes = [models.Index(fields=["user", "status", "-created_at"], name="capital_swe_user_id_538615_idx")]
         constraints = [
-            models.UniqueConstraint(fields=["user", "active_slot"], name="capital_sweep_one_active_per_user"),
+            models.UniqueConstraint(fields=["user", "trading_mode", "active_slot"], name="capital_sweep_one_active_per_user_mode"),
         ]
 
     def save(self, *args, **kwargs):

@@ -125,7 +125,7 @@ def schedule_protection_retry(job_key: str, *, trading_mode: str = "ordinary", d
         return False
     if trading_mode == "lead" and not getattr(settings, "LEAD_TRADING_ENABLED", False):
         return False
-    executor = "lead" if trading_mode == "lead" else "default"
+    executor = "lead" if trading_mode == "lead" else ("equity" if trading_mode == "equity" else "default")
     try:
         _scheduler.add_job(
             func,
@@ -381,12 +381,26 @@ def start_scheduler():
         return
 
     lead_enabled = bool(getattr(settings, "LEAD_TRADING_ENABLED", False))
-    executors = {"default": ThreadPoolExecutor(10)}
+    executors = {"default": ThreadPoolExecutor(10), "equity": ThreadPoolExecutor(3)}
     if lead_enabled:
         executors["lead"] = ThreadPoolExecutor(3)
     _scheduler = BackgroundScheduler(executors=executors)
 
     now = datetime.now()
+
+    for func, job_id, seconds, offset in (
+        (_sync_limit_orders_job, "equity_sync_limit_orders", 5, 2),
+        (_run_strategy_engine_job, "equity_strategy_engine", 10, 4),
+        (_reconcile_order_protection_job, "equity_order_protection", 10, 6),
+        (_reconcile_external_positions_job, "equity_external_positions", 10, 8),
+        (_reconcile_open_requests_job, "equity_open_request_reconcile", 30, 9),
+    ):
+        _scheduler.add_job(
+            func, trigger=IntervalTrigger(seconds=seconds), id=job_id,
+            kwargs={"trading_mode": "equity"}, executor="equity",
+            next_run_time=now + timedelta(seconds=offset),
+            replace_existing=True, max_instances=1, coalesce=True,
+        )
 
     if lead_enabled:
         # Lead-trading background jobs are isolated behind LEAD_TRADING_ENABLED

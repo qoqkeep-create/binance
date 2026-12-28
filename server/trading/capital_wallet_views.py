@@ -24,12 +24,13 @@ class CapitalWalletView(APIView):
     execute = False
 
     def post(self, request):
-        if request_trading_mode(request) != TradingMode.ORDINARY:
+        mode = request_trading_mode(request)
+        if mode not in {TradingMode.ORDINARY, TradingMode.EQUITY}:
             return fail("带单模式暂不支持此功能")
         serializer = (WalletExecuteSerializer if self.execute else WalletPreviewSerializer)(data=request.data)
         if not serializer.is_valid():
             return fail("资金操作参数错误")
-        credentials = get_user_binance_credentials(request.user, trading_mode=TradingMode.ORDINARY)
+        credentials = get_user_binance_credentials(request.user, trading_mode=mode)
         if not credentials:
             return fail("请先绑定 Binance API")
         try:

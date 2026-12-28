@@ -31,7 +31,11 @@ logger = logging.getLogger(__name__)
 
 
 def _unbind_blocker(user, binding: ApiBinding) -> str:
-    if binding.trading_mode == TradingMode.ORDINARY and CapitalSweep.objects.filter(user=user, active_slot=1).exists():
+    if binding.trading_mode in {TradingMode.ORDINARY, TradingMode.EQUITY} and CapitalSweep.objects.filter(
+        user=user,
+        trading_mode=binding.trading_mode,
+        active_slot=1,
+    ).exists():
         return "仍有未完成的资金归集，请确认归集结果后再解绑"
 
     credentials = get_binding_binance_credentials(binding)
@@ -75,6 +79,10 @@ class ApiBindView(APIView):
                     trading_mode=mode,
                 )
                 if conflict:
+                    if conflict.user_id == request.user.id and {conflict.trading_mode, mode} == {TradingMode.ORDINARY, TradingMode.EQUITY}:
+                        return fail("绑定失败，美股与数字货币不能绑定同一个 API，请使用独立子账户的 API Key")
+                    if conflict.user_id == request.user.id:
+                        return fail("绑定失败，该 API Key 已绑定到当前账号的其他交易模块，请使用独立的 API Key")
                     return fail("绑定失败，该 API Key 已绑定到其他平台账号，请先解绑后再重试")
 
                 try:
@@ -90,6 +98,16 @@ class ApiBindView(APIView):
                 except BinanceApiError as exc:
                     return fail(safe_error_summary(exc, include_type=False))
 
+                validated_uid = str(validation.get("uid") or "").strip()
+                if validated_uid and mode in {TradingMode.ORDINARY, TradingMode.EQUITY}:
+                    peer_mode = TradingMode.ORDINARY if mode == TradingMode.EQUITY else TradingMode.EQUITY
+                    peer_binding = ApiBinding.objects.filter(
+                        user=request.user,
+                        trading_mode=peer_mode,
+                    ).first()
+                    if peer_binding and str(peer_binding.binance_uid or "").strip() == validated_uid:
+                        return fail("绑定失败，美股与数字货币不能绑定同一个币安账户，请使用独立子账户的 API")
+
                 try:
                     ApiBinding.objects.create(
                         user=request.user,
@@ -99,7 +117,7 @@ class ApiBindView(APIView):
                         secret_key=aes_encrypt(data["secret_key"]),
                         passphrase=aes_encrypt(data["passphrase"]),
                         exchange_account=data["exchange_account"],
-                        binance_uid=str(validation.get("uid") or "").strip(),
+                        binance_uid=validated_uid,
                         binance_label=str(validation.get("label") or "").strip(),
                         alias=data["alias"],
                         status=1,

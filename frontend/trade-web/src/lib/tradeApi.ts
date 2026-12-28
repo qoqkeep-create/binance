@@ -2,6 +2,18 @@ import { accountApi, accountWrite, getAccessToken } from "./account.js";
 import { apiPath, v1Path } from "./runtime.js";
 import type { CapitalAccount, CapitalAction, CapitalNormalizeInput, CapitalPreview, CapitalWalletExecute, TransferHistoryPage } from "./capitalSweep.js";
 
+export type TradeApiMode = "ordinary" | "equity";
+
+let activeTradeMode: TradeApiMode = "ordinary";
+
+export function setTradeApiMode(mode: TradeApiMode) {
+  activeTradeMode = mode;
+}
+
+export function getTradeApiMode(): TradeApiMode {
+  return activeTradeMode;
+}
+
 interface Envelope<T> { code: number; message?: string; data: T }
 
 async function request<T>(url: string, init: RequestInit = {}, retry = true): Promise<T> {
@@ -14,8 +26,8 @@ async function request<T>(url: string, init: RequestInit = {}, retry = true): Pr
 async function send<T>(url: string, init: RequestInit, retry: boolean): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set("accept", "application/json");
-  // 契约要求显式模式头；web 仅普通合约（带单入口未开放）。
-  headers.set("X-Trading-Mode", "ordinary");
+  // 按当前工作区显式发送模式头（ordinary=数字货币，equity=美股子账户）。
+  headers.set("X-Trading-Mode", activeTradeMode);
   const token = getAccessToken();
   if (token) headers.set("Authorization", `Bearer ${token}`);
   const response = await fetch(url, { ...init, headers, credentials: "include", signal: init.signal ?? AbortSignal.timeout(15_000) });

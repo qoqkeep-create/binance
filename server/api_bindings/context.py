@@ -17,7 +17,7 @@ def build_trading_account_identity(
     """Build a stable, non-secret identity for locks, caches, and idempotency."""
     fingerprint = str(api_key_fingerprint or "").strip().lower()
     mode = normalize_trading_mode(trading_mode)
-    prefix = "lead:" if mode == TradingMode.LEAD else ""
+    prefix = f"{mode}:" if mode != TradingMode.ORDINARY else ""
     if fingerprint:
         return f"{prefix}api-key:{fingerprint}"
     if binding_id:
@@ -53,7 +53,7 @@ class TradingAccountContext:
     @property
     def cache_namespace(self) -> str:
         namespace = f"trade:account:{self.binding_id}:{self.api_key_fingerprint[:16] or 'legacy'}"
-        return f"{namespace}:lead" if self.trading_mode == TradingMode.LEAD else namespace
+        return f"{namespace}:{self.trading_mode}" if self.trading_mode != TradingMode.ORDINARY else namespace
 
     def create_futures_client(self) -> BinanceFuturesClient:
         return BinanceFuturesClient(self.credentials)
@@ -73,7 +73,7 @@ def record_belongs_to_trading_account(
     if normalize_trading_mode(record_mode) != normalize_trading_mode(account_mode):
         return False
     current = str(account_fingerprint or "").strip().lower()
-    if account_mode == TradingMode.LEAD and (not current or not stored):
+    if normalize_trading_mode(account_mode) != TradingMode.ORDINARY and (not current or not stored):
         return False
     if stored:
         return bool(current) and stored == current

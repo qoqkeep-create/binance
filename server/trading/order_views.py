@@ -243,7 +243,7 @@ def _maker_row(record, binding, facts, commands, positions):
     row["can_chase"] = (
         state in {"NEW", "PARTIALLY_FILLED", "PENDING_MAKER"}
         and (filled is None or (size is not None and Decimal("0") <= filled < size))
-        and record.trading_mode == TradingMode.ORDINARY
+        and record.trading_mode in {TradingMode.ORDINARY, TradingMode.EQUITY}
         and not has_fallback
         and bool(record.binance_order_id)
         and record.binance_order_id == original_id
@@ -253,7 +253,7 @@ def _maker_row(record, binding, facts, commands, positions):
     row["can_cancel"] = (
         state in {"NEW", "PARTIALLY_FILLED", "PENDING_MAKER"}
         and latest["source"] in {"fact", "open", "maker-status"}
-        and record.trading_mode == TradingMode.ORDINARY
+        and record.trading_mode in {TradingMode.ORDINARY, TradingMode.EQUITY}
         and not has_fallback
         and bool(record.binance_order_id)
         and record.binance_order_id == original_id
@@ -279,7 +279,7 @@ def _maker_row(record, binding, facts, commands, positions):
     elif state == "REJECTED":
         row["status_text"] = "已拒绝"
     row["can_cancel"] = (row["status"] == 0 and latest["source"] in {"fact", "open", "maker-status"}
-                         and record.trading_mode == TradingMode.ORDINARY and not has_fallback
+                         and record.trading_mode in {TradingMode.ORDINARY, TradingMode.EQUITY} and not has_fallback
                          and bool(record.binance_order_id) and record.binance_order_id == original_id
                          and bool(binding.api_key_fingerprint)
                          and record.api_key_fingerprint == binding.api_key_fingerprint)

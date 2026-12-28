@@ -1,28 +1,41 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { LockKeyhole, PanelRightClose, PanelRightOpen, RefreshCw, Search } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeftRight, ChevronDown, ChevronUp, PanelRightClose, PanelRightOpen, RefreshCw, Search } from "lucide-react";
 import { useAccount, usePreference } from "./AccountProvider";
+import ChartNote from "./ChartNote";
 import { SignalLayerNotice, useChartSignals, type SignalFocusTarget } from "./ChartSignals";
 import { IndicatorCandles, useIndicatorCandles } from "./IndicatorCandles";
 import { MarketRailSwitch, type RailMode } from "./MarketRailSwitch";
 import MarketWatchlistDialog from "./MarketWatchlistDialog";
+import { PositionsDock } from "./PositionsDock";
 import { SignalRailList } from "./SignalMarketRail";
+import TradePanel from "./TradePanel";
 import { useSignalClock, useSignalPageVisible } from "./useSignalClock";
 import KlineChart from "./KlineChart";
 import ChartSignalAlerts from "./ChartSignalAlerts";
 import ContractQuote from "./ContractQuote";
 import { MarketData, equityMarket } from "./MarketData";
+import { ErrorBoundary } from "./ErrorBoundary";
 import { intervalSeconds, type ChartInterval } from "./lib/analysisIndicators";
 import { getEquityQuotes, type MarketRow, type Ticker24h } from "./lib/binance";
 import { detectChartSignals, mergeSignalRows, signalCandleKey } from "./lib/chartSignals";
 import { isUsdtMarketSymbol } from "./lib/marketSymbol";
 import { priceScaleFormatter } from "./lib/priceFormat";
 import { signalIdentity, signalRowToMarker, type SignalRow } from "./lib/signals";
+import { tradeApi, type PositionRow } from "./lib/tradeApi";
 import "./equity-perps.css";
 
 type Status = "loading" | "ready" | "error";
-type Props = { theme: "dark" | "light"; expanded: boolean; onToggle: () => void; onStatus: (state: Status) => void; onRule: (id?: string) => void };
+type Props = {
+  theme: "dark" | "light";
+  expanded: boolean;
+  active?: boolean;
+  onToggle: () => void;
+  onStatus: (state: Status) => void;
+  onRule: (id?: string) => void;
+  onNavigateAccount?: (kind: "stop-loss" | "strategy") => void;
+  onSymbolsReady?: (symbols: string[]) => void;
+};
 const amount = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 });
-const base = (symbol: string) => symbol.slice(0, -4);
 const price = (value: number) => value > 0 ? priceScaleFormatter(value) : "—";
 const change = (row: Ticker24h) => row.lastPrice ? (row.priceChangePercent > 0 ? "+" : "") + row.priceChangePercent.toFixed(2) + "%" : "—";
 const tone = (row: Ticker24h) => row.priceChangePercent > 0 ? "positive" : row.priceChangePercent < 0 ? "negative" : "";
@@ -81,8 +94,6 @@ function useEquityCatalog(onStatus: Props["onStatus"]) {
   return { quotes, error, reload: () => retry(n => n + 1) };
 }
 
-// The chart and multi-interval list use the same 720-bar warmup plus 300 visible bars.
-// Live ticks update the forming bar frequently. Rescan only when closed bars change.
 function useEquitySignals(symbol: string) {
   const { bars, now, loading } = useIndicatorCandles();
   const scans = useRef(new Map<string, { last: unknown; rows: SignalRow[] }>());
@@ -127,28 +138,33 @@ function EquityMarkets({ rows, symbol, onSelect, onAdd }: {
   </>;
 }
 
-// Deliberately has no account reads, order callbacks or imports from the execution path.
-function EquityTradePreview({ lastPrice }: { lastPrice: number }) {
-  return <section className="insight-card trade-card equity-preview" aria-label="币安美股交易区" aria-disabled="true">
-    <header><h2>币安美股交易</h2><span><LockKeyhole size={12} />暂未开放</span></header>
-    <fieldset className="trade-panel" disabled>
-      <div className="trade-type-row"><button className="active" type="button">市价开仓</button><button type="button">限价挂单</button></div>
-      <div className="trade-field trade-static"><span>当前价格</span><strong>{price(lastPrice)}</strong></div>
-      <label className="trade-field"><span>止损价</span><input placeholder="—" /></label>
-      <div className="trade-field trade-static"><span>止盈策略</span><strong>—</strong></div>
-      <div className="trade-field trade-static"><span>止损金额</span><strong>—</strong></div>
-      <div className="trade-info">
-        <div><span>预估仓位</span><strong>—</strong></div>
-        <div><span>预估手续费</span><strong>—</strong></div>
-        <div><span>止损回撤</span><strong>—</strong></div>
-      </div>
-      <button type="button" className="trade-submit">暂未开放下单</button>
-    </fieldset>
-  </section>;
-}
-
-function EquityWorkspace({ selected, theme, onRule, markets, expanded, onToggle, onSelect }: Omit<Props, "onStatus"> & {
-  selected: MarketRow; markets: React.ReactNode; onSelect: (symbol: string) => void;
+function EquityWorkspace({
+  selected,
+  theme,
+  active,
+  onRule,
+  markets,
+  expanded,
+  onToggle,
+  onSelect,
+  overviewTarget,
+  tradeRevision,
+  tradeToggle,
+  tradeDrawer,
+  markPrice,
+  onStopPrice,
+  onEditManualTakeProfit,
+}: Omit<Props, "onStatus" | "onNavigateAccount" | "onSymbolsReady"> & {
+  selected: MarketRow;
+  markets: React.ReactNode;
+  onSelect: (symbol: string) => void;
+  overviewTarget: HTMLElement | null;
+  tradeRevision: number;
+  tradeToggle: React.ReactNode;
+  tradeDrawer: React.ReactNode;
+  markPrice?: number;
+  onStopPrice: (price: number) => void;
+  onEditManualTakeProfit: (row: PositionRow, price: number) => void;
 }) {
   const { symbol, lastPrice } = selected;
   const [chart, setChart] = usePreference<{ interval: string }>("equityChart", { interval: "15m" });
@@ -182,35 +198,67 @@ function EquityWorkspace({ selected, theme, onRule, markets, expanded, onToggle,
         toggleWatch={toggleWatch} onShowRules={() => onRule()} />}
     </aside>
     <main className="chart-workspace">
-      <KlineChart symbol={symbol} theme={theme} showStochOverview showTradeLevels={false} tradeContextVisible={false}
-        symbolQuote={<><span className="kline-price">{price(lastPrice)}</span><span className="kline-change"><small>24h</small><span className={tone(selected)}>{change(selected)}</span></span></>}
-        signalAlerts={pageVisible && <ChartSignalAlerts source={symbol} detected={rows} onOpen={open} />}
-        signalControls={{ ...signals.controls, onShowRule: onRule }} markers={signals.markers}
-        focusKey={focus?.key} onSignalFocused={focus?.onFocused} focusTime={focus ? signalRowToMarker(focus.row).time : undefined}
-        insightToggle={<button className="insight-toggle" aria-label={expanded ? "收起合约速览" : "显示合约速览"} aria-expanded={expanded}
-          onClick={onToggle}>{expanded ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}</button>} />
+      <div className="chart-underlay">
+        <ErrorBoundary label="美股 K 线图表">
+          <KlineChart
+            symbol={symbol}
+            theme={theme}
+            toolbarNote={<ChartNote />}
+            showStochOverview
+            overviewTarget={overviewTarget}
+            showTradeLevels
+            tradeContextVisible={Boolean(active)}
+            tradeRevision={tradeRevision}
+            markPrice={markPrice}
+            onStopPrice={onStopPrice}
+            onEditManualTakeProfit={onEditManualTakeProfit}
+            tradeToggle={tradeToggle}
+            tradeDrawer={tradeDrawer}
+            symbolQuote={<><span className="kline-price">{price(lastPrice)}</span><span className="kline-change"><small>24h</small><span className={tone(selected)}>{change(selected)}</span></span></>}
+            signalAlerts={pageVisible && <ChartSignalAlerts source={symbol} detected={rows} onOpen={open} />}
+            signalControls={{ ...signals.controls, onShowRule: onRule }}
+            markers={signals.markers}
+            focusKey={focus?.key}
+            onSignalFocused={focus?.onFocused}
+            focusTime={focus ? signalRowToMarker(focus.row).time : undefined}
+            insightToggle={<button className="insight-toggle" aria-label={expanded ? "收起合约速览" : "显示合约速览"} aria-expanded={expanded}
+              onClick={onToggle}>{expanded ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}</button>}
+          />
+        </ErrorBoundary>
+      </div>
     </main>
   </>;
 }
 
-export default function EquityPerpsPage({ onStatus, ...props }: Props) {
+export default function EquityPerpsPage({ onStatus, onNavigateAccount, onSymbolsReady, active = true, ...props }: Props) {
+  const { user, flushPreferences } = useAccount();
   const { quotes, error, reload } = useEquityCatalog(onStatus);
   const [symbol, saveSymbol] = usePreference("equitySymbol", "TSLAUSDT", isUsdtMarketSymbol);
   const [watchlist, saveList] = usePreference<string[] | null>("equityWatchlist", null, validSymbols);
   const [dialog, setDialog] = useState(false);
-  const { flushPreferences } = useAccount();
+  const [overviewContainer, setOverviewContainer] = useState<HTMLElement | null>(null);
+  const [dockOpen, setDockOpen] = useState(false);
+  const [dockPositions, setDockPositions] = useState<PositionRow[]>([]);
+  const [tradeRevision, setTradeRevision] = useState(0);
+  const [stopPriceRequest, setStopPriceRequest] = useState<{ value: string; at: number } | null>(null);
+  const [manualTpEdit, setManualTpEdit] = useState<{ row: PositionRow; price: number; at: number } | null>(null);
+
   const closeDialog = () => {
     flushPreferences();
     setDialog(false);
   };
-  const defaults = quotes.filter(row => row.rank && row.rank <= 20).map(row => row.symbol);
+  const defaults = useMemo(() => quotes.filter(row => row.rank && row.rank <= 20).map(row => row.symbol), [quotes]);
   const saved = watchlist ?? defaults;
-  // null means first use. An intentionally cleared account list stays empty.
+
   useEffect(() => {
     if (watchlist === null && defaults.length === 20) saveList(current => current ?? defaults);
   }, [defaults, watchlist, saveList]);
-  const rows = quotes.filter(row => saved.includes(row.symbol));
-  // A retained alert can outlive its watchlist entry. Preview it without adding it back.
+
+  useEffect(() => {
+    if (saved.length) onSymbolsReady?.(saved);
+  }, [saved, onSymbolsReady]);
+
+  const rows = useMemo(() => quotes.filter(row => saved.includes(row.symbol)), [quotes, saved]);
   const [preview, setPreview] = useState<string>();
   const selected = quotes.find(row => row.symbol === preview) ?? rows.find(row => row.symbol === symbol) ?? rows[0];
   const select = (s: string) => {
@@ -221,26 +269,127 @@ export default function EquityPerpsPage({ onStatus, ...props }: Props) {
     const eligible = new Set(quotes.map(row => row.symbol));
     if (!eligible.has(s)) return;
     saveList(previous => {
-      const active = (previous ?? defaults).filter(value => eligible.has(value));
-      return active.includes(s) ? active.filter(value => value !== s) : [...active, s];
+      const activeList = (previous ?? defaults).filter(value => eligible.has(value));
+      return activeList.includes(s) ? activeList.filter(value => value !== s) : [...activeList, s];
     });
   };
+
+  const priceMap = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const row of quotes) {
+      if (row.lastPrice > 0) map[row.symbol] = row.lastPrice;
+    }
+    return map;
+  }, [quotes]);
+
+  const refreshChartTrading = useCallback(() => setTradeRevision(n => n + 1), []);
+  const handleToggleDock = useCallback(() => setDockOpen(open => !open), []);
+  const handleCloseManualTpEdit = useCallback(() => setManualTpEdit(null), []);
+  const handleStopPrice = useCallback((p: number) => setStopPriceRequest({ value: priceScaleFormatter(p), at: Date.now() }), []);
+  const handleEditManualTakeProfit = useCallback((row: PositionRow, p: number) => setManualTpEdit({ row, price: p, at: Date.now() }), []);
+  const handleOpenSuccess = useCallback(() => {
+    setDockOpen(true);
+    refreshChartTrading();
+  }, [refreshChartTrading]);
+  const handleViewPosition = useCallback(() => setDockOpen(true), []);
+
+  useEffect(() => {
+    if (!user || !active) return;
+    let alive = true;
+    let timer: number | undefined;
+    async function poll() {
+      try {
+        const list = await tradeApi.positions();
+        if (alive) setDockPositions(list);
+      } catch {
+        /* ignore transient polling failures */
+      }
+      if (alive) timer = window.setTimeout(poll, 8000);
+    }
+    void poll();
+    return () => {
+      alive = false;
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [user, active, tradeRevision]);
+
+  const tradeToggle = (
+    <button
+      type="button"
+      className={`chart-trade-toggle ${dockOpen ? "active" : ""}`}
+      aria-label={dockOpen ? "收起交易抽屉" : "打开交易抽屉"}
+      aria-expanded={dockOpen}
+      title={dockOpen ? "收起交易抽屉" : "打开交易抽屉"}
+      onClick={handleToggleDock}
+    >
+      <ArrowLeftRight size={12} aria-hidden="true" />
+      交易 {dockOpen ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}
+    </button>
+  );
+
+  const tradeDrawer = (
+    <PositionsDock
+      key={`${user?.id}:equity`}
+      active={active}
+      tradeRevision={tradeRevision}
+      rows={dockPositions}
+      prices={priceMap}
+      open={dockOpen}
+      onToggle={handleToggleDock}
+      onOpenSymbol={select}
+      onChanged={refreshChartTrading}
+      selectedSymbol={selected?.symbol ?? ""}
+      manualTpEdit={manualTpEdit}
+      onManualTpEditClose={handleCloseManualTpEdit}
+    />
+  );
+
   const markets = <EquityMarkets rows={rows} symbol={selected?.symbol} onSelect={select} onAdd={() => setDialog(true)} />;
   const loading = !quotes.length && !error;
   const showPanel = props.expanded && (!!selected || (loading && watchlist?.length !== 0));
   return <MarketData.Provider value={equityMarket}>
     <div className={`workspace equity-workspace${showPanel ? "" : " without-insight"}`}>
       {error && <button className="equity-error" onClick={reload}><RefreshCw size={14} /> 行情同步失败，点击重试</button>}
-      {selected ? <IndicatorCandles symbol={selected.symbol} active>
-        <EquityWorkspace selected={selected} markets={markets} {...props}
-          onSelect={s => saved.includes(s) ? select(s) : setPreview(s)} />
+      {selected ? <IndicatorCandles symbol={selected.symbol} active={active}>
+        <EquityWorkspace
+          selected={selected}
+          markets={markets}
+          active={active}
+          overviewTarget={overviewContainer}
+          tradeRevision={tradeRevision}
+          tradeToggle={tradeToggle}
+          tradeDrawer={tradeDrawer}
+          markPrice={priceMap[selected.symbol]}
+          onStopPrice={handleStopPrice}
+          onEditManualTakeProfit={handleEditManualTakeProfit}
+          {...props}
+          onSelect={s => saved.includes(s) ? select(s) : setPreview(s)}
+        />
       </IndicatorCandles> : quotes.length ? <>
         <aside className="market-rail"><EmptyEquityRail markets={markets} /></aside>
         <button className="equity-empty" onClick={() => setDialog(true)}>从美股永续池添加自选</button>
       </> : loading && <div className="equity-empty" role="status">正在加载美股永续行情…</div>}
       {showPanel && <aside className="insight-panel equity-insight" aria-label="合约速览">
         <ContractQuote symbol={selected?.symbol ?? "—"} ticker={selected} />
-        {selected && <EquityTradePreview lastPrice={selected.lastPrice} />}
+        {selected && (
+          <div className="trade-controls">
+            <div className="insight-card trade-card">
+              <ErrorBoundary label="美股下单面板">
+                <TradePanel
+                  symbol={selected.symbol}
+                  price={selected.lastPrice}
+                  visible={active}
+                  stopPriceRequest={stopPriceRequest}
+                  onOpenSuccess={handleOpenSuccess}
+                  onViewPosition={handleViewPosition}
+                  onLimitSubmitted={refreshChartTrading}
+                  onNavigate={onNavigateAccount ?? (() => {})}
+                />
+              </ErrorBoundary>
+            </div>
+            <div className="insight-overview-slot" ref={setOverviewContainer} />
+          </div>
+        )}
         {selected?.profile && <section className="equity-profile" aria-label="标的简介">
           <header><h2>标的简介</h2><span data-kind={selected.profile.kind}>{selected.profile.category}</span></header>
           <h3>{selected.profile.name}</h3>

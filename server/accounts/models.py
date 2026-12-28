@@ -11,6 +11,16 @@ class LeadTradingSettings(models.Model):
         db_table = "lead_trading_settings"
 
 
+class EquityTradingSettings(models.Model):
+    user = models.OneToOneField("users.User", on_delete=models.CASCADE, related_name="equity_trading_settings")
+    stop_loss_amount = models.DecimalField(max_digits=20, decimal_places=2, default=0)
+    stop_loss_initialized = models.BooleanField(default=False, db_default=False)
+    stop_loss_raise_cooldown_until = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "equity_trading_settings"
+
+
 class TransferHistoryRecord(models.Model):
     user = models.ForeignKey(
         "users.User",
