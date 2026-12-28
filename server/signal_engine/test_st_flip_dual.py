@@ -151,14 +151,14 @@ class StFlipDualTests(SimpleTestCase):
             self.assertIsNotNone(hit, f"expected hit on {interval}")
             self.assertEqual(hit["interval"], interval)
 
-    def test_pre_flip_touch_within_10_bars_fires_on_flip_once(self):
+    def test_pre_flip_cross_within_10_bars_fires_causally_at_or_after_flip(self):
         det = StFlipDualDetector("BTCUSDT", "5m")
         # High-volatility uptrend gives wide ST6 band
         for i in range(150):
             p = 100 + i * 0.1
             feed(det, bar(i, p, p + 6.0, p - 6.0, p))
         self.assertEqual(det.trend.direction, "up")
-        # Gently drift down until the exact bar EMA21 crosses below EMA144 (still ST6 up)
+        # Gently drift down until EMA21 crosses below EMA144 (still ST6 up)
         cross_idx = None
         for i in range(150, 210):
             p = 115 - (i - 149) * 0.35
@@ -168,23 +168,24 @@ class StFlipDualTests(SimpleTestCase):
                 break
         self.assertIsNotNone(cross_idx)
         self.assertEqual(det.trend.direction, "up")
-        # 2 bars after EMA cross (still ST6 up), candle touches EMA144 -> recorded as pre-flip touch
-        pre_touch_idx = cross_idx + 1
+        # Flip ST6 down within 10 bars of EMA cross (no retroactive pre-flip trigger!)
         slow = det.emas[2].value
-        self.assertIsNone(feed(det, bar(pre_touch_idx, slow - 2.0, slow + 0.5, slow - 2.5, slow - 2.0)))
-        self.assertIsNotNone(det.first_pre_touch_short)
-        # Drop hard 3 bars later (within 10 bars of EMA cross!) to flip ST6 down -> emits the pre-flip touch immediately!
-        flip_hit = None
+        flip_idx = None
         for j in range(1, 6):
-            idx = pre_touch_idx + j
+            idx = cross_idx + j
             p = slow - 5.0 - j * 15.0
             hit = feed(det, bar(idx, p, p + 1.0, p - 1.0, p))
-            if hit:
-                flip_hit = hit
+            self.assertIsNone(hit)
+            if det.trend.direction == "down":
+                flip_idx = idx
                 break
-        self.assertIsNotNone(flip_hit)
-        self.assertEqual(flip_hit["direction"], "short")
-        # The cross bar itself already touched EMA144 within 10 bars before flip -> exact first touch!
-        self.assertEqual(flip_hit["trigger_open_time"], bar(cross_idx, 100, 101, 99, 100)[0])
-        self.assertLess(flip_hit["trigger_open_time"], flip_hit["supertrend_flip_time"])
+        self.assertIsNotNone(flip_idx)
+        self.assertIsNotNone(det.pending_flip)
+        # First touch AFTER flip fires on that exact causal bar (trigger_open_time >= supertrend_flip_time)
+        touch_idx = flip_idx + 1
+        hit = feed(det, bar(touch_idx, 30, max(det.emas[1].value, det.emas[2].value) + 1.0, 29.5, 30))
+        self.assertIsNotNone(hit)
+        self.assertEqual(hit["direction"], "short")
+        self.assertGreaterEqual(hit["trigger_open_time"], hit["supertrend_flip_time"])
+        self.assertEqual(hit["ema_cross_time"], bar(cross_idx, 100, 101, 99, 100)[0])
         self.assertIsNone(det.pending_flip)

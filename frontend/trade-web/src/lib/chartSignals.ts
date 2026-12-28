@@ -74,12 +74,6 @@ export function detectChartSignals(candles: Candle[], symbol: string, interval: 
       let prevSlow: number | null = null;
       let lastCrossUpMs: number | null = null;
       let lastCrossDownMs: number | null = null;
-      type PreTouch = {
-        time: number; open: number; high: number; low: number; close: number;
-        a: number; b: number; c: number; crossMs: number;
-      };
-      let firstPreTouchLong: PreTouch | null = null;
-      let firstPreTouchShort: PreTouch | null = null;
       const barMs = seconds * 1000;
       const pushHit = (
         bar: { time: number; open: number; high: number; low: number; close: number },
@@ -106,52 +100,36 @@ export function detectChartSignals(candles: Candle[], symbol: string, interval: 
         const openMs = run[i].time * 1000;
         if (a !== null && c !== null) {
           if (prevFast !== null && prevSlow !== null) {
-            if (prevFast <= prevSlow && a > c) {
-              lastCrossUpMs = openMs;
-              firstPreTouchLong = null;
-            } else if (prevFast >= prevSlow && a < c) {
-              lastCrossDownMs = openMs;
-              firstPreTouchShort = null;
-            }
+            if (prevFast <= prevSlow && a > c) lastCrossUpMs = openMs;
+            else if (prevFast >= prevSlow && a < c) lastCrossDownMs = openMs;
           }
           prevFast = a;
           prevSlow = c;
-          if (b !== null) {
-            const { time, open, high, low, close } = run[i];
-            if (a > c && lastCrossUpMs !== null && firstPreTouchLong === null
-                && stFlipDualDirection(low, high, a, b, c, "up") === "long") {
-              firstPreTouchLong = { time, open, high, low, close, a, b, c, crossMs: lastCrossUpMs };
-            } else if (a < c && lastCrossDownMs !== null && firstPreTouchShort === null
-                && stFlipDualDirection(low, high, a, b, c, "down") === "short") {
-              firstPreTouchShort = { time, open, high, low, close, a, b, c, crossMs: lastCrossDownMs };
-            }
-          }
         }
         const dir = st[i].direction;
         if (dir === null) continue;
         if (prevDir !== null && prevDir !== dir) {
           pendingFlipOpenMs = null;
           pendingEmaCrossOpenMs = null;
+          prevDir = dir;
           if (a !== null && c !== null) {
             if ((dir === 1 && a <= c) || (dir === -1 && a >= c)) {
               pendingFlipOpenMs = openMs;
-            } else {
-              const crossMs = dir === 1 ? lastCrossUpMs : lastCrossDownMs;
-              if (crossMs !== null && openMs - crossMs >= 0 && openMs - crossMs <= ST_FLIP_DUAL_PRE_FLIP_BARS * barMs) {
-                const pre = dir === 1 ? firstPreTouchLong : firstPreTouchShort;
-                if (pre !== null && pre.crossMs === crossMs) {
-                  pushHit(pre, dir === 1 ? "long" : "short", dir === 1 ? "up" : "down", pre.a, pre.b, pre.c, openMs, crossMs);
-                } else {
-                  pendingFlipOpenMs = openMs;
-                  pendingEmaCrossOpenMs = crossMs;
-                }
-              }
+              continue;
             }
+            const crossMs = dir === 1 ? lastCrossUpMs : lastCrossDownMs;
+            if (crossMs !== null && openMs - crossMs >= 0 && openMs - crossMs <= ST_FLIP_DUAL_PRE_FLIP_BARS * barMs) {
+              pendingFlipOpenMs = openMs;
+              pendingEmaCrossOpenMs = crossMs;
+            } else {
+              continue;
+            }
+          } else {
+            continue;
           }
+        } else {
           prevDir = dir;
-          continue;
         }
-        prevDir = dir;
         if (pendingFlipOpenMs === null || i < 143) continue;
         if (a === null || b === null || c === null) continue;
         const trendDir: "up" | "down" = dir === 1 ? "up" : "down";

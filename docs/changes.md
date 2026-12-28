@@ -1,3 +1,8 @@
+## 2026-12-28 ST6 翻转双触指标升级至 v7：消除未来函数，仅在 ST6 切换当根或之后触发
+
+- **严格因果逻辑（`rule_version: "7"`）**（[st_flip_dual.py](server/signal_engine/st_flip_dual.py)、[signals.ts](frontend/trade-web/src/lib/signals.ts)、[chartSignals.ts](frontend/trade-web/src/lib/chartSignals.ts)、[test_st_flip_dual.py](server/signal_engine/test_st_flip_dual.py)）：
+  - 移除 v6 中回溯标记 `ST6` 翻转前 K 线的未来函数逻辑；保留允许 `EMA21` 在 `ST6` 切换前 10 根内已穿越 `EMA144`（历史可观测事实），但**仅在 `ST6` 切换当根或切换之后**的首次触线时触发（恒满足 `trigger_open_time >= supertrend_flip_time`），确保实盘与复盘 100% 一致。
+
 ## 2026-12-28 ST6 翻转双触指标升级至 v6：切换前 10 根内 / 切换当根 / 切换后统一计入首次触线
 
 - **修复前 10 根触线遗漏（`rule_version: "6"`）**（[st_flip_dual.py](server/signal_engine/st_flip_dual.py)、[signals.ts](frontend/trade-web/src/lib/signals.ts)、[chartSignals.ts](frontend/trade-web/src/lib/chartSignals.ts)、[SignalTooltip.tsx](frontend/trade-web/src/SignalTooltip.tsx)、[test_st_flip_dual.py](server/signal_engine/test_st_flip_dual.py)）：
