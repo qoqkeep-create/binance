@@ -95,6 +95,42 @@ def selected_symbols_by_user(signal_type, *, universe=None):
     return universe, targets
 
 
+DEFAULT_SIGNAL_NOTIFICATIONS = {
+    "app": True,
+    "web": True,
+    "echobellMessageEnabled": False,
+    "echobellMessageUrl": "",
+    "echobellCallEnabled": False,
+    "echobellCallUrl": "",
+}
+
+
+def notification_channels_by_user(signal_type):
+    """Resolve per-user notification channel preferences for a signal type."""
+    result = {}
+    rows = WebSettings.objects.filter(user__is_active=True)
+    for user_id, preferences in rows.values_list("user_id", "settings").iterator():
+        configs = preferences.get("signalConfigs") if isinstance(preferences, dict) else None
+        configs = current_signal_configs(configs) if isinstance(configs, dict) else {}
+        rule = configs.get(signal_type)
+        if not isinstance(rule, dict):
+            result[user_id] = dict(DEFAULT_SIGNAL_NOTIFICATIONS)
+            continue
+        raw = rule.get("notifications")
+        if not isinstance(raw, dict):
+            result[user_id] = dict(DEFAULT_SIGNAL_NOTIFICATIONS)
+            continue
+        result[user_id] = {
+            "app": raw.get("app", True) is True,
+            "web": raw.get("web", True) is True,
+            "echobellMessageEnabled": raw.get("echobellMessageEnabled", False) is True,
+            "echobellMessageUrl": str(raw.get("echobellMessageUrl") or "").strip(),
+            "echobellCallEnabled": raw.get("echobellCallEnabled", False) is True,
+            "echobellCallUrl": str(raw.get("echobellCallUrl") or "").strip(),
+        }
+    return result
+
+
 @require_GET
 def signal_monitor_targets(request):
     expected = settings.SIGNAL_MONITOR_KEY

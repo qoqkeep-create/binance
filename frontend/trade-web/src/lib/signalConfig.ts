@@ -18,9 +18,65 @@ export interface SignalSymbolGroup {
   symbols: string[];
 }
 
+export interface SignalNotificationConfig {
+  app: boolean;
+  web: boolean;
+  echobellMessageEnabled: boolean;
+  echobellMessageUrl: string;
+  echobellCallEnabled: boolean;
+  echobellCallUrl: string;
+}
+
+export const DEFAULT_SIGNAL_NOTIFICATIONS: SignalNotificationConfig = {
+  app: true,
+  web: true,
+  echobellMessageEnabled: false,
+  echobellMessageUrl: "",
+  echobellCallEnabled: false,
+  echobellCallUrl: "",
+};
+
+const ECHOBELL_URL_PATTERN = /^https:\/\/hook\.echobell\.one\/t\/[A-Za-z0-9_-]+$/;
+
+export function isValidEchobellUrl(value: unknown): boolean {
+  return typeof value === "string" && ECHOBELL_URL_PATTERN.test(value.trim());
+}
+
+export function normalizeSignalNotifications(value: unknown): SignalNotificationConfig {
+  if (!isRecord(value)) return { ...DEFAULT_SIGNAL_NOTIFICATIONS };
+  const msgUrl = typeof value.echobellMessageUrl === "string" ? value.echobellMessageUrl.trim() : "";
+  const callUrl = typeof value.echobellCallUrl === "string" ? value.echobellCallUrl.trim() : "";
+  return {
+    app: typeof value.app === "boolean" ? value.app : true,
+    web: typeof value.web === "boolean" ? value.web : true,
+    echobellMessageEnabled: typeof value.echobellMessageEnabled === "boolean" ? value.echobellMessageEnabled : false,
+    echobellMessageUrl: msgUrl,
+    echobellCallEnabled: typeof value.echobellCallEnabled === "boolean" ? value.echobellCallEnabled : false,
+    echobellCallUrl: callUrl,
+  };
+}
+
+function isSignalNotificationConfig(value: unknown): value is SignalNotificationConfig {
+  if (!isRecord(value)) return false;
+  const allowed = new Set(["app", "web", "echobellMessageEnabled", "echobellMessageUrl", "echobellCallEnabled", "echobellCallUrl"]);
+  if (Object.keys(value).some((key) => !allowed.has(key))) return false;
+  for (const key of ["app", "web", "echobellMessageEnabled", "echobellCallEnabled"] as const) {
+    if (key in value && typeof value[key] !== "boolean") return false;
+  }
+  for (const key of ["echobellMessageUrl", "echobellCallUrl"] as const) {
+    if (key in value) {
+      if (typeof value[key] !== "string" || value[key].length > 256) return false;
+      const trimmed = value[key].trim();
+      if (trimmed && !isValidEchobellUrl(trimmed)) return false;
+    }
+  }
+  return true;
+}
+
 export interface SignalDetectionConfig {
   intervals: string[];
   targetGroups: SignalTargetGroup[];
+  notifications?: SignalNotificationConfig;
 }
 
 interface LegacySignalDetectionConfig {
@@ -131,7 +187,8 @@ function isSignalDetectionConfig(value: unknown): value is SignalDetectionConfig
     && [...value.intervals].every((interval) => supportedIntervals.has(interval))
     && Array.isArray(value.targetGroups)
     && value.targetGroups.length <= MAX_SELECTED_TARGET_GROUPS
-    && [...value.targetGroups].every((group) => isSignalTargetGroupId(group));
+    && [...value.targetGroups].every((group) => isSignalTargetGroupId(group))
+    && (!("notifications" in value) || isSignalNotificationConfig(value.notifications));
 }
 
 function isLegacySignalDetectionConfig(value: unknown): value is LegacySignalDetectionConfig {
@@ -163,6 +220,15 @@ export function isSignalConfigurations(value: unknown): value is SignalConfigura
   return isRecord(value) && Object.entries(value).every(([type, config]) => signalTypes.has(type)
     && (isSignalDetectionConfig(config) || isLegacySignalDetectionConfig(config))
     && (type === MULTIFRAME_TYPE || type === ST_FLIP_TYPE || !config.intervals.includes("3m")));
+}
+
+export function getSignalNotificationConfig(configs: unknown, type: string): SignalNotificationConfig {
+  if (!signalTypes.has(type) || !isRecord(configs) || !Object.prototype.hasOwnProperty.call(configs, type)) {
+    return { ...DEFAULT_SIGNAL_NOTIFICATIONS };
+  }
+  const config = configs[type];
+  if (!isRecord(config) || !("notifications" in config)) return { ...DEFAULT_SIGNAL_NOTIFICATIONS };
+  return normalizeSignalNotifications(config.notifications);
 }
 
 /** Return a fresh value so drafts and account changes cannot mutate saved defaults. */

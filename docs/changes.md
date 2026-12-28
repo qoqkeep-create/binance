@@ -1,3 +1,14 @@
+## 2026-12-28 信号配置新增「通知方式」（App / Web / EchoBell 消息与语音电话）及分组币种快捷移除按钮
+
+- **分组币种快捷移除**（[SignalConfiguration.tsx](frontend/trade-web/src/SignalConfiguration.tsx)、[useSignalDetection.ts](frontend/trade-web/src/useSignalDetection.ts)、[signal-configuration.css](frontend/trade-web/src/signal-configuration.css)）：
+  - 扫描标的各分组列表中每个币种行尾新增 `×` 移除按钮：默认分组与自定义分组直接从对应分组移除，自选衍生分组同步从自选移除，不再需要打开弹窗操作。
+- **新增「通知方式」配置模块（位于信号周期与扫描标的之间）**（[SignalConfiguration.tsx](frontend/trade-web/src/SignalConfiguration.tsx)、[signalConfig.ts](frontend/trade-web/src/lib/signalConfig.ts)、[signalNotifications.ts](frontend/trade-web/src/lib/signalNotifications.ts)、[useSignalNotifier.ts](frontend/trade-web/src/useSignalNotifier.ts)）：
+  - **App 通知 / Web 通知**：默认勾选，按信号类型独立开关；关闭 Web 通知后屏蔽该信号类型的浏览器系统通知（不影响图表标记）。
+  - **EchoBell 通知**：拆分 **消息通知** 与 **语音电话** 两项独立配置，分别提供 `https://hook.echobell.one/t/...` Webhook 地址输入与独立启停开关（配置地址后仍需通过开关开启）。
+- **后端校验与按账号通道投递**（[validation.py](server/web/validation.py)、[signal_monitor.py](server/web/signal_monitor.py)、[signal_notifications.py](server/mobile/signal_notifications.py)、[push.py](server/mobile/push.py)）：
+  - `/api/web/settings` 校验并深合并 `signalConfigs.<type>.notifications`，校验 EchoBell Webhook 域名与路径防 SSRF。
+  - `sync_signal_notifications` 按账号与信号类型读取 `app` 开关与 EchoBell 消息/语音开关，分别投递 APNs 与用户级 EchoBell Webhook（`echobell:user:<uid>:message|call`），并在 `push.py` 复验地址与 `excludedSymbols`。
+
 ## 2026-12-28 优化 5 分钟 ST6 翻转双触指标（`st6-flip-ema55-144` v2）：EMA144 放宽至接触或非常接近（≤ 0.3%）
 
 - **规则升级（`rule_version: "2"`）**（[st_flip_dual.py](server/signal_engine/st_flip_dual.py)、[signals.ts](frontend/trade-web/src/lib/signals.ts)）：

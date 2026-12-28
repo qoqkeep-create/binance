@@ -5,7 +5,7 @@
 .signal-config-periods { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
 .signal-config-period-controls, .signal-config-scan-heading { display: flex; align-items: center; gap: 8px; }
 .signal-config-period-controls { flex-wrap: wrap; }
-.signal-config-periods h2, .signal-config-scan h3 { flex: none; margin: 0; font-size: 12px; font-weight: 600; }
+.signal-config-periods h2, .signal-config-notify h3, .signal-config-scan h3 { flex: none; margin: 0; font-size: 12px; font-weight: 600; }
 .signal-config-selected-periods { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .signal-config-period { display: inline-flex; align-items: center; min-height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg-elevated); font-size: 11px; }
 .signal-config-add { display: grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 5px; color: var(--green); background: var(--bg-elevated); }
@@ -13,6 +13,28 @@
 .signal-config-groups-btn { display: inline-flex; align-items: center; gap: 5px; flex: none; height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: 5px; color: var(--text); background: var(--bg-elevated); font: 500 11px/1 var(--font-ui); }
 .signal-config-groups-btn:hover { border-color: var(--green); color: var(--green); background: color-mix(in srgb, var(--green) 8%, var(--bg-elevated)); }
 .signal-config-description { display: flex; flex: 0 1 auto; flex-direction: column; gap: 3px; min-width: 0; margin: 0; padding-left: 16px; border-left: 1px solid var(--line); color: var(--muted); font-size: 10px; line-height: 1.5; }
+.signal-config-notify { display: flex; flex: none; flex-direction: column; gap: 10px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.signal-config-notify-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.signal-config-notify-channels { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.signal-config-notify-check { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg-elevated); font-size: 11px; color: var(--text); cursor: pointer; user-select: none; }
+.signal-config-notify-check:has(input:checked) { border-color: color-mix(in srgb, var(--green) 45%, var(--line)); background: color-mix(in srgb, var(--green) 10%, var(--bg-elevated)); }
+.signal-config-notify-check input { width: 13px; height: 13px; margin: 0; accent-color: var(--green); cursor: pointer; }
+.signal-config-echobell { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.signal-config-echobell-title { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; font-weight: 600; }
+.signal-config-echobell-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 8px 14px; }
+.signal-config-echobell-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.signal-config-echobell-label { display: inline-flex; align-items: center; gap: 5px; flex: none; min-width: 78px; color: var(--text); font-size: 11px; font-weight: 500; white-space: nowrap; }
+.signal-config-echobell-label svg { color: var(--muted); }
+.signal-config-echobell-field { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0; }
+.signal-config-echobell-field input { width: 100%; min-width: 0; height: 28px; padding: 0 8px; border: 1px solid var(--line); border-radius: 5px; color: var(--text); background: var(--bg-elevated); font: 11px var(--font-ui); }
+.signal-config-echobell-field input:focus { outline: none; border-color: var(--green); }
+.signal-config-echobell-field input[aria-invalid="true"] { border-color: var(--red); }
+.signal-config-echobell-err { color: var(--red); font-size: 10px; line-height: 1.3; }
+.signal-config-switch { position: relative; flex: none; width: 34px; height: 18px; padding: 0; border: 1px solid var(--line-bright); border-radius: 999px; background: var(--bg-elevated); transition: background-color 140ms ease, border-color 140ms ease; cursor: pointer; }
+.signal-config-switch.is-on { border-color: var(--green); background: var(--green); }
+.signal-config-switch:disabled { opacity: 0.42; cursor: not-allowed; }
+.signal-config-switch-thumb { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--muted); transition: transform 140ms ease, background-color 140ms ease; }
+.signal-config-switch.is-on .signal-config-switch-thumb { transform: translateX(16px); background: #fff; }
 .signal-config-scan { display: flex; flex: 1; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
 .signal-config-scan-heading { flex: none; }
 .signal-config-group-cards { display: flex; flex: 1; align-items: stretch; gap: 12px; min-width: 0; min-height: 0; overflow-x: auto; padding-bottom: 6px; scrollbar-width: thin; scrollbar-color: var(--line-bright) transparent; }
@@ -30,9 +52,12 @@
 .signal-config-empty-group button { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--green) 45%, var(--line)); border-radius: 5px; color: var(--green); background: color-mix(in srgb, var(--green) 8%, var(--bg-elevated)); font: 500 11px var(--font-ui); }
 .signal-config-empty-group button:hover { background: color-mix(in srgb, var(--green) 15%, var(--bg-elevated)); }
 .signal-config-markets { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-bright) transparent; }
-.signal-config-market { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; min-height: 46px; padding: 5px 12px 5px 10px; border-left: 2px solid transparent; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); color: var(--text); background: transparent; text-align: left; }
-.signal-config-market:last-child { border-bottom: 0; }
-.signal-config-market:hover { background: var(--panel-hover); }
+.signal-config-market-row { display: flex; align-items: center; min-width: 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
+.signal-config-market-row:last-child { border-bottom: 0; }
+.signal-config-market-row:hover { background: var(--panel-hover); }
+.signal-config-market { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; min-height: 46px; padding: 5px 6px 5px 10px; border: 0; border-left: 2px solid transparent; color: var(--text); background: transparent; text-align: left; }
+.signal-config-market-remove { display: grid; place-items: center; flex: none; width: 24px; height: 24px; margin-right: 6px; padding: 0; border: 0; border-radius: 4px; color: var(--muted-dark); background: transparent; }
+.signal-config-market-remove:hover { color: var(--red); background: color-mix(in srgb, var(--red) 10%, transparent); }
 .signal-config-symbol { flex: 1; min-width: 0; }
 .signal-config-symbol strong { overflow-wrap: anywhere; font-size: 13px; font-weight: 700; }
 .signal-config-symbol small { margin-left: 3px; color: var(--muted); font-size: 9px; font-weight: 500; white-space: nowrap; }

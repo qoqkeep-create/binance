@@ -8,17 +8,21 @@ import {
   defaultSignalSymbolGroups,
   fixedSignalPeriods,
   getSignalDetectionConfig,
+  getSignalNotificationConfig,
   isCustomSignalGroupId,
   isSignalConfigurations,
   isSignalSymbolGroups,
   normalizeSignalIntervals,
+  normalizeSignalNotifications,
   normalizeSignalSymbolGroups,
   normalizeSignalTargetGroups,
   resolveSignalGroupLabel,
   selectSignalTargets,
   type SignalConfigurations,
   type SignalDetectionConfig,
+  type SignalNotificationConfig,
   type SignalSymbolGroup,
+  type SignalTargetGroup,
 } from "./lib/signalConfig";
 import { useMarketWatchlist } from "./useMarketWatchlist";
 
@@ -47,6 +51,7 @@ export function useSignalDetection(type: string) {
   const [configs, setConfigs] = useSignalConfigurations();
   const [symbolGroups, setSymbolGroups] = useSignalSymbolGroups();
   const rawConfig = useMemo(() => getSignalDetectionConfig(configs, type), [configs, type]);
+  const notifications = useMemo(() => getSignalNotificationConfig(configs, type), [configs, type]);
   const validGroupIds = useMemo(() => new Set(symbolGroups.map((group) => group.id)), [symbolGroups]);
   const config = useMemo(() => ({
     ...rawConfig,
@@ -92,10 +97,51 @@ export function useSignalDetection(type: string) {
     setConfigs((current) => {
       const previous = getSignalDetectionConfig(current, type);
       const intervals = fixedSignalPeriods(type) ? previous.intervals : normalizeSignalIntervals(patch.intervals ?? previous.intervals);
-      const next = { ...current, [type]: { intervals, targetGroups: normalizeSignalTargetGroups(patch.targetGroups ?? previous.targetGroups) } };
+      const existingRaw = current[type];
+      const existingNotifications = existingRaw && "notifications" in existingRaw && existingRaw.notifications
+        ? normalizeSignalNotifications(existingRaw.notifications)
+        : undefined;
+      const nextEntry: SignalDetectionConfig = {
+        intervals,
+        targetGroups: normalizeSignalTargetGroups(patch.targetGroups ?? previous.targetGroups),
+        ...(patch.notifications
+          ? { notifications: normalizeSignalNotifications({ ...getSignalNotificationConfig(current, type), ...patch.notifications }) }
+          : existingNotifications
+            ? { notifications: existingNotifications }
+            : {}),
+      };
+      const next = { ...current, [type]: nextEntry };
       return isSignalConfigurations(next) ? next : current;
     });
   }, [setConfigs, type]);
+
+  const updateNotifications = useCallback((patch: Partial<SignalNotificationConfig>) => {
+    setConfigs((current) => {
+      const previous = getSignalDetectionConfig(current, type);
+      const merged = normalizeSignalNotifications({ ...getSignalNotificationConfig(current, type), ...patch });
+      const next: SignalConfigurations = {
+        ...current,
+        [type]: {
+          intervals: fixedSignalPeriods(type) ? previous.intervals : normalizeSignalIntervals(previous.intervals),
+          targetGroups: normalizeSignalTargetGroups(previous.targetGroups),
+          notifications: merged,
+        },
+      };
+      return isSignalConfigurations(next) ? next : current;
+    });
+  }, [setConfigs, type]);
+
+  const removeSymbolFromGroup = useCallback((groupId: SignalTargetGroup, symbol: string) => {
+    if (groupId === DEFAULT_SYMBOL_GROUP_ID || isCustomSignalGroupId(groupId)) {
+      setSymbolGroups((current) => current.map((group) => (
+        group.id === groupId
+          ? { ...group, symbols: group.symbols.filter((item) => item !== symbol) }
+          : group
+      )));
+      return;
+    }
+    void watchlist.remove(symbol);
+  }, [setSymbolGroups, watchlist.remove]);
 
   const deleteSymbolGroup = useCallback((groupId: string) => {
     if (groupId === DEFAULT_SYMBOL_GROUP_ID) return;
@@ -136,7 +182,10 @@ export function useSignalDetection(type: string) {
   const retry = useCallback(() => { setAttempt((value) => value + 1); if (requiresWatchlist) void watchlist.reload(); }, [requiresWatchlist, watchlist.reload]);
   return {
     config,
+    notifications,
     updateConfig,
+    updateNotifications,
+    removeSymbolFromGroup,
     symbolGroups,
     setSymbolGroups,
     deleteSymbolGroup,

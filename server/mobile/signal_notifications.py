@@ -12,11 +12,11 @@ from django.utils import timezone
 
 from market_stream.core import is_market_symbol
 from mobile.models import NotificationDelivery, NotificationEvent
-from mobile.push import (MARKET_SIGNAL_ECHO_TARGET, MARKET_SIGNAL_PREFIX, enqueue_app_notification,
-                         is_fresh_signal)
+from mobile.push import (MARKET_SIGNAL_ECHO_TARGET, MARKET_SIGNAL_PREFIX, USER_SIGNAL_ECHO_PREFIX,
+                         enqueue_app_notification, is_fresh_signal)
 from positions.profit_alerts import validate_echobell_url
 from signal_engine.constants import ALIGN_MOMENTUM_TYPE, DAILY_TOUCH_TYPE, ECHOBELL_INTERVALS, EMA_CROSS_TYPE, EMA55_TOUCH_TYPE, RULE_INTERVALS, ST_FLIP_DUAL_TYPE, ST_FLIP_TYPE
-from web.signal_monitor import selected_symbols_by_user
+from web.signal_monitor import DEFAULT_SIGNAL_NOTIFICATIONS, notification_channels_by_user, selected_symbols_by_user
 
 RULE_NAMES = {
     ALIGN_MOMENTUM_TYPE: "EMA 排列回调",
@@ -85,10 +85,40 @@ def _queue_echo(payload, event_key):
         NotificationDelivery.objects.get_or_create(event=event, target=MARKET_SIGNAL_ECHO_TARGET)
 
 
+def _queue_user_echo(payload, event_key, *, user_id, kind_label, channel_url):
+    try:
+        validated_url = validate_echobell_url(channel_url)
+    except ValueError:
+        return
+    alert = payload["aps"]["alert"]
+    webhook = {
+        **alert, "message": alert["body"], "symbol": payload["symbol"], "interval": payload["interval"],
+        "direction": payload["direction"], "strategy": payload["strategyName"], "price": payload["triggerPrice"],
+        "triggerTime": payload["triggerTimeMs"], "eventId": payload["id"], "channel": kind_label,
+    }
+    with transaction.atomic():
+        event, _ = NotificationEvent.objects.get_or_create(
+            event_key=f"{event_key}:user:{user_id}:echo:{kind_label}",
+            defaults={"payload": {
+                "interval": payload["interval"],
+                "triggerTimeMs": payload["triggerTimeMs"],
+                "symbol": payload["symbol"],
+                "recipientUserId": str(user_id),
+                "channelUrl": validated_url,
+                "webhook": webhook,
+            }},
+        )
+        NotificationDelivery.objects.get_or_create(
+            event=event,
+            target=f"{USER_SIGNAL_ECHO_PREFIX}{user_id}:{kind_label}",
+            defaults={"user_id_snapshot": user_id},
+        )
+
+
 def sync_signal_notifications():
     url = settings.SIGNAL_NOTIFICATION_SOURCE_URL
     echo = settings.SIGNAL_NOTIFICATION_ECHOBELL_URL
-    if not url or not (settings.APNS_ENABLED or echo):
+    if not url:
         return
     if urlsplit(url).scheme != "https":
         raise ValueError("signal notification source requires HTTPS")
@@ -108,18 +138,30 @@ def sync_signal_notifications():
     now = timezone.now()
     rows = [row for row in rows if _is_candidate(row, now)]
     targets = {}
-    if settings.APNS_ENABLED:
-        for kind in {row["signal_type"] for row in rows}:
-            selected = selected_symbols_by_user(kind)
-            if selected is not None:
-                targets[kind] = selected[1]
+    channels_by_kind = {}
+    for kind in {row["signal_type"] for row in rows}:
+        selected = selected_symbols_by_user(kind)
+        if selected is not None:
+            targets[kind] = selected[1]
+            channels_by_kind[kind] = notification_channels_by_user(kind)
     for row in rows:
         payload = _message(row)
         key = MARKET_SIGNAL_PREFIX + payload["id"]
-        for user_id, symbols in targets.get(row["signal_type"], {}).items():
-            if row["symbol"] in symbols:
+        kind = row["signal_type"]
+        user_channels = channels_by_kind.get(kind, {})
+        for user_id, symbols in targets.get(kind, {}).items():
+            if row["symbol"] not in symbols:
+                continue
+            prefs = user_channels.get(user_id, DEFAULT_SIGNAL_NOTIFICATIONS)
+            if settings.APNS_ENABLED and prefs.get("app", True):
                 enqueue_app_notification(event_key=f"{key}:user:{user_id}",
                                          payload={**payload, "recipientUserId": str(user_id)},
                                          user_id=user_id, snapshot_devices=True)
+            if prefs.get("echobellMessageEnabled") and prefs.get("echobellMessageUrl"):
+                _queue_user_echo(payload, key, user_id=user_id, kind_label="message",
+                                 channel_url=prefs["echobellMessageUrl"])
+            if prefs.get("echobellCallEnabled") and prefs.get("echobellCallUrl"):
+                _queue_user_echo(payload, key, user_id=user_id, kind_label="call",
+                                 channel_url=prefs["echobellCallUrl"])
         if echo and row["interval"] in ECHOBELL_INTERVALS:
             _queue_echo(payload, key)

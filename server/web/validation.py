@@ -12,6 +12,7 @@ import unicodedata
 from rest_framework import serializers
 from market_stream.core import MAX_EXCLUDED_SYMBOLS, is_market_symbol
 from market_stream.equity_ranking import MAX_POOL_SIZE as EQUITY_POOL_LIMIT
+from positions.profit_alerts import validate_echobell_url
 from signal_engine.constants import ACTIVE_SIGNAL_TYPES, DAILY_TOUCH_TYPE, EMA55_TOUCH_TYPE, EMA_CROSS_TYPE, FIRST_TOUCH_TYPE, REVERSAL_TYPE, RULE_INTERVALS, SIGNAL_INTERVALS as _SIGNAL_INTERVALS, ST_FLIP_TYPE
 
 
@@ -215,6 +216,35 @@ def current_signal_configs(configs):
     return current
 
 
+def _validate_signal_notifications(value: object) -> dict:
+    allowed = {
+        "app", "web",
+        "echobellMessageEnabled", "echobellMessageUrl",
+        "echobellCallEnabled", "echobellCallUrl",
+    }
+    if not isinstance(value, dict) or set(value) - allowed:
+        raise SettingsValidationError("通知方式配置字段不正确。")
+    checked = {}
+    for key in ("app", "web", "echobellMessageEnabled", "echobellCallEnabled"):
+        if key in value:
+            if type(value[key]) is not bool:
+                raise SettingsValidationError("通知开关须为布尔值。")
+            checked[key] = value[key]
+    for key in ("echobellMessageUrl", "echobellCallUrl"):
+        if key in value:
+            raw = value[key]
+            if not isinstance(raw, str) or len(raw) > 256:
+                raise SettingsValidationError("EchoBell Webhook 地址格式不正确。")
+            cleaned = raw.strip()
+            if cleaned:
+                try:
+                    cleaned = validate_echobell_url(cleaned)
+                except ValueError as exc:
+                    raise SettingsValidationError("EchoBell 地址须为 https://hook.echobell.one/t/... 格式。") from exc
+            checked[key] = cleaned
+    return checked
+
+
 def _validate_signal_configs(value: object, *, allowed_custom_groups: set[str] | None = None) -> dict:
     allowed_types = {
         "ema-pullback", "st-ema-wick-pullback", "st-macd-reversal",
@@ -225,7 +255,7 @@ def _validate_signal_configs(value: object, *, allowed_custom_groups: set[str] |
         raise SettingsValidationError("信号配置类型无效。")
     result = {}
     for signal_type, config in current_signal_configs(value).items():
-        if not isinstance(config, dict) or set(config) - {"intervals", "targetGroup", "targetGroups"}:
+        if not isinstance(config, dict) or set(config) - {"intervals", "targetGroup", "targetGroups", "notifications"}:
             raise SettingsValidationError("信号配置字段不正确。")
         checked = {}
         if "intervals" in config:
@@ -261,6 +291,8 @@ def _validate_signal_configs(value: object, *, allowed_custom_groups: set[str] |
             ):
                 raise SettingsValidationError("信号目标币种范围无效或超出数量上限。")
             checked["targetGroups"] = list(dict.fromkeys(target_groups))
+        if "notifications" in config:
+            checked["notifications"] = _validate_signal_notifications(config["notifications"])
         if signal_type in ACTIVE_SIGNAL_TYPES:
             checked["intervals"] = list(RULE_INTERVALS[signal_type])
         result[signal_type] = checked
@@ -369,7 +401,11 @@ def merge_settings(existing: object, patch: object) -> dict:
         for signal_type, fields in checked.get("signalConfigs", {}).items():
             if "targetGroups" in fields:
                 _validate_signal_configs({signal_type: fields}, allowed_custom_groups=custom_group_ids)
-            configs[signal_type] = {**configs.get(signal_type, {}), **fields}
+            previous = configs.get(signal_type, {})
+            merged_rule = {**previous, **fields}
+            if isinstance(previous.get("notifications"), dict) and isinstance(fields.get("notifications"), dict):
+                merged_rule["notifications"] = {**previous["notifications"], **fields["notifications"]}
+            configs[signal_type] = merged_rule
             if "targetGroups" in fields:
                 configs[signal_type].pop("targetGroup", None)
         merged["signalConfigs"] = {

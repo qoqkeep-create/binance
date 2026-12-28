@@ -2,8 +2,10 @@ import type { MarketRow } from "../src/lib/binance.js";
 import {
   DEFAULT_SYMBOL_GROUP_ID,
   getSignalDetectionConfig,
+  getSignalNotificationConfig,
   isSignalConfigurations,
   isSignalSymbolGroups,
+  isValidEchobellUrl,
   normalizeSignalIntervals,
   normalizeSignalSymbolGroups,
   normalizeSignalTargetGroups,
@@ -135,3 +137,43 @@ equal(getSignalDetectionConfig({ "ema-dual-cross": validConfig }, "st-flip-ema55
 const flipConfig = { "st-flip-ema55": { intervals: ["3m", "5m"], targetGroups: [] } };
 equal(isSignalConfigurations(flipConfig), true, "ST6 legacy config still tolerated");
 equal(getSignalDetectionConfig(flipConfig, "st-flip-ema55"), { intervals: ["15m"], targetGroups: [] }, "ST6 legacy empty opt-out preserved");
+
+equal(getSignalNotificationConfig({}, "ema-stoch10-macd"), {
+  app: true,
+  web: true,
+  echobellMessageEnabled: false,
+  echobellMessageUrl: "",
+  echobellCallEnabled: false,
+  echobellCallUrl: "",
+}, "notification channels default to app & web enabled and echobell disabled");
+assert(isValidEchobellUrl("https://hook.echobell.one/t/abc_123-XYZ"), "valid EchoBell webhook URL accepted");
+assert(!isValidEchobellUrl("https://example.com/t/abc"), "non-EchoBell webhook URL rejected");
+assert(!isValidEchobellUrl("https://hook.echobell.one/t/abc?x=1"), "EchoBell URL with query rejected");
+assert(isSignalConfigurations({
+  "ema-stoch10-macd": {
+    intervals: ["1h"],
+    targetGroups: ["default"],
+    notifications: {
+      app: true,
+      web: false,
+      echobellMessageEnabled: true,
+      echobellMessageUrl: "https://hook.echobell.one/t/msg123",
+      echobellCallEnabled: false,
+      echobellCallUrl: "",
+    },
+  },
+}), "signal config with valid notification settings accepted");
+assert(!isSignalConfigurations({
+  "ema-stoch10-macd": {
+    intervals: ["1h"],
+    targetGroups: ["default"],
+    notifications: {
+      app: true,
+      web: true,
+      echobellMessageEnabled: true,
+      echobellMessageUrl: "https://evil.example/t/msg123",
+      echobellCallEnabled: false,
+      echobellCallUrl: "",
+    },
+  },
+}), "signal config with invalid EchoBell URL rejected");

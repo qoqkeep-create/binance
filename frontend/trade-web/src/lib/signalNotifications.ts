@@ -1,11 +1,12 @@
 import { fetchRecentSignals, signalIdentity, signalsWithinRetentionWindow, type SignalRow } from "./signals.js";
-import { getSignalDetectionConfig, selectConfiguredSignalTargets, type SignalSymbolGroup, type SignalTargetGroup } from "./signalConfig.js";
+import { getSignalDetectionConfig, getSignalNotificationConfig, selectConfiguredSignalTargets, type SignalSymbolGroup, type SignalTargetGroup } from "./signalConfig.js";
 import type { MarketRow } from "./binance.js";
 
 export interface SignalNotifyScope {
   intervals: string[];
   symbols: Set<string>;
   targetGroups: SignalTargetGroup[];
+  webNotify?: boolean;
 }
 
 export const NOTIFY_PREF_EVENT = "trade-web-signal-notify-pref";
@@ -31,7 +32,13 @@ export function buildSignalScopes(
   for (const type of types) {
     const config = getSignalDetectionConfig(configs, type);
     if (!config.targetGroups.length) continue;
-    scopes.set(type, { intervals: config.intervals, targetGroups: config.targetGroups, symbols: new Set(selectConfiguredSignalTargets(markets, watchlistSymbols, config.targetGroups, symbolGroups).map((row) => row.symbol)) });
+    const notifications = getSignalNotificationConfig(configs, type);
+    scopes.set(type, {
+      intervals: config.intervals,
+      targetGroups: config.targetGroups,
+      symbols: new Set(selectConfiguredSignalTargets(markets, watchlistSymbols, config.targetGroups, symbolGroups).map((row) => row.symbol)),
+      webNotify: notifications.web,
+    });
   }
   return scopes;
 }

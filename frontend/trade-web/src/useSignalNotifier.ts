@@ -65,7 +65,8 @@ export function useSignalNotifier({ enabled, chartActive, markets, watchlistSymb
         await withNotifyTabLock(async () => {
           if (!active()) return;
           try {
-            const visible = rows.filter((row) => inNotifyScope(row, scopesRef.current));
+            const visible = rows.filter((row) => inNotifyScope(row, scopesRef.current)
+              && scopesRef.current.get(row.signal_type)?.webNotify !== false);
             await deliverNotifyRows(visible, bootstrap, Date.now(), (row) => showSignalNotification(row, onOpenRef.current, active), active);
           } finally {
             bootstrap = false;

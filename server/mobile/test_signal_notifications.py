@@ -124,3 +124,39 @@ class MarketSignalNotificationTests(TestCase):
         headers = http.post.call_args.kwargs["headers"]
         self.assertEqual(headers["apns-expiration"], str((self.stamp - 5000 + NOTIFICATION_WINDOW_MS) // 1000))
         self.assertEqual(headers["apns-collapse-id"], item.event.payload["id"])
+
+    @patch("positions.profit_alerts.send_echobell")
+    @patch("mobile.push.send_apns")
+    def test_per_user_notification_channels_and_echobell_switches(self, apns, echo):
+        msg_url = "https://hook.echobell.one/t/user-msg-channel"
+        call_url = "https://hook.echobell.one/t/user-call-channel"
+        owner_settings = WebSettings.objects.get(user=self.owner)
+        owner_settings.settings["signalConfigs"][ALIGN_MOMENTUM_TYPE] = {
+            "targetGroups": ["watchlist"],
+            "notifications": {
+                "app": False,
+                "web": True,
+                "echobellMessageEnabled": True,
+                "echobellMessageUrl": msg_url,
+                "echobellCallEnabled": False,
+                "echobellCallUrl": call_url,
+            },
+        }
+        owner_settings.save(update_fields=["settings"])
+        self.sync([self.signal("1h")])
+        with patch("mobile.push.timezone.now", return_value=self.now):
+            self.assertEqual(dispatch_notifications(), 1)
+        apns.assert_not_called()
+        echo.assert_called_once()
+        self.assertEqual(echo.call_args.kwargs["channel_url"], msg_url)
+        self.assertEqual(echo.call_args.args[0]["channel"], "message")
+
+        # Enable call switch as well -> new signal triggers both message and call
+        owner_settings.settings["signalConfigs"][ALIGN_MOMENTUM_TYPE]["notifications"]["echobellCallEnabled"] = True
+        owner_settings.save(update_fields=["settings"])
+        echo.reset_mock()
+        self.sync([self.signal("1h", delta=-1000)])
+        with patch("mobile.push.timezone.now", return_value=self.now):
+            self.assertEqual(dispatch_notifications(), 2)
+        urls = {call.kwargs["channel_url"] for call in echo.call_args_list}
+        self.assertEqual(urls, {msg_url, call_url})

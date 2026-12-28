@@ -1,11 +1,13 @@
 import { signalRule, SIGNAL_INTERVAL_LABEL, SIGNAL_INTERVALS } from "./lib/signals";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { FolderPlus, LockKeyhole, Plus, RefreshCw, X } from "lucide-react";
+import { Bell, FolderPlus, LockKeyhole, PhoneCall, Plus, RefreshCw, X } from "lucide-react";
 import {
   DEFAULT_SYMBOL_GROUP_ID,
   fixedSignalPeriods,
+  isValidEchobellUrl,
   resolveSignalGroupLabel,
+  type SignalNotificationConfig,
   type SignalTargetGroup,
 } from "./lib/signalConfig";
 import { useSignalDetection } from "./useSignalDetection";
@@ -39,7 +41,10 @@ export default function SignalConfiguration({ signalType, onOpenSymbol }: {
 }) {
   const {
     config,
+    notifications,
     updateConfig,
+    updateNotifications,
+    removeSymbolFromGroup,
     symbolGroups,
     setSymbolGroups,
     deleteSymbolGroup,
@@ -82,6 +87,7 @@ export default function SignalConfiguration({ signalType, onOpenSymbol }: {
       </div>
       {fixed && <p className="signal-config-description">{signalRule(signalType).description}</p>}
     </div>
+    <SignalNotificationSection notifications={notifications} onUpdate={updateNotifications} />
     <section className="signal-config-scan" aria-label="扫描标的">
       <div className="signal-config-scan-heading">
         <h3>扫描标的</h3>
@@ -125,10 +131,21 @@ export default function SignalConfiguration({ signalType, onOpenSymbol }: {
                   <p className="signal-config-status">{group.id === "watchlist" ? "暂无自选，请先在行情中添加自选" : "暂无可用行情"}</p>
                 )
               )}
-              {!group.loading && !group.error && group.rows.map((row) => <button type="button" className="signal-config-market" key={row.symbol} aria-label={`${row.symbol}，查看 K 线`} onClick={() => onOpenSymbol(row.symbol, selectedPeriods[0]?.value ?? "15m")}>
-                <span className="signal-config-symbol"><strong>{row.baseAsset}<small>/USDT</small></strong></span>
-                <span className="signal-config-quote"><strong>{formatPrice(row.lastPrice)}</strong><small className={row.priceChangePercent >= 0 ? "positive" : "negative"}>{formatChange(row.priceChangePercent)}</small></span>
-              </button>)}
+              {!group.loading && !group.error && group.rows.map((row) => <div className="signal-config-market-row" key={row.symbol}>
+                <button type="button" className="signal-config-market" aria-label={`${row.symbol}，查看 K 线`} onClick={() => onOpenSymbol(row.symbol, selectedPeriods[0]?.value ?? "15m")}>
+                  <span className="signal-config-symbol"><strong>{row.baseAsset}<small>/USDT</small></strong></span>
+                  <span className="signal-config-quote"><strong>{formatPrice(row.lastPrice)}</strong><small className={row.priceChangePercent >= 0 ? "positive" : "negative"}>{formatChange(row.priceChangePercent)}</small></span>
+                </button>
+                <button
+                  type="button"
+                  className="signal-config-market-remove"
+                  aria-label={`从${group.label}移除 ${row.symbol}`}
+                  title={`从${group.label}移除`}
+                  onClick={() => removeSymbolFromGroup(group.id, row.symbol)}
+                >
+                  <X size={13} aria-hidden="true" />
+                </button>
+              </div>)}
             </div>
           </section>;
         })}
@@ -162,6 +179,168 @@ export default function SignalConfiguration({ signalType, onOpenSymbol }: {
       />
     )}
   </section>;
+}
+
+function SignalNotificationSection({ notifications, onUpdate }: {
+  notifications: SignalNotificationConfig;
+  onUpdate: (patch: Partial<SignalNotificationConfig>) => void;
+}) {
+  const [messageUrl, setMessageUrl] = useState(notifications.echobellMessageUrl);
+  const [callUrl, setCallUrl] = useState(notifications.echobellCallUrl);
+  const [messageError, setMessageError] = useState<string | null>(null);
+  const [callError, setCallError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setMessageUrl(notifications.echobellMessageUrl);
+    setMessageError(null);
+  }, [notifications.echobellMessageUrl]);
+
+  useEffect(() => {
+    setCallUrl(notifications.echobellCallUrl);
+    setCallError(null);
+  }, [notifications.echobellCallUrl]);
+
+  const commitUrl = (channel: "message" | "call", raw: string, nextEnabled?: boolean) => {
+    const trimmed = raw.trim();
+    const setErr = channel === "message" ? setMessageError : setCallError;
+    if (trimmed && !isValidEchobellUrl(trimmed)) {
+      setErr("地址须为 https://hook.echobell.one/t/... 格式");
+      return;
+    }
+    setErr(null);
+    if (channel === "message") {
+      const enabled = trimmed ? (nextEnabled ?? notifications.echobellMessageEnabled) : false;
+      onUpdate({ echobellMessageUrl: trimmed, echobellMessageEnabled: enabled });
+    } else {
+      const enabled = trimmed ? (nextEnabled ?? notifications.echobellCallEnabled) : false;
+      onUpdate({ echobellCallUrl: trimmed, echobellCallEnabled: enabled });
+    }
+  };
+
+  const messageUrlValid = isValidEchobellUrl(messageUrl);
+  const callUrlValid = isValidEchobellUrl(callUrl);
+
+  return (
+    <section className="signal-config-notify" aria-label="通知方式">
+      <div className="signal-config-notify-head">
+        <h3>通知方式</h3>
+        <div className="signal-config-notify-channels" role="group" aria-label="基础通知方式">
+          <label className="signal-config-notify-check">
+            <input
+              type="checkbox"
+              checked={notifications.app}
+              onChange={(event) => onUpdate({ app: event.currentTarget.checked })}
+            />
+            <span>App 通知</span>
+          </label>
+          <label className="signal-config-notify-check">
+            <input
+              type="checkbox"
+              checked={notifications.web}
+              onChange={(event) => onUpdate({ web: event.currentTarget.checked })}
+            />
+            <span>Web 通知</span>
+          </label>
+        </div>
+      </div>
+      <div className="signal-config-echobell" aria-label="EchoBell 通知">
+        <div className="signal-config-echobell-title">
+          <Bell size={13} aria-hidden="true" />
+          <span>EchoBell 通知</span>
+        </div>
+        <div className="signal-config-echobell-rows">
+          <div className="signal-config-echobell-row">
+            <label className="signal-config-echobell-label" htmlFor="echobell-message-url">
+              <Bell size={12} aria-hidden="true" />
+              <span>消息通知：</span>
+            </label>
+            <div className="signal-config-echobell-field">
+              <input
+                id="echobell-message-url"
+                type="url"
+                value={messageUrl}
+                maxLength={256}
+                placeholder="https://hook.echobell.one/t/..."
+                autoComplete="off"
+                spellCheck={false}
+                aria-invalid={messageError !== null}
+                onChange={(event) => {
+                  setMessageUrl(event.currentTarget.value);
+                  if (messageError) setMessageError(null);
+                }}
+                onBlur={() => {
+                  if (messageUrl.trim() !== notifications.echobellMessageUrl) commitUrl("message", messageUrl);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    commitUrl("message", messageUrl);
+                  }
+                }}
+              />
+              {messageError && <span className="signal-config-echobell-err" role="alert">{messageError}</span>}
+            </div>
+            <button
+              type="button"
+              role="switch"
+              className={`signal-config-switch${notifications.echobellMessageEnabled && messageUrlValid ? " is-on" : ""}`}
+              aria-checked={notifications.echobellMessageEnabled && messageUrlValid}
+              aria-label="开启或关闭 EchoBell 消息通知"
+              disabled={!messageUrlValid && !notifications.echobellMessageEnabled}
+              title={messageUrlValid ? "切换 EchoBell 消息通知开关" : "请先配置有效的 EchoBell Webhook 地址"}
+              onClick={() => commitUrl("message", messageUrl, !notifications.echobellMessageEnabled)}
+            >
+              <span className="signal-config-switch-thumb" />
+            </button>
+          </div>
+          <div className="signal-config-echobell-row">
+            <label className="signal-config-echobell-label" htmlFor="echobell-call-url">
+              <PhoneCall size={12} aria-hidden="true" />
+              <span>语音电话：</span>
+            </label>
+            <div className="signal-config-echobell-field">
+              <input
+                id="echobell-call-url"
+                type="url"
+                value={callUrl}
+                maxLength={256}
+                placeholder="https://hook.echobell.one/t/..."
+                autoComplete="off"
+                spellCheck={false}
+                aria-invalid={callError !== null}
+                onChange={(event) => {
+                  setCallUrl(event.currentTarget.value);
+                  if (callError) setCallError(null);
+                }}
+                onBlur={() => {
+                  if (callUrl.trim() !== notifications.echobellCallUrl) commitUrl("call", callUrl);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    commitUrl("call", callUrl);
+                  }
+                }}
+              />
+              {callError && <span className="signal-config-echobell-err" role="alert">{callError}</span>}
+            </div>
+            <button
+              type="button"
+              role="switch"
+              className={`signal-config-switch${notifications.echobellCallEnabled && callUrlValid ? " is-on" : ""}`}
+              aria-checked={notifications.echobellCallEnabled && callUrlValid}
+              aria-label="开启或关闭 EchoBell 语音电话"
+              disabled={!callUrlValid && !notifications.echobellCallEnabled}
+              title={callUrlValid ? "切换 EchoBell 语音电话开关" : "请先配置有效的 EchoBell Webhook 地址"}
+              onClick={() => commitUrl("call", callUrl, !notifications.echobellCallEnabled)}
+            >
+              <span className="signal-config-switch-thumb" />
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
 }
 
 function SignalSelectionDialog<Value extends string>({ className, title, closeLabel, options, selected, minimumSelection = 0, readOnly = false, onManageGroups, onConfirm, onClose }: {
