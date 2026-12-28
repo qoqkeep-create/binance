@@ -1,3 +1,10 @@
+## 2026-12-28 Web 副图（MACD / StochRSI / KDJ）左上角图例按暗色/亮色主题自适应高对比度
+
+- **副图图例高对比度适配**（[colorFormat.ts](frontend/trade-web/src/lib/colorFormat.ts)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[kline-chart.css](frontend/trade-web/src/kline-chart.css)、[colorFormat.test.ts](frontend/trade-web/tests/colorFormat.test.ts)、[klineChart.test.mjs](frontend/trade-web/tests/klineChart.test.mjs)）：
+  - `.pane-legend` 标题文字在暗色（深灰 `#212731`）画布下使用亮色 `#eef0f3`，在亮色（白色 `#ffffff`）画布下使用深色 `#181a20`，字号统一为 `500 11px/1.3` 并叠加背景色微阴影防曲线遮挡。
+  - 新增 `paneLegendTextColor(color, theme)`：基于 WCAG 相对亮度对比度算法，保留各指标线（`DIF / DEA / MACD`、`%K / %D`、`K / D / J`）原有色相，同时自动保证暗色模式下所有图例文字对比度 ≥ `6.5:1`（提亮为高对比亮色，解决 `#71269C` 深紫在灰暗底上辨识度低的问题），亮色模式下所有图例文字对比度 ≥ `5.5:1`（压暗为高对比深色）。
+  - 验证：前端 `npm test`（36 项单测含新增对比度与契约断言）、`npm run build` 与本地 `node tests/staticAssets.test.mjs` 18 分包校验全部通过。
+
 ## 2026-12-28 ST6 翻转双触指标升级至 v9：同轮先单独触及 EMA144 后，继续出现 EMA55+144 双触仍再次提醒
 
 - **双阶段触发不漏双触（`rule_version: "9"`）**（[st_flip_dual.py](server/signal_engine/st_flip_dual.py)、[signals.ts](frontend/trade-web/src/lib/signals.ts)、[chartSignals.ts](frontend/trade-web/src/lib/chartSignals.ts)、[test_st_flip_dual.py](server/signal_engine/test_st_flip_dual.py)）：

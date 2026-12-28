@@ -1,4 +1,4 @@
-import { hexToHsv, hexToRgb, hsvToHex, normalizeHex, parseRgbDraft, rgbToHex } from "../src/lib/colorFormat.js";
+import { contrastRatio, hexToHsv, hexToRgb, hsvToHex, normalizeHex, paneLegendTextColor, parseRgbDraft, rgbToHex } from "../src/lib/colorFormat.js";
 
 const assert = (condition: unknown, message: string) => {
   if (!condition) throw new Error(message);
@@ -14,4 +14,16 @@ assert(parseRgbDraft({ r: "256", g: "0", b: "0" }) === null, "RGB channels outsi
 assert(hsvToHex(hexToHsv("#2DBD85")!) === "#2DBD85", "HSV palette conversion must preserve HEX colors");
 assert(hsvToHex({ h: 0, s: 100, v: 100 }) === "#FF0000", "HSV palette must convert pure red");
 
-console.log("colorFormat: HEX/RGB conversion and validation checks passed");
+const darkBg = hexToRgb("#212731")!;
+const lightBg = hexToRgb("#FFFFFF")!;
+for (const sample of ["#71269C", "#00A88F", "#F63C55", "#3860F6", "#F0B90B"]) {
+  const darkColor = paneLegendTextColor(sample, "dark");
+  const lightColor = paneLegendTextColor(sample, "light");
+  assert(contrastRatio(hexToRgb(darkColor)!, darkBg) >= 6.5, `Dark legend color for ${sample} (${darkColor}) must be bright and legible`);
+  assert(contrastRatio(hexToRgb(lightColor)!, lightBg) >= 5.5, `Light legend color for ${sample} (${lightColor}) must be dark and legible`);
+}
+assert(paneLegendTextColor("#71269C", "light") === "#71269C", "Already-dark purple should stay unchanged on light canvas");
+assert(paneLegendTextColor("invalid", "dark") === "#EEF0F3", "Invalid color falls back to bright text in dark mode");
+assert(paneLegendTextColor("invalid", "light") === "#181A20", "Invalid color falls back to dark text in light mode");
+
+console.log("colorFormat: HEX/RGB conversion, validation and pane legend contrast checks passed");

@@ -334,6 +334,9 @@ if (!klineCss.includes("background: rgba(240, 243, 247, 0.1)") || !klineCss.incl
 if (!source.includes("pane-legend") || !source.includes("getHTMLElement()") || !klineCss.includes(".pane-legend")) {
   throw new Error("Sub-panes must show TradingView-style name+params legends at their top-left");
 }
+if (!source.includes("paneLegendTextColor(") || !klineCss.includes('.kline-stage[data-chart-theme="light"] .pane-legend')) {
+  throw new Error("Sub-pane legends must adapt text colors to high-contrast light/dark tones per chart theme");
+}
 if (!source.includes("toggleIndicator({ [key]: { ...settings[key], enabled: false } })") || !source.includes("controls.push({ key: spec.key, element: host })") || !klineCss.includes("tr:hover .pane-hide-indicator { visibility: visible; }") || !positionOverlay.includes('target.closest(".pane-hide-indicator,')) {
   throw new Error("Only the hovered indicator row may reveal its close control and its press must bypass drawing tools");
 }

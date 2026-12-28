@@ -22,6 +22,7 @@ import { buildChartIndicators, type ChartIndicatorSeries } from "./lib/chartIndi
 import { mergeCandle, mergeTicker, mergeBucketKline, sourceClosesBucket } from "./lib/candleMerge";
 import { getCachedKlines, getPersistedKlines, isCacheFreshForInstantPaint, putCachedKlines } from "./lib/klineCache";
 import { BRAND_GREEN, DEFAULT_INDICATORS, SUPERTREND_PROFILES, mergeIndicatorSettings, selectedSupertrend, supertrendKey, type IndicatorSettings, type SupertrendFactor } from "./lib/indicatorSettings";
+import { paneLegendTextColor } from "./lib/colorFormat";
 import { createSupertrendBandView, type BandPoint, type BandFillConfig } from "./lib/supertrendBand";
 import { createSupertrendLineView, type SupertrendLinePoint, type SupertrendLineConfig } from "./lib/supertrendLine";
 import { attachPaneSeparatorResize, syncIndicatorPanes, type IndicatorPanes } from "./lib/indicatorPanes";
@@ -901,32 +902,34 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     if (!indicators || !indicators.times.length) return;
     const config = settingsRef.current;
     const index = Math.max(0, Math.min(barIndex, indicators.times.length - 1));
+    const currentTheme = themeRef.current;
+    const legendColor = (color: string) => paneLegendTextColor(color, currentTheme);
     const fmt4 = (value: number | null) => (value === null ? "--" : value.toFixed(4));
     const fmt2 = (value: number | null) => (value === null ? "--" : value.toFixed(2));
     const macdLegend = paneLegendRefs.current[0];
     if (macdLegend) {
       const point = indicators.macd[index];
       const histogram = point.histogram;
-      const histColor = histogram === null ? "" : histogram >= 0 ? config.macd.upColor : config.macd.downColor;
+      const histColor = histogram === null ? "" : legendColor(histogram >= 0 ? config.macd.upColor : config.macd.downColor);
       macdLegend.innerHTML = `${macdLegend.dataset.name ?? ""}`
-        + `<span style="color:${config.macd.difColor}">DIF ${fmt4(point.dif)}</span>`
-        + `<span style="color:${config.macd.deaColor}">DEA ${fmt4(point.dea)}</span>`
-        + `<span style="color:${histColor}">MACD ${fmt4(histogram)}</span>`;
+        + `<span style="color:${legendColor(config.macd.difColor)}">DIF ${fmt4(point.dif)}</span>`
+        + `<span style="color:${legendColor(config.macd.deaColor)}">DEA ${fmt4(point.dea)}</span>`
+        + `<span${histColor ? ` style="color:${histColor}"` : ""}>MACD ${fmt4(histogram)}</span>`;
     }
     const stochLegend = paneLegendRefs.current[1];
     if (stochLegend) {
       const point = indicators.stoch[index];
       stochLegend.innerHTML = `${stochLegend.dataset.name ?? ""}`
-        + `<span style="color:${config.stoch.kColor}">%K ${fmt2(point.k)}</span>`
-        + `<span style="color:${config.stoch.dColor}">%D ${fmt2(point.d)}</span>`;
+        + `<span style="color:${legendColor(config.stoch.kColor)}">%K ${fmt2(point.k)}</span>`
+        + `<span style="color:${legendColor(config.stoch.dColor)}">%D ${fmt2(point.d)}</span>`;
     }
     const kdjLegend = paneLegendRefs.current[2];
     if (kdjLegend) {
       const point = indicators.kdj[index];
       kdjLegend.innerHTML = `${kdjLegend.dataset.name ?? ""}`
-        + `<span style="color:${config.kdj.kColor}">K ${fmt2(point.k)}</span>`
-        + `<span style="color:${config.kdj.dColor}">D ${fmt2(point.d)}</span>`
-        + `<span style="color:${config.kdj.jColor}">J ${fmt2(point.j)}</span>`;
+        + `<span style="color:${legendColor(config.kdj.kColor)}">K ${fmt2(point.k)}</span>`
+        + `<span style="color:${legendColor(config.kdj.dColor)}">D ${fmt2(point.d)}</span>`
+        + `<span style="color:${legendColor(config.kdj.jColor)}">J ${fmt2(point.j)}</span>`;
     }
   };
   const clearCrosshair = () => {
