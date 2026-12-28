@@ -114,9 +114,40 @@ button { color: inherit; border: 0; cursor: pointer; }
   color: #14161a;
 }
 .terminal-shell.is-gold-shell :is(.positive, .pd-up, .pg-grid strong.up, .bg-chart-bid-ask b.is-up) {
-  color: var(--up);
+  color: var(--up) !important;
 }
 .terminal-shell.is-gold-shell :is(.pd-side.long, .pg-side.is-long) {
+  background: color-mix(in srgb, var(--up) 16%, transparent);
+  color: var(--up);
+}
+.terminal-shell.is-equity-shell {
+  --green: #3b82f6;
+  --action-bg: #2563eb;
+  --action-text: #ffffff;
+  --up: #0ecb81;
+  --down: #f6465d;
+}
+:root[data-theme="light"] .terminal-shell.is-equity-shell {
+  --green: #2563eb;
+  --action-bg: #2563eb;
+  --action-text: #ffffff;
+  --action-muted-bg: #6b85b3;
+  --control-surface: #eff6ff;
+  --control-line: #bfdbfe;
+  --up: #00a88f;
+  --down: #c12b40;
+}
+.terminal-shell.is-equity-shell .nav-item.active { background: var(--action-bg); color: #ffffff; }
+.terminal-shell.is-equity-shell .indicator-group .indicator-toggle.active,
+.terminal-shell.is-equity-shell .indicator-group .indicator-toggle.active:hover,
+.terminal-shell.is-equity-shell .chart-toolbar .position-tool-trigger.is-active,
+.terminal-shell.is-equity-shell .chart-toolbar .position-tool-trigger.is-active:hover:not(:disabled) {
+  color: #ffffff;
+}
+.terminal-shell.is-equity-shell :is(.positive, .pd-up, .pg-grid strong.up) {
+  color: var(--up) !important;
+}
+.terminal-shell.is-equity-shell :is(.pd-side.long, .pg-side.is-long) {
   background: color-mix(in srgb, var(--up) 16%, transparent);
   color: var(--up);
 }
