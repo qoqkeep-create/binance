@@ -1,3 +1,8 @@
+## Web 副图（MACD / StochRSI / KDJ）左上角图例高对比度主题适配上线（2026-12-28）
+
+北京时间 21:52，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `933dfe1`，仅前端样式与图例配色调整，后端保留 `integrated-quick-4c2efeb`）：
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261228-panelegend-933dfe1`**（`KlineChart-C2CTjWoG.css`、`KlineChart-DHB3BO81.js`），Nginx 配置检查与重载通过，公网 `staticAssets.test.mjs` 18 分包及 `.gz` 校验全部通过，公网 `/integrated/v1/health` 全项 `true`。
+
 ## ST6 翻转双触指标 v9（先单触 EMA144 后继续双触 EMA55+144 再次提醒）上线（2026-12-28）
 
 北京时间 18:39–18:40，8.216.45.0（东京服务器）完成后端与 Web 完整同源发布（提交 `4c2efeb`，无新增数据库迁移，保留原有 `MySQL` 与 `Redis` 容器零停机）：
