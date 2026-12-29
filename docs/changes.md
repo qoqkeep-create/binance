@@ -1,3 +1,11 @@
+## 2026-12-30 Web 看盘周期固定为 5M / 15M / 1H / 4H / 1D 并隐藏周期配置入口
+
+- **固定 5 个核心看盘周期**（[intervalPreferences.ts](frontend/trade-web/src/lib/intervalPreferences.ts)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[klineChart.test.mjs](frontend/trade-web/tests/klineChart.test.mjs)）：
+  - K 线工具栏周期固定只展示 `5M`、`15M`、`1H`、`4H`、`1D`，移除 `3M` 等其他周期选项；
+  - 隐藏工具栏上的「时间周期设置」入口按钮与配置弹窗，无需额外配置；
+  - 若账号历史偏好里保存了已移除的旧周期（如 `1m`、`3m`），自动平滑回退到 `15m` 展示，不影响底层 1m 实时聚合。
+  - 验证：前端 `npm run build`、`npm test`（37 项单测）、`staticAssets.test.mjs`（19 分包）与 `git diff --check` 全绿。
+
 ## 2026-12-30 Web 历史成交主图标记优化为纯点线（红绿方向三角圆点 + 盈亏连线）
 
 - **纯点线高对比视觉升级**（[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[kline-chart.css](frontend/trade-web/src/kline-chart.css)）：

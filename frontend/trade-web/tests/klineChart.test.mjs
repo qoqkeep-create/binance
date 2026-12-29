@@ -53,10 +53,9 @@ if (!source.includes("IndicatorSettingsPanel") || !source.includes("mergeIndicat
   throw new Error("Indicator master settings panel must be wired to preferences");
 }
 const intervalPrefs = readFileSync(new URL("../src/lib/intervalPreferences.ts", import.meta.url), "utf8");
-if (!source.includes("IntervalSettingsPanel") || !source.includes("readFavoriteIntervals()")
-    || !intervalPrefs.includes('DEFAULT_FAVORITE_INTERVALS: readonly ChartInterval[] = ["3m", "5m", "15m", "1h", "4h", "1d"]')
-    || !intervalPrefs.includes("MAX_FAVORITE_INTERVALS = 7")) {
-  throw new Error("Interval picker must mirror the iOS favorites and settings panel");
+if (!source.includes("DEFAULT_FAVORITE_INTERVALS") || source.includes("timeframe-settings-btn")
+    || !intervalPrefs.includes('DEFAULT_FAVORITE_INTERVALS: readonly ChartInterval[] = ["5m", "15m", "1h", "4h", "1d"]')) {
+  throw new Error("Chart timeframe bar must expose only fixed 5m/15m/1h/4h/1d intervals with settings entry hidden");
 }
 if (source.includes("?? 60") || !source.includes("const width = intervalSeconds[selectedInterval];")) {
   throw new Error("Bucket width must come from intervalSeconds; a silent 60s fallback appends 1m bars onto larger periods (3m overlap)");

@@ -38,8 +38,7 @@ import SignalTooltip from "./SignalTooltip";
 import { ChartSignalLegend, type MainChartSignalControls } from "./ChartSignals";
 import { chartSupportsRule, signalRule } from "./lib/signals";
 import IndicatorSettingsPanel from "./IndicatorSettingsPanel";
-import IntervalSettingsPanel from "./IntervalSettingsPanel";
-import { readFavoriteIntervals, writeFavoriteIntervals } from "./lib/intervalPreferences";
+import { DEFAULT_FAVORITE_INTERVALS, isFixedChartInterval } from "./lib/intervalPreferences";
 import { PaneInfoPopover, type InfoPaneKey } from "./IndicatorInfoPopover";
 import PositionToolOverlay, { type ChartLineOrientation } from "./PositionToolOverlay";
 import type { PositionDirection } from "./lib/positionTools";
@@ -190,7 +189,8 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   const cacheSymbol = chartKey === "chart" ? symbol : `${chartKey}:${symbol}`;
   const [preference, setPreference] = usePreference(chartKey, defaultChartPreference, validChartPreference);
   const [inspectionInterval, setInspectionInterval] = useState<ChartInterval | null>(null);
-  const selectedInterval = signalInterval ? inspectionInterval ?? signalInterval : preference.interval;
+  const normalizedPreferenceInterval: ChartInterval = isFixedChartInterval(preference.interval) ? preference.interval : "15m";
+  const selectedInterval = signalInterval ? inspectionInterval ?? signalInterval : normalizedPreferenceInterval;
   function selectInterval(interval: ChartInterval) {
     if (signalInterval) setInspectionInterval(interval);
     else setPreference({ ...preference, interval });
@@ -202,12 +202,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     ...settings[supertrendKey(activeTrend ?? 6)], enabled: activeTrend !== null,
   }), [settings, activeTrend]);
   const [showSettings, setShowSettings] = useState(false);
-  const [showIntervalSettings, setShowIntervalSettings] = useState(false);
-  const [favoriteIntervals, setFavoriteIntervals] = useState<ChartInterval[]>(() => readFavoriteIntervals());
-  const updateFavoriteIntervals = useCallback((next: ChartInterval[]) => {
-    setFavoriteIntervals(next);
-    writeFavoriteIntervals(next);
-  }, []);
+  const favoriteIntervals = DEFAULT_FAVORITE_INTERVALS;
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const bandRef = useRef<ISeriesApi<"Custom", Time, BandPoint | WhitespaceData<Time>> | null>(null);
@@ -2159,9 +2154,6 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
                 {interval.toUpperCase()}
               </button>
             ))}
-            <button type="button" className="timeframe-settings-btn" aria-label="时间周期设置" title="时间周期设置" aria-expanded={showIntervalSettings} onMouseDown={(e) => e.preventDefault()} onClick={(e) => { e.currentTarget.blur(); setShowIntervalSettings(true); }}>
-              <SlidersHorizontal size={13} aria-hidden="true" />
-            </button>
           </div>
           <span className="divider" aria-hidden="true" />
           <div className="chart-tool-group" role="group" aria-label="划线工具">
@@ -2468,7 +2460,6 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
         })()}
       </div>
       {showSettings && <IndicatorSettingsPanel settings={settings} selectedSupertrend={activeTrend} onSelectSupertrend={selectTrend} onChange={setIndicators} onClose={() => setShowSettings(false)} />}
-      {showIntervalSettings && <IntervalSettingsPanel favorites={favoriteIntervals} onChange={updateFavoriteIntervals} onClose={() => setShowIntervalSettings(false)} />}
       {aiDialogOpen && createPortal(
         <div className="ind-backdrop" onClick={() => setAiDialogOpen(false)}>
           <div className="ai-gem-dialog" role="dialog" aria-modal="true" aria-label="配置 Gemini AI 分析" onClick={(event) => event.stopPropagation()}>

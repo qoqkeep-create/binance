@@ -2,8 +2,12 @@ import { chartIntervals, isChartInterval, type ChartInterval } from "./analysisI
 
 /** Matches iOS ChartIntervalPreferences.storageKey & limits. */
 export const FAVORITE_INTERVALS_STORAGE_KEY = "integrated.chart.favoriteIntervals";
-export const DEFAULT_FAVORITE_INTERVALS: readonly ChartInterval[] = ["3m", "5m", "15m", "1h", "4h", "1d"];
-export const MAX_FAVORITE_INTERVALS = 7;
+export const DEFAULT_FAVORITE_INTERVALS: readonly ChartInterval[] = ["5m", "15m", "1h", "4h", "1d"];
+export const MAX_FAVORITE_INTERVALS = 5;
+
+export function isFixedChartInterval(value: unknown): value is ChartInterval {
+  return typeof value === "string" && (DEFAULT_FAVORITE_INTERVALS as readonly string[]).includes(value);
+}
 
 export function parseFavoriteIntervals(raw: string | null | undefined): ChartInterval[] {
   if (!raw || !raw.trim()) return [...DEFAULT_FAVORITE_INTERVALS];
@@ -37,11 +41,7 @@ export function toggleFavoriteInterval(
 }
 
 export function readFavoriteIntervals(): ChartInterval[] {
-  try {
-    return parseFavoriteIntervals(window.localStorage.getItem(FAVORITE_INTERVALS_STORAGE_KEY));
-  } catch {
-    return [...DEFAULT_FAVORITE_INTERVALS];
-  }
+  return [...DEFAULT_FAVORITE_INTERVALS];
 }
 
 export function writeFavoriteIntervals(intervals: readonly ChartInterval[]): void {
