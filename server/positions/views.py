@@ -37,6 +37,7 @@ from common.binance import (
     binance_get_instruments,
     build_closed_position_history,
     is_binance_rate_limit_error,
+    is_strategy_limit_tp_id,
     to_inst_id,
     to_symbol,
 )
@@ -1985,11 +1986,18 @@ def _rollback_rebind_take_profit_orders(
         if not algo_id:
             continue
         try:
-            algo_client.cancel_algo_confirmed(
-                algo_id,
-                inst_id,
-                action="strategy_rebind_persistence_rollback",
-            )
+            if is_strategy_limit_tp_id(algo_id):
+                algo_client.cancel_strategy_tp_confirmed(
+                    algo_id,
+                    inst_id,
+                    action="strategy_rebind_persistence_rollback",
+                )
+            else:
+                algo_client.cancel_algo_confirmed(
+                    algo_id,
+                    inst_id,
+                    action="strategy_rebind_persistence_rollback",
+                )
         except Exception as exc:  # noqa: BLE001
             unresolved_ids.append(algo_id)
             logger.warning(
@@ -3901,11 +3909,18 @@ class StrategyRebindView(APIView):
                 remaining_old_ids: list[str] = []
                 for algo_id in old_tp_ids:
                     try:
-                        algo_client.cancel_algo_confirmed(
-                            algo_id,
-                            inst_id,
-                            action="strategy_switch_cancel_old",
-                        )
+                        if is_strategy_limit_tp_id(algo_id):
+                            algo_client.cancel_strategy_tp_confirmed(
+                                algo_id,
+                                inst_id,
+                                action="strategy_switch_cancel_old",
+                            )
+                        else:
+                            algo_client.cancel_algo_confirmed(
+                                algo_id,
+                                inst_id,
+                                action="strategy_switch_cancel_old",
+                            )
                     except Exception as exc:  # noqa: BLE001
                         remaining_old_ids.append(algo_id)
                         logger.warning(

@@ -11,7 +11,9 @@ from common.binance import (
     BinanceAlgoClient,
     BinanceApiError,
     BinanceFuturesClient,
+    format_strategy_limit_tp_id,
     is_binance_rate_limit_error,
+    is_strategy_limit_tp_id,
     to_inst_id,
 )
 from common.errors import safe_error_summary
@@ -474,11 +476,13 @@ def cleanup_closed_order_exchange_artifacts(
         *expected_client_ids,
     }
     stored_tp_ids = [str(item) for item in (order.strategy_tp_algo_ids or []) if item]
+    stored_algo_tp_ids = [item for item in stored_tp_ids if not is_strategy_limit_tp_id(item)]
+    stored_limit_tp_ids = [item for item in stored_tp_ids if is_strategy_limit_tp_id(item)]
     stored_algo_ids = {
         str(order.binance_stop_order_id or "").strip(),
         str(order.binance_stop_market_order_id or "").strip(),
         str(order.manual_take_profit_algo_id or "").strip(),
-        *stored_tp_ids,
+        *stored_algo_tp_ids,
     }
     stored_algo_ids.discard("")
 
@@ -557,13 +561,42 @@ def cleanup_closed_order_exchange_artifacts(
 
     algo_state = _resolve_residual_algo_state(
         order,
-        stored_tp_ids=stored_tp_ids,
+        stored_tp_ids=stored_algo_tp_ids,
         initial_rows=managed_algo_rows,
         remaining_rows=remaining_algo_rows,
         cancelled_algo_ids=cancelled_algo_ids,
         initial_snapshot_known=open_algo_known,
         confirmation_snapshot_known=refreshed_algo_known,
     )
+    tp_client_prefix = build_managed_algo_client_id(order, "tp")
+    live_limit_tp_ids = [
+        format_strategy_limit_tp_id(row.get("ordId"))
+        for row in live_limit_rows
+        if str((row or {}).get("ordId") or "").strip()
+        and (
+            format_strategy_limit_tp_id(row.get("ordId")) in stored_limit_tp_ids
+            or (tp_client_prefix and str((row or {}).get("clientOrderId") or "").strip().startswith(tp_client_prefix))
+        )
+    ]
+    residual_limit_tp_ids: list[str] = []
+    for limit_tp_id in dict.fromkeys([*stored_limit_tp_ids, *live_limit_tp_ids]):
+        try:
+            algo_client.cancel_strategy_tp_confirmed(
+                limit_tp_id,
+                inst_id,
+                action=f"{action_prefix}_limit_tp",
+            )
+            cancelled_algo_ids.append(limit_tp_id)
+        except Exception as exc:  # noqa: BLE001
+            residual_limit_tp_ids.append(limit_tp_id)
+            had_exchange_errors = True
+            logger.warning(
+                "closed_order_cleanup_limit_tp_failed action=%s order_id=%s tp_id=%s err=%s",
+                action_prefix,
+                order.id,
+                limit_tp_id,
+                safe_error_summary(exc),
+            )
     limit_state = _cleanup_pending_limit_orders(
         client,
         inst_id=inst_id,
@@ -577,7 +610,7 @@ def cleanup_closed_order_exchange_artifacts(
     return ClosedOrderCleanupResult(
         stop_order_id=algo_state.stop_order_id,
         stop_market_order_id=algo_state.stop_market_order_id,
-        take_profit_algo_ids=algo_state.take_profit_algo_ids,
+        take_profit_algo_ids=list(dict.fromkeys([*algo_state.take_profit_algo_ids, *residual_limit_tp_ids])),
         manual_take_profit_algo_id=algo_state.manual_take_profit_algo_id,
         pending_limit_updates=limit_state.updated_orders,
         cancelled_algo_ids=cancelled_algo_ids,

@@ -30,7 +30,10 @@ from common.binance import (
     BinanceFuturesClient,
     binance_get_instruments,
     detect_public_egress_ip,
+    format_strategy_limit_tp_id,
     is_binance_rate_limit_error,
+    is_post_only_rejected_error,
+    is_strategy_limit_tp_id,
     quantize_down,
     standardize_trigger_order_request,
     to_inst_id,
@@ -1214,11 +1217,11 @@ def _cancel_algo_ids_once(
         if not current_id:
             continue
         try:
-            algo_client.cancel_algo_confirmed(algo_id=current_id, inst_id=inst_id, action=action)
+            algo_client.cancel_strategy_tp_confirmed(tp_id=current_id, inst_id=inst_id, action=action)
         except Exception as exc:  # noqa: BLE001
             unresolved.append(current_id)
             logger.warning(
-                "cancel algo failed algo_id=%s inst_id=%s action=%s err=%s",
+                "cancel strategy tp failed tp_id=%s inst_id=%s action=%s err=%s",
                 current_id,
                 inst_id,
                 action,
@@ -2058,6 +2061,58 @@ def _clear_stop_protection_failure(order: Order) -> None:
     )
 
 
+def _submit_strategy_take_profit(
+    *,
+    client: BinanceFuturesClient,
+    algo_client: BinanceAlgoClient,
+    inst_id: str,
+    side: str,
+    size: str,
+    trigger_price: str,
+    pos_side: Optional[str],
+    client_algo_id: str,
+    visibility_mode: str = ALGO_VISIBILITY_ALLOW_DELAYED,
+    action: str = "setup_take_profit",
+) -> str:
+    """Prefer Post-Only (GTX) LIMIT for Maker fee (0.02%); fall back to conditional TP if price already crossed (-5022)."""
+    maker_submit = getattr(client, "place_strategy_maker_take_profit", None)
+    if callable(maker_submit):
+        try:
+            tp_id = maker_submit(
+                inst_id=inst_id,
+                side=side,
+                size=size,
+                price=trigger_price,
+                pos_side=pos_side,
+                client_order_id=client_algo_id,
+            )
+            if isinstance(tp_id, str):
+                if not tp_id.strip():
+                    raise BinanceApiError("预挂 Maker 止盈单失败")
+                return tp_id.strip()
+        except Exception as exc:  # noqa: BLE001
+            if not is_post_only_rejected_error(exc):
+                raise
+            logger.warning(
+                "strategy maker TP rejected (post-only -5022), falling back to conditional TP inst=%s side=%s price=%s action=%s err=%s",
+                inst_id,
+                side,
+                trigger_price,
+                action,
+                safe_error_summary(exc),
+            )
+    return algo_client.create_take_profit(
+        inst_id=inst_id,
+        side=side,
+        size=size,
+        trigger_price=trigger_price,
+        pos_side=pos_side,
+        client_algo_id=client_algo_id,
+        visibility_mode=visibility_mode,
+        action=action,
+    )
+
+
 def setup_strategy_take_profit_orders(
     order: Order,
     snapshot: OrderStrategySnapshot,
@@ -2118,7 +2173,9 @@ def setup_strategy_take_profit_orders(
         try:
             client_id_key = f"{idx}:{format(trigger_price, 'f')}:{format(reduce_size, 'f')}"
             client_id_suffix = f"{idx}{hashlib.sha256(client_id_key.encode()).hexdigest()[:8]}"
-            algo_id = algo_client.create_take_profit(
+            algo_id = _submit_strategy_take_profit(
+                client=client,
+                algo_client=algo_client,
                 inst_id=inst_id,
                 side=close_side,
                 size=format(reduce_size, "f"),
@@ -2130,11 +2187,12 @@ def setup_strategy_take_profit_orders(
             if not algo_id:
                 raise BinanceApiError("预挂止盈单失败")
             algo_ids.append(algo_id)
+            mode_label = "Maker 限价" if is_strategy_limit_tp_id(algo_id) else "条件市价"
             # 预挂成功只记录技术动作，不代表该层已触发执行。
             _log_strategy(
                 order,
                 snapshot,
-                f"预挂止盈单成功：目标 {format(trigger_rr, 'f')}R，减仓 {format(reduce_pct, 'f')}%",
+                f"预挂止盈单成功（{mode_label}）：目标 {format(trigger_rr, 'f')}R，减仓 {format(reduce_pct, 'f')}%",
                 OrderStrategyLog.RESULT_SUCCESS,
             )
         except Exception:
@@ -2224,6 +2282,40 @@ def _rebuild_take_profit_for_remaining_position(
         pos_side=pos_side,
     )
     stored_ids = [str(item) for item in (order.strategy_tp_algo_ids or []) if item]
+    tp_client_prefix = build_managed_algo_client_id(order, "tp")
+    get_pending_orders = getattr(client, "get_pending_orders", None)
+    if callable(get_pending_orders):
+        try:
+            open_orders_payload = get_pending_orders("SWAP", inst_id)
+            open_order_rows = open_orders_payload.get("data") or [] if isinstance(open_orders_payload, dict) else []
+        except Exception:  # noqa: BLE001
+            open_order_rows = []
+        stored_id_set = set(stored_ids)
+        for row in open_order_rows:
+            if not isinstance(row, dict):
+                continue
+            if str(row.get("instId") or "") != inst_id:
+                continue
+            if str(row.get("side") or "").lower() != str(close_side or "").lower():
+                continue
+            if pos_side and str(row.get("positionSide") or "").lower() not in {"", "both", str(pos_side).lower()}:
+                continue
+            ord_id = str(row.get("ordId") or "").strip()
+            if not ord_id:
+                continue
+            limit_tp_id = format_strategy_limit_tp_id(ord_id)
+            c_id = str(row.get("clientOrderId") or "").strip()
+            if limit_tp_id in stored_id_set or (tp_client_prefix and c_id.startswith(tp_client_prefix)):
+                candidates.append({
+                    "algoId": limit_tp_id,
+                    "algoType": "TAKE_PROFIT_LIMIT_MAKER",
+                    "instId": inst_id,
+                    "side": close_side,
+                    "posSide": pos_side or "",
+                    "state": "live",
+                    "tpTriggerPx": str(row.get("px") or "0"),
+                    "sz": str(row.get("sz") or "0"),
+                })
     active_ids = {str(row.get("algoId") or "") for row in candidates if row.get("algoId")}
     targets = _build_take_profit_targets(order, snapshot)
     algo_client = BinanceAlgoClient(client, log=logger)
@@ -2293,7 +2385,9 @@ def _rebuild_take_profit_for_remaining_position(
             replacement_hash = hashlib.sha256(replacement_key.encode()).hexdigest()[:8]
             client_id_suffix = f"{level_idx}{replacement_hash}"
             try:
-                algo_id = algo_client.create_take_profit(
+                algo_id = _submit_strategy_take_profit(
+                    client=client,
+                    algo_client=algo_client,
                     inst_id=inst_id,
                     side=close_side,
                     size=format(target_size, "f"),

@@ -11,7 +11,12 @@ from django.db import connection, transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from common.binance import is_binance_rate_limit_error
+from common.binance import (
+    is_binance_rate_limit_error,
+    is_strategy_limit_tp_id,
+    parse_strategy_limit_tp_order_id,
+    to_inst_id,
+)
 from common.errors import safe_error_summary
 from common.ops_alerts import send_ops_alert_once
 from positions.models import Order, TradeNotificationEvent
@@ -459,8 +464,22 @@ def infer_exchange_close_notification(
     for algo_id in (order.binance_stop_market_order_id, order.binance_stop_order_id):
         if algo_id:
             candidates.append((TradeNotificationEvent.TYPE_STOP_LOSS, str(algo_id)))
+    target_order_id = str(close_order_id or "").strip()
+    limit_tp_order_ids: list[str] = []
     for algo_id in order.strategy_tp_algo_ids or []:
-        if algo_id:
+        if not algo_id:
+            continue
+        if is_strategy_limit_tp_id(algo_id):
+            parsed_ord_id = parse_strategy_limit_tp_order_id(algo_id)
+            if parsed_ord_id:
+                if target_order_id and parsed_ord_id == target_order_id:
+                    return {
+                        "event_type": TradeNotificationEvent.TYPE_STRATEGY_TAKE_PROFIT,
+                        "trigger_price": close_price if close_price > 0 else None,
+                        "classification_confidence": _CLOSE_CLASSIFICATION_EXCHANGE,
+                    }
+                limit_tp_order_ids.append(parsed_ord_id)
+        else:
             candidates.append((TradeNotificationEvent.TYPE_STRATEGY_TAKE_PROFIT, str(algo_id)))
 
     loaded: list[tuple[str, str, dict[str, Any]]] = []
@@ -474,7 +493,6 @@ def infer_exchange_close_notification(
         if row:
             loaded.append((reason, algo_id, row))
 
-    target_order_id = str(close_order_id or "").strip()
     if target_order_id:
         for event_type, _algo_id, row in loaded:
             actual_order_id = str(row.get("actualOrderId") or row.get("ordId") or "").strip()
@@ -489,6 +507,25 @@ def infer_exchange_close_notification(
                     "trigger_price": _decimal(trigger_price),
                     "classification_confidence": _CLOSE_CLASSIFICATION_EXCHANGE,
                 }
+
+    get_order_fn = getattr(client, "get_order", None)
+    if limit_tp_order_ids and callable(get_order_fn):
+        inst_id = to_inst_id(order.symbol)
+        for limit_ord_id in limit_tp_order_ids:
+            try:
+                res = get_order_fn(inst_id, limit_ord_id)
+                rows = res.get("data") or [] if isinstance(res, dict) else []
+                row = rows[0] if rows and isinstance(rows[0], dict) else None
+                if row and str(row.get("state") or "").lower() in _TERMINAL_ALGO_STATES:
+                    return {
+                        "event_type": TradeNotificationEvent.TYPE_STRATEGY_TAKE_PROFIT,
+                        "trigger_price": _decimal(row.get("px") or row.get("avgPx")) or (close_price if close_price > 0 else None),
+                        "classification_confidence": _CLOSE_CLASSIFICATION_EXCHANGE,
+                    }
+            except Exception as exc:  # noqa: BLE001
+                if is_binance_rate_limit_error(exc):
+                    break
+                continue
 
     for event_type, _algo_id, row in loaded:
         state = str(row.get("state") or "").lower()

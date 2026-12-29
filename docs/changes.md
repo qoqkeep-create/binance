@@ -1,3 +1,11 @@
+## 2026-12-29 自动止盈策略预挂止盈改为 Post-Only Maker 限价单（`LIMIT + GTX`）
+
+- **真 Maker 预挂止盈与全生命周期打通**（[binance.py](server/common/binance.py)、[services.py](server/trading/services.py)、[views.py](server/positions/views.py)、[cleanup.py](server/positions/cleanup.py)、[notifications.py](server/positions/notifications.py)、[test_strategy_maker_tp.py](server/trading/test_strategy_maker_tp.py)）：
+  - 新增 `BinanceFuturesClient.place_strategy_maker_take_profit`：通过 `POST /fapi/v1/order` 提交 `type="LIMIT"` + `timeInForce="GTX"`（Post-Only）只减仓限价止盈单（单向持仓 `reduceOnly="true"`，双向持仓 `positionSide`），成交按 Maker 万 2（0.02%）收费而非此前 `TAKE_PROFIT_MARKET` 的 Taker 万 5（0.05%）；
+  - 使用 `limit:<orderId>` 前缀复用 `strategy_tp_algo_ids` 字段（零数据库迁移，100% 向下兼容线上既有条件止盈单）；若极端行情下目标价已被越过触发 `-5022`（Post-Only 拒单），仅该层自动回退为条件止盈单确保不丢保护；
+  - 同步打通策略止盈对账/补挂（`_rebuild_take_profit_orders`）、更换策略撤旧单与回滚、平仓后残余挂单清理（`cleanup.py`）以及平仓原因识别通知（`notifications.py`）。
+  - 验证：后端 `trading.test_strategy_maker_tp`、`positions.test_strategy_switch`、`trading.test_closed_cleanup`、`positions.test_maker_close`、`common.tests`（154/154）、`trading.tests` + `positions.tests` 全量回归（216/216）与 `makemigrations --check --dry-run` 全绿。
+
 ## 2026-12-29 K 线右上角新增「复制最近 100 根 K 线与指标数据」按钮
 
 - **一键复制 AI 结构化数据包**（[klineDataExport.ts](frontend/trade-web/src/lib/klineDataExport.ts)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[klineChart.test.mjs](frontend/trade-web/tests/klineChart.test.mjs)）：

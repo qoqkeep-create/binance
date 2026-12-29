@@ -1021,6 +1021,37 @@ def _parse_algo_submit_response(payload: Any) -> dict[str, Any]:
     return {"algoId": algo_id, "sCode": s_code, "sMsg": s_msg}
 
 
+STRATEGY_TP_LIMIT_PREFIX = "limit:"
+
+
+def is_strategy_limit_tp_id(tp_id: Any) -> bool:
+    return str(tp_id or "").strip().startswith(STRATEGY_TP_LIMIT_PREFIX)
+
+
+def format_strategy_limit_tp_id(order_id: Any) -> str:
+    raw = str(order_id or "").strip()
+    if not raw:
+        return ""
+    if raw.startswith(STRATEGY_TP_LIMIT_PREFIX):
+        return raw
+    return f"{STRATEGY_TP_LIMIT_PREFIX}{raw}"
+
+
+def parse_strategy_limit_tp_order_id(tp_id: Any) -> str:
+    raw = str(tp_id or "").strip()
+    if raw.startswith(STRATEGY_TP_LIMIT_PREFIX):
+        return raw[len(STRATEGY_TP_LIMIT_PREFIX):].strip()
+    return ""
+
+
+def is_post_only_rejected_error(exc: Exception) -> bool:
+    code = getattr(exc, "code", None)
+    if str(code or "").strip() == "-5022":
+        return True
+    msg = str(exc or "").lower()
+    return "-5022" in msg or "post only" in msg or "executed as maker" in msg
+
+
 class BinanceAlgoClient:
     def __init__(self, client: "BinanceFuturesClient", *, log: Optional[logging.Logger] = None):
         self.client = client
@@ -1421,6 +1452,41 @@ class BinanceAlgoClient:
             new_algo_id,
         )
         return new_algo_id
+
+    def cancel_strategy_tp_confirmed(
+        self,
+        tp_id: str,
+        inst_id: str,
+        *,
+        action: str = "cancel_strategy_tp",
+    ) -> None:
+        current = str(tp_id or "").strip()
+        if not current:
+            return
+        if not is_strategy_limit_tp_id(current):
+            self.cancel_algo_confirmed(algo_id=current, inst_id=inst_id, action=action)
+            return
+        order_id = parse_strategy_limit_tp_order_id(current)
+        if not order_id:
+            return
+        try:
+            self.client.cancel_order(inst_id, order_id)
+            return
+        except BinanceApiError as exc:
+            if not is_order_absent_error(exc):
+                raise
+        # Order absent on cancel: verify via get_order or openOrders that it is no longer live.
+        try:
+            res = self.client.get_order(inst_id, order_id)
+            rows = res.get("data") or [] if isinstance(res, dict) else []
+            row = rows[0] if rows and isinstance(rows[0], dict) else None
+            if row and str(row.get("state") or "").lower() in {"live", "partially_filled"}:
+                raise BinanceApiError(f"策略 Maker 止盈单 {order_id} 仍处于活动状态")
+            return
+        except BinanceApiError as exc:
+            if is_order_absent_error(exc):
+                return
+            raise
 
     def _verify_algo_visibility(
         self,
@@ -3026,6 +3092,50 @@ class BinanceFuturesClient:
             raise BinanceApiError("Maker 平仓回执待核对", outcome_unknown=True)
         return {"ordId": str(payload["orderId"]), "state": _legacy_order_state(payload.get("status"))}
 
+    def place_strategy_maker_take_profit(
+        self,
+        inst_id: str,
+        *,
+        side: str,
+        size: str,
+        price: str,
+        pos_side: Optional[str] = None,
+        client_order_id: Optional[str] = None,
+    ) -> str:
+        """Place a Post-Only (GTX) reduce-only LIMIT order for strategy take-profit."""
+        normalized_side = str(side or "").strip().upper()
+        if normalized_side not in {"BUY", "SELL"}:
+            raise BinanceApiError("策略 Maker 止盈方向无效")
+        quantity = self._normalize_order_quantity(inst_id, size, "limit")
+        limit_price = self._normalize_order_price(inst_id, price, price_kind="limit", side=normalized_side)
+        params: dict[str, Any] = {
+            "symbol": _exchange_symbol(inst_id),
+            "side": normalized_side,
+            "type": "LIMIT",
+            "timeInForce": "GTX",
+            "quantity": quantity,
+            "price": limit_price,
+        }
+        if pos_side:
+            params["positionSide"] = str(pos_side).strip().upper()
+        else:
+            params["reduceOnly"] = "true"
+        if client_order_id:
+            params["newClientOrderId"] = str(client_order_id)[:36]
+        payload = self._request(
+            "POST",
+            "/fapi/v1/order",
+            params,
+            signed=True,
+            budget_priority=RequestPriority.CRITICAL,
+        )
+        order_id = str(payload.get("orderId") or "").strip() if isinstance(payload, dict) else ""
+        if not order_id:
+            raise BinanceApiError("策略 Maker 止盈挂单未返回订单号，结果无法确认", outcome_unknown=True)
+        if str(payload.get("timeInForce") or "GTX").upper() != "GTX":
+            raise BinanceApiError("策略 Maker 止盈挂单回执 timeInForce 异常", outcome_unknown=True)
+        return format_strategy_limit_tp_id(order_id)
+
     def cancel_order(self, inst_id: str, order_id: str) -> dict[str, Any]:
         symbol = _exchange_symbol(inst_id)
         payload = self._request(
@@ -3207,6 +3317,9 @@ class BinanceFuturesClient:
                     "fillSz": str(row.get("executedQty") or "0"),
                     "accFillSz": str(row.get("executedQty") or "0"),
                     "px": str(row.get("price") or "0"),
+                    "sz": str(row.get("origQty") or "0"),
+                    "timeInForce": str(row.get("timeInForce") or "").strip().upper(),
+                    "ordType": str(row.get("type") or "").strip().upper(),
                     "clientOrderId": str(row.get("clientOrderId") or "").strip(),
                     "side": str(row.get("side") or "").strip().lower(),
                     "positionSide": str(row.get("positionSide") or "BOTH").strip().upper(),
