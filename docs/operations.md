@@ -1,3 +1,8 @@
+## Web 完善「AI 分析」默认专属 Gemini 链接、标签页复用与截图现价时间戳上线（2026-12-29）
+
+北京时间 14:03，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `6076ff4`，仅前端交互与截图头信息完善，后端保留 `integrated-quick-e0115ad`）：
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261229-aianalyzev2-6076ff4`**（`index-U9gsqM8-.js`、`KlineChart-6yKg9ebP.js`、`KlineChart-CFI9j_n0.css`），Nginx 配置检查与重载通过；本地 `staticAssets.test.mjs` 19 分包全过，8.216.45.0（东京服务器）本机 HTTPS 校验入口与核心分包均返回 `200`，`/integrated/v1/health` 全项 `true`。
+
 ## Web 移除右下角「自动」按钮并替换为「AI 分析」（直达 Gemini Gem）上线（2026-12-29）
 
 北京时间 13:42，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `620597b`，仅前端按钮与 Gem 链接配置更新，后端保留 `integrated-quick-e0115ad`）：
