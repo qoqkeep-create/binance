@@ -23,7 +23,7 @@ import { mergeCandle, mergeTicker, mergeBucketKline, sourceClosesBucket } from "
 import { getCachedKlines, getPersistedKlines, isCacheFreshForInstantPaint, putCachedKlines } from "./lib/klineCache";
 import { BRAND_GREEN, DEFAULT_INDICATORS, SUPERTREND_PROFILES, mergeIndicatorSettings, selectedSupertrend, supertrendKey, type IndicatorSettings, type SupertrendFactor } from "./lib/indicatorSettings";
 import { paneLegendTextColor } from "./lib/colorFormat";
-import { copyChartScreenshotToClipboard } from "./lib/chartScreenshot";
+import { copyChartScreenshotToClipboard, type ChartScreenshotSummary } from "./lib/chartScreenshot";
 import { DEFAULT_AI_GEM_URL, normalizeGeminiGemUrl, readAiGemUrl, writeAiGemUrl } from "./lib/aiAnalyze";
 import { createSupertrendBandView, type BandPoint, type BandFillConfig } from "./lib/supertrendBand";
 import { createSupertrendLineView, type SupertrendLinePoint, type SupertrendLineConfig } from "./lib/supertrendLine";
@@ -1850,6 +1850,65 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     setAiDialogOpen(true);
   };
 
+  const buildScreenshotPayload = (): { lastPriceText?: string; summary?: ChartScreenshotSummary } => {
+    const candles = candlesRef.current;
+    const lastCandle = candles[candles.length - 1];
+    const lastPriceText = lastCandle ? priceScaleFormatter(lastCandle.close) : undefined;
+    const ind = indicatorsRef.current;
+    const idx = ind && ind.times.length ? ind.times.length - 1 : -1;
+    if (!lastCandle || !ind || idx < 0) return { lastPriceText };
+    const fmtP = (v: number | null | undefined) => (v == null || !Number.isFinite(v) ? "--" : priceScaleFormatter(v));
+    const fmt4 = (v: number | null | undefined) => (v == null || !Number.isFinite(v) ? "--" : v.toFixed(4));
+    const fmt2 = (v: number | null | undefined) => (v == null || !Number.isFinite(v) ? "--" : v.toFixed(2));
+    const e21 = ind.ema21[idx];
+    const e55 = ind.ema55[idx];
+    const e144 = ind.ema144[idx];
+    const emaSpreadPct = e21 != null && e144 != null && e144 > 0
+      ? `${(Math.abs(e21 - e144) / e144 * 100).toFixed(2)}%`
+      : undefined;
+    const stPoint = ind.supertrend[idx];
+    const st6 = stPoint?.direction != null && stPoint.value != null
+      ? `${stPoint.direction === 1 ? "多" : "空"} ${fmtP(stPoint.value)}`
+      : undefined;
+    const bollPt = ind.boll[idx];
+    const boll = bollPt && (bollPt.upper != null || bollPt.mid != null || bollPt.lower != null)
+      ? `${fmtP(bollPt.upper)} / ${fmtP(bollPt.mid)} / ${fmtP(bollPt.lower)}`
+      : undefined;
+    const macdPt = ind.macd[idx];
+    const macdText = macdPt
+      ? `DIF ${fmt4(macdPt.dif)} DEA ${fmt4(macdPt.dea)} 柱 ${fmt4(macdPt.histogram)}`
+      : undefined;
+    const stochPt = ind.stoch[idx];
+    const stochText = stochPt ? `%K ${fmt2(stochPt.k)} %D ${fmt2(stochPt.d)}` : undefined;
+    const latestMarker = markersRef.current.reduce<(typeof markersRef.current)[number] | null>(
+      (best, cur) => (!best || cur.time > best.time ? cur : best),
+      null,
+    );
+    const latestSignal = latestMarker?.details?.signalType
+      ? `${signalRule(latestMarker.details.signalType).name}(${latestMarker.details.direction === "long" ? "多" : "空"})`
+      : undefined;
+    return {
+      lastPriceText,
+      summary: {
+        ohlc: {
+          open: fmtP(lastCandle.open),
+          high: fmtP(lastCandle.high),
+          low: fmtP(lastCandle.low),
+          close: fmtP(lastCandle.close),
+        },
+        ema21: fmtP(e21),
+        ema55: fmtP(e55),
+        ema144: fmtP(e144),
+        emaSpreadPct,
+        st6,
+        boll,
+        macd: macdText,
+        stoch: stochText,
+        latestSignal,
+      },
+    };
+  };
+
   const runAiAnalyze = async (targetUrl?: string) => {
     const resolved = normalizeGeminiGemUrl(targetUrl ?? aiGemUrl);
     if (!resolved) {
@@ -1861,7 +1920,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     if (!chart || !container) return;
     if (aiTimerRef.current !== null) window.clearTimeout(aiTimerRef.current);
     try {
-      const latestClose = candlesRef.current[candlesRef.current.length - 1]?.close;
+      const { lastPriceText, summary } = buildScreenshotPayload();
       await copyChartScreenshotToClipboard({
         chart,
         container,
@@ -1869,7 +1928,8 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
         interval: selectedInterval,
         intervals: favoriteIntervals,
         theme,
-        lastPriceText: latestClose !== undefined ? priceScaleFormatter(latestClose) : undefined,
+        lastPriceText,
+        summary,
       });
       const opened = window.open(resolved, "tradetools-gemini-ai");
       if (opened) opened.focus();
@@ -1910,7 +1970,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     if (!chart || !container) return;
     if (screenshotTimerRef.current !== null) window.clearTimeout(screenshotTimerRef.current);
     try {
-      const latestClose = candlesRef.current[candlesRef.current.length - 1]?.close;
+      const { lastPriceText, summary } = buildScreenshotPayload();
       await copyChartScreenshotToClipboard({
         chart,
         container,
@@ -1918,7 +1978,8 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
         interval: selectedInterval,
         intervals: favoriteIntervals,
         theme,
-        lastPriceText: latestClose !== undefined ? priceScaleFormatter(latestClose) : undefined,
+        lastPriceText,
+        summary,
       });
       setScreenshotState("copied");
     } catch {

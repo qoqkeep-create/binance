@@ -1,3 +1,12 @@
+## 2026-12-29 K 线截图底部新增精确指标读数条（图文合一喂给 AI）
+
+- **截图精确读数条**（[chartScreenshot.ts](frontend/trade-web/src/lib/chartScreenshot.ts)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)）：
+  - 在「AI 分析」与右上角「截图」导出的 PNG 底部新增两行高对比精确读数栏：
+    - 第 1 行：当前 K 线 `OHLC`、`EMA21/55/144`、`发散度`、`ST6`（方向与轨价）；
+    - 第 2 行：`BOLL`（上/中/下轨）、`MACD`（DIF / DEA / 柱）、`StochRSI`（%K / %D）以及最近一条可见信号。
+  - 一张图同时提供完整视觉形态与零误差精确指标数值，点一次「AI 分析」+ 一次 `Cmd+V` 即可直接交给 Gemini 分析。
+  - 验证：前端 `npm test`（36 项单测）、`npm run build`、`staticAssets.test.mjs`（19 分包）与 `git diff --check` 全绿。
+
 ## 2026-12-29 完善「AI 分析」默认绑定专属 Gemini 会话、复用标签页并在截图顶栏补充现价与北京时间
 
 - **开箱即用与体验完善**（[aiAnalyze.ts](frontend/trade-web/src/lib/aiAnalyze.ts)、[chartScreenshot.ts](frontend/trade-web/src/lib/chartScreenshot.ts)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)）：

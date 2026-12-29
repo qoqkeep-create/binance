@@ -1,5 +1,18 @@
 import type { IChartApi } from "lightweight-charts";
 
+export interface ChartScreenshotSummary {
+  ohlc?: { open: string; high: string; low: string; close: string };
+  ema21?: string;
+  ema55?: string;
+  ema144?: string;
+  emaSpreadPct?: string;
+  st6?: string;
+  boll?: string;
+  macd?: string;
+  stoch?: string;
+  latestSignal?: string;
+}
+
 export interface ChartScreenshotOptions {
   chart: IChartApi;
   container: HTMLElement;
@@ -8,6 +21,7 @@ export interface ChartScreenshotOptions {
   intervals: readonly string[];
   theme: "dark" | "light";
   lastPriceText?: string;
+  summary?: ChartScreenshotSummary;
 }
 
 function formatSymbolLabel(symbol: string): string {
@@ -41,16 +55,20 @@ export function buildChartScreenshotCanvas({
   intervals,
   theme,
   lastPriceText,
+  summary,
 }: ChartScreenshotOptions): HTMLCanvasElement {
   const chartCanvas = chart.takeScreenshot(true, false);
   const containerRect = container.getBoundingClientRect();
   const dpr = containerRect.width > 0 ? chartCanvas.width / containerRect.width : (window.devicePixelRatio || 1);
   const headerCssHeight = 36;
+  const footerLines = buildSummaryLines(summary);
+  const footerCssHeight = footerLines.length ? 12 + footerLines.length * 18 : 0;
   const headerHeight = Math.round(headerCssHeight * dpr);
+  const footerHeight = Math.round(footerCssHeight * dpr);
 
   const output = document.createElement("canvas");
   output.width = chartCanvas.width;
-  output.height = chartCanvas.height + headerHeight;
+  output.height = chartCanvas.height + headerHeight + footerHeight;
   const ctx = output.getContext("2d");
   if (!ctx) return chartCanvas;
 
@@ -170,7 +188,66 @@ export function buildChartScreenshotCanvas({
   });
   ctx.restore();
 
+  // 4. 底部绘制精确指标读数条，方便多模态 AI 零误差读取关键数值
+  if (footerLines.length > 0) {
+    const footerTopPx = headerHeight + chartCanvas.height;
+    ctx.fillStyle = headerBg;
+    ctx.fillRect(0, footerTopPx, output.width, footerHeight);
+    ctx.fillStyle = borderColor;
+    ctx.fillRect(0, footerTopPx, output.width, Math.max(1, Math.round(dpr)));
+
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    const footerTopCss = (headerHeight + chartCanvas.height) / dpr;
+    ctx.font = `500 11px ${uiFont}`;
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    footerLines.forEach((items, rowIdx) => {
+      const y = footerTopCss + 15 + rowIdx * 18;
+      let x = 12;
+      items.forEach((item, colIdx) => {
+        if (colIdx > 0) {
+          ctx.fillStyle = borderColor;
+          ctx.fillText(" | ", x, y);
+          x += ctx.measureText(" | ").width;
+        }
+        ctx.fillStyle = mutedColor;
+        ctx.fillText(item.label + " ", x, y);
+        x += ctx.measureText(item.label + " ").width;
+        ctx.fillStyle = textColor;
+        ctx.fillText(item.value, x, y);
+        x += ctx.measureText(item.value).width;
+      });
+    });
+    ctx.restore();
+  }
+
   return output;
+}
+
+function buildSummaryLines(summary?: ChartScreenshotSummary): Array<Array<{ label: string; value: string }>> {
+  if (!summary) return [];
+  const line1: Array<{ label: string; value: string }> = [];
+  if (summary.ohlc) {
+    line1.push({ label: "OHLC", value: `${summary.ohlc.open} / ${summary.ohlc.high} / ${summary.ohlc.low} / ${summary.ohlc.close}` });
+  }
+  if (summary.ema21 || summary.ema55 || summary.ema144) {
+    line1.push({ label: "EMA21/55/144", value: `${summary.ema21 ?? "--"} / ${summary.ema55 ?? "--"} / ${summary.ema144 ?? "--"}` });
+  }
+  if (summary.emaSpreadPct) {
+    line1.push({ label: "发散度", value: summary.emaSpreadPct });
+  }
+  if (summary.st6) {
+    line1.push({ label: "ST6", value: summary.st6 });
+  }
+
+  const line2: Array<{ label: string; value: string }> = [];
+  if (summary.boll) line2.push({ label: "BOLL", value: summary.boll });
+  if (summary.macd) line2.push({ label: "MACD", value: summary.macd });
+  if (summary.stoch) line2.push({ label: "StochRSI", value: summary.stoch });
+  if (summary.latestSignal) line2.push({ label: "最近信号", value: summary.latestSignal });
+
+  return [line1, line2].filter((line) => line.length > 0);
 }
 
 export async function copyChartScreenshotToClipboard(options: ChartScreenshotOptions): Promise<void> {
