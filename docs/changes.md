@@ -1,3 +1,10 @@
+## 2026-12-29 K 线右上角新增「复制最近 100 根 K 线与指标数据」按钮
+
+- **一键复制 AI 结构化数据包**（[klineDataExport.ts](frontend/trade-web/src/lib/klineDataExport.ts)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[klineChart.test.mjs](frontend/trade-web/tests/klineChart.test.mjs)）：
+  - 在 K 线工具栏右上角相机截图按钮左侧新增表格图标按钮（`.kline-data-copy-btn`）；
+  - 点击后一键将标的、周期、北京时间、当前精确指标快照（EMA21/55/144 与发散度、ST6、BOLL、MACD、StochRSI）、近期可见信号以及**最近 100 根 K 线与对应指标的紧凑 CSV 表**写入剪贴板，成功后按钮短暂切换为绿色对勾，可直接 `Cmd+V` 粘贴给 Gemini 等大模型做精确分析。
+  - 验证：前端 `npm test`（36 项单测）、`npm run build`、`staticAssets.test.mjs`（19 分包）与 `git diff --check` 全绿。
+
 ## 2026-12-29 K 线截图底部新增精确指标读数条（图文合一喂给 AI）
 
 - **截图精确读数条**（[chartScreenshot.ts](frontend/trade-web/src/lib/chartScreenshot.ts)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)）：

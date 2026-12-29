@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeftRight, Camera, Check, Eye, Info, Minus, MoveVertical, SlidersHorizontal, TrendingDown, TrendingUp, X } from "lucide-react";
+import { ArrowLeftRight, Camera, Check, Eye, FileSpreadsheet, Info, Minus, MoveVertical, SlidersHorizontal, TrendingDown, TrendingUp, X } from "lucide-react";
 import {
   createChart, ColorType, CrosshairMode,
   CandlestickSeries, LineSeries,
@@ -25,6 +25,7 @@ import { BRAND_GREEN, DEFAULT_INDICATORS, SUPERTREND_PROFILES, mergeIndicatorSet
 import { paneLegendTextColor } from "./lib/colorFormat";
 import { copyChartScreenshotToClipboard, type ChartScreenshotSummary } from "./lib/chartScreenshot";
 import { DEFAULT_AI_GEM_URL, normalizeGeminiGemUrl, readAiGemUrl, writeAiGemUrl } from "./lib/aiAnalyze";
+import { copyTextToClipboard, formatKlineAiDataPack } from "./lib/klineDataExport";
 import { createSupertrendBandView, type BandPoint, type BandFillConfig } from "./lib/supertrendBand";
 import { createSupertrendLineView, type SupertrendLinePoint, type SupertrendLineConfig } from "./lib/supertrendLine";
 import { attachPaneSeparatorResize, syncIndicatorPanes, type IndicatorPanes } from "./lib/indicatorPanes";
@@ -353,6 +354,8 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
   const [screenshotState, setScreenshotState] = useState<"idle" | "copied" | "error">("idle");
   const screenshotTimerRef = useRef<number | null>(null);
+  const [dataCopyState, setDataCopyState] = useState<"idle" | "copied" | "error">("idle");
+  const dataCopyTimerRef = useRef<number | null>(null);
   const [aiGemUrl, setAiGemUrl] = useState<string>(() => readAiGemUrl());
   const [aiDialogOpen, setAiDialogOpen] = useState(false);
   const [aiGemDraft, setAiGemDraft] = useState("");
@@ -361,6 +364,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   const aiTimerRef = useRef<number | null>(null);
   useEffect(() => () => {
     if (screenshotTimerRef.current !== null) window.clearTimeout(screenshotTimerRef.current);
+    if (dataCopyTimerRef.current !== null) window.clearTimeout(dataCopyTimerRef.current);
     if (aiTimerRef.current !== null) window.clearTimeout(aiTimerRef.current);
   }, []);
   const clearBtnRef = useRef<HTMLButtonElement>(null);
@@ -1964,6 +1968,29 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     if (launchAfter) void runAiAnalyze(normalized);
   };
 
+  const copyKlineDataPack = async () => {
+    if (!candlesRef.current.length) return;
+    if (dataCopyTimerRef.current !== null) window.clearTimeout(dataCopyTimerRef.current);
+    try {
+      const text = formatKlineAiDataPack({
+        symbol,
+        interval: selectedInterval,
+        candles: candlesRef.current,
+        indicators: indicatorsRef.current,
+        markers: markersRef.current,
+        limit: 100,
+      });
+      await copyTextToClipboard(text);
+      setDataCopyState("copied");
+    } catch {
+      setDataCopyState("error");
+    }
+    dataCopyTimerRef.current = window.setTimeout(() => {
+      setDataCopyState("idle");
+      dataCopyTimerRef.current = null;
+    }, 1800);
+  };
+
   const captureChartScreenshot = async () => {
     const chart = chartRef.current;
     const container = containerRef.current;
@@ -2063,6 +2090,17 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
             <button type="button" className={`indicator-toggle ${settings.stoch.enabled ? "active" : ""}`} aria-label="StochRSI" title="StochRSI 开关" aria-pressed={settings.stoch.enabled} onMouseDown={(e) => e.preventDefault()} onClick={(e) => { e.currentTarget.blur(); toggleIndicator({ stoch: { ...settings.stoch, enabled: !settings.stoch.enabled } }); }}>RSI</button>
             <button type="button" className={`indicator-toggle ${settings.kdj.enabled ? "active" : ""}`} aria-label="KDJ" title="KDJ 开关" aria-pressed={settings.kdj.enabled} onMouseDown={(e) => e.preventDefault()} onClick={(e) => { e.currentTarget.blur(); toggleIndicator({ kdj: { ...settings.kdj, enabled: !settings.kdj.enabled } }); }}>KDJ</button>
           </div>
+          <button
+            type="button"
+            className={`insight-toggle kline-screenshot-btn kline-data-copy-btn${dataCopyState === "copied" ? " is-copied" : dataCopyState === "error" ? " is-error" : ""}`}
+            aria-label={dataCopyState === "copied" ? "最近 100 根 K 线数据已存入剪贴板" : dataCopyState === "error" ? "数据写入剪贴板失败" : "复制最近 100 根 K 线与指标数据"}
+            title={dataCopyState === "copied" ? "最近 100 根 K 线与指标数据已存入剪贴板，可直接粘贴" : dataCopyState === "error" ? "写入剪贴板失败，请检查权限" : "复制最近 100 根 K 线与指标数据到剪贴板"}
+            disabled={status !== "ready"}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={(e) => { e.currentTarget.blur(); void copyKlineDataPack(); }}
+          >
+            {dataCopyState === "copied" ? <Check size={15} aria-hidden="true" /> : <FileSpreadsheet size={15} aria-hidden="true" />}
+          </button>
           <button
             type="button"
             className={`insight-toggle kline-screenshot-btn${screenshotState === "copied" ? " is-copied" : screenshotState === "error" ? " is-error" : ""}`}

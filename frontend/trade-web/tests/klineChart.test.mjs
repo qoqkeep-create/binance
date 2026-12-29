@@ -106,8 +106,8 @@ if (!styles.includes(".timeframe.active::after") || styles.includes(".timeframe.
 if (!klineCss.includes(".ai-analyze-btn {") || !source.includes("className={`ai-analyze-btn") || !source.includes("AI 分析") || !source.includes("normalizeGeminiGemUrl") || source.includes('className={`view-mode')) {
   throw new Error("Corner 自动 button must be replaced by AI 分析 button anchored at bottom-right with Gemini Gem URL validation");
 }
-if (source.includes(">重置</button>") || !source.includes('vertTouchDrag: mode === "manual"') || !source.includes("kline-screenshot-btn") || !source.includes("copyChartScreenshotToClipboard")) {
-  throw new Error("Reset button removed; auto locks vertical drag/price-axis zoom while manual allows all; screenshot button rightmost in toolbar-right");
+if (source.includes(">重置</button>") || !source.includes('vertTouchDrag: mode === "manual"') || !source.includes("kline-screenshot-btn") || !source.includes("copyChartScreenshotToClipboard") || !source.includes("kline-data-copy-btn") || !source.includes("formatKlineAiDataPack")) {
+  throw new Error("Reset button removed; auto locks vertical drag/price-axis zoom while manual allows all; data copy & screenshot buttons rightmost in toolbar-right");
 }
 if (!source.includes("kline-click-menu-auto") || !source.includes('role="menuitemcheckbox"') || !klineCss.includes(".kline-click-menu button.kline-click-menu-auto.is-active")) {
   throw new Error("Context menu must expose an Auto mode toggle with green active box and checkmark");
