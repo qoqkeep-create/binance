@@ -35,7 +35,7 @@ function orderKindLabel(value: string) {
   return ({ limit: "限价", maker: "Maker", stop_loss: "止损", take_profit: "止盈" } as Record<string, string>)[value] ?? value;
 }
 
-export function HistoryPage({ onOpenSymbol, mode = "ordinary" }: { onOpenSymbol?: (symbol: string) => void; mode?: "ordinary" | "equity" } = {}) {
+export function HistoryPage({ onOpenSymbol, onSelectHistory, mode = "ordinary" }: { onOpenSymbol?: (symbol: string) => void; onSelectHistory?: (row: HistoryRow) => void; mode?: "ordinary" | "equity" } = {}) {
   const isEquity = mode === "equity";
   const scopeTitle = isEquity ? "币安美股订单" : "币安数字订单";
   const scopeBadge = isEquity ? "币安美股 · 独立子账户" : "币安数字 · 独立视图";
@@ -144,8 +144,16 @@ export function HistoryPage({ onOpenSymbol, mode = "ordinary" }: { onOpenSymbol?
     {tab === "history" && state === "ready" && history.length === 0 && <div className="pg-empty"><span>暂无历史仓位</span></div>}
     {tab === "history" && history.map((row) => {
       const pnl = num(row.pnl);
-      return <article key={row.id} className="pg-card">
-        <header><SideBadge side={row.side} /><span className="pg-symbol">{row.symbol.replace(/USDT$/, "")}/USDT</span></header>
+      const handleSelect = () => {
+        if (onSelectHistory) onSelectHistory(row);
+        else onOpenSymbol?.(row.symbol);
+      };
+      return <article key={row.id} className={`pg-card${onSelectHistory ? " is-history-clickable" : ""}`} title={onSelectHistory ? "点击跳转至 K 线并标记入场/出场点" : undefined} onClick={onSelectHistory ? handleSelect : undefined}>
+        <header>
+          <SideBadge side={row.side} />
+          <span className="pg-symbol">{row.symbol.replace(/USDT$/, "")}/USDT</span>
+          {(onSelectHistory || onOpenSymbol) && <button type="button" className="order-action pg-open-kline" onClick={(event) => { event.stopPropagation(); handleSelect(); }}>定位 K 线</button>}
+        </header>
         <div className="pg-grid">
           <div><span>平仓盈亏</span><strong className={pnl >= 0 ? "up" : "down"}>{fmt(pnl)} U</strong></div>
           <div><span>盈亏比</span><strong className={pnl >= 0 ? "up" : "down"}>{fmt(num(row.pnl_ratio) * 100)}%</strong></div>

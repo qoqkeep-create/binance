@@ -1,3 +1,10 @@
+## 2026-12-30 Web 交易历史点击跳转 K 线并标记黄色开平仓圆点与连线
+
+- **主图一次性历史成交复盘叠加**（[tradeHistoryOverlay.ts](frontend/trade-web/src/lib/tradeHistoryOverlay.ts)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[PositionsDock.tsx](frontend/trade-web/src/PositionsDock.tsx)、[Pages.tsx](frontend/trade-web/src/Pages.tsx)、[App.tsx](frontend/trade-web/src/App.tsx)、[EquityPerpsPage.tsx](frontend/trade-web/src/EquityPerpsPage.tsx)、[kline-chart.css](frontend/trade-web/src/kline-chart.css)、[styles.css](frontend/trade-web/src/styles.css)、[tradeHistoryOverlay.test.ts](frontend/trade-web/tests/tradeHistoryOverlay.test.ts)）：
+  - 在底部交易抽屉「历史」页签与顶部「订单 -> 历史仓位」页签中，点击任意历史成交单子自动切换至对应交易对主图 K 线并定位到开平仓所在时间窗口（若超出当前已加载范围则自动向前补拉历史 K 线并居中框选入场与出场区间）；
+  - 直接在现有 `KlineChart` 主图叠加层绘制黄色圆形入场/出场标记（含 `开多/开空` 与 `平仓` 价格标签）并用黄色直线连接，左下角提供紧凑复盘条支持随时点 `×` 清除，纯前端一次性状态不落库，刷新页面自动清空。
+  - 验证：前端 `npm run build`、`npm test`（37 项单测，含新增 `tradeHistoryOverlay.test.ts`）、`staticAssets.test.mjs`（19 分包）与 `git diff --check` 全绿。
+
 ## 2026-12-29 WebSocket 抗代理断连与鉴权自愈加固（短票据 + 看门狗 + REST 自动兜底）
 
 - **后端单次有效 WS Ticket 鉴权**（[websocket.py](server/market_stream/websocket.py)、[views.py](server/web/views.py)、[urls.py](server/web/urls.py)、[tests.py](server/web/tests.py)）：

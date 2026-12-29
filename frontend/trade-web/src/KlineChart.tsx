@@ -15,6 +15,7 @@ import { useMarketData } from "./MarketData";
 import { tradeApi, isLongSide, type OrderRow, type PositionRow } from "./lib/tradeApi";
 import { chartPnlLabel, projectedPositionPnl } from "./lib/positionPnl";
 import { ENTRY_SIZE, entryCandle, entryTop, positionEntries, type EntryObstacle, type PositionEntry } from "./lib/positionEntryMarkers";
+import { findOverlayCandleIndex, historyOverlayVisibleRange, type HistoryTradeOverlay } from "./lib/tradeHistoryOverlay";
 import { setCopiedPrice } from "./lib/priceClipboard";
 import { priceScaleFormatter, minMoveFor } from "./lib/priceFormat";
 import { formatCandleCountdown, intervalSeconds, isChartInterval, type ChartInterval } from "./lib/analysisIndicators";
@@ -138,7 +139,7 @@ const formatCrosshairTime = (seconds: number) => {
   return `${crosshairWeekdays[d.getDay()]} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
-export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStochOverview = false, overviewTarget, insightToggle: _insightToggle, tradeToggle, tradeDrawer, showTradeLevels = true, tradeContextVisible = true, tradeRevision = 0, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalControls, signalAlerts, replayControls, signalInterval, focusTime, focusKey, onSignalFocused, replayCandles, replayKey, replayLoading = false, replayError = null, onReplayRetry, replayPosition = null, externalPositions, externalPendingLimits, onIntervalChange }: {
+export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStochOverview = false, overviewTarget, insightToggle: _insightToggle, tradeToggle, tradeDrawer, showTradeLevels = true, tradeContextVisible = true, tradeRevision = 0, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalControls, signalAlerts, replayControls, signalInterval, focusTime, focusKey, onSignalFocused, historyOverlay = null, onClearHistoryOverlay, replayCandles, replayKey, replayLoading = false, replayError = null, onReplayRetry, replayPosition = null, externalPositions, externalPendingLimits, onIntervalChange }: {
   symbol: string;
   symbolQuote?: ReactNode;
   toolbarNote?: ReactNode;
@@ -164,6 +165,9 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   focusKey?: string | number;
   /** 仅在目标 K 线已定位后消费提醒，加载失败或切换目标时保留。 */
   onSignalFocused?: () => void;
+  /** 一次性历史成交复盘标记（刷新页面即清除，不落库）。 */
+  historyOverlay?: HistoryTradeOverlay | null;
+  onClearHistoryOverlay?: () => void;
   /** 验证图以信号来源周期打开，切换周期只影响本次查看。 */
   signalInterval?: ChartInterval;
   /** 练习模式回放 K 线序列；传入后跳过实时拉取与 WS，由外部推进显示。 */
@@ -307,6 +311,9 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   const labelPriceRefs = useRef<Map<string, number>>(new Map());
   const tradeLayerRef = useRef<HTMLDivElement | null>(null);
   const tradeLayerNodeRef = useRef<HTMLDivElement | null>(null);
+  const historyOverlayRef = useRef<HistoryTradeOverlay | null>(historyOverlay);
+  historyOverlayRef.current = historyOverlay;
+  const historySvgRef = useRef<SVGSVGElement | null>(null);
   const layoutPosLabelsRef = useRef<() => void>(() => {});
   const liveTagRef = useRef<HTMLDivElement>(null);
   const liveTagPriceRef = useRef<HTMLSpanElement>(null);
@@ -521,6 +528,123 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
       if (node.parentNode !== layer) layer.appendChild(node);
       obstacles.push({ left, right: left + ENTRY_SIZE, top, bottom: top + ENTRY_SIZE });
     }
+    const overlay = historyOverlayRef.current;
+    const activeOverlay = overlay && overlay.symbol === symbolRef.current ? overlay : null;
+    if (!activeOverlay) {
+      historySvgRef.current?.remove();
+    } else {
+      const candles = candlesRef.current;
+      const intervalSec = intervalSeconds[intervalRef.current];
+      const entryIdx = findOverlayCandleIndex(candles, activeOverlay.entryTime, intervalSec);
+      const exitIdx = findOverlayCandleIndex(candles, activeOverlay.exitTime, intervalSec);
+      const entryCandleItem = entryIdx >= 0 ? candles[entryIdx] : null;
+      const exitCandleItem = exitIdx >= 0 ? candles[exitIdx] : null;
+      const entryX = entryCandleItem ? chart.timeScale().timeToCoordinate(entryCandleItem.time as Time) : null;
+      const exitX = exitCandleItem ? chart.timeScale().timeToCoordinate(exitCandleItem.time as Time) : null;
+      const entryY = series.priceToCoordinate(activeOverlay.entryPrice);
+      const exitY = series.priceToCoordinate(activeOverlay.exitPrice);
+      const hasEntry = entryX !== null && entryY !== null;
+      const hasExit = exitX !== null && exitY !== null;
+      if (!hasEntry && !hasExit) {
+        historySvgRef.current?.remove();
+      } else {
+        const SVG_NS = "http://www.w3.org/2000/svg";
+        let svg = historySvgRef.current;
+        if (!svg) {
+          svg = document.createElementNS(SVG_NS, "svg");
+          svg.setAttribute("class", "kline-history-overlay-svg");
+          svg.setAttribute("aria-hidden", "true");
+          historySvgRef.current = svg;
+        }
+        svg.setAttribute("width", String(Math.max(0, width)));
+        svg.setAttribute("height", String(Math.max(0, height)));
+        svg.setAttribute("viewBox", `0 0 ${Math.max(1, width)} ${Math.max(1, height)}`);
+        svg.style.width = `${Math.max(0, width)}px`;
+        svg.style.height = `${Math.max(0, height)}px`;
+        svg.replaceChildren();
+        const isLight = themeRef.current === "light";
+        const yellow = "#FACC15";
+        const casing = isLight ? "rgba(17, 24, 39, 0.72)" : "rgba(15, 23, 42, 0.9)";
+        const pillBg = isLight ? "rgba(17, 24, 39, 0.88)" : "rgba(17, 24, 39, 0.92)";
+        if (hasEntry && hasExit) {
+          const lineBg = document.createElementNS(SVG_NS, "line");
+          lineBg.setAttribute("x1", String(entryX));
+          lineBg.setAttribute("y1", String(entryY));
+          lineBg.setAttribute("x2", String(exitX));
+          lineBg.setAttribute("y2", String(exitY));
+          lineBg.setAttribute("stroke", casing);
+          lineBg.setAttribute("stroke-width", "4");
+          lineBg.setAttribute("stroke-linecap", "round");
+          svg.appendChild(lineBg);
+
+          const line = document.createElementNS(SVG_NS, "line");
+          line.setAttribute("x1", String(entryX));
+          line.setAttribute("y1", String(entryY));
+          line.setAttribute("x2", String(exitX));
+          line.setAttribute("y2", String(exitY));
+          line.setAttribute("stroke", yellow);
+          line.setAttribute("stroke-width", "2");
+          line.setAttribute("stroke-linecap", "round");
+          svg.appendChild(line);
+        }
+        const addMarker = (x: number, y: number, label: string, placeAbove: boolean) => {
+          if (x < -16 || x > width + 16 || y < -16 || y > height + 16) return;
+          const halo = document.createElementNS(SVG_NS, "circle");
+          halo.setAttribute("cx", String(x));
+          halo.setAttribute("cy", String(y));
+          halo.setAttribute("r", "9");
+          halo.setAttribute("fill", "rgba(250, 204, 21, 0.22)");
+          svg.appendChild(halo);
+
+          const dot = document.createElementNS(SVG_NS, "circle");
+          dot.setAttribute("cx", String(x));
+          dot.setAttribute("cy", String(y));
+          dot.setAttribute("r", "5.5");
+          dot.setAttribute("fill", yellow);
+          dot.setAttribute("stroke", casing);
+          dot.setAttribute("stroke-width", "2");
+          svg.appendChild(dot);
+
+          const charW = 6.5;
+          const padX = 6;
+          const boxW = Math.max(44, Math.ceil(label.length * charW + padX * 2));
+          const boxH = 18;
+          const boxX = Math.min(Math.max(4, x - boxW / 2), Math.max(4, width - boxW - 4));
+          const rawY = placeAbove ? y - 12 - boxH : y + 12;
+          const boxY = Math.min(Math.max(4, rawY), Math.max(4, height - boxH - 4));
+
+          const rect = document.createElementNS(SVG_NS, "rect");
+          rect.setAttribute("x", String(boxX));
+          rect.setAttribute("y", String(boxY));
+          rect.setAttribute("width", String(boxW));
+          rect.setAttribute("height", String(boxH));
+          rect.setAttribute("rx", "4");
+          rect.setAttribute("fill", pillBg);
+          rect.setAttribute("stroke", yellow);
+          rect.setAttribute("stroke-width", "1");
+          svg.appendChild(rect);
+
+          const text = document.createElementNS(SVG_NS, "text");
+          text.setAttribute("x", String(boxX + boxW / 2));
+          text.setAttribute("y", String(boxY + 12.5));
+          text.setAttribute("text-anchor", "middle");
+          text.setAttribute("fill", yellow);
+          text.setAttribute("font-size", "10.5");
+          text.setAttribute("font-weight", "600");
+          text.setAttribute("font-family", "ui-monospace, SFMono-Regular, Menlo, monospace");
+          text.textContent = label;
+          svg.appendChild(text);
+        };
+        const entryAbove = hasEntry && hasExit ? entryY <= exitY : true;
+        if (hasEntry) {
+          addMarker(entryX, entryY, `${activeOverlay.side === "long" ? "开多" : "开空"} ${priceScaleFormatter(activeOverlay.entryPrice)}`, entryAbove);
+        }
+        if (hasExit) {
+          addMarker(exitX, exitY, `平仓 ${priceScaleFormatter(activeOverlay.exitPrice)}`, !entryAbove);
+        }
+        if (svg.parentNode !== layer) layer.appendChild(svg);
+      }
+    }
     const liveTag = liveTagRef.current;
     if (liveTag) {
       const last = candlesRef.current[candlesRef.current.length - 1];
@@ -574,6 +698,10 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
       layoutPosLabels();
     });
   }, [layoutPosLabels]);
+
+  useEffect(() => {
+    scheduleLayoutPosLabels();
+  }, [historyOverlay, symbol, selectedInterval, scheduleLayoutPosLabels]);
 
   const syncPositionLines = useCallback((row: PositionRow | null, liveClose?: number) => {
     const layer = tradeLayerRef.current;
@@ -1132,7 +1260,14 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
       || markerRevealDoneRef.current === request.identity || markerRevealFailedRef.current === request.identity
       || markerBackfillRef.current === request.identity) return;
     const width = intervalSeconds[request.interval];
+    const activeHistory = historyOverlayRef.current;
+    const isHistoryFocus = !!activeHistory && activeHistory.symbol === request.symbol
+      && request.identity.endsWith(`:${activeHistory.focusKey}`);
     const rangeFor = (items: Candle[]) => {
+      if (isHistoryFocus && activeHistory) {
+        const spanRange = historyOverlayVisibleRange(items, activeHistory, width, autoVisibleBars());
+        if (spanRange) return spanRange;
+      }
       const index = signalCandleIndex(items, request.time!, width);
       return index < 0 ? null : signalFocusRange(index, autoVisibleBars());
     };
@@ -2303,6 +2438,18 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
           <div className="ai-analyze-toast" role="status">
             <span>截图已入剪贴板，浏览器拦截了新标签页：</span>
             <a href={aiGemUrl} target="_blank" rel="noopener noreferrer" onClick={() => setAiStatus("idle")}>打开 Gemini</a>
+          </div>
+        )}
+        {historyOverlay && historyOverlay.symbol === symbol && (
+          <div className="history-overlay-badge" role="status">
+            <span className="history-overlay-dot" aria-hidden="true" />
+            <span>
+              历史成交：{historyOverlay.side === "long" ? "多" : "空"} · 开 {priceScaleFormatter(historyOverlay.entryPrice)} → 平 {priceScaleFormatter(historyOverlay.exitPrice)}
+              {historyOverlay.pnl !== null ? ` (${historyOverlay.pnl >= 0 ? "+" : ""}${historyOverlay.pnl.toFixed(2)}U)` : ""}
+            </span>
+            {onClearHistoryOverlay && (
+              <button type="button" className="history-overlay-close" aria-label="清除历史成交标记" title="清除历史成交标记" onClick={onClearHistoryOverlay}>×</button>
+            )}
           </div>
         )}
         {status === "ready" && <PositionToolOverlay currentPrice={candlesRef.current[candlesRef.current.length - 1]?.close ?? 0} readOnly={false} activeTool={activePositionTool} onActiveToolChange={setActivePositionTool} activeLineTool={activeLineTool} onActiveLineToolChange={setActiveLineTool} activeFibTool={activeFibTool} onActiveFibToolChange={setActiveFibTool} api={chartRef.current} clearSignal={clearToolsTick} tradeLayerRef={showTradeLevels ? tradeLayerRef : undefined} />}

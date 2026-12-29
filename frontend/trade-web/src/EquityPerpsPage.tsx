@@ -21,7 +21,8 @@ import { detectChartSignals, mergeSignalRows, signalCandleKey } from "./lib/char
 import { isUsdtMarketSymbol } from "./lib/marketSymbol";
 import { priceScaleFormatter } from "./lib/priceFormat";
 import { signalIdentity, signalRowToMarker, type SignalRow } from "./lib/signals";
-import { tradeApi, type PositionRow } from "./lib/tradeApi";
+import { tradeApi, type HistoryRow, type PositionRow } from "./lib/tradeApi";
+import { historyOverlayFocusTime, historyRowToOverlay, type HistoryTradeOverlay } from "./lib/tradeHistoryOverlay";
 import "./equity-perps.css";
 
 type Status = "loading" | "ready" | "error";
@@ -154,6 +155,8 @@ function EquityWorkspace({
   markPrice,
   onStopPrice,
   onEditManualTakeProfit,
+  historyOverlay,
+  onClearHistoryOverlay,
 }: Omit<Props, "onStatus" | "onNavigateAccount" | "onSymbolsReady"> & {
   selected: MarketRow;
   markets: React.ReactNode;
@@ -165,6 +168,8 @@ function EquityWorkspace({
   markPrice?: number;
   onStopPrice: (price: number) => void;
   onEditManualTakeProfit: (row: PositionRow, price: number) => void;
+  historyOverlay: HistoryTradeOverlay | null;
+  onClearHistoryOverlay: () => void;
 }) {
   const { symbol, lastPrice } = selected;
   const [chart, setChart] = usePreference<{ interval: string }>("equityChart", { interval: "15m" });
@@ -218,9 +223,11 @@ function EquityWorkspace({
             signalAlerts={pageVisible && <ChartSignalAlerts source={symbol} detected={rows} onOpen={open} />}
             signalControls={{ ...signals.controls, onShowRule: onRule }}
             markers={signals.markers}
-            focusKey={focus?.key}
-            onSignalFocused={focus?.onFocused}
-            focusTime={focus ? signalRowToMarker(focus.row).time : undefined}
+            focusKey={historyOverlay && historyOverlay.symbol === symbol ? historyOverlay.focusKey : focus?.key}
+            onSignalFocused={historyOverlay && historyOverlay.symbol === symbol ? undefined : focus?.onFocused}
+            focusTime={historyOverlay && historyOverlay.symbol === symbol ? historyOverlayFocusTime(historyOverlay) : (focus ? signalRowToMarker(focus.row).time : undefined)}
+            historyOverlay={historyOverlay}
+            onClearHistoryOverlay={onClearHistoryOverlay}
             insightToggle={<button className="insight-toggle" aria-label={expanded ? "收起合约速览" : "显示合约速览"} aria-expanded={expanded}
               onClick={onToggle}>{expanded ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}</button>}
           />
@@ -260,6 +267,7 @@ export default function EquityPerpsPage({ onStatus, onNavigateAccount, onSymbols
 
   const rows = useMemo(() => quotes.filter(row => saved.includes(row.symbol)), [quotes, saved]);
   const [preview, setPreview] = useState<string>();
+  const [historyOverlay, setHistoryOverlay] = useState<HistoryTradeOverlay | null>(null);
   const selected = quotes.find(row => row.symbol === preview) ?? rows.find(row => row.symbol === symbol) ?? rows[0];
   const select = (s: string) => {
     setPreview(undefined);
@@ -337,6 +345,10 @@ export default function EquityPerpsPage({ onStatus, onNavigateAccount, onSymbols
       open={dockOpen}
       onToggle={handleToggleDock}
       onOpenSymbol={select}
+      onSelectHistory={(row: HistoryRow) => {
+        select(row.symbol);
+        setHistoryOverlay(historyRowToOverlay(row));
+      }}
       onChanged={refreshChartTrading}
       selectedSymbol={selected?.symbol ?? ""}
       manualTpEdit={manualTpEdit}
@@ -362,6 +374,8 @@ export default function EquityPerpsPage({ onStatus, onNavigateAccount, onSymbols
           markPrice={priceMap[selected.symbol]}
           onStopPrice={handleStopPrice}
           onEditManualTakeProfit={handleEditManualTakeProfit}
+          historyOverlay={historyOverlay}
+          onClearHistoryOverlay={() => setHistoryOverlay(null)}
           {...props}
           onSelect={s => saved.includes(s) ? select(s) : setPreview(s)}
         />

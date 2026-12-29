@@ -453,6 +453,8 @@ button { color: inherit; border: 0; cursor: pointer; }
 .pg-tabs button.active, .pg-filters button.active { color: var(--accent-strong); border-color: var(--line-bright); background: var(--panel-hover); }
 .pg-filters { display: flex; gap: 6px; }
 .pg-card { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.pg-card.is-history-clickable { cursor: pointer; transition: border-color .15s ease, background .15s ease; }
+.pg-card.is-history-clickable:hover { border-color: color-mix(in srgb, #facc15 55%, var(--line)); background: var(--panel-hover); }
 .pg-card header { display: flex; align-items: center; gap: 8px; }
 .pg-symbol { border: 0; background: transparent; color: var(--text); font: 600 14px var(--font-ui); padding: 0; }
 .pg-side { padding: 2px 7px; border-radius: 4px; font: 600 11px var(--font-ui); }
@@ -722,6 +724,8 @@ html[data-theme="light"] .pg-close-btn { color: var(--green); }
 .positions-dock-list { flex: 1; height: auto; padding-bottom: 10px; }
 .positions-dock-cards { flex: 1; height: auto; padding: 0 12px 10px; overflow: auto; }
 .positions-dock-card { display: grid; grid-template-columns: minmax(150px, 1.15fr) repeat(6, minmax(80px, 1fr)) minmax(104px, .8fr); align-items: center; gap: 10px; padding: 7px 12px; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); color: var(--text); }
+.positions-dock-card.is-history-clickable { cursor: pointer; transition: background .12s ease; }
+.positions-dock-card.is-history-clickable:hover { background: color-mix(in srgb, #facc15 10%, var(--panel-hover)); }
 .positions-dock-card.is-order { grid-template-columns: minmax(150px, 1.15fr) minmax(72px, .75fr) repeat(6, minmax(80px, 1fr)) minmax(128px, .8fr); }
 .positions-dock-card header { display: contents; }
 .pd-card-symbol { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }

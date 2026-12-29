@@ -26,7 +26,8 @@ import ContractQuote from "./ContractQuote";
 import ChartNote from "./ChartNote";
 import TradePanel from "./TradePanel";
 import { IndicatorCandles } from "./IndicatorCandles";
-import { tradeApi, setTradeApiMode, isLongSide, type PositionRow } from "./lib/tradeApi";
+import { tradeApi, setTradeApiMode, isLongSide, type HistoryRow, type PositionRow } from "./lib/tradeApi";
+import { historyOverlayFocusTime, historyRowToOverlay, type HistoryTradeOverlay } from "./lib/tradeHistoryOverlay";
 import { HistoryPage, AccountPage } from "./Pages";
 import { PositionsDock } from "./PositionsDock";
 import { prefetchKlines } from "./lib/klineCache";
@@ -184,6 +185,7 @@ function TerminalApp({ onSwitchWorkspace }: { onSwitchWorkspace: (next: MarketWo
   const [latency, setLatency] = useState<number | null>(null);
   const [dockOpen, setDockOpen] = useState(false);
   const [manualTpEdit, setManualTpEdit] = useState<{ row: PositionRow; price: number; at: number } | null>(null);
+  const [historyOverlay, setHistoryOverlay] = useState<HistoryTradeOverlay | null>(null);
   const wsRef = useRef<HTMLElement | null>(null);
   const [dockPositions, setDockPositions] = useState<PositionRow[]>([]);
   const [tradeRevision, setTradeRevision] = useState(0);
@@ -210,6 +212,7 @@ function TerminalApp({ onSwitchWorkspace }: { onSwitchWorkspace: (next: MarketWo
   }
 
   function openSignal(row: SignalRow, onFocused?: () => void) {
+    setHistoryOverlay(null);
     chartSignals.setRowVisible(row, true);
     setSelectedSymbol(row.symbol);
     setChartPreference((previous) => ({ ...previous, interval: row.interval }));
@@ -461,11 +464,19 @@ function TerminalApp({ onSwitchWorkspace }: { onSwitchWorkspace: (next: MarketWo
     setAccountFocus({ kind, at: Date.now() });
     setActiveNav("账户");
   }, [setActiveNav]);
+  const handleSelectHistory = useCallback((row: HistoryRow) => {
+    const overlay = historyRowToOverlay(row);
+    setSelectedSymbol(row.symbol);
+    setActiveNav("行情");
+    setShowAssistant(false);
+    setHistoryOverlay(overlay);
+  }, [setActiveNav, setSelectedSymbol]);
+  const handleClearHistoryOverlay = useCallback(() => setHistoryOverlay(null), []);
 
   if (hydrating || !user) return <AccountGate loading={hydrating} />;
 
   const tradeToggle = <button type="button" className={`chart-trade-toggle ${dockOpen ? "active" : ""}`} aria-label={dockOpen ? "收起交易抽屉" : "打开交易抽屉"} aria-expanded={dockOpen} title={dockOpen ? "收起交易抽屉" : "打开交易抽屉"} onClick={handleToggleDock}><ArrowLeftRight size={12} aria-hidden="true" />交易 {dockOpen ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}</button>;
-  const tradeDrawer = <PositionsDock key={user?.id} active={activeNav === "行情" && !showAssistant} tradeRevision={tradeRevision} rows={dockPositions} prices={priceMap} open={dockOpen} onToggle={handleToggleDock} onOpenSymbol={setSelectedSymbol} onChanged={refreshChartTrading} selectedSymbol={selectedSymbol} manualTpEdit={manualTpEdit} onManualTpEditClose={handleCloseManualTpEdit} />;
+  const tradeDrawer = <PositionsDock key={user?.id} active={activeNav === "行情" && !showAssistant} tradeRevision={tradeRevision} rows={dockPositions} prices={priceMap} open={dockOpen} onToggle={handleToggleDock} onOpenSymbol={setSelectedSymbol} onSelectHistory={handleSelectHistory} onChanged={refreshChartTrading} selectedSymbol={selectedSymbol} manualTpEdit={manualTpEdit} onManualTpEditClose={handleCloseManualTpEdit} />;
   return (
     <div className="terminal-shell">
       <header className="topbar">
@@ -575,7 +586,12 @@ function TerminalApp({ onSwitchWorkspace }: { onSwitchWorkspace: (next: MarketWo
             signalAlerts={chartActive && <ChartSignalAlerts source={selectedSymbol + "/" + chartPreference.interval}
               onOpen={openSignal} detected={chartSignals.detected} monitored={monitored} excluded={excluded} />}
             signalControls={{ ...chartSignals.controls, onShowRule: id => setExplainedRules([signalRule(id)]) }}
-            markers={chartSignals.markers} focusTime={signalTime} focusKey={chartSignal?.key} onSignalFocused={chartSignal?.onFocused}
+            markers={chartSignals.markers}
+            focusTime={historyOverlay && historyOverlay.symbol === selectedSymbol ? historyOverlayFocusTime(historyOverlay) : signalTime}
+            focusKey={historyOverlay && historyOverlay.symbol === selectedSymbol ? historyOverlay.focusKey : chartSignal?.key}
+            onSignalFocused={historyOverlay && historyOverlay.symbol === selectedSymbol ? undefined : chartSignal?.onFocused}
+            historyOverlay={historyOverlay}
+            onClearHistoryOverlay={handleClearHistoryOverlay}
             tradeToggle={tradeToggle} tradeDrawer={tradeDrawer} insightToggle={!showAssistant && <button className="insight-toggle" type="button" aria-label={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} title={showInsightPanel ? "收起盘面速览" : "显示盘面速览"} aria-pressed={showInsightPanel} onClick={() => setShowInsightPanel((show) => !show)}>{showInsightPanel ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}</button>} theme={theme} onStopPrice={handleStopPrice} onEditManualTakeProfit={handleEditManualTakeProfit} markPrice={priceMap[selectedSymbol]} /></ErrorBoundary></div>
           {selectedSymbol && showAssistant && <ErrorBoundary label="合约分析助手"><Suspense fallback={<div className="loading-row" role="status">正在加载合约分析助手…</div>}><ContractAnalysisAssistant key={selectedSymbol} symbol={selectedSymbol} baseAsset={selected?.baseAsset ?? selectedSymbol.replace(/USDT$/, "")} structuresContainer={structuresContainer} returnFocusTo={assistantOpener.current} onClose={() => setShowAssistant(false)} /></Suspense></ErrorBoundary>}
         </main>
@@ -593,7 +609,7 @@ function TerminalApp({ onSwitchWorkspace }: { onSwitchWorkspace: (next: MarketWo
         </aside>}
       </div>
       </IndicatorCandles>
-      {activeNav === "历史" && <div className="pg-scroll"><ErrorBoundary label="币安数字订单"><HistoryPage onOpenSymbol={(symbol) => { setSelectedSymbol(symbol); setActiveNav("行情"); }} /></ErrorBoundary></div>}
+      {activeNav === "历史" && <div className="pg-scroll"><ErrorBoundary label="币安数字订单"><HistoryPage onOpenSymbol={(symbol) => { setSelectedSymbol(symbol); setActiveNav("行情"); }} onSelectHistory={handleSelectHistory} /></ErrorBoundary></div>}
       {activeNav === "账户" && <div className="pg-scroll"><ErrorBoundary label="账户设置"><AccountPage focus={accountFocus} /></ErrorBoundary></div>}
       {activeNav === "信号" && <ErrorBoundary label="信号"><Suspense fallback={<div className="loading-row" role="status">正在加载信号中心…</div>}><SignalPage initialType={signalKind} theme={theme} view={signalView} onViewChange={setSignalView} onOpenSymbol={(symbol, interval) => { setSelectedSymbol(symbol); setChartPreference((previous) => ({ ...previous, interval })); setActiveNav("行情"); }} /></Suspense></ErrorBoundary>}
       {watchlistDialogOpen && <MarketWatchlistDialog markets={markets.all} symbols={watchlist.symbols} loading={watchlist.loading || marketStatus === "loading"} saving={watchlist.saving} error={watchlist.error} onToggle={(symbol) => { void watchlist.toggle(symbol); }} onSelect={(symbol) => { setSelectedSymbol(symbol); setWatchlistDialogOpen(false); }} onRetry={watchlist.retry} onReload={reloadWatchlist} onClose={() => setWatchlistDialogOpen(false)} />}

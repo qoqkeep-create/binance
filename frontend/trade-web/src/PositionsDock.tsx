@@ -80,7 +80,7 @@ const nullableSignedPnl = (value: number | string | null | undefined, missing = 
   return parsed === null ? missing : `${signedPnl(parsed)} U`;
 };
 
-export function PositionsDock({ active, tradeRevision, rows, prices, open, onToggle, onOpenSymbol, onChanged, selectedSymbol, manualTpEdit, onManualTpEditClose }: {
+export function PositionsDock({ active, tradeRevision, rows, prices, open, onToggle, onOpenSymbol, onSelectHistory, onChanged, selectedSymbol, manualTpEdit, onManualTpEditClose }: {
   active: boolean;
   tradeRevision: number;
   rows: PositionRow[];
@@ -88,6 +88,7 @@ export function PositionsDock({ active, tradeRevision, rows, prices, open, onTog
   open: boolean;
   onToggle: () => void;
   onOpenSymbol: (symbol: string) => void;
+  onSelectHistory?: (row: HistoryRow) => void;
   onChanged: () => void;
   selectedSymbol: string;
   manualTpEdit?: { row: PositionRow; price: number; at: number } | null;
@@ -549,8 +550,8 @@ export function PositionsDock({ active, tradeRevision, rows, prices, open, onTog
         {listState === "loading" && <p className="positions-dock-empty"><LoaderCircle size={14} className="spin" /> 正在加载历史…</p>}
         {listState === "error" && <p className="positions-dock-empty">历史加载失败，请切换页签重试</p>}
         {listState === "ready" && history.length === 0 && <p className="positions-dock-empty">暂无历史记录</p>}
-        {listState === "ready" && history.map((row) => { const pnl = nullableNumber(row.pnl); const ratio = nullableNumber(row.pnl_ratio); const fee = nullableNumber(row.fee); const funding = nullableNumber(row.funding_fee); const missing = row.settlement_status === "failed" ? "无法核对" : "待核对"; return <article key={row.id} className="positions-dock-card">
-          <header><span className="pd-card-symbol"><span className={`pd-side ${isLongSide(row.side) ? "long" : "short"}`}>{isLongSide(row.side) ? "多" : "空"}</span><button type="button" className="pd-card-symbol-name" onClick={() => onOpenSymbol(row.symbol)}><strong>{row.symbol.replace(/USDT$/, "")}</strong><small>/usdt</small></button>{row.position_origin === "exchange_external" && <span className="pg-tag">手动</span>}</span><span className={pnl === null ? "pd-muted" : pnl >= 0 ? "pd-up" : "pd-down"}>{nullableSignedPnl(row.pnl, missing)}</span></header>
+        {listState === "ready" && history.map((row) => { const pnl = nullableNumber(row.pnl); const ratio = nullableNumber(row.pnl_ratio); const fee = nullableNumber(row.fee); const funding = nullableNumber(row.funding_fee); const missing = row.settlement_status === "failed" ? "无法核对" : "待核对"; const handleSelect = () => { if (onSelectHistory) onSelectHistory(row); else onOpenSymbol(row.symbol); }; return <article key={row.id} className={`positions-dock-card${onSelectHistory ? " is-history-clickable" : ""}`} title={onSelectHistory ? "点击跳转至 K 线并标记入场/出场点" : undefined} onClick={onSelectHistory ? handleSelect : undefined}>
+          <header><span className="pd-card-symbol"><span className={`pd-side ${isLongSide(row.side) ? "long" : "short"}`}>{isLongSide(row.side) ? "多" : "空"}</span><button type="button" className="pd-card-symbol-name" onClick={(event) => { event.stopPropagation(); handleSelect(); }}><strong>{row.symbol.replace(/USDT$/, "")}</strong><small>/usdt</small></button>{row.position_origin === "exchange_external" && <span className="pg-tag">手动</span>}</span><span className={pnl === null ? "pd-muted" : pnl >= 0 ? "pd-up" : "pd-down"}>{nullableSignedPnl(row.pnl, missing)}</span></header>
           <div className="positions-dock-card-grid"><span><strong>{ratio === null ? missing : `${fmt(ratio * 100)}%`}</strong></span><span><strong>{nullableFmt(row.open_price, 4, missing)}</strong></span><span><strong>{nullableFmt(row.close_price, 4, missing)}</strong></span><span><strong>{nullableFmt(row.position_amount, 2, missing)} U</strong></span><span><strong>{fee === null && funding === null ? missing : `${fmt((fee ?? 0) + (funding ?? 0))} U`}</strong></span><span><strong>{row.closed_at || missing}</strong></span></div>
 </article>; })}
         {listState === "ready" && history.length > 0 && <div className="positions-dock-history-footer">
