@@ -1,3 +1,9 @@
+## WebSocket 抗代理断连与鉴权自愈加固（短票据 + 看门狗 + REST 自动兜底）上线（2026-12-29）
+
+北京时间 22:07–22:08，8.216.45.0（东京服务器）完成后端与 Web 完整同源发布（对应提交 `1454f2d`，无新增数据库迁移，保留原有 `MySQL` 与 `Redis` 容器零停机）：
+- **后端**：通过 `deploy/integrated/quick_deploy.py` 切换至 **`integrated-quick-1454f2d`**（新增 `POST /api/web/ws-ticket` 签发 45 秒单次有效 opaque ticket，`market_stream.websocket` 优先支持 `?ticket=` / `ticket.<id>` 并兼容既有 `Authorization` / `bearer.<jwt>`）；切换前待处理/运行中/未知命令与待成交限价单均为 `0`（活动持仓 `1`）；本机 HTTPS 校验 `/integrated/api/web/ws-ticket` 未鉴权返回 `401`，`/integrated/v1/health` 全项 `true`。
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261229-wsresilience-1454f2d`**（`index-BnWRIDfc.js`、`KlineChart-CR3wdCDD.js`），Nginx 配置检查与重载通过；本地 `staticAssets.test.mjs` 19 分包全过，8.216.45.0（东京服务器）本机 HTTPS 校验入口与核心分包均返回 `200`。
+
 ## 自动止盈策略预挂止盈升级为 Post-Only Maker 限价单（`LIMIT + GTX`）上线（2026-12-29）
 
 北京时间 16:11，8.216.45.0（东京服务器）完成后端应用发布（对应提交 `4dd3fb5`，无新增数据库迁移，保留原有 `MySQL` 与 `Redis` 容器零停机，Web 保留 `trade-web-20261229-klinedata-045efa8`）：
