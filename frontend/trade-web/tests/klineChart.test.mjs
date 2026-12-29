@@ -103,37 +103,8 @@ const klineCss = readFileSync(fileURLToPath(new URL("../src/kline-chart.css", im
 if (!styles.includes(".timeframe.active::after") || styles.includes(".timeframe.active { font-weight: 600; background: #2DBD85")) {
   throw new Error("Timeframe selection must use a green short underline + bold text, not the solid nav chip");
 }
-{
-  const vmActive = klineCss.slice(klineCss.indexOf(".view-mode.active {"), klineCss.indexOf("}", klineCss.indexOf(".view-mode.active {")));
-  if (!vmActive.includes("color: var(--green)") || vmActive.includes("border-color")) {
-    throw new Error("自动/手动 selected state must be light-green text only (描边 removed), no green outline");
-  }
-}
-{
-  const vmBlock = klineCss.slice(klineCss.indexOf(".view-mode {"), klineCss.indexOf(".view-mode:hover"));
-  if (!vmBlock.includes("position: absolute") || !vmBlock.includes("bottom:") || !vmBlock.includes("left: calc(100% - max(52px, var(--view-mode-axis-width, 70px) - 4px))") || !vmBlock.includes("right: 2px;") || !vmBlock.includes("z-index: 5")) {
-    throw new Error("自动 must extend from the original price-axis anchor to the right chart inset");
-  }
-  if (!vmBlock.includes("height: 22px") || !vmBlock.includes("justify-content: center") || !vmBlock.includes("background: color-mix(in srgb, var(--line) 42%, transparent)")) {
-    throw new Error("自动 must center its label in the compact price-axis button");
-  }
-  const toolbarBlock = source.slice(source.indexOf('<div className="toolbar-right">'), source.indexOf("</div>", source.indexOf('<div className="toolbar-right">')));
-  if (toolbarBlock.includes("view-mode") || !source.includes("kline-stage")) {
-    throw new Error("自动/手动 must move out of the top toolbar into the chart stage corner");
-  }
-}
-{
-  const autoBtn = source.match(/className=\{`view-mode \$\{viewMode === "auto" \? "active" : ""\}`\}/);
-  const autoBtnLine = source.slice(source.indexOf('className={`view-mode'), source.indexOf('className={`view-mode') + 900);
-  if (!autoBtn || source.includes(">手动</button>") || !source.includes('aria-pressed={viewMode === "auto"}')) {
-    throw new Error("缩放模式 must be one 自动 button: pressed = auto, unpressed = manual, no separate 手动 button");
-  }
-  if (source.includes("Maximize2") || !autoBtnLine.includes("--view-mode-axis-width") || !vmBlockText().includes("font: 600 12px var(--font-ui)")) {
-    throw new Error("自动 corner button must be text-only and anchor its left edge to the live price-axis width with slightly larger bold text");
-  }
-  function vmBlockText() {
-    return klineCss.slice(klineCss.indexOf(".view-mode {"), klineCss.indexOf(".view-mode:hover"));
-  }
+if (!klineCss.includes(".ai-analyze-btn {") || !source.includes("className={`ai-analyze-btn") || !source.includes("AI 分析") || !source.includes("normalizeGeminiGemUrl") || source.includes('className={`view-mode')) {
+  throw new Error("Corner 自动 button must be replaced by AI 分析 button anchored at bottom-right with Gemini Gem URL validation");
 }
 if (source.includes(">重置</button>") || !source.includes('vertTouchDrag: mode === "manual"') || !source.includes("kline-screenshot-btn") || !source.includes("copyChartScreenshotToClipboard")) {
   throw new Error("Reset button removed; auto locks vertical drag/price-axis zoom while manual allows all; screenshot button rightmost in toolbar-right");

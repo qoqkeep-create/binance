@@ -1,3 +1,11 @@
+## 2026-12-29 移除右下角「自动」按钮，原位替换为「AI 分析」（一键截图 + 直达 Gemini Gem）
+
+- **AI 分析直达入口**（[aiAnalyze.ts](frontend/trade-web/src/lib/aiAnalyze.ts)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[kline-chart.css](frontend/trade-web/src/kline-chart.css)、[klineChart.test.mjs](frontend/trade-web/tests/klineChart.test.mjs)）：
+  - 移除 K 线图右下角原「自动」按钮（自动/手动切换保留在右键菜单中），原位替换为「AI 分析」按钮；
+  - 首次点击或右键点击「AI 分析」弹出配置窗口，填写并保存专属 Gemini Gem 链接（严格校验 `https://gemini.google.com/...` 并持久化至本地存储）；
+  - 已配置链接后点击「AI 分析」自动截取当前 K 线、副图与时间周期合成高清图写入剪贴板，并在新标签页打开专属 Gem 页面，切过去直接 `Cmd+V` 即可发送分析（若浏览器拦截弹窗，右下角展示直达链接兜底）。
+  - 验证：前端 `npm test`（36 项单测）、`npm run build`、`staticAssets.test.mjs`（19 分包）与 `git diff --check` 全绿。
+
 ## 2026-12-29 K 线右键菜单新增「自动」切换，右上角按钮改为一键截图到剪贴板
 
 - **右键菜单新增「自动」切换**（[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[kline-chart.css](frontend/trade-web/src/kline-chart.css)）：

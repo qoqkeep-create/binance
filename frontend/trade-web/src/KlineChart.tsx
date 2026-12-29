@@ -24,6 +24,7 @@ import { getCachedKlines, getPersistedKlines, isCacheFreshForInstantPaint, putCa
 import { BRAND_GREEN, DEFAULT_INDICATORS, SUPERTREND_PROFILES, mergeIndicatorSettings, selectedSupertrend, supertrendKey, type IndicatorSettings, type SupertrendFactor } from "./lib/indicatorSettings";
 import { paneLegendTextColor } from "./lib/colorFormat";
 import { copyChartScreenshotToClipboard } from "./lib/chartScreenshot";
+import { normalizeGeminiGemUrl, readAiGemUrl, writeAiGemUrl } from "./lib/aiAnalyze";
 import { createSupertrendBandView, type BandPoint, type BandFillConfig } from "./lib/supertrendBand";
 import { createSupertrendLineView, type SupertrendLinePoint, type SupertrendLineConfig } from "./lib/supertrendLine";
 import { attachPaneSeparatorResize, syncIndicatorPanes, type IndicatorPanes } from "./lib/indicatorPanes";
@@ -352,7 +353,16 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
   const [screenshotState, setScreenshotState] = useState<"idle" | "copied" | "error">("idle");
   const screenshotTimerRef = useRef<number | null>(null);
-  useEffect(() => () => { if (screenshotTimerRef.current !== null) window.clearTimeout(screenshotTimerRef.current); }, []);
+  const [aiGemUrl, setAiGemUrl] = useState<string>(() => readAiGemUrl());
+  const [aiDialogOpen, setAiDialogOpen] = useState(false);
+  const [aiGemDraft, setAiGemDraft] = useState("");
+  const [aiGemError, setAiGemError] = useState("");
+  const [aiStatus, setAiStatus] = useState<"idle" | "ready" | "blocked" | "error">("idle");
+  const aiTimerRef = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (screenshotTimerRef.current !== null) window.clearTimeout(screenshotTimerRef.current);
+    if (aiTimerRef.current !== null) window.clearTimeout(aiTimerRef.current);
+  }, []);
   const clearBtnRef = useRef<HTMLButtonElement>(null);
   const clearConfirmRef = useRef<HTMLDivElement>(null);
   const [clearConfirmPos, setClearConfirmPos] = useState<{ top: number; left: number } | null>(null);
@@ -1834,6 +1844,63 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     }
   };
 
+  const openAiGemConfig = () => {
+    setAiGemDraft(aiGemUrl);
+    setAiGemError("");
+    setAiDialogOpen(true);
+  };
+
+  const runAiAnalyze = async (targetUrl?: string) => {
+    const resolved = normalizeGeminiGemUrl(targetUrl ?? aiGemUrl);
+    if (!resolved) {
+      openAiGemConfig();
+      return;
+    }
+    const chart = chartRef.current;
+    const container = containerRef.current;
+    if (!chart || !container) return;
+    if (aiTimerRef.current !== null) window.clearTimeout(aiTimerRef.current);
+    try {
+      await copyChartScreenshotToClipboard({
+        chart,
+        container,
+        symbol,
+        interval: selectedInterval,
+        intervals: favoriteIntervals,
+        theme,
+      });
+      const opened = window.open(resolved, "_blank", "noopener,noreferrer");
+      setAiStatus(opened ? "ready" : "blocked");
+    } catch {
+      setAiStatus("error");
+    }
+    aiTimerRef.current = window.setTimeout(() => {
+      setAiStatus("idle");
+      aiTimerRef.current = null;
+    }, 3200);
+  };
+
+  const saveAiGemConfig = (launchAfter: boolean) => {
+    const trimmed = aiGemDraft.trim();
+    if (!trimmed) {
+      writeAiGemUrl("");
+      setAiGemUrl("");
+      setAiGemError("");
+      setAiDialogOpen(false);
+      return;
+    }
+    const normalized = normalizeGeminiGemUrl(trimmed);
+    if (!normalized) {
+      setAiGemError("请输入有效的 Gemini 链接（https://gemini.google.com/...）");
+      return;
+    }
+    writeAiGemUrl(normalized);
+    setAiGemUrl(normalized);
+    setAiGemError("");
+    setAiDialogOpen(false);
+    if (launchAfter) void runAiAnalyze(normalized);
+  };
+
   const captureChartScreenshot = async () => {
     const chart = chartRef.current;
     const container = containerRef.current;
@@ -2111,7 +2178,29 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
             {onStopPrice && <button type="button" onClick={() => { if (clickMenu.price !== null) onStopPrice(clickMenu.price); setClickMenu(null); }}>设为止损价</button>}
             <button type="button" onClick={() => { void copyCurrentPrice(); setClickMenu(null); }}>复制当前价格</button>
         </div>}
-        <button type="button" className={`view-mode ${viewMode === "auto" ? "active" : ""}`} style={{ "--view-mode-axis-width": `${axisW || 70}px` } as CSSProperties} aria-pressed={viewMode === "auto"} title={viewMode === "auto" ? "自动缩放已开启，点击切为手动" : "当前手动缩放，点击切为自动"} onClick={() => { if (viewMode === "auto") { viewModeRef.current = "manual"; setViewMode("manual"); viewModeApplyRef.current("manual"); } else { viewModeApplyRef.current("auto"); resetView(); } }}>自动</button>
+        <button
+          type="button"
+          className={`ai-analyze-btn${aiStatus === "ready" ? " is-ready" : aiStatus === "error" ? " is-error" : ""}`}
+          style={{ "--view-mode-axis-width": `${axisW || 70}px` } as CSSProperties}
+          disabled={status !== "ready"}
+          title={aiGemUrl ? "截图存入剪贴板并打开 Gemini（右键修改链接）" : "配置专属 Gemini Gem 链接并一键分析"}
+          aria-label="AI 分析"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => { void runAiAnalyze(); }}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            openAiGemConfig();
+          }}
+        >
+          AI 分析
+        </button>
+        {aiStatus === "blocked" && aiGemUrl && (
+          <div className="ai-analyze-toast" role="status">
+            <span>截图已入剪贴板，浏览器拦截了新标签页：</span>
+            <a href={aiGemUrl} target="_blank" rel="noopener noreferrer" onClick={() => setAiStatus("idle")}>打开 Gemini</a>
+          </div>
+        )}
         {status === "ready" && <PositionToolOverlay currentPrice={candlesRef.current[candlesRef.current.length - 1]?.close ?? 0} readOnly={false} activeTool={activePositionTool} onActiveToolChange={setActivePositionTool} activeLineTool={activeLineTool} onActiveLineToolChange={setActiveLineTool} activeFibTool={activeFibTool} onActiveFibToolChange={setActiveFibTool} api={chartRef.current} clearSignal={clearToolsTick} tradeLayerRef={showTradeLevels ? tradeLayerRef : undefined} />}
         <div ref={liveTagRef} className="kline-live-tag" aria-hidden="true">
           <span ref={liveTagPriceRef} />
@@ -2146,6 +2235,36 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
       </div>
       {showSettings && <IndicatorSettingsPanel settings={settings} selectedSupertrend={activeTrend} onSelectSupertrend={selectTrend} onChange={setIndicators} onClose={() => setShowSettings(false)} />}
       {showIntervalSettings && <IntervalSettingsPanel favorites={favoriteIntervals} onChange={updateFavoriteIntervals} onClose={() => setShowIntervalSettings(false)} />}
+      {aiDialogOpen && createPortal(
+        <div className="ind-backdrop" onClick={() => setAiDialogOpen(false)}>
+          <div className="ai-gem-dialog" role="dialog" aria-modal="true" aria-label="配置 Gemini AI 分析" onClick={(event) => event.stopPropagation()}>
+            <header className="ai-gem-dialog-head">
+              <h3>配置 Gemini AI 分析</h3>
+              <button type="button" aria-label="关闭" onClick={() => setAiDialogOpen(false)}><X size={15} /></button>
+            </header>
+            <div className="ai-gem-dialog-body">
+              <label htmlFor="ai-gem-url-input">专属 Gem 链接</label>
+              <input
+                id="ai-gem-url-input"
+                type="url"
+                value={aiGemDraft}
+                placeholder="https://gemini.google.com/gem/..."
+                autoFocus
+                onChange={(event) => { setAiGemDraft(event.target.value); setAiGemError(""); }}
+                onKeyDown={(event) => { if (event.key === "Enter") saveAiGemConfig(true); }}
+              />
+              {aiGemError && <p className="ai-gem-dialog-error" role="alert">{aiGemError}</p>}
+              <p className="ai-gem-dialog-hint">点击「AI 分析」时自动将 K 线、副图与时间周期截图存入剪贴板并打开该页面，直接粘贴即可分析。右键点击「AI 分析」按钮可随时修改链接。</p>
+            </div>
+            <footer className="ai-gem-dialog-foot">
+              <button type="button" onClick={() => setAiDialogOpen(false)}>取消</button>
+              <button type="button" onClick={() => saveAiGemConfig(false)}>保存</button>
+              <button type="button" className="is-primary" onClick={() => saveAiGemConfig(true)}>保存并分析</button>
+            </footer>
+          </div>
+        </div>,
+        document.body,
+      )}
     </>
   );
 }
