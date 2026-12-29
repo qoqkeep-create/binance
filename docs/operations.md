@@ -1,3 +1,8 @@
+## Web 交易历史点击跳转 K 线并标记黄色开平仓圆点与连线上线（2026-12-30）
+
+北京时间 02:46，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `dead233`，仅前端一次性复盘叠加层与跳转逻辑新增，后端保留 `integrated-quick-1454f2d`）：
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261230-historyoverlay-dead233`**（`index-D40CoIcT.js`、`KlineChart-CN06uFQQ.js`、`KlineChart-CrEjxEao.css`），Nginx 配置检查与重载通过；本地 `staticAssets.test.mjs` 19 分包全过，8.216.45.0（东京服务器）本机 HTTPS 校验入口与核心分包均返回 `200`，`/integrated/v1/health` 全项 `true`。
+
 ## WebSocket 抗代理断连与鉴权自愈加固（短票据 + 看门狗 + REST 自动兜底）上线（2026-12-29）
 
 北京时间 22:07–22:08，8.216.45.0（东京服务器）完成后端与 Web 完整同源发布（对应提交 `1454f2d`，无新增数据库迁移，保留原有 `MySQL` 与 `Redis` 容器零停机）：
