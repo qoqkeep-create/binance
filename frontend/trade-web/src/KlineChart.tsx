@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeftRight, Eye, Info, Minus, MoveVertical, SlidersHorizontal, TrendingDown, TrendingUp, X } from "lucide-react";
+import { ArrowLeftRight, Camera, Check, Eye, Info, Minus, MoveVertical, SlidersHorizontal, TrendingDown, TrendingUp, X } from "lucide-react";
 import {
   createChart, ColorType, CrosshairMode,
   CandlestickSeries, LineSeries,
@@ -23,6 +23,7 @@ import { mergeCandle, mergeTicker, mergeBucketKline, sourceClosesBucket } from "
 import { getCachedKlines, getPersistedKlines, isCacheFreshForInstantPaint, putCachedKlines } from "./lib/klineCache";
 import { BRAND_GREEN, DEFAULT_INDICATORS, SUPERTREND_PROFILES, mergeIndicatorSettings, selectedSupertrend, supertrendKey, type IndicatorSettings, type SupertrendFactor } from "./lib/indicatorSettings";
 import { paneLegendTextColor } from "./lib/colorFormat";
+import { copyChartScreenshotToClipboard } from "./lib/chartScreenshot";
 import { createSupertrendBandView, type BandPoint, type BandFillConfig } from "./lib/supertrendBand";
 import { createSupertrendLineView, type SupertrendLinePoint, type SupertrendLineConfig } from "./lib/supertrendLine";
 import { attachPaneSeparatorResize, syncIndicatorPanes, type IndicatorPanes } from "./lib/indicatorPanes";
@@ -135,7 +136,7 @@ const formatCrosshairTime = (seconds: number) => {
   return `${crosshairWeekdays[d.getDay()]} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
-export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStochOverview = false, overviewTarget, insightToggle, tradeToggle, tradeDrawer, showTradeLevels = true, tradeContextVisible = true, tradeRevision = 0, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalControls, signalAlerts, replayControls, signalInterval, focusTime, focusKey, onSignalFocused, replayCandles, replayKey, replayLoading = false, replayError = null, onReplayRetry, replayPosition = null, externalPositions, externalPendingLimits, onIntervalChange }: {
+export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStochOverview = false, overviewTarget, insightToggle: _insightToggle, tradeToggle, tradeDrawer, showTradeLevels = true, tradeContextVisible = true, tradeRevision = 0, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalControls, signalAlerts, replayControls, signalInterval, focusTime, focusKey, onSignalFocused, replayCandles, replayKey, replayLoading = false, replayError = null, onReplayRetry, replayPosition = null, externalPositions, externalPendingLimits, onIntervalChange }: {
   symbol: string;
   symbolQuote?: ReactNode;
   toolbarNote?: ReactNode;
@@ -349,6 +350,9 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   const [activeFibTool, setActiveFibTool] = useState(false);
   const [clearToolsTick, setClearToolsTick] = useState(0);
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
+  const [screenshotState, setScreenshotState] = useState<"idle" | "copied" | "error">("idle");
+  const screenshotTimerRef = useRef<number | null>(null);
+  useEffect(() => () => { if (screenshotTimerRef.current !== null) window.clearTimeout(screenshotTimerRef.current); }, []);
   const clearBtnRef = useRef<HTMLButtonElement>(null);
   const clearConfirmRef = useRef<HTMLDivElement>(null);
   const [clearConfirmPos, setClearConfirmPos] = useState<{ top: number; left: number } | null>(null);
@@ -1819,6 +1823,41 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     }
   }
 
+  const toggleViewMode = () => {
+    if (viewMode === "auto") {
+      viewModeRef.current = "manual";
+      setViewMode("manual");
+      viewModeApplyRef.current("manual");
+    } else {
+      viewModeApplyRef.current("auto");
+      resetView();
+    }
+  };
+
+  const captureChartScreenshot = async () => {
+    const chart = chartRef.current;
+    const container = containerRef.current;
+    if (!chart || !container) return;
+    if (screenshotTimerRef.current !== null) window.clearTimeout(screenshotTimerRef.current);
+    try {
+      await copyChartScreenshotToClipboard({
+        chart,
+        container,
+        symbol,
+        interval: selectedInterval,
+        intervals: favoriteIntervals,
+        theme,
+      });
+      setScreenshotState("copied");
+    } catch {
+      setScreenshotState("error");
+    }
+    screenshotTimerRef.current = window.setTimeout(() => {
+      setScreenshotState("idle");
+      screenshotTimerRef.current = null;
+    }, 1800);
+  };
+
   const setIndicators = (next: IndicatorSettings) => setPreference((previous) => ({ ...previous, indicators: next }));
   const toggleIndicator = (patch: Partial<IndicatorSettings>) => setIndicators({ ...settings, ...patch });
   function selectTrend(factor: SupertrendFactor | null) {
@@ -1891,7 +1930,17 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
             <button type="button" className={`indicator-toggle ${settings.stoch.enabled ? "active" : ""}`} aria-label="StochRSI" title="StochRSI 开关" aria-pressed={settings.stoch.enabled} onMouseDown={(e) => e.preventDefault()} onClick={(e) => { e.currentTarget.blur(); toggleIndicator({ stoch: { ...settings.stoch, enabled: !settings.stoch.enabled } }); }}>RSI</button>
             <button type="button" className={`indicator-toggle ${settings.kdj.enabled ? "active" : ""}`} aria-label="KDJ" title="KDJ 开关" aria-pressed={settings.kdj.enabled} onMouseDown={(e) => e.preventDefault()} onClick={(e) => { e.currentTarget.blur(); toggleIndicator({ kdj: { ...settings.kdj, enabled: !settings.kdj.enabled } }); }}>KDJ</button>
           </div>
-          {insightToggle}
+          <button
+            type="button"
+            className={`insight-toggle kline-screenshot-btn${screenshotState === "copied" ? " is-copied" : screenshotState === "error" ? " is-error" : ""}`}
+            aria-label={screenshotState === "copied" ? "截图已存入剪贴板" : screenshotState === "error" ? "截图失败" : "截图到剪贴板"}
+            title={screenshotState === "copied" ? "截图已存入剪贴板，可直接粘贴" : screenshotState === "error" ? "截图失败，请检查剪贴板权限" : "截取 K 线、副图与时间周期到剪贴板"}
+            disabled={status !== "ready"}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={(e) => { e.currentTarget.blur(); void captureChartScreenshot(); }}
+          >
+            {screenshotState === "copied" ? <Check size={15} aria-hidden="true" /> : <Camera size={15} aria-hidden="true" />}
+          </button>
         </div>
       </div>
       {tradeDrawer}
@@ -2048,6 +2097,16 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
           />
         )}
         {clickMenu && <div ref={clickMenuRef} className="kline-click-menu" role="menu" aria-label="K 线右键菜单" style={{ left: clickMenu.x, top: clickMenu.y }} onClick={(event) => event.stopPropagation()}>
+            <button
+              type="button"
+              role="menuitemcheckbox"
+              aria-checked={viewMode === "auto"}
+              className={`kline-click-menu-auto${viewMode === "auto" ? " is-active" : ""}`}
+              onClick={() => { toggleViewMode(); setClickMenu(null); }}
+            >
+              <span>自动</span>
+              {viewMode === "auto" && <Check size={13} strokeWidth={2.4} aria-hidden="true" />}
+            </button>
             <button type="button" onClick={() => { setClickMenu(null); void refreshChart(); }}>刷新</button>
             {onStopPrice && <button type="button" onClick={() => { if (clickMenu.price !== null) onStopPrice(clickMenu.price); setClickMenu(null); }}>设为止损价</button>}
             <button type="button" onClick={() => { void copyCurrentPrice(); setClickMenu(null); }}>复制当前价格</button>

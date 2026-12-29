@@ -1192,7 +1192,7 @@ export default function BitgetGoldWorkspace({
           )}
 
           {/* Main 3-Column Workspace: Market/Signal Rail + Full Parity KlineChart + Right Order Ticket & Indicator Overview */}
-          <div className={`workspace bg-gold-body${showInsightPanel ? "" : " without-insight"}`} hidden={activeView !== "market"}>
+          <div className="workspace bg-gold-body" hidden={activeView !== "market"}>
             <GoldRailAndChart
               symbol={activeSymbol}
               accountMode={summary?.binding.accountMode}
@@ -1221,8 +1221,7 @@ export default function BitgetGoldWorkspace({
               }
             />
 
-            {showInsightPanel && (
-              <aside className="insight-panel digital-insight bg-gold-insight" aria-label="黄金下单与指标面板">
+            <aside className="insight-panel digital-insight bg-gold-insight" aria-label="黄金下单与指标面板">
                 <div className="trade-controls">
                   <div className="insight-card trade-card">
                     <div className="trade-panel">
@@ -1483,7 +1482,6 @@ export default function BitgetGoldWorkspace({
                   <div className="insight-overview-slot" ref={setOverviewContainer} />
                 </div>
               </aside>
-            )}
           </div>
 
           {/* Order Confirmation Dialog */}

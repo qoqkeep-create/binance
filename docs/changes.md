@@ -1,3 +1,12 @@
+## 2026-12-29 K 线右键菜单新增「自动」切换，右上角按钮改为一键截图到剪贴板
+
+- **右键菜单新增「自动」切换**（[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[kline-chart.css](frontend/trade-web/src/kline-chart.css)）：
+  - 在 `.kline-click-menu` 顶部新增「自动」按钮（与右下角「自动」状态双向同步）：自动模式下呈现绿色选中框与右侧对勾；非自动模式下取消选中框与对勾，K 线可自由上下左右移动。
+- **右上角按钮替换为「截图到剪贴板」**（[chartScreenshot.ts](frontend/trade-web/src/lib/chartScreenshot.ts)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[App.tsx](frontend/trade-web/src/App.tsx)、[BitgetGoldWorkspace.tsx](frontend/trade-web/src/BitgetGoldWorkspace.tsx)、[PracticePage.tsx](frontend/trade-web/src/PracticePage.tsx)、[klineChart.test.mjs](frontend/trade-web/tests/klineChart.test.mjs)）：
+  - 将 K 线工具栏右上角原拓展 K 线区域按钮替换为相机图标截图按钮（右侧面板默认保持展开）；
+  - 点击后通过 `chart.takeScreenshot(true, false)` 合成高清 PNG（包含顶部标的名称与时间周期栏、K 线主图、全部可见副图及副图左上角图例文字、右侧价格轴与底部时间轴），直接写入系统剪贴板便于粘贴，成功后图标短暂切换为绿色对勾反馈。
+  - 验证：前端 `npm test`（36 项单测）、`npm run build`、`staticAssets.test.mjs`（19 分包）与 `git diff --check` 全绿。
+
 ## 2026-12-28 移除未配置 EchoBell 的全局兜底推送并补齐 Web 通知开关对页内弹窗的拦截
 
 - **后端禁止未配置 EchoBell 时回落全局通道**（[signal_notifications.py](server/mobile/signal_notifications.py)、[push.py](server/mobile/push.py)、[test_signal_notifications.py](server/mobile/test_signal_notifications.py)）：

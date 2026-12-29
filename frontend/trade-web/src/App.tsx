@@ -322,7 +322,7 @@ function TerminalApp({ onSwitchWorkspace }: { onSwitchWorkspace: (next: MarketWo
     <span className="kline-price">{priceText}</span>
     <span className="kline-change"><small>24h</small><span className={changeTone}>{changeText}</span></span>
   </>;
-  const panelVisible = !!selectedSymbol && (showInsightPanel || showAssistant);
+  const panelVisible = !!selectedSymbol;
   useEffect(() => { if (!selectedSymbol) setShowAssistant(false); }, [selectedSymbol]);
   const connectionLabel = { connecting: "连接中", live: "实时连接", disconnected: "连接中断" }[connection];
   const latencyInfo = (() => {
@@ -704,7 +704,7 @@ function BinanceEquityShell({ onSwitchWorkspace }: { onSwitchWorkspace: (next: M
           <Suspense fallback={<div className="loading-row" role="status">正在加载币安美股…</div>}>
             <EquityPerpsPage
               theme={theme}
-              expanded={showInsightPanel}
+              expanded={true}
               active={equityNav === "行情"}
               onToggle={() => setShowInsightPanel((show) => !show)}
               onStatus={setEquityStatus}

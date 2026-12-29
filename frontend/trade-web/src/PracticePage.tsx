@@ -627,7 +627,7 @@ export default function PracticePage() {
         </div>
       </header>
 
-      <div className={`workspace${showInsightPanel ? "" : " without-insight"}`}>
+      <div className="workspace">
         <aside className="market-rail">
           <button type="button" className="search-box search-trigger" aria-haspopup="dialog" onClick={() => setWatchlistDialogOpen(true)}>
             <Search size={15} aria-hidden="true" /><span>添加自选</span>
@@ -707,25 +707,23 @@ export default function PracticePage() {
           </ErrorBoundary>
         </main>
 
-        {showInsightPanel && (
-          <aside className="insight-panel digital-insight" aria-label="模拟下单面板">
-            <ContractQuote symbol={selectedSymbol} ticker={selectedTicker} />
-            <div className="trade-controls">
-              <div className="insight-card trade-card">
-                <ErrorBoundary label="模拟下单">
-                  <PracticeTradePanel
-                    symbol={selectedSymbol}
-                    price={currentCandle?.close}
-                    stopPriceRequest={stopPriceRequest}
-                    lastOpenedOrder={lastOpenedOrder}
-                    onOpenOrder={handleOpenOrder}
-                    onInspectOrder={handleInspectOrder}
-                  />
-                </ErrorBoundary>
-              </div>
+        <aside className="insight-panel digital-insight" aria-label="模拟下单面板">
+          <ContractQuote symbol={selectedSymbol} ticker={selectedTicker} />
+          <div className="trade-controls">
+            <div className="insight-card trade-card">
+              <ErrorBoundary label="模拟下单">
+                <PracticeTradePanel
+                  symbol={selectedSymbol}
+                  price={currentCandle?.close}
+                  stopPriceRequest={stopPriceRequest}
+                  lastOpenedOrder={lastOpenedOrder}
+                  onOpenOrder={handleOpenOrder}
+                  onInspectOrder={handleInspectOrder}
+                />
+              </ErrorBoundary>
             </div>
-          </aside>
-        )}
+          </div>
+        </aside>
       </div>
 
       {watchlistDialogOpen && (

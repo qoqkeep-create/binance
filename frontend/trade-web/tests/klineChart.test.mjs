@@ -135,8 +135,11 @@ if (!styles.includes(".timeframe.active::after") || styles.includes(".timeframe.
     return klineCss.slice(klineCss.indexOf(".view-mode {"), klineCss.indexOf(".view-mode:hover"));
   }
 }
-if (source.includes(">重置</button>") || !source.includes('vertTouchDrag: mode === "manual"') || !source.includes("</div>\n          {insightToggle}")) {
-  throw new Error("Reset button removed; auto locks vertical drag/price-axis zoom while manual allows all; insight toggle rightmost in toolbar-right");
+if (source.includes(">重置</button>") || !source.includes('vertTouchDrag: mode === "manual"') || !source.includes("kline-screenshot-btn") || !source.includes("copyChartScreenshotToClipboard")) {
+  throw new Error("Reset button removed; auto locks vertical drag/price-axis zoom while manual allows all; screenshot button rightmost in toolbar-right");
+}
+if (!source.includes("kline-click-menu-auto") || !source.includes('role="menuitemcheckbox"') || !klineCss.includes(".kline-click-menu button.kline-click-menu-auto.is-active")) {
+  throw new Error("Context menu must expose an Auto mode toggle with green active box and checkmark");
 }
 if (!source.includes('chart.priceScale("right", index).applyOptions({ autoScale: true })')) {
   throw new Error("Switching manual->auto must reset price-axis zoom too");
