@@ -1,3 +1,8 @@
+## Web K 线右键菜单「自动」切换与右上角一键截图到剪贴板上线（2026-12-29）
+
+北京时间 13:25，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `90b71b5`，仅前端交互与截图功能更新，后端保留 `integrated-quick-e0115ad`）：
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261229-screenshot-90b71b5`**（`index-_YvC3o1Y.js`、`KlineChart-2qR--pJz.js`、`KlineChart-DKCID2nD.css`），Nginx 配置检查与重载通过；本地 `staticAssets.test.mjs` 19 分包全过，8.216.45.0（东京服务器）本机 HTTPS 校验入口与核心分包均返回 `200`，`/integrated/v1/health` 全项 `true`。
+
 ## 禁止未配置 EchoBell 的全局兜底推送并补齐 Web 通知页内拦截上线（2026-12-28）
 
 北京时间 23:07，8.216.45.0（东京服务器）完成后端与 Web 完整同源发布（对应提交 `e0115ad`，无新增数据库迁移，保留原有 `MySQL` 与 `Redis` 容器零停机）：
