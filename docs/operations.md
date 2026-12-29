@@ -1,3 +1,18 @@
+## Web 看盘周期固定为 5M / 15M / 1H / 4H / 1D 并隐藏周期配置入口上线（2026-12-30）
+
+北京时间 03:49，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `dcb730c`，仅前端 K 线周期栏固定为 `5m/15m/1h/4h/1d` 并隐藏设置入口，后端保留 `integrated-quick-1454f2d`）：
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261230-fixedintervals-dcb730c`**（`index-CqzW9WGZ.js`、`KlineChart-BLSCBvc3.js`），Nginx 配置检查与重载通过；本地 `staticAssets.test.mjs` 19 分包全过，8.216.45.0（东京服务器）本机 HTTPS 校验入口与核心分包均返回 `200`，`/integrated/v1/health` 全项 `true`。
+
+## Web 历史成交主图标记优化为纯点线（红绿方向三角圆点 + 盈亏连线）上线（2026-12-30）
+
+北京时间 03:18，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `d5a3a9d`，仅前端主图叠加点线样式更新，后端保留 `integrated-quick-1454f2d`）：
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261230-historydots-d5a3a9d`**（`index-KKMyQVMm.js`、`KlineChart-BUcydkKa.js`、`KlineChart-uxXDodzj.css`），Nginx 配置检查与重载通过；本地 `staticAssets.test.mjs` 19 分包全过，8.216.45.0（东京服务器）本机 HTTPS 校验入口与核心分包均返回 `200`，`/integrated/v1/health` 全项 `true`。
+
+## Web 看盘周期固定为 5M / 15M / 1H / 4H / 1D 并隐藏周期配置入口上线（2026-12-30）
+
+北京时间 03:49，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `dcb730c`，仅前端 K 线周期栏固定为 `5m/15m/1h/4h/1d` 并隐藏设置入口，后端保留 `integrated-quick-1454f2d`）：
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261230-fixedintervals-dcb730c`**（`index-CqzW9WGZ.js`、`KlineChart-BLSCBvc3.js`），Nginx 配置检查与重载通过；本地 `staticAssets.test.mjs` 19 分包全过，8.216.45.0（东京服务器）本机 HTTPS 校验入口与核心分包均返回 `200`，`/integrated/v1/health` 全项 `true`。
+
 ## Web 历史成交主图标记优化为纯点线（红绿方向三角圆点 + 盈亏连线）上线（2026-12-30）
 
 北京时间 03:18，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `d5a3a9d`，仅前端主图叠加点线样式更新，后端保留 `integrated-quick-1454f2d`）：
