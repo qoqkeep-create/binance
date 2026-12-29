@@ -1,3 +1,18 @@
+## Web K 线右上角新增「复制最近 100 根 K 线与指标数据」按钮上线（2026-12-29）
+
+北京时间 14:28，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `045efa8`，仅前端数据复制按钮与格式化工具新增，后端保留 `integrated-quick-e0115ad`）：
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261229-klinedata-045efa8`**（`index-DSDBclmE.js`、`KlineChart-BAitIhTN.js`），Nginx 配置检查与重载通过；本地 `staticAssets.test.mjs` 19 分包全过，8.216.45.0（东京服务器）本机 HTTPS 校验入口与核心分包均返回 `200`，`/integrated/v1/health` 全项 `true`。
+
+## Web K 线截图底部新增精确指标读数条上线（2026-12-29）
+
+北京时间 14:10，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `5d04e0b`，仅前端截图指标读数条增强，后端保留 `integrated-quick-e0115ad`）：
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261229-aistrip-5d04e0b`**（`index-vxYxeOvS.js`、`KlineChart-BC4akxQh.js`），Nginx 配置检查与重载通过；本地 `staticAssets.test.mjs` 19 分包全过，8.216.45.0（东京服务器）本机 HTTPS 校验入口与核心分包均返回 `200`，`/integrated/v1/health` 全项 `true`。
+
+## Web K 线右上角新增「复制最近 100 根 K 线与指标数据」按钮上线（2026-12-29）
+
+北京时间 14:28，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `045efa8`，仅前端数据复制按钮与格式化工具新增，后端保留 `integrated-quick-e0115ad`）：
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261229-klinedata-045efa8`**（`index-DSDBclmE.js`、`KlineChart-BAitIhTN.js`），Nginx 配置检查与重载通过；本地 `staticAssets.test.mjs` 19 分包全过，8.216.45.0（东京服务器）本机 HTTPS 校验入口与核心分包均返回 `200`，`/integrated/v1/health` 全项 `true`。
+
 ## Web K 线截图底部新增精确指标读数条上线（2026-12-29）
 
 北京时间 14:10，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `5d04e0b`，仅前端截图指标读数条增强，后端保留 `integrated-quick-e0115ad`）：
