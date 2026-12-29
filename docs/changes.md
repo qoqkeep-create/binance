@@ -1,3 +1,11 @@
+## 2026-12-29 完善「AI 分析」默认绑定专属 Gemini 会话、复用标签页并在截图顶栏补充现价与北京时间
+
+- **开箱即用与体验完善**（[aiAnalyze.ts](frontend/trade-web/src/lib/aiAnalyze.ts)、[chartScreenshot.ts](frontend/trade-web/src/lib/chartScreenshot.ts)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)）：
+  - 预置默认链接 `https://gemini.google.com/app/022e2696f8391f52`，无需首次配置即可直接左键点「AI 分析」使用（右键仍可自定义覆盖，清空保存恢复默认）；
+  - 改为具名窗口 `tradetools-gemini-ai` 复用同一 Gemini 标签页并自动聚焦，避免反复点击堆积多个标签页；
+  - 截图顶栏右侧新增当前最新价与北京时间（UTC+8），帮助 AI 精准核对现价与时效。
+  - 验证：前端 `npm test`（36 项单测）、`npm run build`、`staticAssets.test.mjs`（19 分包）与 `git diff --check` 全绿。
+
 ## 2026-12-29 移除右下角「自动」按钮，原位替换为「AI 分析」（一键截图 + 直达 Gemini Gem）
 
 - **AI 分析直达入口**（[aiAnalyze.ts](frontend/trade-web/src/lib/aiAnalyze.ts)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[kline-chart.css](frontend/trade-web/src/kline-chart.css)、[klineChart.test.mjs](frontend/trade-web/tests/klineChart.test.mjs)）：

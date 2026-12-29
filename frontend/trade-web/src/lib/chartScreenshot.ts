@@ -7,6 +7,7 @@ export interface ChartScreenshotOptions {
   interval: string;
   intervals: readonly string[];
   theme: "dark" | "light";
+  lastPriceText?: string;
 }
 
 function formatSymbolLabel(symbol: string): string {
@@ -39,6 +40,7 @@ export function buildChartScreenshotCanvas({
   interval,
   intervals,
   theme,
+  lastPriceText,
 }: ChartScreenshotOptions): HTMLCanvasElement {
   const chartCanvas = chart.takeScreenshot(true, false);
   const containerRect = container.getBoundingClientRect();
@@ -92,6 +94,19 @@ export function buildChartScreenshotCanvas({
 
   // 时间周期列表（包含当前周期高亮）
   const periodList = intervals.includes(interval) ? intervals : [...intervals, interval];
+  const nowStamp = new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(new Date());
+  const rightMeta = lastPriceText ? `${lastPriceText}  ·  ${nowStamp} (UTC+8)` : `${nowStamp} (UTC+8)`;
+  ctx.font = `500 11px ${uiFont}`;
+  const rightMetaW = ctx.measureText(rightMeta).width;
+  const maxPeriodRight = cssWidth - rightMetaW - 24;
+
   ctx.font = `500 12px ${uiFont}`;
   for (const period of periodList) {
     const label = formatIntervalLabel(period);
@@ -99,7 +114,7 @@ export function buildChartScreenshotCanvas({
     const textW = ctx.measureText(label).width;
     const pillW = textW + 14;
     const pillH = 22;
-    if (cursorX + pillW > cssWidth - 12) break;
+    if (cursorX + pillW > maxPeriodRight) break;
     if (active) {
       ctx.fillStyle = activeBg;
       roundRectPath(ctx, cursorX, (headerCssHeight - pillH) / 2, pillW, pillH, 4);
@@ -114,6 +129,12 @@ export function buildChartScreenshotCanvas({
     ctx.fillText(label, cursorX + pillW / 2, centerY);
     cursorX += pillW + 4;
   }
+
+  // 右侧展示现价与北京时间，便于 AI 核对时效与价位
+  ctx.font = `500 11px ${uiFont}`;
+  ctx.fillStyle = mutedColor;
+  ctx.textAlign = "right";
+  ctx.fillText(rightMeta, cssWidth - 12, centerY);
   ctx.restore();
 
   // 2. 绘制 K 线主图 + 副图 + 右侧价格轴 + 底部时间轴
