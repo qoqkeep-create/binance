@@ -1,3 +1,11 @@
+## 2026-12-30 Web 历史成交主图标记优化为纯点线（红绿方向三角圆点 + 盈亏连线）
+
+- **纯点线高对比视觉升级**（[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[kline-chart.css](frontend/trade-web/src/kline-chart.css)）：
+  - 移除 K 线图上入场/出场圆点旁的文字框，只保留干净的点线；
+  - 圆点内部绘制方向实心三角：绿色圆环 + 绿色向上三角 `▲`（做多开仓 / 做空平仓），红色圆环 + 红色向下三角 `▼`（做空开仓 / 做多平仓），深色/浅色主题自适应高对比内底；
+  - 入场与出场直线按盈亏结果配色（盈利绿色、亏损红色，附带防融合描边），左下角复盘清除条圆点同步匹配方向红绿色。
+  - 验证：前端 `npm run build`、`npm test`（37 项单测）、`staticAssets.test.mjs`（19 分包）与 `git diff --check` 全绿。
+
 ## 2026-12-30 Web 交易历史点击跳转 K 线并标记黄色开平仓圆点与连线
 
 - **主图一次性历史成交复盘叠加**（[tradeHistoryOverlay.ts](frontend/trade-web/src/lib/tradeHistoryOverlay.ts)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[PositionsDock.tsx](frontend/trade-web/src/PositionsDock.tsx)、[Pages.tsx](frontend/trade-web/src/Pages.tsx)、[App.tsx](frontend/trade-web/src/App.tsx)、[EquityPerpsPage.tsx](frontend/trade-web/src/EquityPerpsPage.tsx)、[kline-chart.css](frontend/trade-web/src/kline-chart.css)、[styles.css](frontend/trade-web/src/styles.css)、[tradeHistoryOverlay.test.ts](frontend/trade-web/tests/tradeHistoryOverlay.test.ts)）：

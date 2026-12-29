@@ -563,9 +563,16 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
         svg.style.height = `${Math.max(0, height)}px`;
         svg.replaceChildren();
         const isLight = themeRef.current === "light";
-        const yellow = "#FACC15";
-        const casing = isLight ? "rgba(17, 24, 39, 0.72)" : "rgba(15, 23, 42, 0.9)";
-        const pillBg = isLight ? "rgba(17, 24, 39, 0.88)" : "rgba(17, 24, 39, 0.92)";
+        const longGreen = isLight ? "#16A34A" : "#22C55E";
+        const shortRed = isLight ? "#E11D48" : "#F43F5E";
+        const dotFill = isLight ? "#FFFFFF" : "#111827";
+        const casing = isLight ? "rgba(255, 255, 255, 0.85)" : "rgba(15, 23, 42, 0.88)";
+        const isProfit = activeOverlay.pnl !== null
+          ? activeOverlay.pnl >= 0
+          : activeOverlay.side === "long"
+            ? activeOverlay.exitPrice >= activeOverlay.entryPrice
+            : activeOverlay.exitPrice <= activeOverlay.entryPrice;
+        const lineColor = isProfit ? longGreen : shortRed;
         if (hasEntry && hasExit) {
           const lineBg = document.createElementNS(SVG_NS, "line");
           lineBg.setAttribute("x1", String(entryX));
@@ -582,66 +589,42 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
           line.setAttribute("y1", String(entryY));
           line.setAttribute("x2", String(exitX));
           line.setAttribute("y2", String(exitY));
-          line.setAttribute("stroke", yellow);
+          line.setAttribute("stroke", lineColor);
           line.setAttribute("stroke-width", "2");
           line.setAttribute("stroke-linecap", "round");
           svg.appendChild(line);
         }
-        const addMarker = (x: number, y: number, label: string, placeAbove: boolean) => {
+        const addMarker = (x: number, y: number, direction: "up" | "down") => {
           if (x < -16 || x > width + 16 || y < -16 || y > height + 16) return;
+          const color = direction === "up" ? longGreen : shortRed;
           const halo = document.createElementNS(SVG_NS, "circle");
           halo.setAttribute("cx", String(x));
           halo.setAttribute("cy", String(y));
-          halo.setAttribute("r", "9");
-          halo.setAttribute("fill", "rgba(250, 204, 21, 0.22)");
+          halo.setAttribute("r", "11.5");
+          halo.setAttribute("fill", direction === "up" ? "rgba(34, 197, 94, 0.2)" : "rgba(244, 63, 94, 0.2)");
           svg.appendChild(halo);
 
           const dot = document.createElementNS(SVG_NS, "circle");
           dot.setAttribute("cx", String(x));
           dot.setAttribute("cy", String(y));
-          dot.setAttribute("r", "5.5");
-          dot.setAttribute("fill", yellow);
-          dot.setAttribute("stroke", casing);
+          dot.setAttribute("r", "8.5");
+          dot.setAttribute("fill", dotFill);
+          dot.setAttribute("stroke", color);
           dot.setAttribute("stroke-width", "2");
           svg.appendChild(dot);
 
-          const charW = 6.5;
-          const padX = 6;
-          const boxW = Math.max(44, Math.ceil(label.length * charW + padX * 2));
-          const boxH = 18;
-          const boxX = Math.min(Math.max(4, x - boxW / 2), Math.max(4, width - boxW - 4));
-          const rawY = placeAbove ? y - 12 - boxH : y + 12;
-          const boxY = Math.min(Math.max(4, rawY), Math.max(4, height - boxH - 4));
-
-          const rect = document.createElementNS(SVG_NS, "rect");
-          rect.setAttribute("x", String(boxX));
-          rect.setAttribute("y", String(boxY));
-          rect.setAttribute("width", String(boxW));
-          rect.setAttribute("height", String(boxH));
-          rect.setAttribute("rx", "4");
-          rect.setAttribute("fill", pillBg);
-          rect.setAttribute("stroke", yellow);
-          rect.setAttribute("stroke-width", "1");
-          svg.appendChild(rect);
-
-          const text = document.createElementNS(SVG_NS, "text");
-          text.setAttribute("x", String(boxX + boxW / 2));
-          text.setAttribute("y", String(boxY + 12.5));
-          text.setAttribute("text-anchor", "middle");
-          text.setAttribute("fill", yellow);
-          text.setAttribute("font-size", "10.5");
-          text.setAttribute("font-weight", "600");
-          text.setAttribute("font-family", "ui-monospace, SFMono-Regular, Menlo, monospace");
-          text.textContent = label;
-          svg.appendChild(text);
+          const tri = document.createElementNS(SVG_NS, "polygon");
+          const points = direction === "up"
+            ? `${x},${y - 4.2} ${x + 4.1},${y + 3.0} ${x - 4.1},${y + 3.0}`
+            : `${x},${y + 4.2} ${x + 4.1},${y - 3.0} ${x - 4.1},${y - 3.0}`;
+          tri.setAttribute("points", points);
+          tri.setAttribute("fill", color);
+          svg.appendChild(tri);
         };
-        const entryAbove = hasEntry && hasExit ? entryY <= exitY : true;
-        if (hasEntry) {
-          addMarker(entryX, entryY, `${activeOverlay.side === "long" ? "开多" : "开空"} ${priceScaleFormatter(activeOverlay.entryPrice)}`, entryAbove);
-        }
-        if (hasExit) {
-          addMarker(exitX, exitY, `平仓 ${priceScaleFormatter(activeOverlay.exitPrice)}`, !entryAbove);
-        }
+        const entryDir: "up" | "down" = activeOverlay.side === "long" ? "up" : "down";
+        const exitDir: "up" | "down" = activeOverlay.side === "long" ? "down" : "up";
+        if (hasEntry) addMarker(entryX, entryY, entryDir);
+        if (hasExit) addMarker(exitX, exitY, exitDir);
         if (svg.parentNode !== layer) layer.appendChild(svg);
       }
     }
@@ -2441,7 +2424,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
           </div>
         )}
         {historyOverlay && historyOverlay.symbol === symbol && (
-          <div className="history-overlay-badge" role="status">
+          <div className={`history-overlay-badge ${historyOverlay.side === "long" ? "is-long" : "is-short"}`} role="status">
             <span className="history-overlay-dot" aria-hidden="true" />
             <span>
               历史成交：{historyOverlay.side === "long" ? "多" : "空"} · 开 {priceScaleFormatter(historyOverlay.entryPrice)} → 平 {priceScaleFormatter(historyOverlay.exitPrice)}
