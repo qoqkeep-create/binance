@@ -1,3 +1,8 @@
+## 自动止盈策略预挂止盈升级为 Post-Only Maker 限价单（`LIMIT + GTX`）上线（2026-12-29）
+
+北京时间 16:11，8.216.45.0（东京服务器）完成后端应用发布（对应提交 `4dd3fb5`，无新增数据库迁移，保留原有 `MySQL` 与 `Redis` 容器零停机，Web 保留 `trade-web-20261229-klinedata-045efa8`）：
+- **后端**：通过 `deploy/integrated/quick_deploy.py` 切换至 **`integrated-quick-4dd3fb5`**（策略预挂止盈优先使用 `LIMIT + timeInForce=GTX` Post-Only 挂单按 Maker 万 2 收费，兼容旧条件止盈单、对账补挂、更换策略撤单、平仓后清理与止盈成交识别；极端价格已越过目标价触发 `-5022` 时自动回退条件止盈单）；切换前待处理/运行中/未知命令、活动持仓与待成交限价单均为 `0`，`/integrated/v1/health` 全项 `true`。
+
 ## Web K 线右上角新增「复制最近 100 根 K 线与指标数据」按钮上线（2026-12-29）
 
 北京时间 14:28，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `045efa8`，仅前端数据复制按钮与格式化工具新增，后端保留 `integrated-quick-e0115ad`）：
