@@ -97,9 +97,9 @@ export const getKlines = loadKlines.bind(null, "market");
 export const getEquityKlines = loadKlines.bind(null, "equity-perps");
 
 export type StreamEvent =
-  | { type: "ticker"; symbol: string; price: number; changePercent: number; highPrice?: number; lowPrice?: number; quoteVolume?: number; eventTime?: number }
-  | { type: "kline"; symbol: string; candle: Candle; closed: boolean; eventTime?: number }
+  | { type: "ticker"; symbol: string; price: number; changePercent: number; highPrice?: number; lowPrice?: number; quoteVolume?: number; eventTime?: number; source?: "ws" | "rest" }
+  | { type: "kline"; symbol: string; candle: Candle; closed: boolean; eventTime?: number; source?: "ws" | "rest" }
   | { type: "gap"; symbol: string; interval: string; expected: number; received: number }
   | { type: "latency"; ms: number }
-  | { type: "disconnected" }
+  | { type: "disconnected"; reason?: "auth" | "network" | "timeout"; fallbackActive?: boolean }
   | { type: "error"; error: Event | Error };

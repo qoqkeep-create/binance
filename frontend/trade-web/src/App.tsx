@@ -179,6 +179,8 @@ function TerminalApp({ onSwitchWorkspace }: { onSwitchWorkspace: (next: MarketWo
     setMarketAttempt((attempt) => attempt + 1);
   };
   const [connection, setConnection] = useState<"connecting" | "live" | "disconnected">("connecting");
+  const [disconnectReason, setDisconnectReason] = useState<"auth" | "network" | "timeout" | null>(null);
+  const [restFallback, setRestFallback] = useState(false);
   const [latency, setLatency] = useState<number | null>(null);
   const [dockOpen, setDockOpen] = useState(false);
   const [manualTpEdit, setManualTpEdit] = useState<{ row: PositionRow; price: number; at: number } | null>(null);
@@ -324,7 +326,9 @@ function TerminalApp({ onSwitchWorkspace }: { onSwitchWorkspace: (next: MarketWo
   </>;
   const panelVisible = !!selectedSymbol;
   useEffect(() => { if (!selectedSymbol) setShowAssistant(false); }, [selectedSymbol]);
-  const connectionLabel = { connecting: "连接中", live: "实时连接", disconnected: "连接中断" }[connection];
+  const connectionLabel = connection === "disconnected" && restFallback
+    ? "REST 兜底"
+    : { connecting: "连接中", live: "实时连接", disconnected: "连接中断" }[connection];
   const latencyInfo = (() => {
     if (connection === "disconnected") return { text: "-- ms", tone: "bad" };
     if (latency === null) return { text: "-- ms", tone: "fair" };
@@ -363,32 +367,69 @@ function TerminalApp({ onSwitchWorkspace }: { onSwitchWorkspace: (next: MarketWo
   }
   useEffect(() => { if (diagOpen) void probeTls(); }, [diagOpen]);
 
+  const wsDisconnectDetail = disconnectReason === "auth"
+    ? "鉴权刷新重连中"
+    : disconnectReason === "timeout"
+      ? "心跳超时重连中"
+      : "线路断开重连中";
   const catalogStatus = marketStatus;
   const connStages = [
     { name: "域名 / TLS / 证书", ok: tlsProbe?.ok ?? null, detail: tlsProbe ? (tlsProbe.ok ? `握手 ${tlsProbe.ms}ms` : "握手失败/超时") : "待检测" },
     { name: "REST 行情目录", ok: catalogStatus === "ready" ? true : catalogStatus === "error" ? false : null, detail: catalogStatus === "ready" ? "已同步" : catalogStatus === "error" ? "同步失败" : "同步中" },
-    { name: "WS 握手 / 鉴权", ok: connection === "live" ? true : connection === "disconnected" ? false : null, detail: connection === "live" ? "已连接" : connection === "disconnected" ? "被拒/断开" : "连接中" },
-    { name: "WS ticker 推送", ok: tickerOk ? true : connection === "disconnected" ? false : null, detail: tickerOk ? "收到报价" : "未收到" },
-    { name: "WS kline 推送", ok: klineOk ? true : connection === "disconnected" ? false : null, detail: klineOk ? "收到K线" : "未收到" },
+    { name: "WS 握手 / 鉴权", ok: connection === "live" ? true : connection === "disconnected" ? false : null, detail: connection === "live" ? "已连接" : connection === "disconnected" ? wsDisconnectDetail : "连接中" },
+    { name: "WS ticker 推送", ok: tickerOk ? true : restFallback ? null : connection === "disconnected" ? false : null, detail: tickerOk ? "收到报价" : restFallback ? "REST 兜底更新中" : "未收到" },
+    { name: "WS kline 推送", ok: klineOk ? true : restFallback ? null : connection === "disconnected" ? false : null, detail: klineOk ? "收到K线" : restFallback ? "REST 兜底更新中" : "未收到" },
   ];
   useEffect(() => {
     if (!user) {
       setConnection("connecting");
+      setDisconnectReason(null);
+      setRestFallback(false);
       return;
     }
     setConnection("connecting");
+    setDisconnectReason(null);
+    setRestFallback(false);
     setLatency(null);
     setTickerOk(false);
     setKlineOk(false);
     // ticker 过滤走 ref 动态列表、kline 用通配，
     // 列表/切币变化不再触发重订阅（活连接重发订阅帧，无断档）。
     const unsubscribe = marketRealtime.subscribe({ symbol: "*", interval: "15m", tickerSymbols: () => (tickerSymbolsRef.current.length ? tickerSymbolsRef.current : [selectedSymbolRef.current].filter(Boolean)), handler: (event: StreamEvent) => {
-      if (event.type === "disconnected" || event.type === "error") { setConnection("disconnected"); setLatency(null); setTickerOk(false); setKlineOk(false); }
-      if (event.type === "latency") { setLatency(event.ms); setConnection("live"); }
-      if (event.type === "kline") setKlineOk(true);
-      if (event.type === "ticker") {
+      if (event.type === "disconnected") {
+        setConnection("disconnected");
+        setDisconnectReason(event.reason ?? "network");
+        if (event.fallbackActive) setRestFallback(true);
+        setLatency(null);
+        setTickerOk(false);
+        setKlineOk(false);
+      }
+      if (event.type === "error") {
+        setConnection("disconnected");
+        setDisconnectReason("network");
+        setLatency(null);
+        setTickerOk(false);
+        setKlineOk(false);
+      }
+      if (event.type === "latency") {
+        setLatency(event.ms);
         setConnection("live");
-        setTickerOk(true);
+        setDisconnectReason(null);
+        setRestFallback(false);
+      }
+      if (event.type === "kline") {
+        if (event.source === "rest") setRestFallback(true);
+        else setKlineOk(true);
+      }
+      if (event.type === "ticker") {
+        if (event.source === "rest") {
+          setRestFallback(true);
+        } else {
+          setConnection("live");
+          setDisconnectReason(null);
+          setRestFallback(false);
+          setTickerOk(true);
+        }
         pendingTickersRef.current.set(event.symbol, event);
       }
     } });
@@ -574,6 +615,8 @@ function BinanceEquityShell({ onSwitchWorkspace }: { onSwitchWorkspace: (next: M
   const [equitySignalSymbols, setEquitySignalSymbols] = useState<string[]>(["TSLAUSDT", "NVDAUSDT", "AAPLUSDT", "MSFTUSDT", "AMZNUSDT", "METAUSDT", "GOOGLUSDT", "QQQUSDT"]);
   const [equityStatus, setEquityStatus] = useState<"loading" | "ready" | "error">("loading");
   const [connection, setConnection] = useState<"connecting" | "live" | "disconnected">("connecting");
+  const [disconnectReason, setDisconnectReason] = useState<"auth" | "network" | "timeout" | null>(null);
+  const [restFallback, setRestFallback] = useState(false);
   const [latency, setLatency] = useState<number | null>(null);
   const [tickerOk, setTickerOk] = useState(false);
   const [klineOk, setKlineOk] = useState(false);
@@ -608,21 +651,58 @@ function BinanceEquityShell({ onSwitchWorkspace }: { onSwitchWorkspace: (next: M
   useEffect(() => {
     if (!user) {
       setConnection("connecting");
+      setDisconnectReason(null);
+      setRestFallback(false);
       return;
     }
     setConnection("connecting");
+    setDisconnectReason(null);
+    setRestFallback(false);
     setLatency(null);
     setTickerOk(false);
     setKlineOk(false);
     return equityMarket.marketRealtime.subscribe({ symbol: "*", interval: "1m", handler(event) {
-      if (event.type === "disconnected" || event.type === "error") { setConnection("disconnected"); setLatency(null); setTickerOk(false); setKlineOk(false); }
-      if (event.type === "latency") { setLatency(event.ms); setConnection("live"); }
-      if (event.type === "kline") setKlineOk(true);
-      if (event.type === "ticker") { setTickerOk(true); setConnection("live"); }
+      if (event.type === "disconnected") {
+        setConnection("disconnected");
+        setDisconnectReason(event.reason ?? "network");
+        if (event.fallbackActive) setRestFallback(true);
+        setLatency(null);
+        setTickerOk(false);
+        setKlineOk(false);
+      }
+      if (event.type === "error") {
+        setConnection("disconnected");
+        setDisconnectReason("network");
+        setLatency(null);
+        setTickerOk(false);
+        setKlineOk(false);
+      }
+      if (event.type === "latency") {
+        setLatency(event.ms);
+        setConnection("live");
+        setDisconnectReason(null);
+        setRestFallback(false);
+      }
+      if (event.type === "kline") {
+        if (event.source === "rest") setRestFallback(true);
+        else setKlineOk(true);
+      }
+      if (event.type === "ticker") {
+        if (event.source === "rest") {
+          setRestFallback(true);
+        } else {
+          setTickerOk(true);
+          setConnection("live");
+          setDisconnectReason(null);
+          setRestFallback(false);
+        }
+      }
     } });
   }, [user]);
 
-  const connectionLabel = { connecting: "连接中", live: "实时连接", disconnected: "连接中断" }[connection];
+  const connectionLabel = connection === "disconnected" && restFallback
+    ? "REST 兜底"
+    : { connecting: "连接中", live: "实时连接", disconnected: "连接中断" }[connection];
   const latencyInfo = (() => {
     if (connection === "disconnected") return { text: "-- ms", tone: "bad" };
     if (latency === null) return { text: "-- ms", tone: "fair" };
@@ -630,12 +710,17 @@ function BinanceEquityShell({ onSwitchWorkspace }: { onSwitchWorkspace: (next: M
     return { text: `${ms} ms`, tone: ms < 200 ? "good" : ms < 500 ? "fair" : "bad" };
   })();
 
+  const wsDisconnectDetail = disconnectReason === "auth"
+    ? "鉴权刷新重连中"
+    : disconnectReason === "timeout"
+      ? "心跳超时重连中"
+      : "线路断开重连中";
   const connStages = [
     { name: "域名 / TLS / 证书", ok: tlsProbe?.ok ?? null, detail: tlsProbe ? (tlsProbe.ok ? `握手 ${tlsProbe.ms}ms` : "握手失败/超时") : "待检测" },
     { name: "REST 美股目录", ok: equityStatus === "ready" ? true : equityStatus === "error" ? false : null, detail: equityStatus === "ready" ? "已同步" : equityStatus === "error" ? "同步失败" : "同步中" },
-    { name: "WS 握手 / 鉴权", ok: connection === "live" ? true : connection === "disconnected" ? false : null, detail: connection === "live" ? "已连接" : connection === "disconnected" ? "被拒/断开" : "连接中" },
-    { name: "WS ticker 推送", ok: tickerOk ? true : connection === "disconnected" ? false : null, detail: tickerOk ? "收到报价" : "未收到" },
-    { name: "WS kline 推送", ok: klineOk ? true : connection === "disconnected" ? false : null, detail: klineOk ? "收到K线" : "未收到" },
+    { name: "WS 握手 / 鉴权", ok: connection === "live" ? true : connection === "disconnected" ? false : null, detail: connection === "live" ? "已连接" : connection === "disconnected" ? wsDisconnectDetail : "连接中" },
+    { name: "WS ticker 推送", ok: tickerOk ? true : restFallback ? null : connection === "disconnected" ? false : null, detail: tickerOk ? "收到报价" : restFallback ? "REST 兜底更新中" : "未收到" },
+    { name: "WS kline 推送", ok: klineOk ? true : restFallback ? null : connection === "disconnected" ? false : null, detail: klineOk ? "收到K线" : restFallback ? "REST 兜底更新中" : "未收到" },
   ];
 
   return (

@@ -1,3 +1,15 @@
+## 2026-12-29 WebSocket 抗代理断连与鉴权自愈加固（短票据 + 看门狗 + REST 自动兜底）
+
+- **后端单次有效 WS Ticket 鉴权**（[websocket.py](server/market_stream/websocket.py)、[views.py](server/web/views.py)、[urls.py](server/web/urls.py)、[tests.py](server/web/tests.py)）：
+  - 新增 `POST /api/web/ws-ticket`（`WebSocketTicketView`），为已鉴权 Web 会话签发 45 秒有效、32 位高熵随机、单次消费即销毁的 opaque ticket（写入 Redis 缓存）；
+  - `market_stream.websocket.authenticate()` 优先支持 `?ticket=<ticket>` 与 `Sec-WebSocket-Protocol: ticket.<ticket>` 鉴权，并完整保留既有 `Authorization: Bearer` 与 `bearer.<jwt>` 兼容路径，避免代理/浏览器扩展剥离或截断长 `Sec-WebSocket-Protocol` 头导致握手 `403`。
+- **Web 端鉴权自愈、半开连接看门狗与 REST 降级兜底**（[account.ts](frontend/trade-web/src/lib/account.ts)、[realtime.ts](frontend/trade-web/src/lib/realtime.ts)、[binance.ts](frontend/trade-web/src/lib/binance.ts)、[App.tsx](frontend/trade-web/src/App.tsx)、[realtime.test.mjs](frontend/trade-web/tests/realtime.test.mjs)）：
+  - `ensureFreshToken(force)` 在 `accessToken` 缺失或握手被拒（未 `onopen` 即关闭 / 状态码 `4401`）时自动通过 HttpOnly refresh cookie 刷新令牌，禁止发起无鉴权裸连，消除时钟偏差或旧令牌导致的 `403` 死循环；
+  - Web 建连优先申请一次性 WS ticket 走 `?ticket=` 握手，并在老版本/非 401 异常时自动回退 `bearer.<jwt>` 子协议；
+  - 新增 10 秒心跳/帧活跃超时看门狗与 `online` / `visibilitychange` 监听器，代理切换造成 TCP 半开假死时数秒内主动断开并立即重连；
+  - WS 持续中断超过 5 秒时自动启用低频 REST 轮询兜底（行情与当前活跃标的 1m K 线，WS 恢复后自动关闭），并在顶部状态栏与连接诊断面板区分「鉴权刷新重连中 / 心跳超时重连中 / 线路断开重连中」与「REST 兜底更新中」。
+  - 验证：后端 `web.tests` + `market_stream.tests`（96/96）、`makemigrations --check --dry-run`、前端 `npm run build`、`npm test`（36 项）、`staticAssets.test.mjs`（19 分包）与 `git diff --check` 全绿。
+
 ## 2026-12-29 自动止盈策略预挂止盈改为 Post-Only Maker 限价单（`LIMIT + GTX`）
 
 - **真 Maker 预挂止盈与全生命周期打通**（[binance.py](server/common/binance.py)、[services.py](server/trading/services.py)、[views.py](server/positions/views.py)、[cleanup.py](server/positions/cleanup.py)、[notifications.py](server/positions/notifications.py)、[test_strategy_maker_tp.py](server/trading/test_strategy_maker_tp.py)）：

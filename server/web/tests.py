@@ -779,3 +779,36 @@ class WebSettingsTests(TestCase):
         )
         self.assertEqual(call_resp.status_code, 200)
         self.assertEqual(send_echo.call_count, 2)
+
+    def test_ws_ticket_issue_and_single_use_auth(self):
+        from django.core.cache import cache
+        from market_stream.websocket import authenticate
+
+        cache.clear()
+        # Query-string ticket flow (immune to Sec-WebSocket-Protocol stripping)
+        resp = self.client.post("/api/web/ws-ticket", {}, format="json")
+        self.assertEqual(resp.status_code, 200)
+        ticket = resp.data["data"]["ticket"]
+        self.assertGreaterEqual(len(ticket), 16)
+        self.assertGreater(resp.data["data"]["expiresIn"], 0)
+
+        user_id, expires = authenticate({}, query_string=f"ticket={ticket}".encode("ascii"))
+        self.assertEqual(user_id, str(self.first.pk))
+        self.assertGreater(expires, 0)
+        # Single-use: replaying the same ticket must fail
+        with self.assertRaises(ValueError):
+            authenticate({}, query_string=f"ticket={ticket}".encode("ascii"))
+
+        # Subprotocol ticket.<id> flow also works and is single-use
+        resp2 = self.client.post("/api/web/ws-ticket", {}, format="json")
+        self.assertEqual(resp2.status_code, 200)
+        ticket2 = resp2.data["data"]["ticket"]
+        user_id2, _ = authenticate({b"sec-websocket-protocol": f"ticket.{ticket2}".encode("ascii")})
+        self.assertEqual(user_id2, str(self.first.pk))
+        with self.assertRaises(ValueError):
+            authenticate({b"sec-websocket-protocol": f"ticket.{ticket2}".encode("ascii")})
+
+        # Unauthenticated request is rejected
+        self.client.force_authenticate(None)
+        unauth = self.client.post("/api/web/ws-ticket", {}, format="json")
+        self.assertEqual(unauth.status_code, 401)

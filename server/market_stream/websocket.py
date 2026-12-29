@@ -1,12 +1,16 @@
 import asyncio
 from collections import OrderedDict, deque
+from datetime import timedelta
 import json
 import logging
 import re
+import secrets
 import time
+from urllib.parse import parse_qs
 import uuid
 
 from asgiref.sync import sync_to_async
+from django.conf import settings
 from django.core.cache import cache
 from django.db import close_old_connections
 from rest_framework_simplejwt.authentication import JWTAuthentication
@@ -21,6 +25,9 @@ logger = logging.getLogger(__name__)
 OUTGOING_CAPACITY = 128
 SEND_TIMEOUT = 5
 SUBSCRIPTION_TIMEOUT = 3
+WS_TICKET_TTL_SECONDS = 45
+WS_TICKET_CACHE_PREFIX = "market:ws:ticket:"
+_WS_TICKET_RE = re.compile(r"[A-Za-z0-9_-]{16,64}")
 CLOSE_REASONS = frozenset({"client_disconnect", "token_expired", "slow_consumer", "send_timeout",
     "receive_timeout", "subscription_timeout", "redis_error", "invalid_event", "invalid_message",
     "authentication_rejected", "cancelled", "internal_error"})
@@ -109,17 +116,65 @@ def record_close(reason):
         pass
 
 
-def authenticate(headers):
+def issue_ws_ticket(user_id, *, session_ttl=None):
+    """Issue a short-lived, single-use opaque ticket for browser WebSocket handshakes."""
+    if session_ttl is None:
+        lifetime = getattr(settings, "SIMPLE_JWT", {}).get("ACCESS_TOKEN_LIFETIME", timedelta(minutes=15))
+        session_ttl = int(lifetime.total_seconds())
+    ticket = secrets.token_urlsafe(24)
+    expires = int(time.time()) + max(60, int(session_ttl))
+    cache.set(
+        f"{WS_TICKET_CACHE_PREFIX}{ticket}",
+        {"user_id": str(user_id), "expires": expires},
+        timeout=WS_TICKET_TTL_SECONDS,
+    )
+    return {"ticket": ticket, "expiresIn": WS_TICKET_TTL_SECONDS}
+
+
+def _consume_ws_ticket(raw_ticket):
+    if not isinstance(raw_ticket, str) or not _WS_TICKET_RE.fullmatch(raw_ticket):
+        raise ValueError("Invalid ticket format")
+    key = f"{WS_TICKET_CACHE_PREFIX}{raw_ticket}"
+    payload = cache.get(key)
+    cache.delete(key)
+    if not isinstance(payload, dict) or not payload.get("user_id"):
+        raise ValueError("Invalid or expired ticket")
+    expires = int(payload.get("expires", 0))
+    if expires <= int(time.time()):
+        raise ValueError("Expired ticket")
+    return str(payload["user_id"]), expires
+
+
+def _query_ticket(query_string):
+    if not query_string:
+        return None
+    try:
+        raw = query_string.decode("ascii") if isinstance(query_string, (bytes, bytearray)) else str(query_string)
+        values = parse_qs(raw, keep_blank_values=False).get("ticket")
+    except (UnicodeDecodeError, ValueError):
+        return None
+    if not values:
+        return None
+    candidate = values[0].strip()
+    return candidate if _WS_TICKET_RE.fullmatch(candidate) else None
+
+
+def authenticate(headers, query_string=b""):
     # ASGI sockets do not pass through Django's HTTP request connection cleanup.
     # A reused authentication thread must not retain an idle MySQL connection.
     close_old_connections()
     try:
         header = headers.get(b"authorization", b"").decode()
-        # Browser WebSocket constructors cannot set Authorization headers.  The
-        # Web client therefore sends a short-lived JWT as a bearer subprotocol
-        # (``bearer.<jwt>``); unlike a query parameter it does not put the token
-        # in the request URL. Native clients continue using the header.
+        # Browser WebSocket constructors cannot set Authorization headers.
+        # Prefer short-lived single-use opaque tickets (?ticket=... or
+        # Sec-WebSocket-Protocol: ticket.<ticket>) which survive proxy/extension
+        # header stripping and avoid placing long JWTs in handshake headers,
+        # while retaining bearer.<jwt> and Authorization: Bearer for native and
+        # backwards-compatible clients.
         if not header:
+            ticket = _subprotocol_ticket(headers) or _query_ticket(query_string)
+            if ticket:
+                return _consume_ws_ticket(ticket)
             token = _subprotocol_token(headers)
             if token:
                 header = f"Bearer {token}"
@@ -135,7 +190,7 @@ def authenticate(headers):
 
 
 def _browser_subprotocol(headers):
-    """Return the complete browser bearer subprotocol, if valid."""
+    """Return the complete browser auth subprotocol (bearer.<jwt> or ticket.<id>), if valid."""
     raw = headers.get(b"sec-websocket-protocol", b"")
     try:
         protocols = raw.decode("ascii").split(",")
@@ -143,15 +198,21 @@ def _browser_subprotocol(headers):
         return None
     for protocol in protocols:
         protocol = protocol.strip()
-        match = re.fullmatch(r"bearer\.([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)", protocol)
-        if match:
+        if re.fullmatch(r"bearer\.([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)", protocol):
+            return protocol
+        if re.fullmatch(r"ticket\.([A-Za-z0-9_-]{16,64})", protocol):
             return protocol
     return None
 
 
 def _subprotocol_token(headers):
     protocol = _browser_subprotocol(headers)
-    return protocol.split(".", 1)[1] if protocol else None
+    return protocol.split(".", 1)[1] if protocol and protocol.startswith("bearer.") else None
+
+
+def _subprotocol_ticket(headers):
+    protocol = _browser_subprotocol(headers)
+    return protocol.split(".", 1)[1] if protocol and protocol.startswith("ticket.") else None
 
 
 def message(kind, **fields):
@@ -214,7 +275,10 @@ async def application(scope, receive, send):
     protocol = None
     try:
         protocol = _browser_subprotocol(headers)
-        user_id, expires = await sync_to_async(authenticate, thread_sensitive=False)(headers)
+        user_id, expires = await sync_to_async(authenticate, thread_sensitive=False)(
+            headers,
+            scope.get("query_string", b""),
+        )
         mode = headers.get(b"x-trading-mode", b"ordinary").decode()
         if mode not in {"ordinary", "lead"}:
             raise ValueError("Invalid mode")

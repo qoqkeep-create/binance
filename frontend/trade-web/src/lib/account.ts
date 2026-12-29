@@ -152,11 +152,15 @@ function scheduleProactiveRefresh() {
   if (delay <= 0) { void refreshToken().catch(() => undefined); return; }
   proactiveTimer = setTimeout(() => { void refreshToken().catch(() => undefined); }, delay);
 }
-export async function ensureFreshToken(): Promise<string | null> {
-  if (!accessToken) return null;
+export async function ensureFreshToken(force = false): Promise<string | null> {
+  if (leaving) return null;
+  if (!accessToken) {
+    if (!owner) return null;
+    try { return await refreshToken(); } catch { return null; }
+  }
   const exp = tokenExpiry(accessToken);
-  if (exp !== null && exp - Date.now() < 90_000) {
-    try { await refreshToken(); } catch { /* keep current token */ }
+  if (force || (exp !== null && exp - Date.now() < 90_000)) {
+    try { await refreshToken(); } catch { /* keep current token unless cleared on 401 */ }
   }
   return accessToken;
 }
@@ -366,6 +370,8 @@ export const accountApi = {
     return parseSettings(data);
   },
   saveSettings: async (settingsOwner: string, patch: AccountSettings, baseVersion: number, signal?: AbortSignal) => parseSettings(await request<SettingsResponse>("/web/settings", { settingsOwner, method: "PATCH", body: { patch, baseVersion }, signal })),
+  wsTicket: async (signal?: AbortSignal) =>
+    request<{ ticket: string; expiresIn: number }>("/web/ws-ticket", { method: "POST", body: {}, signal }),
   testEchobell: async (channel: "message" | "call", url: string, signal?: AbortSignal) =>
     request<{ sent: boolean; channel: string }>("/web/signal-notifications/echobell-test", { method: "POST", body: { channel, url }, signal }),
 };

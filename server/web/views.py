@@ -174,3 +174,13 @@ class EchobellTestView(APIView):
             logger.warning("echobell test failed user=%s channel=%s err=%s", request.user.pk, channel, type(exc).__name__)
             return fail("EchoBell 测试通知发送失败，请稍后重试")
         return ok({"sent": True, "channel": channel})
+
+
+@method_decorator(never_cache, name="dispatch")
+class WebSocketTicketView(APIView):
+    """Issue a short-lived, single-use opaque ticket for browser WebSocket auth."""
+
+    def post(self, request):
+        from market_stream.websocket import issue_ws_ticket
+
+        return ok(issue_ws_ticket(request.user.pk))
