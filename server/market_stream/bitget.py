@@ -16,7 +16,7 @@ from market_stream.core import INTERVAL_MS, bucket_open_time, is_market_symbol, 
 
 log = logging.getLogger(__name__)
 PRODUCT = "USDT-FUTURES"
-GRANULARITY = {"1m": "1m", "3m": "3m", "5m": "5m", "15m": "15m", "30m": "30m", "1h": "1H", "4h": "4H", "1d": "1Dutc"}
+GRANULARITY = {"1m": "1m", "5m": "5m", "15m": "15m", "30m": "30m", "1h": "1H", "4h": "4H", "1d": "1Dutc"}
 _local = threading.local()
 _lock = threading.Lock()
 _next_request = 0.0

@@ -183,12 +183,12 @@ class WebSettingsTests(TestCase):
         self.assertEqual(targets()["daily_symbols"], [])
         self.assertEqual(targets()["flip_symbols"], ["ETHUSDT"])
         response = self.client.patch("/api/web/settings", {
-            "patch": {"signalConfigs": {ST_FLIP_TYPE: {"intervals": ["3m", "5m"], "targetGroups": []}}},
+            "patch": {"signalConfigs": {ST_FLIP_TYPE: {"intervals": ["5m"], "targetGroups": []}}},
             "baseVersion": 2,
         }, format="json")
         self.assertEqual(response.status_code, 200)
         stored = self.client.get("/api/web/settings").data["data"]["settings"]["signalConfigs"][ST_FLIP_TYPE]
-        self.assertEqual(stored, {"intervals": ["3m", "5m"], "targetGroups": []})
+        self.assertEqual(stored, {"intervals": ["5m"], "targetGroups": []})
         self.assertEqual(targets()["flip_symbols"], [])
         self.assertEqual(targets()["symbols"], ["ETHUSDT"])
 

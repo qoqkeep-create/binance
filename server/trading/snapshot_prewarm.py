@@ -29,7 +29,6 @@ logger = logging.getLogger(__name__)
 # 请求（约第 S+30 秒）才重新回源，所以「副本已过期」的窗口约为这 30 秒。节奏
 # 若短于 s-maxage，命中不会续期，过期后反而要等到下一个整周期才补热，窗口更大。
 SNAPSHOT_PREWARM_CADENCE_SECONDS = {
-    "3m": 150,
     "15m": 630,
     "1h": 1830,
     "4h": 7230,

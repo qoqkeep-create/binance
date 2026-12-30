@@ -43,9 +43,9 @@ class SnapshotPrewarmTests(SimpleTestCase):
         self.assertEqual(result["warmed"], len(SNAPSHOT_PREWARM_CADENCE_SECONDS))
         self.assertEqual(mock_urlopen.call_count, len(SNAPSHOT_PREWARM_CADENCE_SECONDS))
         requested = {call.args[0] for call in mock_urlopen.call_args_list}
-        self.assertIn("https://example.test/market-data/klines/BTCUSDT/3m.json", requested)
+        self.assertIn("https://example.test/market-data/klines/BTCUSDT/15m.json", requested)
         self.assertIn("https://example.test/market-data/klines/BTCUSDT/1d.json", requested)
-        self.assertIsNotNone(cache.get(self._marker("BTCUSDT", "3m")))
+        self.assertIsNotNone(cache.get(self._marker("BTCUSDT", "15m")))
 
     @override_settings(SHARED_SIGNAL_ENGINE=True, MARKET_PROVIDER="binance",
                        MARKET_SNAPSHOT_PREWARM_ENABLED=True, MARKET_SNAPSHOT_PREWARM_URL="https://example.test")
@@ -59,14 +59,14 @@ class SnapshotPrewarmTests(SimpleTestCase):
     @override_settings(MARKET_SNAPSHOT_PREWARM_ENABLED=True, MARKET_SNAPSHOT_PREWARM_URL="https://example.test")
     @patch("trading.snapshot_prewarm.urlrequest.urlopen")
     def test_recently_warmed_snapshot_is_skipped(self, mock_urlopen):
-        cache.set(self._marker("BTCUSDT", "3m"), time.time())
+        cache.set(self._marker("BTCUSDT", "15m"), time.time())
 
         with patch("trading.snapshot_prewarm.PINNED_TRADING_SYMBOLS", ("BTCUSDT",)):
             prewarm_public_snapshot_caches()
 
         requested = {call.args[0] for call in mock_urlopen.call_args_list}
-        self.assertNotIn("https://example.test/market-data/klines/BTCUSDT/3m.json", requested)
-        self.assertIn("https://example.test/market-data/klines/BTCUSDT/15m.json", requested)
+        self.assertNotIn("https://example.test/market-data/klines/BTCUSDT/15m.json", requested)
+        self.assertIn("https://example.test/market-data/klines/BTCUSDT/1h.json", requested)
 
     @override_settings(MARKET_SNAPSHOT_PREWARM_ENABLED=True, MARKET_SNAPSHOT_PREWARM_URL="https://example.test")
     @patch("trading.snapshot_prewarm.urlrequest.urlopen", side_effect=OSError("boom"))

@@ -119,7 +119,7 @@ logger = logging.getLogger(__name__)
 TV_MESSAGE_API_TOKEN = os.getenv("TV_MESSAGE_API_TOKEN", "").strip()
 TV_MESSAGE_RETENTION_DAYS = 3
 TOTAL_FEE_RATE = _TOTAL_FEE_RATE
-MARKET_KLINE_INTERVALS = {"1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "1d"}
+MARKET_KLINE_INTERVALS = {"1m", "5m", "15m", "30m", "1h", "2h", "4h", "1d"}
 
 
 def _positive_env_int(name: str, default: int) -> int:
@@ -141,7 +141,6 @@ MARKET_KLINE_CACHE_MIN_TTL = 10
 MARKET_KLINE_WARM_BATCH_SIZE = _positive_env_int("MARKET_KLINE_WARM_BATCH_SIZE", 8)
 MARKET_KLINE_INTERVAL_SECONDS = {
     "1m": 60,
-    "3m": 180,
     "5m": 300,
     "15m": 900,
     "30m": 1800,
@@ -163,7 +162,6 @@ def _market_kline_refresh_cadence(interval: str) -> int:
     """按周期决定后台刷新频率：短周期形成中的K线变化快，长周期无需频繁拉取。"""
     return {
         "1m": 2,
-        "3m": 3,
         "5m": 5,
         "15m": 10,
         "30m": 20,

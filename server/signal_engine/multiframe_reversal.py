@@ -9,7 +9,7 @@ from signal_engine.ema import FAST, MID, SLOW
 from signal_engine.indicators import Candle, EMAState, SupertrendState, SUPERTREND_MULTIPLIER, SUPERTREND_PERIOD
 
 RULE_VERSION = "2"
-DURATION = INTERVAL_MS[REVERSAL_INTERVAL]
+DURATION = 180_000
 BACKGROUND_DURATION = INTERVAL_MS[REVERSAL_BACKGROUND]
 DAY_MS = timedelta(days=1) // timedelta(milliseconds=1)
 

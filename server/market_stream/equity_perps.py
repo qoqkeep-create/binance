@@ -16,7 +16,7 @@ log = logging.getLogger(__name__)
 CONTRACT = "TRADIFI_PERPETUAL"  # Binance wire spelling
 DIRECTORY = "equity-perps:directory"
 LIVE_QUOTES = "equity-perps:quotes"
-INTERVALS = ("3m", "5m", "15m", "1h", "4h", "1d", "1w")
+INTERVALS = ("5m", "15m", "1h", "4h", "1d", "1w")
 
 
 def cache_directory(info):

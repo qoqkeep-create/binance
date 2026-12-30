@@ -132,8 +132,8 @@ class StFlipDualTests(SimpleTestCase):
         self.assertEqual(hit["direction"], "long")
         self.assertEqual(hit["supertrend_direction"], "up")
 
-    def test_supported_intervals_cover_3m_through_1d(self):
-        for interval, step_ms in (("3m", 180_000), ("5m", 300_000), ("15m", 900_000), ("1h", 3_600_000), ("4h", 14_400_000), ("1d", 86_400_000)):
+    def test_supported_intervals_cover_5m_through_1d(self):
+        for interval, step_ms in (("5m", 300_000), ("15m", 900_000), ("1h", 3_600_000), ("4h", 14_400_000), ("1d", 86_400_000)):
             det = StFlipDualDetector("BTCUSDT", interval)
             self.assertEqual(det.duration, step_ms)
             base = 1_700_000_000_000 - (1_700_000_000_000 % step_ms)

@@ -223,7 +223,6 @@ def load_cached_gold_candles(
 
     # Derived interval -> (native_source_interval, multiplier)
     DERIVED_SOURCE = {
-        "3m": ("1m", 3),
         "5m": ("1m", 5),
         "30m": ("15m", 2),
         "2h": ("1h", 2),

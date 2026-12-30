@@ -57,7 +57,7 @@ export const DAILY_TOUCH_TYPE = "ema-daily-dual-touch";
 export const DAILY_TOUCH_COLOR = "#E47B19";
 export const ST_FLIP_TYPE = "st-flip-ema55";
 export const ST_FLIP_COLOR = "#089DB5";
-export const ST_FLIP_INTERVALS = ["3m", "5m"] as const;
+export const ST_FLIP_INTERVALS = ["5m"] as const;
 export const ST_FLIP_PARAMS = { supertrendPeriod: 10, supertrendMultiplier: 6 } as const;
 export const ST_FLIP_DUAL_TYPE = "st6-flip-ema55-144";
 export const ST_FLIP_DUAL_VERSION = "9";
@@ -65,7 +65,7 @@ export const ST_FLIP_DUAL_NAME = "ST6 翻转双触";
 export const ST_FLIP_DUAL_COLOR = "#A855F7";
 export const ST_FLIP_DUAL_FAST_BARS = 30;
 export const ST_FLIP_DUAL_PRE_FLIP_BARS = 10;
-export const ST_FLIP_DUAL_INTERVALS = ["3m", "5m", "15m", "1h", "4h", "1d"] as const;
+export const ST_FLIP_DUAL_INTERVALS = ["5m", "15m", "1h", "4h", "1d"] as const;
 export const ST_FLIP_DUAL_EMA144_NEAR_RATIO = 0.003;
 export const SIGNAL_TYPES = [
   {
@@ -77,7 +77,7 @@ export const SIGNAL_TYPES = [
   },
   {
     id: ST_FLIP_DUAL_TYPE, name: ST_FLIP_DUAL_NAME, version: ST_FLIP_DUAL_VERSION, color: ST_FLIP_DUAL_COLOR,
-    trigger: "在 3m / 5m / 15m / 1h / 4h / 1d K 线收盘时确认，追踪 Supertrend (10, 6) 每次方向翻转后，EMA21 穿越 EMA144（允许在翻转前 10 根 K 线内或翻转后形成）后的首次触线信号。",
+    trigger: "在 5m / 15m / 1h / 4h / 1d K 线收盘时确认，追踪 Supertrend (10, 6) 每次方向翻转后，EMA21 穿越 EMA144（允许在翻转前 10 根 K 线内或翻转后形成）后的首次触线信号。",
     long: "ST6 由空头切换为多头，且 EMA21 上穿形成 EMA21 > EMA144（允许在切换前 10 根内或切换后形成），在切换当根或切换后首次出现 K 线接触 EMA144，或接触 EMA55 且距 EMA144 ≤ 0.3%。",
     short: "ST6 由多头切换为空头，且 EMA21 下穿形成 EMA21 < EMA144（允许在切换前 10 根内或切换后形成），在切换当根或切换后首次出现 K 线接触 EMA144，或接触 EMA55 且距 EMA144 ≤ 0.3%。",
     note: "仅识别 EMA21 穿越 EMA144 后 ≤ 30 根 K 线内的触线；若先单独触及 EMA144 触发一次后，同轮继续出现同时触及 EMA55 与 EMA144（或触及 EMA55 且距 EMA144 ≤ 0.3%）仍会再次提醒；固定使用 Supertrend (10, 6) 与 EMA (21, 55, 144)。",
@@ -182,8 +182,8 @@ export function chartSupportsRule(kind: string | undefined, interval: string, so
     && (sourceInterval === undefined || sourceInterval === interval);
   return true;
 }
-const intervalMs: Record<string, number> = { "3m": 180_000, "5m": 300_000, "15m": 900_000, "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000 };
-export const SIGNAL_INTERVAL_LABEL: Record<string, string> = { "3m": "3 分钟", "5m": "5 分钟", "15m": "15 分钟", "1h": "1 小时", "4h": "4 小时", "1d": "1 日" };
+const intervalMs: Record<string, number> = { "5m": 300_000, "15m": 900_000, "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000 };
+export const SIGNAL_INTERVAL_LABEL: Record<string, string> = { "5m": "5 分钟", "15m": "15 分钟", "1h": "1 小时", "4h": "4 小时", "1d": "1 日" };
 // 信号列表保留窗口：与后端一致，条目自触发起保留 3 天。
 export const RECENT_SIGNAL_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 15_000;

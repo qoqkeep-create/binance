@@ -3,7 +3,7 @@ import type { Candle } from "./binance.js";
 import { macd, stochRsi, type MacdPoint, type StochPoint } from "./chartIndicators.js";
 import type { IndicatorSettings } from "./indicatorSettings.js";
 
-export const STOCH_PERIODS = ["3m", "5m", "15m", "1h", "4h"] as const;
+export const STOCH_PERIODS = ["5m", "15m", "1h", "4h"] as const;
 export const INDICATOR_PERIODS = [...STOCH_PERIODS, "1d"] as const;
 export type StochPeriod = typeof INDICATOR_PERIODS[number];
 export interface StochReading extends StochPoint {
@@ -72,7 +72,7 @@ export function summarizeStoch(readings: StochReading[]): StochSummary {
   if (valid.length !== STOCH_PERIODS.length) return { label: "数据不足", direction: "flat" };
   const low = valid.filter(({ k }) => stochZone(k) === "low");
   const high = valid.filter(({ k }) => stochZone(k) === "high");
-  const short = (period: StochPeriod) => period === "3m" || period === "5m";
+  const short = (period: StochPeriod) => period === "5m";
   const long = (period: StochPeriod) => period === "1h" || period === "4h";
   if (low.length && high.length) {
     const split = (low.some(({ period }) => short(period)) && high.some(({ period }) => long(period)))

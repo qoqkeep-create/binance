@@ -31,8 +31,8 @@ class MarketCoreTests(SimpleTestCase):
         from market_stream.core import aggregate_bucket
         rows = [self.minute(0), self.minute(120_000)]
         rows[-1]["closed"] = False
-        self.assertIsNone(aggregate_bucket(rows, "3m", partial=True))
-        forming = aggregate_bucket([rows[0], self.minute(60_000), rows[1]], "3m", partial=True)
+        self.assertIsNone(aggregate_bucket(rows, "5m", partial=True))
+        forming = aggregate_bucket([rows[0], self.minute(60_000), rows[1]], "5m", partial=True)
         self.assertIsNotNone(forming)
         self.assertFalse(forming["closed"])
         self.assertEqual(forming["openTime"], 0)
@@ -49,13 +49,13 @@ class MarketCoreTests(SimpleTestCase):
             schedule.assert_not_called()
             request.assert_not_called()
 
-    def test_three_minute_bucket_is_aligned_and_complete(self):
-        rows = [self.minute(i * 60000) for i in range(3, 6)]
-        result = aggregate_complete(rows[::-1], "3m")
-        self.assertEqual(result["openTime"], 180000)
-        self.assertEqual(result["closeTime"], 359999)
-        self.assertEqual(result["volume"], "0.3")
-        self.assertIsNone(aggregate_complete(rows[1:], "3m"))
+    def test_five_minute_bucket_is_aligned_and_complete(self):
+        rows = [self.minute(i * 60000) for i in range(5, 10)]
+        result = aggregate_complete(rows[::-1], "5m")
+        self.assertEqual(result["openTime"], 300000)
+        self.assertEqual(result["closeTime"], 599999)
+        self.assertEqual(result["volume"], "0.5")
+        self.assertIsNone(aggregate_complete(rows[1:], "5m"))
 
     def test_three_minute_statistics_do_not_schedule_unsupported_public_requests(self):
         from market_stream.trading_data import attach, load_series
@@ -549,8 +549,8 @@ class BackgroundRepairTests(TestCase):
         from market_stream.models import MarketHistoryTask
         repair.seed(["BTCUSDT", "ETHUSDT"])
         repair.seed(["BTCUSDT"])
-        self.assertEqual(set(MarketHistoryTask.objects.values_list("interval", flat=True)), {"1m", "3m", "5m", "15m", "1h", "4h", "1d"})
-        self.assertEqual(MarketHistoryTask.objects.count(), 7)
+        self.assertEqual(set(MarketHistoryTask.objects.values_list("interval", flat=True)), {"1m", "5m", "15m", "1h", "4h", "1d"})
+        self.assertEqual(MarketHistoryTask.objects.count(), 6)
 
     def test_reseeding_leaves_existing_deadlines_leases_and_priorities_alone(self):
         from django.db import connection
@@ -625,7 +625,7 @@ class BackgroundRepairTests(TestCase):
         self.addCleanup(cache.delete, COLLECTION_KEY)
         repair.prewarm_majors(["BTCUSDT", "XAUUSDT", "NVDAUSDT"])
         self.assertEqual(set(MarketHistoryTask.objects.values_list("symbol", flat=True)), {"BTCUSDT"})
-        self.assertEqual(MarketHistoryTask.objects.count(), 7)
+        self.assertEqual(MarketHistoryTask.objects.count(), 6)
 
     @patch("market_stream.trading_data.public_request", side_effect=AssertionError("statistics must not block HTTP"))
     def test_statistics_are_cached_or_queued_without_network(self, request):

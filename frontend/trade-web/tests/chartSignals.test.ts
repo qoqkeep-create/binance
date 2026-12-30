@@ -21,7 +21,7 @@ for (const sign of [1, -1]) {
   check(!alignMomentumDirection(sign > 0 ? 97.5 : 101.5, sign > 0 ? 98.5 : 102.5, fast, 100, slow, k, dea, dif), "wrong MACD side is excluded");
 }
 
-for (const [interval, width] of [["3m", 180], ["5m", 300], ["15m", 900], ["1h", 3600], ["4h", 14400], ["1d", 86400]] as const) {
+for (const [interval, width] of [["5m", 300], ["15m", 900], ["1h", 3600], ["4h", 14400], ["1d", 86400]] as const) {
   const symbol = "BTCUSDT";
   check(chartSupportsRule(ALIGN_MOMENTUM_TYPE, interval) === (interval === "1h"), "rule only runs on 1h");
   for (const sign of [1, -1]) {
@@ -69,7 +69,7 @@ for (const [interval, width] of [["3m", 180], ["5m", 300], ["15m", 900], ["1h", 
 
 console.log("Main chart 1H align-momentum signal detection and selection checks passed");
 
-for (const [interval, width] of [["3m", 180], ["5m", 300], ["15m", 900], ["1h", 3600], ["4h", 14400], ["1d", 86400]] as const) {
+for (const [interval, width] of [["5m", 300], ["15m", 900], ["1h", 3600], ["4h", 14400], ["1d", 86400]] as const) {
   check(chartSupportsRule(ST_FLIP_DUAL_TYPE, interval), `ST6 dual-touch runs on ${interval}`);
   for (const sign of [-1, 1] as const) {
     const base = 100;
@@ -102,6 +102,7 @@ for (const [interval, width] of [["3m", 180], ["5m", 300], ["15m", 900], ["1h", 
     check(marker.shape === (sign > 0 ? "triangle-up" : "triangle-down"), "ST6 dual-touch marker shape matches");
   }
 }
+check(!chartSupportsRule(ST_FLIP_DUAL_TYPE, "3m"), "removed 3m interval is excluded");
 check(!chartSupportsRule(ST_FLIP_DUAL_TYPE, "30m"), "unsupported 30m interval is excluded");
 
 console.log("Main chart 5M ST6 flip dual-touch signal detection checks passed");

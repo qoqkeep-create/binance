@@ -1,3 +1,14 @@
+## 2026-12-30 全链路移除 3 分钟（3m）信号判断与相关行情数据
+
+- **后端移除 3m 信号、行情采集/预热与缓存**（[constants.py](server/signal_engine/constants.py)、[ema.py](server/signal_engine/ema.py)、[multiframe_reversal.py](server/signal_engine/multiframe_reversal.py)、[core.py](server/market_stream/core.py)、[service.py](server/market_stream/service.py)、[equity_perps.py](server/market_stream/equity_perps.py)、[bitget.py](server/market_stream/bitget.py)、[client.py](server/bitget_cfd/client.py)、[candles.py](server/bitget_cfd/candles.py)、[snapshot_prewarm.py](server/trading/snapshot_prewarm.py)、[views.py](server/trading/views.py)、[validation.py](server/web/validation.py)）：
+  - `ST_FLIP_DUAL_INTERVALS` 收窄为 `("5m", "15m", "1h", "4h", "1d")`，`ST_FLIP_INTERVALS` 收窄为 `("5m",)`，移除 `signal_engine.ema.INTERVAL_MS["3m"]`；
+  - `market_stream` 的 `INTERVAL_MS`、`PREWARM_INTERVALS`、`RETENTION_DAYS`、`equity_perps.INTERVALS`、`bitget.GRANULARITY`、`bitget_cfd` 以及 `trading` 的 `MARKET_KLINE_INTERVALS` / `SNAPSHOT_PREWARM_CADENCE_SECONDS` 全部移除 `"3m"`；
+  - `web.validation` 同步禁止在信号配置中保存 `"3m"`。
+- **Web 端移除 3m 信号、多周期速览与周期定义**（[signals.ts](frontend/trade-web/src/lib/signals.ts)、[signalConfig.ts](frontend/trade-web/src/lib/signalConfig.ts)、[SignalMarketRail.tsx](frontend/trade-web/src/SignalMarketRail.tsx)、[stochOverview.ts](frontend/trade-web/src/lib/stochOverview.ts)、[analysisIndicators.ts](frontend/trade-web/src/lib/analysisIndicators.ts)、[App.tsx](frontend/trade-web/src/App.tsx)、[BitgetGoldWorkspace.tsx](frontend/trade-web/src/BitgetGoldWorkspace.tsx)）：
+  - 移除 `ST_FLIP_DUAL_INTERVALS` / `ST_FLIP_INTERVALS` / `SIGNAL_INTERVAL_LABEL` / `SignalMarketRail` 与数字货币、黄金工作区信号面板中的 `3m` 周期与说明文案；
+  - 盘面速览 `STOCH_PERIODS` 改为 `["5m", "15m", "1h", "4h"]`，`knownIntervals` / `chartIntervals` 移除 `"3m"`。
+  - 验证：后端 `signal_engine` / `web` / `market_stream` / `trading` 全量回归与 `makemigrations --check --dry-run`、前端 `npm run build`、`npm test`（37 项）、`staticAssets.test.mjs`（19 分包）与 `git diff --check` 全绿。
+
 ## 2026-12-30 Web 看盘周期固定为 5M / 15M / 1H / 4H / 1D 并隐藏周期配置入口
 
 - **固定 5 个核心看盘周期**（[intervalPreferences.ts](frontend/trade-web/src/lib/intervalPreferences.ts)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[klineChart.test.mjs](frontend/trade-web/tests/klineChart.test.mjs)）：

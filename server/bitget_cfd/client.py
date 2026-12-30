@@ -16,10 +16,9 @@ from django.core.cache import cache
 BASE_URL = "https://api.bitget.com"
 GOLD_SYMBOLS = ("XAUUSD", "XAUUSD.s", "XAUUSD.pro")
 NATIVE_INTERVALS = ("1m", "15m", "1h", "4h", "1d")
-SUPPORTED_INTERVALS = ("1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "8h", "12h", "16h", "1d", "3d", "1w")
+SUPPORTED_INTERVALS = ("1m", "5m", "15m", "30m", "1h", "2h", "4h", "8h", "12h", "16h", "1d", "3d", "1w")
 INTERVAL_MS = {
     "1m": 60_000,
-    "3m": 180_000,
     "5m": 300_000,
     "15m": 900_000,
     "30m": 1_800_000,

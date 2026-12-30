@@ -73,9 +73,9 @@ equal(getSignalDetectionConfig({ "ema-dual-cross": validConfig, "ema55-stoch-mac
 equal(getSignalDetectionConfig({}, "ema-stoch10-macd"), { intervals: ["1h"], targetGroups: [DEFAULT_SYMBOL_GROUP_ID] }, "the active 1H rule defaults to 1h and the default group");
 equal(getSignalDetectionConfig({ "ema-dual-cross": validConfig }, "ema-stoch10-macd"), { intervals: ["1h"], targetGroups: ["watchlist"] }, "the active 1H rule inherits saved EMA monitoring groups");
 equal(getSignalDetectionConfig({ "ema-stoch10-macd": { intervals: ["15m", "4h"], targetGroups: ["watchlist"] } }, "ema-stoch10-macd"), { intervals: ["1h"], targetGroups: ["watchlist"] }, "saved subsets cannot override the fixed 1h period");
-equal(getSignalDetectionConfig({}, "st6-flip-ema55-144"), { intervals: ["3m", "5m", "15m", "1h", "4h", "1d"], targetGroups: [DEFAULT_SYMBOL_GROUP_ID] }, "the active ST6 dual-touch rule defaults to 3m-1d and the default group");
-equal(getSignalDetectionConfig({ "ema-dual-cross": validConfig }, "st6-flip-ema55-144"), { intervals: ["3m", "5m", "15m", "1h", "4h", "1d"], targetGroups: ["watchlist"] }, "the active ST6 dual-touch rule inherits saved EMA monitoring groups");
-equal(getSignalDetectionConfig({ "st6-flip-ema55-144": { intervals: ["15m", "1h"], targetGroups: ["watchlist"] } }, "st6-flip-ema55-144"), { intervals: ["3m", "5m", "15m", "1h", "4h", "1d"], targetGroups: ["watchlist"] }, "saved subsets cannot override the fixed 3m-1d periods");
+equal(getSignalDetectionConfig({}, "st6-flip-ema55-144"), { intervals: ["5m", "15m", "1h", "4h", "1d"], targetGroups: [DEFAULT_SYMBOL_GROUP_ID] }, "the active ST6 dual-touch rule defaults to 5m-1d and the default group");
+equal(getSignalDetectionConfig({ "ema-dual-cross": validConfig }, "st6-flip-ema55-144"), { intervals: ["5m", "15m", "1h", "4h", "1d"], targetGroups: ["watchlist"] }, "the active ST6 dual-touch rule inherits saved EMA monitoring groups");
+equal(getSignalDetectionConfig({ "st6-flip-ema55-144": { intervals: ["15m", "1h"], targetGroups: ["watchlist"] } }, "st6-flip-ema55-144"), { intervals: ["5m", "15m", "1h", "4h", "1d"], targetGroups: ["watchlist"] }, "saved subsets cannot override the fixed 5m-1d periods");
 equal(getSignalDetectionConfig({ "ema-pullback": { intervals: ["15m"], targetGroups: [] } }, "ema-pullback"), { intervals: ["15m"], targetGroups: [] }, "explicitly unchecking default group must preserve empty selection");
 for (const targetGroup of ["watchlist", "top20", "gainers", "losers"]) {
   equal(getSignalDetectionConfig({ "ema-pullback": { intervals: ["1d", "1h", "1h"], targetGroup } }, "ema-pullback"), { intervals: ["1h", "1d"], targetGroups: [] }, "legacy settings must retain periods without automatically selecting their old target group");
@@ -133,8 +133,8 @@ equal(getSignalDetectionConfig({ "ema-dual-cross": validConfig }, "ema-daily-dua
 equal(getSignalDetectionConfig({ "ema-daily-dual-touch": { intervals: ["15m"], targetGroups: [] } }, "ema-daily-dual-touch"),
   { intervals: ["15m"], targetGroups: [] }, "explicit empty legacy daily scope");
 equal(getSignalDetectionConfig({ "ema-dual-cross": validConfig }, "st-flip-ema55"),
-  { intervals: ["3m", "5m"], targetGroups: ["watchlist"] }, "legacy ST6 preserves group inheritance");
-const flipConfig = { "st-flip-ema55": { intervals: ["3m", "5m"], targetGroups: [] } };
+  { intervals: ["5m"], targetGroups: ["watchlist"] }, "legacy ST6 preserves group inheritance");
+const flipConfig = { "st-flip-ema55": { intervals: ["5m"], targetGroups: [] } };
 equal(isSignalConfigurations(flipConfig), true, "ST6 legacy config still tolerated");
 equal(getSignalDetectionConfig(flipConfig, "st-flip-ema55"), { intervals: ["15m"], targetGroups: [] }, "ST6 legacy empty opt-out preserved");
 

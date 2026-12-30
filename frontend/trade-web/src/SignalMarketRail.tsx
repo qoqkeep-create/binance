@@ -134,7 +134,7 @@ export function SignalRailList({ recent, watched, now, loaded, refreshing, error
   const [type, setType] = useState<string>(SIGNAL_TYPES[0]?.id ?? ALIGN_MOMENTUM_TYPE);
   const [preferredInterval, setInterval] = useState("all");
   const periods = type === ALIGN_MOMENTUM_TYPE ? ["1h"]
-    : type === ST_FLIP_DUAL_TYPE ? ["3m", "5m", "15m", "1h", "4h", "1d"]
+    : type === ST_FLIP_DUAL_TYPE ? ["5m", "15m", "1h", "4h", "1d"]
     : type === DAILY_TOUCH_TYPE ? ["1d"]
     : ["all", ...(type === ST_FLIP_TYPE ? ST_FLIP_INTERVALS : SIGNAL_INTERVALS)];
   const interval = periods.includes(preferredInterval) ? preferredInterval : periods[0];
@@ -164,12 +164,12 @@ export function SignalRailList({ recent, watched, now, loaded, refreshing, error
       ))}
     </div>
     <div className="signal-market-periods" role="group" aria-label="信号周期" style={{ gridTemplateColumns: `repeat(${periods.length}, 1fr)` }}>
-      {periods.map((candidate) => <button type="button" key={candidate} className={interval === candidate ? "active" : ""} aria-pressed={interval === candidate} onClick={() => setInterval(candidate)} title={chartOnlyShort && (candidate === "3m" || candidate === "5m") ? SIGNAL_INTERVAL_LABEL[candidate] + " · 来自已查看的主图" : SIGNAL_INTERVAL_LABEL[candidate]}>{candidate === "all" ? "全部" : candidate === "1d" ? "1D" : candidate}</button>)}
+      {periods.map((candidate) => <button type="button" key={candidate} className={interval === candidate ? "active" : ""} aria-pressed={interval === candidate} onClick={() => setInterval(candidate)} title={chartOnlyShort && candidate === "5m" ? SIGNAL_INTERVAL_LABEL[candidate] + " · 来自已查看的主图" : SIGNAL_INTERVAL_LABEL[candidate]}>{candidate === "all" ? "全部" : candidate === "1d" ? "1D" : candidate}</button>)}
     </div>
     {error && <div className="signal-market-error" role="alert"><span>{loaded ? "更新失败，正在显示上次信号" : error}</span><button type="button" disabled={refreshing || !scanActive} onClick={refresh}>重试</button></div>}
     <div className="signal-market-list" aria-busy={refreshing && !loaded}>
       {!rows.length && !loaded && !error && <p className="signal-market-empty" role="status"><RefreshCw size={14} className="spin" />正在同步信号…</p>}
-      {!rows.length && loaded && <p className="signal-market-empty">{chartOnlyShort && (interval === "3m" || interval === "5m") ? "已查看的主图中暂无该周期信号"
+      {!rows.length && loaded && <p className="signal-market-empty">{chartOnlyShort && interval === "5m" ? "已查看的主图中暂无该周期信号"
         : !onOpenArchive ? "当前合约暂无信号" : scanActive ? "最近 3 天暂无信号" : "主图暂无信号，可在信号配置中添加扫描标的"}</p>}
       {rows.map((row) => {
         const age = signalAge(row.trigger_time, now);

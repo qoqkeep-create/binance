@@ -259,7 +259,7 @@ def _validate_signal_configs(value: object, *, allowed_custom_groups: set[str] |
             raise SettingsValidationError("信号配置字段不正确。")
         checked = {}
         if "intervals" in config:
-            allowed = RULE_INTERVALS.get(signal_type, ("3m", "5m") if signal_type == ST_FLIP_TYPE else _SIGNAL_INTERVALS)
+            allowed = RULE_INTERVALS.get(signal_type, ("5m",) if signal_type == ST_FLIP_TYPE else _SIGNAL_INTERVALS)
             intervals = config["intervals"]
             if (not isinstance(intervals, list) or not 1 <= len(intervals) <= len(allowed)
                     or any(not isinstance(interval, str) or interval not in allowed for interval in intervals)):

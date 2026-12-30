@@ -16,7 +16,7 @@ from market_stream.models import MarketCandle, MarketSymbol
 
 log = logging.getLogger(__name__)
 FIELD_MAP = dict(zip(PRICE_FIELDS, ("open_price", "high_price", "low_price", "close_price", "volume", "quote_volume")))
-RETENTION_DAYS = {"1m": 7, "3m": 7, "5m": 14, "15m": 30, "30m": 60, "1h": 90, "2h": 120,
+RETENTION_DAYS = {"1m": 7, "5m": 14, "15m": 30, "30m": 60, "1h": 90, "2h": 120,
                   "4h": 180, "8h": 365, "12h": 730, "16h": 730, "1d": 730, "3d": 2190, "1w": 3650}
 # Shared storage retains two years of 15m/1h/4h/1d bars for chart, practice and signal workflows.
 if settings.SHARED_SIGNAL_ENGINE:
