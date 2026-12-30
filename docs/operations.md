@@ -1,3 +1,8 @@
+## Web 价格提醒弹出框左下对齐、实时预览线与标签上下拖动调价上线（2026-12-31）
+
+北京时间 02:09，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `c353a4f`，价格提醒设置框优先显示在点击位置左侧与下方、打开即渲染实时预览线且支持按住右侧标签文字卡片上下拖动调价，后端保留 `integrated-quick-a555c30`）：
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261231-alertdrag-c353a4f`**（`index-C1jCvyMB.js`、`index-C6g7mBB5.css`），Nginx 配置检查与重载通过；本地 `npm test`（38 项）及 `staticAssets.test.mjs` 全过，8.216.45.0（东京服务器）本机 HTTPS 校验入口与核心分包均返回 `200`，`/integrated/v1/health` 全项 `true`。
+
 ## Web 价格提醒无遮罩跟随弹出与「手动提醒」集中管理大弹窗上线（2026-12-31）
 
 北京时间 02:04，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `712d019`，K 线右键改名「设置价格提醒」、无遮罩按鼠标坐标自适应上下左右弹出、顶栏铃铛移至连接延迟左侧并升级为固定预置尺寸的「手动提醒」集中管理弹窗，含「价格提醒」「形态提醒」分类，后端保留 `integrated-quick-a555c30`）：
@@ -45,6 +50,11 @@
 
 北京时间 23:25，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `63e6b15`，仅前端 `App.tsx` 直接读取账号 `equityWatchlist` 偏好而非在美股页挂载前退回默认前 20，后端保留 `integrated-quick-c3acae4`）：
 - **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261230-equitywatch-63e6b15`**（`index-CM6XoJ_F.js`），Nginx 配置检查与重载通过；本地 `npm test` 及 `staticAssets.test.mjs` 19 分包全过，8.216.45.0（东京服务器）本机 HTTPS 校验入口与核心分包均返回 `200`，`/integrated/v1/health` 全项 `true`。
+
+## Web 价格提醒弹出框左下对齐、实时预览线与标签上下拖动调价上线（2026-12-31）
+
+北京时间 02:09，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `c353a4f`，价格提醒设置框优先显示在点击位置左侧与下方、打开即渲染实时预览线且支持按住右侧标签文字卡片上下拖动调价，后端保留 `integrated-quick-a555c30`）：
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261231-alertdrag-c353a4f`**（`index-C1jCvyMB.js`、`index-C6g7mBB5.css`），Nginx 配置检查与重载通过；本地 `npm test`（38 项）及 `staticAssets.test.mjs` 全过，8.216.45.0（东京服务器）本机 HTTPS 校验入口与核心分包均返回 `200`，`/integrated/v1/health` 全项 `true`。
 
 ## Web 价格提醒无遮罩跟随弹出与「手动提醒」集中管理大弹窗上线（2026-12-31）
 
