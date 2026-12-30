@@ -1,3 +1,8 @@
+## Web 价格提醒备注悬停浮窗与提醒弹窗绿色系上线（2026-12-31）
+
+北京时间 02:31，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `1ceed08`，价格提醒新增可选备注与 K 线标签悬停浮窗展示，「手动提醒」大弹窗、浮动设置框与触发提示横幅统一改为品牌绿色系，后端保留 `integrated-quick-a555c30`）：
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261231-alertnote-1ceed08`**（`index-C6DE4jwe.js`、`index-C7MhBMkP.css`），Nginx 配置检查与重载通过；本地 `npm test`（38 项）及 `staticAssets.test.mjs` 全过，8.216.45.0（东京服务器）本机 HTTPS 校验入口与核心分包均返回 `200`，`/integrated/v1/health` 全项 `true`。
+
 ## Web 顶栏提醒铃铛按钮略微缩小并改为绿色系上线（2026-12-31）
 
 北京时间 02:28，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `8cc4b91`，顶栏铃铛按钮缩为 `34×34` 且悬停/激活态与角标改为品牌绿色系，后端保留 `integrated-quick-a555c30`）：
@@ -75,6 +80,11 @@
 
 北京时间 23:25，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `63e6b15`，仅前端 `App.tsx` 直接读取账号 `equityWatchlist` 偏好而非在美股页挂载前退回默认前 20，后端保留 `integrated-quick-c3acae4`）：
 - **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261230-equitywatch-63e6b15`**（`index-CM6XoJ_F.js`），Nginx 配置检查与重载通过；本地 `npm test` 及 `staticAssets.test.mjs` 19 分包全过，8.216.45.0（东京服务器）本机 HTTPS 校验入口与核心分包均返回 `200`，`/integrated/v1/health` 全项 `true`。
+
+## Web 价格提醒备注悬停浮窗与提醒弹窗绿色系上线（2026-12-31）
+
+北京时间 02:31，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `1ceed08`，价格提醒新增可选备注与 K 线标签悬停浮窗展示，「手动提醒」大弹窗、浮动设置框与触发提示横幅统一改为品牌绿色系，后端保留 `integrated-quick-a555c30`）：
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261231-alertnote-1ceed08`**（`index-C6DE4jwe.js`、`index-C7MhBMkP.css`），Nginx 配置检查与重载通过；本地 `npm test`（38 项）及 `staticAssets.test.mjs` 全过，8.216.45.0（东京服务器）本机 HTTPS 校验入口与核心分包均返回 `200`，`/integrated/v1/health` 全项 `true`。
 
 ## Web 顶栏提醒铃铛按钮略微缩小并改为绿色系上线（2026-12-31）
 
