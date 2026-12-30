@@ -1,3 +1,8 @@
+## Web 「手动提醒」管理弹窗无遮罩、标题栏可拖动且点击高亮不关闭上线（2026-12-31）
+
+北京时间 02:25，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `fa53d5e`，移除「手动提醒」弹窗后方遮罩，支持按住标题栏自由拖动到窗口任意位置，点击条目切换币种 K 线时保持弹窗打开并高亮当前选中条目，后端保留 `integrated-quick-a555c30`）：
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261231-alertdragwin-fa53d5e`**（`index-CNes5cRa.js`、`index-D1z9Bc2d.css`），Nginx 配置检查与重载通过；本地 `npm test`（38 项）及 `staticAssets.test.mjs` 全过，8.216.45.0（东京服务器）本机 HTTPS 校验入口与核心分包均返回 `200`，`/integrated/v1/health` 全项 `true`。
+
 ## Web 价格提醒已提醒/已提示状态区分与东八区设定时间格式上线（2026-12-31）
 
 北京时间 02:21，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `f743d3f`，仅「一次」且已触发时在 K 线字条显示「已提醒」并在管理弹窗「一次」后方显示「已提示」小标签且置灰，「每次」不显示；设定时间改为东八区 `MM/DD HH:mm:ss` 且弹窗加宽至 `880px`，后端保留 `integrated-quick-a555c30`）：
@@ -65,6 +70,11 @@
 
 北京时间 23:25，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `63e6b15`，仅前端 `App.tsx` 直接读取账号 `equityWatchlist` 偏好而非在美股页挂载前退回默认前 20，后端保留 `integrated-quick-c3acae4`）：
 - **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261230-equitywatch-63e6b15`**（`index-CM6XoJ_F.js`），Nginx 配置检查与重载通过；本地 `npm test` 及 `staticAssets.test.mjs` 19 分包全过，8.216.45.0（东京服务器）本机 HTTPS 校验入口与核心分包均返回 `200`，`/integrated/v1/health` 全项 `true`。
+
+## Web 「手动提醒」管理弹窗无遮罩、标题栏可拖动且点击高亮不关闭上线（2026-12-31）
+
+北京时间 02:25，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `fa53d5e`，移除「手动提醒」弹窗后方遮罩，支持按住标题栏自由拖动到窗口任意位置，点击条目切换币种 K 线时保持弹窗打开并高亮当前选中条目，后端保留 `integrated-quick-a555c30`）：
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261231-alertdragwin-fa53d5e`**（`index-CNes5cRa.js`、`index-D1z9Bc2d.css`），Nginx 配置检查与重载通过；本地 `npm test`（38 项）及 `staticAssets.test.mjs` 全过，8.216.45.0（东京服务器）本机 HTTPS 校验入口与核心分包均返回 `200`，`/integrated/v1/health` 全项 `true`。
 
 ## Web 价格提醒已提醒/已提示状态区分与东八区设定时间格式上线（2026-12-31）
 
