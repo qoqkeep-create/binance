@@ -1,3 +1,9 @@
+## 2026-12-31 Web K 线右键菜单文案优化（自动布局 / 刷新界面）
+
+- **文案调整**（[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)）：
+  - K 线右键菜单「自动」改为「自动布局」，「刷新」改为「刷新界面」。
+  - 验证：前端 `npm run build`、`npm test`、`staticAssets.test.mjs` 与 `git diff --check` 全绿。
+
 ## 2026-12-31 Web 价格提醒弹出框默认左下对齐、实时预览线与标签上下拖动调价
 
 - **价格提醒交互增强**（[PriceAlerts.tsx](frontend/trade-web/src/PriceAlerts.tsx)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[kline-chart.css](frontend/trade-web/src/kline-chart.css)）：

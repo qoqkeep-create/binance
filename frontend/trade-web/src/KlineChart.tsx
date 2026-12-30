@@ -2525,10 +2525,10 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
               className={`kline-click-menu-auto${viewMode === "auto" ? " is-active" : ""}`}
               onClick={() => { toggleViewMode(); setClickMenu(null); }}
             >
-              <span>自动</span>
+              <span>自动布局</span>
               {viewMode === "auto" && <Check size={13} strokeWidth={2.4} aria-hidden="true" />}
             </button>
-            <button type="button" onClick={() => { setClickMenu(null); void refreshChart(); }}>刷新</button>
+            <button type="button" onClick={() => { setClickMenu(null); void refreshChart(); }}>刷新界面</button>
             <button
               type="button"
               onClick={(event) => {
