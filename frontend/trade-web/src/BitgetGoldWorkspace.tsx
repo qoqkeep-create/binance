@@ -739,6 +739,7 @@ function GoldRailAndChart({
           <ErrorBoundary label="黄金 K 线图表">
             <KlineChart
               symbol={symbol}
+              alertMarket="bitget_gold"
               symbolQuote={symbolQuote}
               toolbarNote={<ChartNote />}
               showStochOverview

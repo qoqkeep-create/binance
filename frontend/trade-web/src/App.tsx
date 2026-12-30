@@ -62,6 +62,7 @@ import { useMarketWatchlist } from "./useMarketWatchlist";
 import { isUsdtMarketSymbol } from "./lib/marketSymbol";
 import type { MarketGroups } from "./lib/marketGroups";
 import { SignalLayerNotice, useChartSignals, type SignalFocusTarget } from "./ChartSignals";
+import { PriceAlertProvider, TopbarMonitorBell, usePriceAlerts, type PriceAlert } from "./PriceAlerts";
 import { signalCandleKey } from "./lib/chartSignals";
 import { SIGNAL_TYPES, signalRule, signalRowToMarker, type SignalRow } from "./lib/signals";
 import { isBitgetSite } from "./lib/siteBrand";
@@ -119,6 +120,14 @@ const EMPTY_EXCLUSIONS: string[] = [];
 const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
 const validEquityWatchlist = (value: unknown): value is string[] | null =>
   value === null || (Array.isArray(value) && value.every((item) => typeof item === "string" && isUsdtMarketSymbol(item)));
+
+function PriceAlertEvaluator({ crypto, equity, gold }: { crypto: Record<string, number>; equity: Record<string, number>; gold: number | null | undefined }) {
+  const { evaluatePrices } = usePriceAlerts();
+  useEffect(() => {
+    evaluatePrices({ crypto, equity, gold });
+  }, [crypto, equity, gold, evaluatePrices]);
+  return null;
+}
 
 function TerminalApp({ initialFilter, onFilterPersist }: { initialFilter: MarketFilter; onFilterPersist: (next: MarketFilter) => void }) {
   const { hydrating, user } = useAccount();
@@ -784,7 +793,22 @@ function TerminalApp({ initialFilter, onFilterPersist }: { initialFilter: Market
     </aside>
   );
 
+  const handleJumpToAlert = useCallback((alert: PriceAlert) => {
+    setActiveNav("行情");
+    if (alert.market === "binance_equity") {
+      setActiveMarket("binance_equity");
+      setEquitySymbol(alert.symbol);
+    } else if (alert.market === "bitget_gold") {
+      setActiveMarket("bitget_gold");
+    } else {
+      setActiveMarket("binance_crypto");
+      setSelectedSymbol(alert.symbol);
+    }
+  }, [setActiveMarket, setActiveNav, setEquitySymbol, setSelectedSymbol]);
+
   return (
+    <PriceAlertProvider userId={user?.id} onJumpToAlert={handleJumpToAlert}>
+    <PriceAlertEvaluator crypto={priceMap} equity={equityPriceMap} gold={goldPrice} />
     <div className={`terminal-shell${activeMarket === "binance_equity" ? " is-equity-shell" : activeMarket === "bitget_gold" ? " is-gold-shell" : ""}`}>
       <header className="topbar">
         <div className="brand-lockup"><img className="brand-logo" src={`${import.meta.env.BASE_URL}favicon.png`} alt={isBitgetSite() ? "Bitget" : "ORBITAL"} /><div><div className="brand-name">ORBITAL</div><div className="brand-sub">{activeMarket === "binance_equity" ? "BINANCE EQUITIES" : activeMarket === "bitget_gold" ? "BITGET GOLD CFD" : isBitgetSite() ? "BITGET FUTURES" : "MULTI-ASSET TERMINAL"}</div></div></div>
@@ -806,6 +830,7 @@ function TerminalApp({ initialFilter, onFilterPersist }: { initialFilter: Market
               <span className={`conn-diag-detail ${stage.ok === false ? "bad" : ""}`}>{stage.detail}</span>
             </div>)}
           </div>}
+          <TopbarMonitorBell onJumpToAlert={handleJumpToAlert} />
           <button
             className="theme-toggle"
             type="button"
@@ -1011,6 +1036,7 @@ function TerminalApp({ initialFilter, onFilterPersist }: { initialFilter: Market
       {watchlistDialogOpen && <MarketWatchlistDialog markets={markets.all} symbols={watchlist.symbols} loading={watchlist.loading || marketStatus === "loading"} saving={watchlist.saving} error={watchlist.error} onToggle={(symbol) => { void watchlist.toggle(symbol); }} onSelect={(symbol) => { setActiveMarket("binance_crypto"); setSelectedSymbol(symbol); setWatchlistDialogOpen(false); }} onRetry={watchlist.retry} onReload={reloadWatchlist} onClose={() => setWatchlistDialogOpen(false)} />}
       <footer className="statusbar"><span><Wifi size={13} /> {activeMarket === "binance_equity" ? "币安美股 API" : activeMarket === "bitget_gold" ? "Bitget 黄金 API" : isBitgetSite() ? "Bitget API" : "币安数字 API"} <strong>{activeMarket === "binance_equity" ? (equityStatus === "ready" ? "已同步" : equityStatus === "loading" ? "同步中" : "同步失败") : activeMarket === "bitget_gold" ? (goldConn.tickerOk === true ? "已同步" : goldConn.tickerOk === false ? "同步失败" : "同步中") : (catalogStatus === "ready" ? "已同步" : catalogStatus === "loading" ? "同步中" : "同步失败")}</strong></span><span><Activity size={13} /> WebSocket <strong className={connection === "live" ? "positive" : ""}>{connectionLabel}</strong></span><span className="statusbar-right">ORBITAL TERMINAL <b>v0.1.0</b></span></footer>
     </div>
+    </PriceAlertProvider>
   );
 }
 

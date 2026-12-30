@@ -1,3 +1,11 @@
+## 2026-12-31 Web 新增顶栏手动监控铃铛与 K 线右键价格提醒（画线 / 编辑 / 删除）
+
+- **手动监控与价格提醒**（[PriceAlerts.tsx](frontend/trade-web/src/PriceAlerts.tsx)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[App.tsx](frontend/trade-web/src/App.tsx)、[EquityPerpsPage.tsx](frontend/trade-web/src/EquityPerpsPage.tsx)、[BitgetGoldWorkspace.tsx](frontend/trade-web/src/BitgetGoldWorkspace.tsx)、[styles.css](frontend/trade-web/src/styles.css)、[kline-chart.css](frontend/trade-web/src/kline-chart.css)）：
+  - 顶部导航栏右侧新增偏大铃铛按钮（带运行中提醒数量角标）与手动监控弹窗，汇总全部已添加的价格提醒并支持一键跳转对应标的 K 线、编辑和删除；
+  - K 线图右键菜单新增「设置提醒」，弹窗自动预填右键所处价位，右侧选择频次（`1 次` / `每次`），右上角关闭、左下角取消（二次打开编辑时切换为「删除」）、右下角确定；
+  - 确认后在 K 线主图绘制水平虚线、右侧价格轴价签与可点击标签「价格提醒，一次 / 价格提醒，每次」，点击标签即可二次打开编辑或删除；实时价格触及后播放提示音并弹出提醒通知。
+  - 验证：前端 `npm run build`、`npm test`（38 项单测）、`staticAssets.test.mjs` 与 `git diff --check` 全绿。
+
 ## 2026-12-31 修复黄金工作区 `no-rail` 模式下 CSS 网格列宽被覆盖
 
 - **样式修复**（[bitget-gold.css](frontend/trade-web/src/bitget-gold.css)）：

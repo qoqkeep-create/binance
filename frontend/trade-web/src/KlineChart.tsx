@@ -14,6 +14,7 @@ import type { Candle } from "./lib/binance";
 import { useMarketData } from "./MarketData";
 import { isLongSide, type OrderRow, type PositionRow } from "./lib/tradeApi";
 import { useTradeApi } from "./TradeModeContext";
+import { frequencyText, usePriceAlerts, type PriceAlert, type PriceAlertMarket } from "./PriceAlerts";
 import { chartPnlLabel, projectedPositionPnl } from "./lib/positionPnl";
 import { ENTRY_SIZE, entryCandle, entryTop, positionEntries, type EntryObstacle, type PositionEntry } from "./lib/positionEntryMarkers";
 import { findOverlayCandleIndex, historyOverlayVisibleRange, type HistoryTradeOverlay } from "./lib/tradeHistoryOverlay";
@@ -139,7 +140,7 @@ const formatCrosshairTime = (seconds: number) => {
   return `${crosshairWeekdays[d.getDay()]} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
-export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStochOverview = false, overviewTarget, insightToggle: _insightToggle, tradeToggle, tradeDrawer, showTradeLevels = true, tradeContextVisible = true, tradeRevision = 0, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalControls, signalAlerts, replayControls, signalInterval, focusTime, focusKey, onSignalFocused, historyOverlay = null, onClearHistoryOverlay, replayCandles, replayKey, replayLoading = false, replayError = null, onReplayRetry, replayPosition = null, externalPositions, externalPendingLimits, onIntervalChange }: {
+export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStochOverview = false, overviewTarget, insightToggle: _insightToggle, tradeToggle, tradeDrawer, showTradeLevels = true, tradeContextVisible = true, tradeRevision = 0, theme = "dark", onStopPrice, onEditManualTakeProfit, markPrice, markers = NO_SIGNAL_MARKERS, signalControls, signalAlerts, replayControls, signalInterval, focusTime, focusKey, onSignalFocused, historyOverlay = null, onClearHistoryOverlay, replayCandles, replayKey, replayLoading = false, replayError = null, onReplayRetry, replayPosition = null, externalPositions, externalPendingLimits, onIntervalChange, alertMarket }: {
   symbol: string;
   symbolQuote?: ReactNode;
   toolbarNote?: ReactNode;
@@ -181,12 +182,27 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   externalPositions?: PositionRow[];
   externalPendingLimits?: OrderRow[];
   onIntervalChange?: (interval: ChartInterval) => void;
+  alertMarket?: PriceAlertMarket;
 }) {
   const isReplay = replayCandles !== undefined || replayLoading || Boolean(replayError);
   const isReplayRef = useRef(isReplay);
   isReplayRef.current = isReplay;
   const { hydrating, user } = useAccount();
   const tradeApi = useTradeApi();
+  const { alerts: allPriceAlerts, openCreateModal: openPriceAlertCreate, openEditModal: openPriceAlertEdit } = usePriceAlerts();
+  const resolvedAlertMarket: PriceAlertMarket = alertMarket ?? "binance_crypto";
+  const symbolPriceAlerts = useMemo(
+    () =>
+      allPriceAlerts.filter((item) => {
+        if (item.market !== resolvedAlertMarket) return false;
+        if (resolvedAlertMarket === "bitget_gold") return item.symbol.toUpperCase().startsWith("XAU");
+        return item.symbol === symbol;
+      }),
+    [allPriceAlerts, resolvedAlertMarket, symbol],
+  );
+  const symbolPriceAlertsRef = useRef<PriceAlert[]>(symbolPriceAlerts);
+  symbolPriceAlertsRef.current = symbolPriceAlerts;
+  const alertLayerRef = useRef<HTMLDivElement | null>(null);
   const { getKlines, marketRealtime, chartKey } = useMarketData();
   const cacheSymbol = chartKey === "chart" ? symbol : `${chartKey}:${symbol}`;
   const [preference, setPreference] = usePreference(chartKey, defaultChartPreference, validChartPreference);
@@ -460,15 +476,43 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
     const series = candleRef.current;
     const layer = tradeLayerRef.current;
     const container = containerRef.current;
-    if (!chart || !series || !layer || !container) return;
+    if (!chart || !series || !container) return;
+    const height = chart.panes()[0]?.getHeight() ?? 0;
+    const axisWidth = chart.priceScale("right", 0).width();
+    const alertLayer = alertLayerRef.current;
+    if (alertLayer) {
+      alertLayer.style.height = `${height}px`;
+      for (const alert of symbolPriceAlertsRef.current) {
+        const y = series.priceToCoordinate(alert.price);
+        const hidden = y === null || y < 0 || y > height;
+        const row = alertLayer.querySelector<HTMLElement>(`[data-price-alert-id="${alert.id}"]`);
+        if (!row) continue;
+        row.style.display = hidden ? "none" : "";
+        if (hidden) continue;
+        const line = row.querySelector<HTMLElement>(".chart-alert-line");
+        const tag = row.querySelector<HTMLElement>(".chart-alert-tag");
+        const axisTag = row.querySelector<HTMLElement>(".chart-alert-axis-tag");
+        if (line) {
+          line.style.top = `${y}px`;
+          line.style.right = `${axisWidth}px`;
+        }
+        if (tag) {
+          tag.style.top = `${y}px`;
+          tag.style.right = `${axisWidth + 8}px`;
+        }
+        if (axisTag) {
+          axisTag.style.top = `${y}px`;
+          axisTag.style.width = `${Math.max(48, axisWidth)}px`;
+        }
+      }
+    }
+    if (!layer) return;
     if (!tradeContainerWidthRef.current) tradeContainerWidthRef.current = container.clientWidth;
     const leftEdge = 8;
     const leftSixth = Math.round(tradeContainerWidthRef.current / 6);
     const strip = tradeStripWidthRef.current || 64;
     // 开仓/止损整体左移一条宽（用户要求更靠左）；浮盈亏仍在其右一条宽错开。
     const base = leftEdge + strip;
-    const height = chart.panes()[0]?.getHeight() ?? 0;
-    const axisWidth = chart.priceScale("right", 0).width();
     const width = chart.timeScale().width();
     const obstacles: EntryObstacle[] = [];
     // Price coordinates belong to the main pane, including when panned outside
@@ -681,7 +725,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
 
   useEffect(() => {
     scheduleLayoutPosLabels();
-  }, [historyOverlay, symbol, selectedInterval, scheduleLayoutPosLabels]);
+  }, [historyOverlay, symbol, selectedInterval, symbolPriceAlerts, status, scheduleLayoutPosLabels]);
 
   const syncPositionLines = useCallback((row: PositionRow | null, liveClose?: number) => {
     const layer = tradeLayerRef.current;
@@ -2391,6 +2435,24 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
               {viewMode === "auto" && <Check size={13} strokeWidth={2.4} aria-hidden="true" />}
             </button>
             <button type="button" onClick={() => { setClickMenu(null); void refreshChart(); }}>刷新</button>
+            <button
+              type="button"
+              onClick={() => {
+                const currentPrice = markPriceRef.current ?? candlesRef.current[candlesRef.current.length - 1]?.close ?? 0;
+                const targetPrice = clickMenu.price ?? currentPrice;
+                if (targetPrice > 0) {
+                  openPriceAlertCreate({
+                    symbol,
+                    market: resolvedAlertMarket,
+                    price: targetPrice,
+                    currentPrice,
+                  });
+                }
+                setClickMenu(null);
+              }}
+            >
+              设置提醒
+            </button>
             {onStopPrice && <button type="button" onClick={() => { if (clickMenu.price !== null) onStopPrice(clickMenu.price); setClickMenu(null); }}>设为止损价</button>}
             <button type="button" onClick={() => { void copyCurrentPrice(); setClickMenu(null); }}>复制当前价格</button>
         </div>}
@@ -2430,6 +2492,33 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
           </div>
         )}
         {status === "ready" && <PositionToolOverlay currentPrice={candlesRef.current[candlesRef.current.length - 1]?.close ?? 0} readOnly={false} activeTool={activePositionTool} onActiveToolChange={setActivePositionTool} activeLineTool={activeLineTool} onActiveLineToolChange={setActiveLineTool} activeFibTool={activeFibTool} onActiveFibToolChange={setActiveFibTool} api={chartRef.current} clearSignal={clearToolsTick} tradeLayerRef={showTradeLevels ? tradeLayerRef : undefined} />}
+        <div ref={alertLayerRef} className="chart-alert-layer" aria-label="价格提醒线">
+          {symbolPriceAlerts.map((alert) => (
+            <div
+              key={alert.id}
+              data-price-alert-id={alert.id}
+              className={`chart-alert-item${alert.active ? "" : " is-triggered"}`}
+              style={{ display: "none" }}
+            >
+              <div className="chart-alert-line" />
+              <button
+                type="button"
+                className="chart-alert-tag"
+                title="点击编辑或删除价格提醒"
+                onMouseDown={(event) => event.stopPropagation()}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  const cur = markPriceRef.current ?? candlesRef.current[candlesRef.current.length - 1]?.close ?? 0;
+                  openPriceAlertEdit(alert, cur);
+                }}
+              >
+                价格提醒，{frequencyText(alert.frequency)}{!alert.active ? "（已触发）" : ""}
+              </button>
+              <div className="chart-alert-axis-tag">{priceScaleFormatter(alert.price)}</div>
+            </div>
+          ))}
+        </div>
         <div ref={liveTagRef} className="kline-live-tag" aria-hidden="true">
           <span ref={liveTagPriceRef} />
           <span ref={liveTagTimerRef} className="kline-live-countdown" />

@@ -225,6 +225,7 @@ function EquityWorkspace({
         <ErrorBoundary label="美股 K 线图表">
           <KlineChart
             symbol={symbol}
+            alertMarket="binance_equity"
             theme={theme}
             toolbarNote={<ChartNote />}
             showStochOverview
