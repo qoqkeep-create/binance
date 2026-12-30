@@ -1,3 +1,10 @@
+## 全链路移除 3 分钟（3m）信号判断与相关行情数据上线及存量清理（2026-12-30）
+
+北京时间 20:02–20:04，8.216.45.0（东京服务器）完成后端与 Web 完整同源发布（对应提交 `20a1ede`，无新增数据库迁移，保留原有 `MySQL` 与 `Redis` 容器零停机），并完成线上存量 3m 数据清理：
+- **后端**：通过 `deploy/integrated/quick_deploy.py` 切换至 **`integrated-quick-20a1ede`**（`signal_engine`、`market_stream`、`bitget_cfd`、`trading` 与 `web.validation` 全部移除 `3m` 信号判断、K 线采集/预热/留存与配置校验）；切换前活动命令、持仓与挂单均为 `0`，`/integrated/v1/health` 全项 `true`。
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261230-no3m-20a1ede`**（`index-BzAOkPfv.js`、`KlineChart-DirNhoqU.js`），Nginx 配置检查与重载通过；本地 `staticAssets.test.mjs` 19 分包全过，8.216.45.0（东京服务器）本机 HTTPS 校验入口与核心分包均返回 `200`。
+- **存量 3m 数据清理（8.216.45.0 东京服务器）**：分批清除 `MarketCandle` 337,800 条、`PatternHistorySignal` 4,825 条、`PatternHistorySeries` 800 条、`PatternScanState` 296 条、`PatternSignal` 109 条、`MarketHistoryTask` 100 条、`ChartLoadReport` 82 条以及 Redis 缓存键 821 个，7 张业务表残留 `interval='3m'` 全部归零。
+
 ## Web 看盘周期固定为 5M / 15M / 1H / 4H / 1D 并隐藏周期配置入口上线（2026-12-30）
 
 北京时间 03:49，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `dcb730c`，仅前端 K 线周期栏固定为 `5m/15m/1h/4h/1d` 并隐藏设置入口，后端保留 `integrated-quick-1454f2d`）：
