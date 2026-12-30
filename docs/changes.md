@@ -1,3 +1,9 @@
+## 2026-12-31 修复黄金工作区 `no-rail` 模式下 CSS 网格列宽被覆盖
+
+- **样式修复**（[bitget-gold.css](frontend/trade-web/src/bitget-gold.css)）：
+  - 新增 `.workspace.bg-gold-body.no-rail`（`minmax(0, 1fr) 292px`）与 `.workspace.bg-gold-body.no-rail.without-insight`（`minmax(0, 1fr)`），修复 `bitget-gold.css` 后置加载覆盖 `styles.css` 中 `.workspace.no-rail` 导致黄金 K 线被挤到左列 220px、右侧下单面板撑满中列的问题。
+  - 验证：前端 `npm run build`、`npm test`、`staticAssets.test.mjs` 与 `git diff --check` 全绿。
+
 ## 2026-12-31 新增外部信号 Webhook 接入（先存库再结构化推送 Echobell）
 
 - **后端外部信号接收与独立投递**（[models.py](server/web/models.py)、[0002_external_signal_event.py](server/web/migrations/0002_external_signal_event.py)、[external_signals.py](server/web/external_signals.py)、[urls.py](server/web/urls.py)、[settings.py](server/riskon/settings.py)、[tests.py](server/web/tests.py)）：

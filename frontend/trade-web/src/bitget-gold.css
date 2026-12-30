@@ -191,6 +191,14 @@
   grid-template-columns: var(--market-rail-width, 256px) minmax(0, 1fr);
 }
 
+.workspace.bg-gold-body.no-rail {
+  grid-template-columns: minmax(0, 1fr) 292px;
+}
+
+.workspace.bg-gold-body.no-rail.without-insight {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .bg-gold-rail .rail-label-row {
   padding-top: 10px;
 }
