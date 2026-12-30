@@ -1,3 +1,10 @@
+## 2026-12-31 新增外部信号 Webhook 接入（先存库再结构化推送 Echobell）
+
+- **后端外部信号接收与独立投递**（[models.py](server/web/models.py)、[0002_external_signal_event.py](server/web/migrations/0002_external_signal_event.py)、[external_signals.py](server/web/external_signals.py)、[urls.py](server/web/urls.py)、[settings.py](server/riskon/settings.py)、[tests.py](server/web/tests.py)）：
+  - 新增 `ExternalSignalEvent` 数据表（`web_external_signal_event`）及版本化迁移，收到外部请求后先完整落库（原始报文、JSON、结构化字段、来源 IP、投递状态），事务提交后独立后台读取库记录拆解为结构化 `{title, body}` 推送到配置的 Echobell 通道；
+  - 暴露 `POST /api/web/external-signals/<token>`（及 `POST /api/web/external-signals/ingest` + `X-Webhook-Token` / `Authorization: Bearer` / `?token=`），支持任意 JSON（含嵌套 `data`/`signal`/`payload`）、表单或纯文本，自动提取 `symbol`/`direction`/`interval`/`price`/`stop_loss`/`take_profit`/`message` 并保留自定义扩展字段；支持 `event_id` 幂等去重与 `GET` 连通性探测。
+  - 验证：后端 `web.tests` 全绿、`makemigrations --check --dry-run` 无待迁移、`git diff --check` 通过。
+
 ## 2026-12-31 Web 多资产工作区常驻保活 + 交易抽屉独立切换（无刷新闪烁）
 
 - **常驻左侧边栏与三工作区 `hidden` 保活**（[App.tsx](frontend/trade-web/src/App.tsx)、[EquityPerpsPage.tsx](frontend/trade-web/src/EquityPerpsPage.tsx)、[BitgetGoldWorkspace.tsx](frontend/trade-web/src/BitgetGoldWorkspace.tsx)、[styles.css](frontend/trade-web/src/styles.css)、[klineChart.test.mjs](frontend/trade-web/tests/klineChart.test.mjs)）：

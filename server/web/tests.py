@@ -808,6 +808,105 @@ class WebSettingsTests(TestCase):
         with self.assertRaises(ValueError):
             authenticate({b"sec-websocket-protocol": f"ticket.{ticket2}".encode("ascii")})
 
+
+class ExternalSignalWebhookTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+
+    @override_settings(
+        EXTERNAL_SIGNAL_WEBHOOK_TOKEN="secret_ext_tok_01",
+        EXTERNAL_SIGNAL_ECHOBELL_URL="https://hook.echobell.one/t/test_ext_channel",
+        EXTERNAL_SIGNAL_SYNC_DISPATCH=True,
+    )
+    @patch("web.external_signals.send_echobell")
+    def test_persists_then_dispatches_structured_echobell_and_deduplicates(self, mock_send):
+        from web.models import ExternalSignalEvent
+
+        # Invalid token rejected
+        denied = self.client.post("/api/web/external-signals/wrong_token", {"symbol": "BTCUSDT"}, format="json")
+        self.assertEqual(denied.status_code, 403)
+        self.assertEqual(ExternalSignalEvent.objects.count(), 0)
+        mock_send.assert_not_called()
+
+        # GET readiness check with valid path token
+        ping = self.client.get("/api/web/external-signals/secret_ext_tok_01")
+        self.assertEqual(ping.status_code, 200)
+        self.assertTrue(ping.data["data"]["ready"])
+
+        # Structured JSON signal -> stored to DB first -> structured breakdown sent to Echobell
+        payload = {
+            "event_id": "ext-evt-1001",
+            "source": "quant-bot",
+            "symbol": "btcusdt",
+            "direction": "long",
+            "interval": "15m",
+            "price": 98500.5,
+            "stop_loss": 97800,
+            "take_profit": 100200,
+            "message": "突破回踩确认",
+            "score": 92,
+        }
+        with self.captureOnCommitCallbacks(execute=True):
+            resp = self.client.post(
+                "/api/web/external-signals/secret_ext_tok_01",
+                payload,
+                format="json",
+            )
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertFalse(resp.data["data"]["duplicate"])
+        event_id = resp.data["data"]["id"]
+
+        row = ExternalSignalEvent.objects.get(pk=event_id)
+        self.assertEqual(row.symbol, "BTCUSDT")
+        self.assertEqual(row.direction, "做多")
+        self.assertEqual(row.interval, "15m")
+        self.assertEqual(row.price, "98500.5")
+        self.assertEqual(row.delivery_status, "sent")
+        self.assertIsNotNone(row.delivered_at)
+
+        mock_send.assert_called_once()
+        sent_payload = mock_send.call_args.args[0]
+        self.assertEqual(mock_send.call_args.kwargs["channel_url"], "https://hook.echobell.one/t/test_ext_channel")
+        self.assertIn("BTCUSDT 做多 (15m)", sent_payload["title"])
+        self.assertIn("来源：quant-bot", sent_payload["body"])
+        self.assertIn("止损：97800", sent_payload["body"])
+        self.assertIn("score：92", sent_payload["body"])
+        self.assertIn(f"记录ID：#{event_id}", sent_payload["body"])
+
+        # Duplicate event_id must NOT re-send Echobell
+        with self.captureOnCommitCallbacks(execute=True):
+            dup = self.client.post(
+                "/api/web/external-signals/secret_ext_tok_01",
+                payload,
+                format="json",
+            )
+        self.assertEqual(dup.status_code, 200)
+        self.assertTrue(dup.data["data"]["duplicate"])
+        self.assertEqual(dup.data["data"]["id"], event_id)
+        self.assertEqual(mock_send.call_count, 1)
+
+    @override_settings(
+        EXTERNAL_SIGNAL_WEBHOOK_TOKEN="secret_ext_tok_01",
+        EXTERNAL_SIGNAL_ECHOBELL_URL="https://hook.echobell.one/t/test_ext_channel",
+        EXTERNAL_SIGNAL_SYNC_DISPATCH=True,
+    )
+    @patch("web.external_signals.send_echobell", side_effect=RuntimeError("network down"))
+    def test_plain_text_and_delivery_failure_still_persists_db_record(self, _mock_send):
+        from web.models import ExternalSignalEvent
+
+        with self.captureOnCommitCallbacks(execute=True):
+            resp = self.client.post(
+                "/api/web/external-signals/ingest",
+                data="ETHUSDT 1h 金叉告警",
+                content_type="text/plain; charset=utf-8",
+                HTTP_X_WEBHOOK_TOKEN="secret_ext_tok_01",
+            )
+        self.assertEqual(resp.status_code, 200)
+        row = ExternalSignalEvent.objects.get(pk=resp.data["data"]["id"])
+        self.assertEqual(row.raw_body, "ETHUSDT 1h 金叉告警")
+        self.assertEqual(row.delivery_status, "failed")
+        self.assertEqual(row.delivery_error, "RuntimeError")
+
         # Unauthenticated request is rejected
         self.client.force_authenticate(None)
         unauth = self.client.post("/api/web/ws-ticket", {}, format="json")

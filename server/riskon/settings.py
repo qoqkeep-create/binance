@@ -411,3 +411,6 @@ POSITION_PROFIT_CALL_USER_ID = int(os.getenv('POSITION_PROFIT_CALL_USER_ID', '0'
 POSITION_PROFIT_CALL_URL = os.getenv('POSITION_PROFIT_CALL_URL', '').strip()
 # Reuse the explicitly configured single-user channel, independently of profit alerts.
 POSITION_MARGIN_CALL_ENABLED = os.getenv('POSITION_MARGIN_CALL_ENABLED', 'True').lower() == 'true'
+# External third-party signal webhook -> MySQL -> structured Echobell notification.
+EXTERNAL_SIGNAL_WEBHOOK_TOKEN = os.getenv("EXTERNAL_SIGNAL_WEBHOOK_TOKEN", "").strip()
+EXTERNAL_SIGNAL_ECHOBELL_URL = os.getenv("EXTERNAL_SIGNAL_ECHOBELL_URL", "").strip()
