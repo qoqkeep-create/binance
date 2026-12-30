@@ -58,6 +58,7 @@ export interface TriggeredAlertNotice {
 
 interface PriceAlertContextValue {
   alerts: PriceAlert[];
+  draft: PriceAlertDraft | null;
   openCreateModal: (params: {
     symbol: string;
     market: PriceAlertMarket;
@@ -66,6 +67,9 @@ interface PriceAlertContextValue {
     anchor?: AnchorPoint;
   }) => void;
   openEditModal: (alert: PriceAlert, currentPrice?: number, anchor?: AnchorPoint) => void;
+  updateDraftPrice: (price: number) => void;
+  updateDraftFrequency: (frequency: PriceAlertFrequency) => void;
+  updateAlertPrice: (id: string, price: number, currentPrice?: number) => void;
   deleteAlert: (id: string) => void;
   evaluatePrices: (prices: {
     crypto: Record<string, number>;
@@ -76,8 +80,12 @@ interface PriceAlertContextValue {
 
 const NOOP_CONTEXT: PriceAlertContextValue = {
   alerts: [],
+  draft: null,
   openCreateModal: () => undefined,
   openEditModal: () => undefined,
+  updateDraftPrice: () => undefined,
+  updateDraftFrequency: () => undefined,
+  updateAlertPrice: () => undefined,
   deleteAlert: () => undefined,
   evaluatePrices: () => undefined,
 };
@@ -232,6 +240,34 @@ export function PriceAlertProvider({
     });
   }, []);
 
+  const updateDraftPrice = useCallback((price: number) => {
+    if (!Number.isFinite(price) || price <= 0) return;
+    setDraft((prev) => (prev ? { ...prev, price } : prev));
+  }, []);
+
+  const updateDraftFrequency = useCallback((frequency: PriceAlertFrequency) => {
+    setDraft((prev) => (prev ? { ...prev, frequency } : prev));
+  }, []);
+
+  const updateAlertPrice = useCallback(
+    (id: string, price: number, currentPrice = 0) => {
+      if (!Number.isFinite(price) || price <= 0) return;
+      commitAlerts((prev) =>
+        prev.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                price,
+                direction: currentPrice > 0 ? (price >= currentPrice ? "above" : "below") : item.direction,
+                active: true,
+              }
+            : item,
+        ),
+      );
+    },
+    [commitAlerts],
+  );
+
   const deleteAlert = useCallback(
     (id: string) => {
       commitAlerts((prev) => prev.filter((item) => item.id !== id));
@@ -356,8 +392,18 @@ export function PriceAlertProvider({
   }, [toasts]);
 
   const value = useMemo<PriceAlertContextValue>(
-    () => ({ alerts, openCreateModal, openEditModal, deleteAlert, evaluatePrices }),
-    [alerts, openCreateModal, openEditModal, deleteAlert, evaluatePrices],
+    () => ({
+      alerts,
+      draft,
+      openCreateModal,
+      openEditModal,
+      updateDraftPrice,
+      updateDraftFrequency,
+      updateAlertPrice,
+      deleteAlert,
+      evaluatePrices,
+    }),
+    [alerts, draft, openCreateModal, openEditModal, updateDraftPrice, updateDraftFrequency, updateAlertPrice, deleteAlert, evaluatePrices],
   );
 
   return (
@@ -366,6 +412,8 @@ export function PriceAlertProvider({
       {draft && (
         <PriceAlertPopover
           draft={draft}
+          onPricePreview={updateDraftPrice}
+          onFrequencyPreview={updateDraftFrequency}
           onClose={() => setDraft(null)}
           onConfirm={handleSaveDraft}
           onDelete={
@@ -419,14 +467,18 @@ export function usePriceAlerts() {
   return useContext(PriceAlertContext);
 }
 
-/** 无遮罩浮动价格提醒设置框：按点击坐标自动适配上下左右位置。 */
+/** 无遮罩浮动价格提醒设置框：优先点击位置左侧与下方，空间不足时自动翻到右侧或上方。 */
 function PriceAlertPopover({
   draft,
+  onPricePreview,
+  onFrequencyPreview,
   onClose,
   onConfirm,
   onDelete,
 }: {
   draft: PriceAlertDraft;
+  onPricePreview: (price: number) => void;
+  onFrequencyPreview: (frequency: PriceAlertFrequency) => void;
   onClose: () => void;
   onConfirm: (price: number, frequency: PriceAlertFrequency) => void;
   onDelete?: () => void;
@@ -437,13 +489,14 @@ function PriceAlertPopover({
   const [pos, setPos] = useState<{ left: number; top: number }>(() => {
     const ax = draft.anchor?.x ?? Math.round(window.innerWidth / 2);
     const ay = draft.anchor?.y ?? Math.round(window.innerHeight / 2);
-    return { left: ax, top: ay };
+    return { left: Math.max(12, ax - 386), top: ay + 10 };
   });
 
   useEffect(() => {
-    setPriceText(priceScaleFormatter(draft.price).replace(/,/g, ""));
+    const formatted = priceScaleFormatter(draft.price).replace(/,/g, "");
+    setPriceText((prev) => (Number(prev) === draft.price ? prev : formatted));
     setFrequency(draft.frequency);
-  }, [draft]);
+  }, [draft.price, draft.frequency, draft.mode, draft.alertId, draft.symbol]);
 
   useLayoutEffect(() => {
     const el = popoverRef.current;
@@ -458,14 +511,14 @@ function PriceAlertPopover({
     const ax = draft.anchor?.x ?? Math.round(vw / 2);
     const ay = draft.anchor?.y ?? Math.round(vh / 2);
 
-    // 水平：优先鼠标右侧，放不下则翻到鼠标左侧，再夹紧到视口内
-    let left = ax + gap;
-    if (left + w + margin > vw) {
-      left = ax - w - gap;
+    // 水平：优先点击位置左侧；左侧放不下再放右侧，最后夹紧到视口内
+    let left = ax - w - gap;
+    if (left < margin) {
+      left = ax + gap;
     }
     left = Math.max(margin, Math.min(left, vw - w - margin));
 
-    // 垂直：优先鼠标下方，放不下则翻到鼠标上方，再夹紧到视口内
+    // 垂直：优先点击位置下方；下方放不下再放上方，最后夹紧到视口内
     let top = ay + gap;
     if (top + h + margin > vh) {
       top = ay - h - gap;
@@ -473,11 +526,15 @@ function PriceAlertPopover({
     top = Math.max(margin, Math.min(top, vh - h - margin));
 
     setPos({ left: Math.round(left), top: Math.round(top) });
-  }, [draft]);
+  }, [draft.anchor, draft.mode, draft.alertId, draft.symbol]);
 
   useEffect(() => {
     const onPointerDown = (event: MouseEvent) => {
-      if (!popoverRef.current?.contains(event.target as Node)) onClose();
+      const target = event.target as HTMLElement | null;
+      if (popoverRef.current?.contains(target)) return;
+      // 拖动 K 线图上的价格提醒标签时不要关闭弹窗
+      if (target?.closest(".chart-alert-tag")) return;
+      onClose();
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
@@ -535,7 +592,12 @@ function PriceAlertPopover({
               value={priceText}
               autoFocus
               placeholder="输入提醒价格"
-              onChange={(event) => setPriceText(event.target.value.replace(/[^\d.]/g, ""))}
+              onChange={(event) => {
+                const cleaned = event.target.value.replace(/[^\d.]/g, "");
+                setPriceText(cleaned);
+                const next = Number(cleaned);
+                if (Number.isFinite(next) && next > 0) onPricePreview(next);
+              }}
             />
           </label>
 
@@ -547,7 +609,7 @@ function PriceAlertPopover({
                 role="radio"
                 aria-checked={frequency === "once"}
                 className={frequency === "once" ? "active" : ""}
-                onClick={() => setFrequency("once")}
+                onClick={() => { setFrequency("once"); onFrequencyPreview("once"); }}
               >
                 1 次
               </button>
@@ -556,7 +618,7 @@ function PriceAlertPopover({
                 role="radio"
                 aria-checked={frequency === "every"}
                 className={frequency === "every" ? "active" : ""}
-                onClick={() => setFrequency("every")}
+                onClick={() => { setFrequency("every"); onFrequencyPreview("every"); }}
               >
                 每次
               </button>

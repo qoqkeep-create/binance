@@ -1,3 +1,11 @@
+## 2026-12-31 Web 价格提醒弹出框默认左下对齐、实时预览线与标签上下拖动调价
+
+- **价格提醒交互增强**（[PriceAlerts.tsx](frontend/trade-web/src/PriceAlerts.tsx)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[kline-chart.css](frontend/trade-web/src/kline-chart.css)）：
+  - 浮动设置框改为优先显示在点击位置左侧与下方，左侧空间不足时再翻至右侧、下方不足时再翻至上方；
+  - 弹出设置框时立即在 K 线图上显示预览虚线、价格轴价签与右侧标签「价格提醒，一次 / 每次」，输入框改价与频次切换实时同步到线条；
+  - 支持按住右侧标签文字卡片上下拖动实时调整提醒价（预览态同步更新弹窗输入框，已保存提醒松手即落盘更新），轻点标签仍打开编辑/删除框。
+  - 验证：前端 `npm run build`、`npm test`（38 项单测）、`staticAssets.test.mjs` 与 `git diff --check` 全绿。
+
 ## 2026-12-31 Web 优化价格提醒无遮罩跟随鼠标弹出与「手动提醒」集中管理大弹窗
 
 - **交互与布局优化**（[PriceAlerts.tsx](frontend/trade-web/src/PriceAlerts.tsx)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[App.tsx](frontend/trade-web/src/App.tsx)、[styles.css](frontend/trade-web/src/styles.css)）：

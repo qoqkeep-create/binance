@@ -189,20 +189,114 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   isReplayRef.current = isReplay;
   const { hydrating, user } = useAccount();
   const tradeApi = useTradeApi();
-  const { alerts: allPriceAlerts, openCreateModal: openPriceAlertCreate, openEditModal: openPriceAlertEdit } = usePriceAlerts();
+  const {
+    alerts: allPriceAlerts,
+    draft: priceAlertDraft,
+    openCreateModal: openPriceAlertCreate,
+    openEditModal: openPriceAlertEdit,
+    updateDraftPrice,
+    updateAlertPrice,
+  } = usePriceAlerts();
   const resolvedAlertMarket: PriceAlertMarket = alertMarket ?? "binance_crypto";
-  const symbolPriceAlerts = useMemo(
-    () =>
-      allPriceAlerts.filter((item) => {
-        if (item.market !== resolvedAlertMarket) return false;
-        if (resolvedAlertMarket === "bitget_gold") return item.symbol.toUpperCase().startsWith("XAU");
-        return item.symbol === symbol;
-      }),
-    [allPriceAlerts, resolvedAlertMarket, symbol],
-  );
-  const symbolPriceAlertsRef = useRef<PriceAlert[]>(symbolPriceAlerts);
+  const symbolPriceAlerts = useMemo(() => {
+    const matchesCurrent = (m: PriceAlertMarket, s: string) =>
+      m === resolvedAlertMarket && (resolvedAlertMarket === "bitget_gold" ? s.toUpperCase().startsWith("XAU") : s === symbol);
+    const saved = allPriceAlerts
+      .filter((item) => matchesCurrent(item.market, item.symbol))
+      .map((item) =>
+        priceAlertDraft?.mode === "edit" && priceAlertDraft.alertId === item.id
+          ? { ...item, price: priceAlertDraft.price, frequency: priceAlertDraft.frequency, active: true, _isDraft: true }
+          : { ...item, _isDraft: false },
+      );
+    if (priceAlertDraft?.mode === "create" && matchesCurrent(priceAlertDraft.market, priceAlertDraft.symbol)) {
+      saved.unshift({
+        id: "__draft__",
+        symbol: priceAlertDraft.symbol,
+        market: priceAlertDraft.market,
+        price: priceAlertDraft.price,
+        frequency: priceAlertDraft.frequency,
+        direction: priceAlertDraft.price >= priceAlertDraft.currentPrice ? "above" : "below",
+        active: true,
+        triggeredCount: 0,
+        createdAt: 0,
+        _isDraft: true,
+      });
+    }
+    return saved;
+  }, [allPriceAlerts, priceAlertDraft, resolvedAlertMarket, symbol]);
+  const symbolPriceAlertsRef = useRef(symbolPriceAlerts);
   symbolPriceAlertsRef.current = symbolPriceAlerts;
   const alertLayerRef = useRef<HTMLDivElement | null>(null);
+
+  const beginAlertTagDrag = useCallback(
+    (event: React.PointerEvent<HTMLButtonElement>, alert: PriceAlert & { _isDraft?: boolean }) => {
+      if (!event.isPrimary || event.button !== 0) return;
+      event.stopPropagation();
+      event.preventDefault();
+      const chart = chartRef.current;
+      const series = candleRef.current;
+      const container = containerRef.current;
+      const alertLayer = alertLayerRef.current;
+      if (!chart || !series || !container || !alertLayer) return;
+
+      const row = alertLayer.querySelector<HTMLElement>(`[data-price-alert-id="${alert.id}"]`);
+      const lineEl = row?.querySelector<HTMLElement>(".chart-alert-line");
+      const tagEl = row?.querySelector<HTMLElement>(".chart-alert-tag");
+      const axisEl = row?.querySelector<HTMLElement>(".chart-alert-axis-tag");
+      const startY = event.clientY;
+      let moved = false;
+      let latestPrice = alert.price;
+      const isEditingDraft =
+        alert._isDraft ||
+        (priceAlertDraft?.mode === "edit" && priceAlertDraft.alertId === alert.id);
+
+      const handleMove = (moveEv: PointerEvent) => {
+        if (Math.abs(moveEv.clientY - startY) >= 4) moved = true;
+        if (!moved) return;
+        const rect = container.getBoundingClientRect();
+        const paneHeight = chart.panes()[0]?.getHeight() ?? rect.height;
+        const localY = Math.max(4, Math.min(paneHeight - 4, moveEv.clientY - rect.top));
+        const rawPrice = series.coordinateToPrice(localY);
+        if (rawPrice === null || !Number.isFinite(rawPrice) || rawPrice <= 0) return;
+        const formatted = Number(priceScaleFormatter(rawPrice).replace(/,/g, ""));
+        latestPrice = Number.isFinite(formatted) && formatted > 0 ? formatted : rawPrice;
+        if (lineEl) lineEl.style.top = `${localY}px`;
+        if (tagEl) {
+          tagEl.style.top = `${localY}px`;
+          tagEl.classList.add("is-dragging");
+        }
+        if (axisEl) {
+          axisEl.style.top = `${localY}px`;
+          axisEl.textContent = priceScaleFormatter(latestPrice);
+        }
+        if (isEditingDraft) {
+          updateDraftPrice(latestPrice);
+        }
+      };
+
+      const handleUp = (upEv: PointerEvent) => {
+        window.removeEventListener("pointermove", handleMove);
+        window.removeEventListener("pointerup", handleUp);
+        window.removeEventListener("pointercancel", handleUp);
+        tagEl?.classList.remove("is-dragging");
+        const cur = markPriceRef.current ?? candlesRef.current[candlesRef.current.length - 1]?.close ?? 0;
+        if (moved) {
+          if (isEditingDraft) {
+            updateDraftPrice(latestPrice);
+          } else if (alert.id !== "__draft__") {
+            updateAlertPrice(alert.id, latestPrice, cur);
+          }
+        } else if (alert.id !== "__draft__") {
+          openPriceAlertEdit(alert, cur, { x: upEv.clientX, y: upEv.clientY });
+        }
+      };
+
+      window.addEventListener("pointermove", handleMove);
+      window.addEventListener("pointerup", handleUp);
+      window.addEventListener("pointercancel", handleUp);
+    },
+    [openPriceAlertEdit, priceAlertDraft, updateAlertPrice, updateDraftPrice],
+  );
   const { getKlines, marketRealtime, chartKey } = useMarketData();
   const cacheSymbol = chartKey === "chart" ? symbol : `${chartKey}:${symbol}`;
   const [preference, setPreference] = usePreference(chartKey, defaultChartPreference, validChartPreference);
@@ -2504,15 +2598,11 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
               <div className="chart-alert-line" />
               <button
                 type="button"
-                className="chart-alert-tag"
-                title="点击编辑或删除价格提醒"
+                className={`chart-alert-tag${alert._isDraft ? " is-draft" : ""}`}
+                title="点击编辑，上下拖动调整提醒价"
                 onMouseDown={(event) => event.stopPropagation()}
-                onPointerDown={(event) => event.stopPropagation()}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  const cur = markPriceRef.current ?? candlesRef.current[candlesRef.current.length - 1]?.close ?? 0;
-                  openPriceAlertEdit(alert, cur, { x: event.clientX, y: event.clientY });
-                }}
+                onPointerDown={(event) => beginAlertTagDrag(event, alert)}
+                onClick={(event) => event.stopPropagation()}
               >
                 价格提醒，{frequencyText(alert.frequency)}{!alert.active ? "（已触发）" : ""}
               </button>
