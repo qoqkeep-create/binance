@@ -150,6 +150,34 @@ export function frequencyText(frequency: PriceAlertFrequency): string {
   return frequency === "once" ? "一次" : "每次";
 }
 
+function formatAlertCreatedAt(createdAt: number): { text: string; full: string } {
+  if (!Number.isFinite(createdAt) || createdAt <= 0) return { text: "—", full: "" };
+  const date = new Date(createdAt);
+  const parts = new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  }).formatToParts(date);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  const yy = get("year").slice(-2);
+  const mm = get("month");
+  const dd = get("day");
+  const diffMs = Math.max(0, Date.now() - createdAt);
+  const mins = Math.floor(diffMs / 60_000);
+  const hours = Math.floor(diffMs / 3_600_000);
+  const days = Math.floor(diffMs / 86_400_000);
+  const ago = days >= 1 ? `${days}天前` : hours >= 1 ? `${hours}小时前` : mins >= 1 ? `${mins}分钟前` : "刚刚";
+  return {
+    text: `${yy}/${mm}/${dd}(${ago})`,
+    full: `${get("year")}-${mm}-${dd} ${get("hour")}:${get("minute")}:${get("second")} (东八区)`,
+  };
+}
+
 function playAlertChime() {
   try {
     const audio = new Audio(chimeUrl);
@@ -752,6 +780,15 @@ export function TopbarMonitorBell({
                             <span>提醒价</span>
                             <strong>{priceScaleFormatter(item.price)}</strong>
                           </div>
+                          {(() => {
+                            const created = formatAlertCreatedAt(item.createdAt);
+                            return (
+                              <div className="manual-monitor-item-time" title={created.full}>
+                                <span>设定</span>
+                                <strong>{created.text}</strong>
+                              </div>
+                            );
+                          })()}
                           <div className="manual-monitor-item-status">
                             <span className={`topbar-monitor-freq${item.active ? "" : " is-done"}`}>
                               {item.active ? frequencyText(item.frequency) : "已触发"}

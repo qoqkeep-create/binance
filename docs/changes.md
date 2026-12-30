@@ -1,3 +1,21 @@
+## 2026-12-31 Web 「手动提醒」管理弹窗新增设定时间列并加宽窗口
+
+- **管理弹窗增强**（[PriceAlerts.tsx](frontend/trade-web/src/PriceAlerts.tsx)、[styles.css](frontend/trade-web/src/styles.css)）：
+  - 「手动提醒」弹窗宽度加宽至 `820px`，每条提醒新增设定时间展示（东八区 `YY/MM/DD(X天前 / X小时前 / X分钟前 / 刚刚)`，悬停显示完整时间戳）。
+  - 验证：前端 `npm run build`、`npm test`、`staticAssets.test.mjs` 与 `git diff --check` 全绿。
+
+## 2026-12-31 Web K 线右键菜单文案优化（自动布局 / 刷新界面）
+
+- **文案调整**（[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)）：
+  - K 线右键菜单「自动」改为「自动布局」，「刷新」改为「刷新界面」。
+  - 验证：前端 `npm run build`、`npm test`、`staticAssets.test.mjs` 与 `git diff --check` 全绿。
+
+## 2026-12-31 Web 「手动提醒」管理弹窗新增设定时间列并加宽窗口
+
+- **管理弹窗增强**（[PriceAlerts.tsx](frontend/trade-web/src/PriceAlerts.tsx)、[styles.css](frontend/trade-web/src/styles.css)）：
+  - 「手动提醒」弹窗宽度加宽至 `820px`，每条提醒新增设定时间展示（东八区 `YY/MM/DD(X天前 / X小时前 / X分钟前 / 刚刚)`，悬停显示完整时间戳）。
+  - 验证：前端 `npm run build`、`npm test`、`staticAssets.test.mjs` 与 `git diff --check` 全绿。
+
 ## 2026-12-31 Web K 线右键菜单文案优化（自动布局 / 刷新界面）
 
 - **文案调整**（[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)）：
