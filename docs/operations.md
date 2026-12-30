@@ -1,3 +1,9 @@
+## 移除 Bitget 白银（XAG/USD）并恢复「黄金」分类上线（2026-12-31）
+
+北京时间 00:31，8.216.45.0（东京服务器）完成后端与 Web 同源发布（对应提交 `10db2e8`，无新增数据库迁移，保留原有 `MySQL` 与 `Redis` 容器零停机）：
+- **后端**：通过 `deploy/integrated/quick_deploy.py` 切换至 **`integrated-quick-10db2e8`**（移除白银品种与后台 K 线保活，保留 `services.py` 单测隔离修复），并在数据库清理历史缓存的 `5,304` 条 `XAGUSD*` K 线；`/integrated/v1/health` 全项 `true`。
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261231-goldonly-10db2e8`**（`index-CM6XoJ_F.js`、`index-Bi5FPrg8.css`、`BitgetGoldWorkspace-DaP51GNy.js`），Nginx 配置检查与重载通过；本地 `npm test`（38 项）及 `staticAssets.test.mjs`（19 分包）全过，8.216.45.0（东京服务器）本机 HTTPS 校验入口与核心分包均返回 `200`。
+
 ## Bitget 白银（XAG/USD）CFD 接入与「金银」分类上线（2026-12-30）
 
 北京时间 23:42，8.216.45.0（东京服务器）完成后端与 Web 同源发布（对应提交 `4382ef0`，无新增数据库迁移，保留原有 `MySQL` 与 `Redis` 容器零停机）：
@@ -8,6 +14,12 @@
 
 北京时间 23:25，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `63e6b15`，仅前端 `App.tsx` 直接读取账号 `equityWatchlist` 偏好而非在美股页挂载前退回默认前 20，后端保留 `integrated-quick-c3acae4`）：
 - **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261230-equitywatch-63e6b15`**（`index-CM6XoJ_F.js`），Nginx 配置检查与重载通过；本地 `npm test` 及 `staticAssets.test.mjs` 19 分包全过，8.216.45.0（东京服务器）本机 HTTPS 校验入口与核心分包均返回 `200`，`/integrated/v1/health` 全项 `true`。
+
+## 移除 Bitget 白银（XAG/USD）并恢复「黄金」分类上线（2026-12-31）
+
+北京时间 00:31，8.216.45.0（东京服务器）完成后端与 Web 同源发布（对应提交 `10db2e8`，无新增数据库迁移，保留原有 `MySQL` 与 `Redis` 容器零停机）：
+- **后端**：通过 `deploy/integrated/quick_deploy.py` 切换至 **`integrated-quick-10db2e8`**（移除白银品种与后台 K 线保活，保留 `services.py` 单测隔离修复），并在数据库清理历史缓存的 `5,304` 条 `XAGUSD*` K 线；`/integrated/v1/health` 全项 `true`。
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261231-goldonly-10db2e8`**（`index-CM6XoJ_F.js`、`index-Bi5FPrg8.css`、`BitgetGoldWorkspace-DaP51GNy.js`），Nginx 配置检查与重载通过；本地 `npm test`（38 项）及 `staticAssets.test.mjs`（19 分包）全过，8.216.45.0（东京服务器）本机 HTTPS 校验入口与核心分包均返回 `200`。
 
 ## Bitget 白银（XAG/USD）CFD 接入与「金银」分类上线（2026-12-30）
 
