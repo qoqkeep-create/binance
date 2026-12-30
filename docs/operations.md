@@ -1,3 +1,8 @@
+## Web 交易历史东八区精简时间与开仓/平仓/持仓时间列上线（2026-12-30）
+
+北京时间 23:21，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `6e7833d`，仅前端交易抽屉历史与历史仓位页东八区时间精简、开仓/平仓时间与持仓时间列及紧凑列宽调整，后端保留 `integrated-quick-c3acae4`）：
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261230-historytime-6e7833d`**（`index-CRu3I37_.js`、`index-Bi5FPrg8.css`），Nginx 配置检查与重载通过；本地 `npm test`（含 `historyTime.test.ts` 与 `transactionDrawer.test.mjs`）及 `staticAssets.test.mjs` 19 分包全过，8.216.45.0（东京服务器）本机 HTTPS 校验入口与核心分包均返回 `200`，`/integrated/v1/health` 全项 `true`。
+
 ## Web 固定左侧列表资产小标签（数字/美股/黄金）配色上线（2026-12-30）
 
 北京时间 23:18，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `9455f49`，仅前端 `.asset-tag` 固定独立色值不再随主题变量变化，后端保留 `integrated-quick-c3acae4`）：
