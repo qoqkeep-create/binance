@@ -807,6 +807,11 @@ export default function BitgetGoldWorkspace({
   onConnChange,
   externalRail,
   onTickerChange,
+  externalDockOpen,
+  onDockOpenChange,
+  dockTab,
+  onDockTabChange,
+  dockMarketSwitch,
 }: {
   theme: "dark" | "light";
   activeView?: "market" | "signal" | "orders" | "account";
@@ -814,13 +819,24 @@ export default function BitgetGoldWorkspace({
   onConnChange?: (conn: BitgetConnDiag) => void;
   externalRail?: ReactNode;
   onTickerChange?: (ticker: GoldTicker | null) => void;
+  externalDockOpen?: boolean;
+  onDockOpenChange?: (open: boolean) => void;
+  dockTab?: "positions" | "orders" | "history";
+  onDockTabChange?: (tab: "positions" | "orders" | "history") => void;
+  dockMarketSwitch?: ReactNode;
 }) {
   const [summary, setSummary] = useState<GoldSummary | null>(null);
   const [ticker, setTicker] = useState<GoldTicker | null>(null);
   useEffect(() => {
     onTickerChange?.(ticker);
   }, [ticker, onTickerChange]);
-  const [dockOpen, setDockOpen] = useState(false);
+  const [localDockOpen, setLocalDockOpen] = useState(false);
+  const dockOpen = externalDockOpen ?? localDockOpen;
+  const setDockOpen = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
+    const resolved = typeof next === "function" ? next(dockOpen) : next;
+    setLocalDockOpen(resolved);
+    onDockOpenChange?.(resolved);
+  }, [dockOpen, onDockOpenChange]);
   const [showInsightPanel, setShowInsightPanel] = usePreference(
     "showInsightPanel",
     true,
@@ -1136,6 +1152,9 @@ export default function BitgetGoldWorkspace({
       onChanged={() => void loadSummary(true)}
       manualTpEdit={manualTpEdit}
       onManualTpEditClose={() => setManualTpEdit(null)}
+      marketSwitch={dockMarketSwitch}
+      activeTab={dockTab}
+      onTabChange={onDockTabChange}
     />
   );
 

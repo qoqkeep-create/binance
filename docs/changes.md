@@ -1,3 +1,10 @@
+## 2026-12-31 Web 交易抽屉同行左侧新增资产类型切换（数字 / 美股 / 黄金）
+
+- **交易抽屉单行双组切换**（[App.tsx](frontend/trade-web/src/App.tsx)、[PositionsDock.tsx](frontend/trade-web/src/PositionsDock.tsx)、[BitgetPositionsDock.tsx](frontend/trade-web/src/BitgetPositionsDock.tsx)、[EquityPerpsPage.tsx](frontend/trade-web/src/EquityPerpsPage.tsx)、[BitgetGoldWorkspace.tsx](frontend/trade-web/src/BitgetGoldWorkspace.tsx)、[styles.css](frontend/trade-web/src/styles.css)）：
+  - 在交易抽屉顶部单行工具栏中，于「持仓 / 委托 / 历史」左侧直接增加「数字 | 美股 | 黄金」固定色值切换按钮（以竖分隔线隔开，不新增行）；
+  - 统一提升抽屉开关状态与当前页签（持仓/委托/历史）到 `App.tsx`，在抽屉内切换资产类型时保持抽屉展开并保留当前页签，同时 `BitgetPositionsDock` 页签统一为「持仓 / 委托 / 历史」。
+  - 验证：前端 `npm run build`、`npm test`（38 项单测）、`staticAssets.test.mjs`（19 分包）与 `git diff --check` 全绿。
+
 ## 2026-12-31 移除 Bitget 白银（XAG/USD）并将分类恢复为「黄金」
 
 - **前后端下线白银并恢复黄金分类**（[App.tsx](frontend/trade-web/src/App.tsx)、[BitgetGoldWorkspace.tsx](frontend/trade-web/src/BitgetGoldWorkspace.tsx)、[bitgetCfdApi.ts](frontend/trade-web/src/lib/bitgetCfdApi.ts)、[styles.css](frontend/trade-web/src/styles.css)、[klineChart.test.mjs](frontend/trade-web/tests/klineChart.test.mjs)、[client.py](server/bitget_cfd/client.py)、[candles.py](server/bitget_cfd/candles.py)、[services.py](server/bitget_cfd/services.py)、[views.py](server/bitget_cfd/views.py)、[tests.py](server/bitget_cfd/tests.py)）：

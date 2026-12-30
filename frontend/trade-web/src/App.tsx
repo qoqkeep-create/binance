@@ -202,6 +202,7 @@ function TerminalApp({ initialFilter, onFilterPersist }: { initialFilter: Market
   const [restFallback, setRestFallback] = useState(false);
   const [latency, setLatency] = useState<number | null>(null);
   const [dockOpen, setDockOpen] = useState(false);
+  const [dockTab, setDockTab] = useState<"positions" | "orders" | "history">("positions");
   const [manualTpEdit, setManualTpEdit] = useState<{ row: PositionRow; price: number; at: number } | null>(null);
   const [historyOverlay, setHistoryOverlay] = useState<HistoryTradeOverlay | null>(null);
   const wsRef = useRef<HTMLElement | null>(null);
@@ -558,8 +559,15 @@ function TerminalApp({ initialFilter, onFilterPersist }: { initialFilter: Market
 
   if (hydrating || !user) return <AccountGate loading={hydrating} />;
 
+  const dockMarketSwitch = (
+    <div className="positions-dock-markets" role="group" aria-label="交易抽屉资产类型">
+      <button type="button" className={`positions-dock-market is-crypto${activeMarket === "binance_crypto" ? " active" : ""}`} aria-pressed={activeMarket === "binance_crypto"} onClick={() => { setActiveMarket("binance_crypto"); setDockOpen(true); }}>数字</button>
+      {!isBitgetSite() && <button type="button" className={`positions-dock-market is-equity${activeMarket === "binance_equity" ? " active" : ""}`} aria-pressed={activeMarket === "binance_equity"} onClick={() => { setActiveMarket("binance_equity"); setDockOpen(true); }}>美股</button>}
+      <button type="button" className={`positions-dock-market is-gold${activeMarket === "bitget_gold" ? " active" : ""}`} aria-pressed={activeMarket === "bitget_gold"} onClick={() => { setActiveMarket("bitget_gold"); setDockOpen(true); }}>黄金</button>
+    </div>
+  );
   const tradeToggle = <button type="button" className={`chart-trade-toggle ${dockOpen ? "active" : ""}`} aria-label={dockOpen ? "收起交易抽屉" : "打开交易抽屉"} aria-expanded={dockOpen} title={dockOpen ? "收起交易抽屉" : "打开交易抽屉"} onClick={handleToggleDock}><ArrowLeftRight size={12} aria-hidden="true" />交易 {dockOpen ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}</button>;
-  const tradeDrawer = <PositionsDock key={user?.id} active={activeNav === "行情" && activeMarket === "binance_crypto" && !showAssistant} tradeRevision={tradeRevision} rows={dockPositions} prices={priceMap} open={dockOpen} onToggle={handleToggleDock} onOpenSymbol={(sym) => { setActiveMarket("binance_crypto"); setSelectedSymbol(sym); }} onSelectHistory={handleSelectCryptoHistory} onChanged={refreshChartTrading} selectedSymbol={selectedSymbol} manualTpEdit={manualTpEdit} onManualTpEditClose={handleCloseManualTpEdit} />;
+  const tradeDrawer = <PositionsDock key={user?.id} active={activeNav === "行情" && activeMarket === "binance_crypto" && !showAssistant} tradeRevision={tradeRevision} rows={dockPositions} prices={priceMap} open={dockOpen} onToggle={handleToggleDock} onOpenSymbol={(sym) => { setActiveMarket("binance_crypto"); setSelectedSymbol(sym); }} onSelectHistory={handleSelectCryptoHistory} onChanged={refreshChartTrading} selectedSymbol={selectedSymbol} manualTpEdit={manualTpEdit} onManualTpEditClose={handleCloseManualTpEdit} marketSwitch={dockMarketSwitch} activeTab={dockTab} onTabChange={setDockTab} />;
   const showCryptoInRail = marketFilter === "all" || marketFilter === "binance_crypto";
   const showEquityInRail = !isBitgetSite() && (marketFilter === "all" || marketFilter === "binance_equity");
   const showGoldInRail = marketFilter === "all" || marketFilter === "bitget_gold";
@@ -789,6 +797,11 @@ function TerminalApp({ initialFilter, onFilterPersist }: { initialFilter: Market
               onStatus={setEquityStatus}
               onRule={(id) => setExplainedRules(id ? [signalRule(id)] : SIGNAL_TYPES)}
               onNavigateAccount={(kind) => { setEquityAccountFocus({ kind, at: Date.now() }); setSubTab("binance_equity"); setActiveNav("账户"); }}
+              externalDockOpen={dockOpen}
+              onDockOpenChange={setDockOpen}
+              dockTab={dockTab}
+              onDockTabChange={setDockTab}
+              dockMarketSwitch={dockMarketSwitch}
             />
           </Suspense>
         </ErrorBoundary>
@@ -802,6 +815,11 @@ function TerminalApp({ initialFilter, onFilterPersist }: { initialFilter: Market
               externalRail={unifiedMarketRail}
               onTickerChange={setGoldTicker}
               onConnChange={setGoldConn}
+              externalDockOpen={dockOpen}
+              onDockOpenChange={setDockOpen}
+              dockTab={dockTab}
+              onDockTabChange={setDockTab}
+              dockMarketSwitch={dockMarketSwitch}
               onViewChange={(view) => {
                 setSubTab("bitget_gold");
                 setActiveNav(view === "signal" ? "信号" : view === "orders" ? "历史" : view === "account" ? "账户" : "行情");

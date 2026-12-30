@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowLeftRight, ChevronDown, ChevronUp, PanelRightClose, PanelRightOpen, RefreshCw, Search } from "lucide-react";
 import { useAccount, usePreference } from "./AccountProvider";
 import ChartNote from "./ChartNote";
@@ -42,6 +42,11 @@ type Props = {
   onClearExternalHistoryOverlay?: () => void;
   openWatchlistRequest?: number;
   onQuotesChange?: (quotes: MarketRow[], saved: string[]) => void;
+  externalDockOpen?: boolean;
+  onDockOpenChange?: (open: boolean) => void;
+  dockTab?: "positions" | "orders" | "history";
+  onDockTabChange?: (tab: "positions" | "orders" | "history") => void;
+  dockMarketSwitch?: ReactNode;
 };
 const amount = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 });
 const price = (value: number) => value > 0 ? priceScaleFormatter(value) : "—";
@@ -245,14 +250,20 @@ function EquityWorkspace({
   </>;
 }
 
-export default function EquityPerpsPage({ onStatus, onNavigateAccount, onSymbolsReady, active = true, externalRail, externalSymbol, externalHistoryOverlay, onClearExternalHistoryOverlay, openWatchlistRequest, onQuotesChange, ...props }: Props) {
+export default function EquityPerpsPage({ onStatus, onNavigateAccount, onSymbolsReady, active = true, externalRail, externalSymbol, externalHistoryOverlay, onClearExternalHistoryOverlay, openWatchlistRequest, onQuotesChange, externalDockOpen, onDockOpenChange, dockTab, onDockTabChange, dockMarketSwitch, ...props }: Props) {
   const { user, flushPreferences } = useAccount();
   const { quotes, error, reload } = useEquityCatalog(onStatus);
   const [symbol, saveSymbol] = usePreference("equitySymbol", "TSLAUSDT", isUsdtMarketSymbol);
   const [watchlist, saveList] = usePreference<string[] | null>("equityWatchlist", null, validSymbols);
   const [dialog, setDialog] = useState(false);
   const [overviewContainer, setOverviewContainer] = useState<HTMLElement | null>(null);
-  const [dockOpen, setDockOpen] = useState(false);
+  const [localDockOpen, setLocalDockOpen] = useState(false);
+  const dockOpen = externalDockOpen ?? localDockOpen;
+  const setDockOpen = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
+    const resolved = typeof next === "function" ? next(dockOpen) : next;
+    setLocalDockOpen(resolved);
+    onDockOpenChange?.(resolved);
+  }, [dockOpen, onDockOpenChange]);
   const [dockPositions, setDockPositions] = useState<PositionRow[]>([]);
   const [tradeRevision, setTradeRevision] = useState(0);
   const [stopPriceRequest, setStopPriceRequest] = useState<{ value: string; at: number } | null>(null);
@@ -376,6 +387,9 @@ export default function EquityPerpsPage({ onStatus, onNavigateAccount, onSymbols
       selectedSymbol={selected?.symbol ?? ""}
       manualTpEdit={manualTpEdit}
       onManualTpEditClose={handleCloseManualTpEdit}
+      marketSwitch={dockMarketSwitch}
+      activeTab={dockTab}
+      onTabChange={onDockTabChange}
     />
   );
 

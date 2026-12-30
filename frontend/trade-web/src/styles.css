@@ -1010,3 +1010,15 @@ html[data-theme="light"] .pg-close-btn { color: var(--green); }
 :root[data-theme="light"] .asset-subtab.is-equity.active { color: #1d4ed8; }
 :root[data-theme="light"] .asset-subtab.is-gold.active { color: #b45309; }
 .unified-signal-page { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; }
+
+/* 交易抽屉同行资产类型切换（数字 | 美股 | 黄金） */
+.positions-dock-markets { display: inline-flex; flex: none; align-items: center; gap: 2px; height: 26px; padding: 2px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.positions-dock-market { height: 20px; padding: 0 8px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); font: 600 11px/1 var(--font-ui); cursor: pointer; white-space: nowrap; transition: background .12s ease, color .12s ease; }
+.positions-dock-market:hover { color: var(--text); }
+.positions-dock-market.is-crypto.active { background: rgba(0, 168, 143, 0.2); color: #00b89c; }
+.positions-dock-market.is-equity.active { background: rgba(59, 130, 246, 0.2); color: #60a5fa; }
+.positions-dock-market.is-gold.active { background: rgba(245, 158, 11, 0.22); color: #fbbf24; }
+:root[data-theme="light"] .positions-dock-market.is-crypto.active { color: #008f78; }
+:root[data-theme="light"] .positions-dock-market.is-equity.active { color: #2563eb; }
+:root[data-theme="light"] .positions-dock-market.is-gold.active { color: #b45309; }
+.positions-dock-sep { flex: none; width: 1px; height: 16px; margin: 0 8px; background: var(--line); }

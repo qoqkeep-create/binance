@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { LoaderCircle, X } from "lucide-react";
 import { usePreference } from "./AccountProvider";
 import { isLongSide, type HistoryRow, type OrderRow, type PositionRow, type PositionStrategyLevel } from "./lib/tradeApi";
@@ -82,7 +82,7 @@ const nullableSignedPnl = (value: number | string | null | undefined, missing = 
   return parsed === null ? missing : `${signedPnl(parsed)} U`;
 };
 
-export function PositionsDock({ active, tradeRevision, rows, prices, open, onToggle, onOpenSymbol, onSelectHistory, onChanged, selectedSymbol, manualTpEdit, onManualTpEditClose }: {
+export function PositionsDock({ active, tradeRevision, rows, prices, open, onToggle, onOpenSymbol, onSelectHistory, onChanged, selectedSymbol, manualTpEdit, onManualTpEditClose, marketSwitch, activeTab, onTabChange }: {
   active: boolean;
   tradeRevision: number;
   rows: PositionRow[];
@@ -95,9 +95,17 @@ export function PositionsDock({ active, tradeRevision, rows, prices, open, onTog
   selectedSymbol: string;
   manualTpEdit?: { row: PositionRow; price: number; at: number } | null;
   onManualTpEditClose?: () => void;
+  marketSwitch?: ReactNode;
+  activeTab?: DockTab;
+  onTabChange?: (tab: DockTab) => void;
 }) {
   const tradeApi = useTradeApi();
-  const [tab, setTab] = useState<DockTab>("positions");
+  const [localTab, setLocalTab] = useState<DockTab>("positions");
+  const tab = activeTab ?? localTab;
+  const setTab = useCallback((next: DockTab) => {
+    setLocalTab(next);
+    onTabChange?.(next);
+  }, [onTabChange]);
   const [orderSnapshot, setOrderSnapshot] = useState<{ items: OrderRow[]; active_count: number } | null>(null);
   const [orderError, setOrderError] = useState("");
   const activeCount = orderSnapshot?.active_count ?? 0;
@@ -466,6 +474,7 @@ export function PositionsDock({ active, tradeRevision, rows, prices, open, onTog
   return <div ref={dockRef} className={`positions-dock${dockCollapsed ? " dock-closing" : ""}${resizing ? " is-resizing" : ""}`} style={dockCollapsed || dockHeight === null ? undefined : { height: `${dockHeight}px` }} role="dialog" aria-label="交易抽屉">
     <div className="positions-dock-content">
     <div className="positions-dock-topbar">
+      {marketSwitch && <>{marketSwitch}<span className="positions-dock-sep" aria-hidden="true" /></>}
       <div className="positions-dock-tabs" role="tablist" aria-label="交易信息分类">
         {(["positions", "orders", "history"] as const).map((value) => <button key={value} type="button" role="tab" aria-selected={tab === value} className={`positions-dock-tab ${tab === value ? "active" : ""}`} onClick={() => { setTab(value); setNotice(""); }}>
           {value === "positions" ? `持仓${rows.length ? ` ${rows.length}` : ""}` : value === "orders" ? `委托${activeCount > 0 ? ` ${activeCount}` : ""}` : "历史"}

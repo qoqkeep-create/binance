@@ -6,6 +6,7 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from "react";
 import { LoaderCircle, RefreshCw, X } from "lucide-react";
 import { usePreference } from "./AccountProvider";
@@ -92,6 +93,9 @@ export function BitgetPositionsDock({
   onChanged,
   manualTpEdit,
   onManualTpEditClose,
+  marketSwitch,
+  activeTab,
+  onTabChange,
 }: {
   open: boolean;
   bound: boolean;
@@ -107,8 +111,16 @@ export function BitgetPositionsDock({
   onChanged: () => void;
   manualTpEdit?: { position: GoldPosition; price: number; at: number } | null;
   onManualTpEditClose?: () => void;
+  marketSwitch?: ReactNode;
+  activeTab?: DockTab;
+  onTabChange?: (tab: DockTab) => void;
 }) {
-  const [tab, setTab] = useState<DockTab>("positions");
+  const [localTab, setLocalTab] = useState<DockTab>("positions");
+  const tab = activeTab ?? localTab;
+  const setTab = useCallback((next: DockTab) => {
+    setLocalTab(next);
+    onTabChange?.(next);
+  }, [onTabChange]);
   const [skipCloseConfirmation, setSkipCloseConfirmation] = usePreference(
     "skipCloseConfirmation",
     false,
@@ -392,6 +404,7 @@ export function BitgetPositionsDock({
     >
       <div className="positions-dock-content">
         <div className="positions-dock-topbar">
+          {marketSwitch && <>{marketSwitch}<span className="positions-dock-sep" aria-hidden="true" /></>}
           <div className="positions-dock-tabs" role="tablist" aria-label="交易信息分类">
             <button
               type="button"
@@ -409,7 +422,7 @@ export function BitgetPositionsDock({
               className={`positions-dock-tab ${tab === "orders" ? "active" : ""}`}
               onClick={() => { setTab("orders"); setNotice(""); }}
             >
-              挂单{orders.length ? ` ${orders.length}` : ""}
+              委托{orders.length ? ` ${orders.length}` : ""}
             </button>
             <button
               type="button"
@@ -418,7 +431,7 @@ export function BitgetPositionsDock({
               className={`positions-dock-tab ${tab === "history" ? "active" : ""}`}
               onClick={() => { setTab("history"); setNotice(""); }}
             >
-              历史与日志
+              历史
             </button>
           </div>
 
