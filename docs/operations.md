@@ -1,3 +1,10 @@
+## 添加自选搜索已加自选置顶 + 币安数字合约缩减至前 50 及存量清理上线（2026-12-30）
+
+北京时间 22:03–22:37，8.216.45.0（东京服务器）完成后端与 Web 完整同源发布（对应提交 `c3acae4`，无新增数据库迁移，保留原有 `MySQL` 与 `Redis` 容器零停机），并完成前 50 之外合约的存量清理：
+- **后端**：通过 `deploy/integrated/quick_deploy.py` 切换至 **`integrated-quick-c3acae4`**（`BUSINESS_UNIVERSE_LIMIT` 由 `100` 缩减为 `50`，美股与黄金不变；`purge_outside_universe` 同步清理池外信号表）；切换前活动命令、持仓与挂单均为 `0`，`/integrated/v1/health` 全项 `true`。
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261230-top50watchlist-c3acae4`**（`index-pA8bzdHg.js`），添加自选弹窗已加自选置顶、未加自选置后；Nginx 配置检查与重载通过，本机 HTTPS 校验入口与核心分包均返回 `200`。
+- **存量池外数据清理（8.216.45.0 东京服务器）**：清除前 50 之外的 `MarketCandle` 5,199,145 条（含采集器并行清理与脚本清理）、`PatternHistorySeries` 5,480 条、`PatternScanState` 5,291 条、`PatternHistorySignal` 3,513 条、`PatternSignal` 30 条、`ChartLoadReport` 2 条及对应 Redis 缓存；清理后 7 张表池外残留全部归零，`MarketCandle` / `MarketHistoryTask` / `PatternScanState` / `PatternHistorySeries` 均精确保留 50 个合约。
+
 ## 全链路移除 3 分钟（3m）信号判断与相关行情数据上线及存量清理（2026-12-30）
 
 北京时间 20:02–20:04，8.216.45.0（东京服务器）完成后端与 Web 完整同源发布（对应提交 `20a1ede`，无新增数据库迁移，保留原有 `MySQL` 与 `Redis` 容器零停机），并完成线上存量 3m 数据清理：
