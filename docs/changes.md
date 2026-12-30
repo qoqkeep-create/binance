@@ -1,3 +1,11 @@
+## 2026-12-31 移除 Bitget 白银（XAG/USD）并将分类恢复为「黄金」
+
+- **前后端下线白银并恢复黄金分类**（[App.tsx](frontend/trade-web/src/App.tsx)、[BitgetGoldWorkspace.tsx](frontend/trade-web/src/BitgetGoldWorkspace.tsx)、[bitgetCfdApi.ts](frontend/trade-web/src/lib/bitgetCfdApi.ts)、[styles.css](frontend/trade-web/src/styles.css)、[klineChart.test.mjs](frontend/trade-web/tests/klineChart.test.mjs)、[client.py](server/bitget_cfd/client.py)、[candles.py](server/bitget_cfd/candles.py)、[services.py](server/bitget_cfd/services.py)、[views.py](server/bitget_cfd/views.py)、[tests.py](server/bitget_cfd/tests.py)）：
+  - 左侧标的列表移除 `XAG/USD`（白银）行及后台白银行情/K 线同步；
+  - 左侧分类筛选由 `金银` 改回 `黄金`，内部「信号 / 订单 / 账户」子页签由 `Bitget 金银` 改回 `Bitget 黄金`；
+  - 保留 `services.py` 通过 `cfd_client.fetch_gold_ticker` 调用以保障单元测试隔离。
+  - 验证：后端 `bitget_cfd.tests` 11 项全绿、`makemigrations --check --dry-run` 无待迁移、前端 `npm run build`、`npm test`（38 项单测）、`staticAssets.test.mjs`（19 分包）与 `git diff --check` 全绿。
+
 ## 2026-12-30 新增 Bitget 白银（XAG/USD）CFD 并调整分类为「金银」
 
 - **后端 Bitget TradFi CFD 扩展支持白银**（[client.py](server/bitget_cfd/client.py)、[candles.py](server/bitget_cfd/candles.py)、[services.py](server/bitget_cfd/services.py)、[views.py](server/bitget_cfd/views.py)、[tests.py](server/bitget_cfd/tests.py)）：

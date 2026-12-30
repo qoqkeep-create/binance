@@ -271,8 +271,8 @@ if ((klineCss.match(/font: 11px var\(--font-ui\);/g) || []).length < 2 || klineC
 if (!styles.includes(".chart-underlay { display: flex; flex-direction: column; flex: 1; min-height: 0; }") || !klineCss.includes(".chart-underlay {")) {
   throw new Error(".chart-underlay flex layout must live in eagerly loaded CSS so lazy ContractAnalysisAssistant never collapses .kline-stage to 0px");
 }
-if (app.includes("WorkspaceSwitcher") || !app.includes("rail-asset-filter") || !app.includes("币安数字") || !app.includes("币安美股") || !app.includes("Bitget 金银") || !app.includes("XAGUSD") || !app.includes("白银") || !app.includes("AssetSubTabs") || !app.includes("trade-account-banner")) {
-  throw new Error("Unified multi-asset rail filter, internal sub-tabs, XAGUSD silver row, and account safety banners must be present without topbar WorkspaceSwitcher");
+if (app.includes("WorkspaceSwitcher") || !app.includes("rail-asset-filter") || !app.includes("币安数字") || !app.includes("币安美股") || !app.includes("Bitget 黄金") || !app.includes("AssetSubTabs") || !app.includes("trade-account-banner")) {
+  throw new Error("Unified multi-asset rail filter, internal sub-tabs, and account safety banners must be present without topbar WorkspaceSwitcher");
 }
 if (!styles.includes(".market-row.selected { background: color-mix(in srgb, var(--green) 26%, transparent)") || app.includes("market-tabs") || !app.includes(">添加自选</span>")) {
   throw new Error("The selected watchlist row must stay highlighted and the rail must open the add dialog without market tabs");

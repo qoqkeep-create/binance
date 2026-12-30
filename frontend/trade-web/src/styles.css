@@ -990,20 +990,16 @@ html[data-theme="light"] .pg-close-btn { color: var(--green); }
 .asset-tag.is-crypto { background: rgba(0, 168, 143, 0.18); color: #00b89c; }
 .asset-tag.is-equity { background: rgba(59, 130, 246, 0.18); color: #60a5fa; }
 .asset-tag.is-gold { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
-.asset-tag.is-silver { background: rgba(148, 163, 184, 0.22); color: #cbd5e1; }
 :root[data-theme="light"] .asset-tag.is-crypto { color: #008f78; }
 :root[data-theme="light"] .asset-tag.is-equity { color: #2563eb; }
 :root[data-theme="light"] .asset-tag.is-gold { color: #b45309; }
-:root[data-theme="light"] .asset-tag.is-silver { color: #475569; }
 
 .trade-account-banner { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0 0 8px; padding: 5px 10px; border-radius: 6px; font: 600 11px/1.2 var(--font-ui); letter-spacing: 0.02em; }
 .trade-account-banner.is-crypto { background: color-mix(in srgb, var(--green) 14%, transparent); border: 1px solid color-mix(in srgb, var(--green) 42%, transparent); color: var(--green); }
 .trade-account-banner.is-equity { background: rgba(59, 130, 246, 0.14); border: 1px solid rgba(59, 130, 246, 0.42); color: #60a5fa; }
 .trade-account-banner.is-gold { background: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.45); color: #fbbf24; }
-.trade-account-banner.is-silver { background: rgba(148, 163, 184, 0.16); border: 1px solid rgba(148, 163, 184, 0.45); color: #cbd5e1; }
 :root[data-theme="light"] .trade-account-banner.is-equity { color: #1d4ed8; }
 :root[data-theme="light"] .trade-account-banner.is-gold { color: #b45309; }
-:root[data-theme="light"] .trade-account-banner.is-silver { color: #334155; }
 
 .asset-subtabs { display: flex; align-items: center; gap: 6px; padding: 10px 16px 0; border-bottom: 1px solid var(--line); background: var(--bg); flex: none; }
 .asset-subtab { position: relative; padding: 7px 14px 9px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font: 600 12.5px var(--font-ui); cursor: pointer; transition: color .14s ease, border-color .14s ease; }

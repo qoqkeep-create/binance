@@ -5,7 +5,6 @@ import hashlib
 from datetime import timedelta
 from decimal import Decimal, ROUND_HALF_UP
 
-from django.core.cache import cache
 from django.db import IntegrityError
 from django.utils import timezone
 
@@ -16,11 +15,8 @@ from bitget_cfd.client import (
     BitgetCfdError,
     calculate_gold_dual_sizing,
     calculate_gold_order_preview,
-    is_silver_symbol,
-    normalize_gold_symbol,
     quantize_price,
     quantize_qty,
-    symbol_for_mode,
     to_decimal,
 )
 from bitget_cfd.models import (
@@ -318,81 +314,14 @@ def _resolve_strategy_snapshot(user, binding: BitgetCfdBinding | None, strategy_
     return strat.id, strat.name, data["levels"]
 
 
-def resolve_active_symbol(binding: BitgetCfdBinding | None, requested_symbol: str | None = None) -> str:
-    if requested_symbol and str(requested_symbol).strip():
-        norm = normalize_gold_symbol(str(requested_symbol))
-        if binding is not None:
-            return symbol_for_mode(norm, binding.account_mode)
-        return norm
-    return binding.symbol if binding else "XAUUSD"
-
-
-def _default_instrument_for(symbol: str) -> dict:
-    if is_silver_symbol(symbol):
-        return {
-            "symbol": symbol,
-            "contractSize": "5000",
-            "minQty": "0.01",
-            "maxQty": "100",
-            "qtyStep": "0.01",
-            "tickSize": "0.001",
-            "tickValue": "5.00",
-            "pricePrecision": 3,
-            "leverage": "500",
-            "commissionType": "",
-            "commissionRate": "",
-            "tradeTime": "",
-            "currentTimezone": "",
-            "priceCurrency": "USD",
-        }
+def _instrument_params(binding: BitgetCfdBinding | None) -> dict:
+    meta = (binding.instrument_meta if binding else None) or {}
     return {
-        "symbol": symbol,
-        "contractSize": "100",
-        "minQty": "0.01",
-        "maxQty": "100",
-        "qtyStep": "0.01",
-        "tickSize": "0.01",
-        "tickValue": "1.00",
-        "pricePrecision": 2,
-        "leverage": "",
-        "commissionType": "",
-        "commissionRate": "",
-        "tradeTime": "",
-        "currentTimezone": "",
-        "priceCurrency": "USD",
-    }
-
-
-def _get_instrument_meta(binding: BitgetCfdBinding | None, symbol: str | None = None) -> dict:
-    sym = resolve_active_symbol(binding, symbol)
-    if binding is None:
-        return _default_instrument_for(sym)
-    if sym == binding.symbol:
-        return serialize_binding(binding)["instrument"]
-    cache_key = f"bitget_cfd:instrument:{binding.user_id}:{sym}"
-    cached = cache.get(cache_key)
-    if isinstance(cached, dict):
-        return cached
-    try:
-        detected = client_for_binding(binding).detect_instrument(sym)
-        meta = {k: v for k, v in detected.items() if k != "raw"}
-        cache.set(cache_key, meta, timeout=600)
-        return meta
-    except BitgetCfdError:
-        return _default_instrument_for(sym)
-
-
-def _instrument_params(binding: BitgetCfdBinding | None, symbol: str | None = None) -> dict:
-    sym = resolve_active_symbol(binding, symbol)
-    meta = _get_instrument_meta(binding, sym)
-    default_contract = Decimal("5000") if is_silver_symbol(sym) else Decimal("100")
-    default_precision = 3 if is_silver_symbol(sym) else 2
-    return {
-        "contract_size": to_decimal(meta.get("contractSize"), default_contract),
+        "contract_size": to_decimal(meta.get("contractSize"), Decimal("100")),
         "min_qty": to_decimal(meta.get("minQty"), Decimal("0.01")),
         "max_qty": to_decimal(meta.get("maxQty"), Decimal("100")),
         "qty_step": to_decimal(meta.get("qtyStep"), Decimal("0.01")),
-        "precision": int(meta.get("pricePrecision") if meta.get("pricePrecision") is not None else default_precision),
+        "precision": int(meta.get("pricePrecision") if meta.get("pricePrecision") is not None else 2),
         "leverage": to_decimal(meta.get("leverage")),
         "commission_type": str(meta.get("commissionType") or ""),
         "commission_rate": to_decimal(meta.get("commissionRate")),
@@ -455,18 +384,14 @@ def _enrich_position(row: dict, ticker: dict, contract_size: Decimal, plan: Bitg
     return clean
 
 
-def get_account_summary(user, *, fresh: bool = False, symbol: str | None = None) -> dict:
+def get_account_summary(user, *, fresh: bool = False) -> dict:
     binding = get_binding(user)
-    active_symbol = resolve_active_symbol(binding, symbol)
-    ticker = cfd_client.fetch_gold_ticker(active_symbol)
+    symbol = binding.symbol if binding else "XAUUSD"
+    ticker = cfd_client.fetch_gold_ticker(symbol)
     strategies = list_gold_strategies(user)
-    active_instrument = _get_instrument_meta(binding, active_symbol)
-    binding_payload = serialize_binding(binding)
-    binding_payload["symbol"] = active_symbol
-    binding_payload["instrument"] = active_instrument
     if binding is None:
         return {
-            "binding": binding_payload,
+            "binding": serialize_binding(None),
             "ticker": ticker,
             "fund": None,
             "positions": [],
@@ -477,14 +402,14 @@ def get_account_summary(user, *, fresh: bool = False, symbol: str | None = None)
 
     client = client_for_binding(binding)
     fund = client.get_fund_detail(use_cache=not fresh)
-    positions_raw = client.get_positions(symbol=active_symbol)
-    orders_raw = client.get_unfilled_orders(symbol=active_symbol)
+    positions_raw = client.get_positions(symbol=binding.symbol)
+    orders_raw = client.get_unfilled_orders(symbol=binding.symbol)
 
     plans_by_pid = {
         p.position_id: p
         for p in BitgetCfdPositionPlan.objects.filter(user=user, is_open=True)
     }
-    spec = _instrument_params(binding, active_symbol)
+    spec = _instrument_params(binding)
     positions = [
         _enrich_position(row, ticker, spec["contract_size"], plans_by_pid.get(row.get("positionId", "")))
         for row in positions_raw
@@ -496,7 +421,7 @@ def get_account_summary(user, *, fresh: bool = False, symbol: str | None = None)
     total_pnl = sum((to_decimal(p.get("livePnlUsd") or p.get("unrealizedPnl"), Decimal("0")) for p in positions), Decimal("0"))
 
     return {
-        "binding": binding_payload,
+        "binding": serialize_binding(binding),
         "ticker": ticker,
         "fund": {k: v for k, v in fund.items() if k != "raw"},
         "positions": positions,
@@ -555,7 +480,7 @@ def _resolve_entry_and_side(symbol: str, order_type: str, raw_price, raw_stop, e
 
 def preview_order(user, data: dict) -> dict:
     binding = get_binding(user)
-    symbol = resolve_active_symbol(binding, data.get("symbol"))
+    symbol = binding.symbol if binding else "XAUUSD"
     order_type = str(data.get("orderType") or "market").lower()
     if order_type not in {"market", "limit"}:
         raise BitgetCfdError("委托类型仅支持 market（市价）或 limit（限价）")
@@ -569,7 +494,7 @@ def preview_order(user, data: dict) -> dict:
         risk_usd = binding.stop_loss_amount if binding else Decimal("50.00")
 
     entry_price, side = _resolve_entry_and_side(symbol, order_type, data.get("price"), stop_loss, explicit_side)
-    spec = _instrument_params(binding, symbol)
+    spec = _instrument_params(binding)
 
     # Always use the highest leverage reported between instrument spec and fund detail
     available_margin = None
@@ -639,7 +564,7 @@ def open_order(user, data: dict) -> dict:
         sizing_variant = "conservative"
 
     preview = preview_order(user, data)
-    symbol = preview["symbol"]
+    symbol = binding.symbol
     order_type = preview["orderType"]
     side = preview["side"]
     price = preview["entryPrice"] if order_type == "limit" else None
@@ -673,7 +598,7 @@ def open_order(user, data: dict) -> dict:
         if entry_d and sl_d and p_rr:
             base_r = abs(entry_d - sl_d)
             raw_tp = entry_d + p_rr * base_r if side == "buy" else entry_d - p_rr * base_r
-            exchange_tp = str(quantize_price(raw_tp, _instrument_params(binding, symbol)["precision"]))
+            exchange_tp = str(quantize_price(raw_tp, _instrument_params(binding)["precision"]))
 
     req_log = {
         "symbol": symbol,
@@ -788,11 +713,10 @@ def rebind_position_strategy(user, position_id: str, strategy_id) -> dict:
         raise BitgetCfdError("请选择有效的止盈策略")
 
     client = client_for_binding(binding)
-    positions = client.get_positions()
+    positions = client.get_positions(symbol=binding.symbol)
     live = next((p for p in positions if p["positionId"] == pid), None)
     if live is None:
         raise BitgetCfdError("未找到该活动持仓")
-    pos_symbol = live.get("symbol") or binding.symbol
 
     open_p = to_decimal(live.get("openPrice")) or Decimal("0")
     sl_p = to_decimal(live.get("stopLoss"))
@@ -805,7 +729,7 @@ def rebind_position_strategy(user, position_id: str, strategy_id) -> dict:
         position_id=pid,
         defaults={
             "order_id": live.get("orderId") or pid,
-            "symbol": pos_symbol,
+            "symbol": binding.symbol,
             "side": live.get("side") or "buy",
             "open_price": open_p,
             "initial_stop_price": sl_p,
@@ -834,8 +758,7 @@ def modify_sl_tp(user, data: dict) -> dict:
     if not order_id:
         raise BitgetCfdError("请提供 orderId 或 positionId")
 
-    target_symbol = resolve_active_symbol(binding, data.get("symbol"))
-    spec = _instrument_params(binding, target_symbol)
+    spec = _instrument_params(binding)
     precision = spec["precision"]
     sl_dec = to_decimal(data.get("stopLoss"))
     tp_dec = to_decimal(data.get("takeProfit"))
@@ -895,12 +818,11 @@ def move_stop_to_breakeven(user, data: dict) -> dict:
         raise BitgetCfdError("缺少持仓 positionId")
 
     client = client_for_binding(binding)
-    positions = client.get_positions()
+    positions = client.get_positions(symbol=binding.symbol)
     target = next((row for row in positions if row["positionId"] == position_id), None)
     if target is None:
         raise BitgetCfdError("未找到对应活动持仓，可能已平仓")
 
-    pos_symbol = target.get("symbol") or binding.symbol
     open_price = to_decimal(target.get("openPrice"))
     if open_price is None or open_price <= 0:
         raise BitgetCfdError("无法确认持仓开仓价，拒绝推保本")
@@ -908,11 +830,11 @@ def move_stop_to_breakeven(user, data: dict) -> dict:
     offset = to_decimal(data.get("offsetUsd"), Decimal("0")) or Decimal("0")
     side = target.get("side", "")
     be_price = open_price + offset if side == "buy" else open_price - offset
-    spec = _instrument_params(binding, pos_symbol)
+    spec = _instrument_params(binding)
     be_q = quantize_price(be_price, spec["precision"])
     be_str = str(be_q)
 
-    ticker = cfd_client.fetch_gold_ticker(pos_symbol)
+    ticker = cfd_client.fetch_gold_ticker(binding.symbol)
     live_ref = to_decimal(ticker["bid"] if side == "buy" else ticker["ask"])
     if live_ref is not None:
         if side == "buy" and live_ref <= be_q:
@@ -949,14 +871,13 @@ def close_position(user, data: dict) -> dict:
         raise BitgetCfdError("缺少持仓 positionId")
 
     client = client_for_binding(binding)
+    spec = _instrument_params(binding)
     qty_dec = to_decimal(data.get("qty"))
 
-    positions = client.get_positions()
+    positions = client.get_positions(symbol=binding.symbol)
     target = next((row for row in positions if row["positionId"] == position_id), None)
     if target is None:
         raise BitgetCfdError("未找到对应活动持仓，可能已平仓")
-    pos_symbol = target.get("symbol") or binding.symbol
-    spec = _instrument_params(binding, pos_symbol)
 
     held_qty = to_decimal(target.get("qty"))
     if held_qty is None or held_qty <= 0:
@@ -984,23 +905,22 @@ def close_position(user, data: dict) -> dict:
         raise
 
 
-def close_all_positions(user, symbol: str | None = None) -> dict:
+def close_all_positions(user) -> dict:
     binding = get_binding(user)
     if binding is None:
         raise BitgetCfdError("请先绑定 Bitget TradFi API")
 
-    target_symbol = resolve_active_symbol(binding, symbol)
     client = client_for_binding(binding)
-    req_log = {"symbol": target_symbol}
+    req_log = {"symbol": binding.symbol}
     try:
-        resp = client.close_all_positions(symbol=target_symbol)
-        _record_log(user, action="close_all", symbol=target_symbol, req=req_log, resp=resp, ok=True)
-        BitgetCfdPositionPlan.objects.filter(user=user, symbol=target_symbol, is_open=True).update(
+        resp = client.close_all_positions(symbol=binding.symbol)
+        _record_log(user, action="close_all", symbol=binding.symbol, req=req_log, resp=resp, ok=True)
+        BitgetCfdPositionPlan.objects.filter(user=user, symbol=binding.symbol, is_open=True).update(
             is_open=False, remaining_qty=Decimal("0"), strategy_status=2
         )
-        return {"symbol": target_symbol, "exchange": resp}
+        return {"symbol": binding.symbol, "exchange": resp}
     except BitgetCfdError as exc:
-        _record_log(user, action="close_all", symbol=target_symbol, req=req_log, ok=False, err=exc.message)
+        _record_log(user, action="close_all", symbol=binding.symbol, req=req_log, ok=False, err=exc.message)
         raise
 
 
@@ -1025,31 +945,29 @@ def cancel_order(user, data: dict) -> dict:
         raise
 
 
-def cancel_all_orders(user, symbol: str | None = None) -> dict:
+def cancel_all_orders(user) -> dict:
     binding = get_binding(user)
     if binding is None:
         raise BitgetCfdError("请先绑定 Bitget TradFi API")
 
-    target_symbol = resolve_active_symbol(binding, symbol)
     client = client_for_binding(binding)
-    req_log = {"symbol": target_symbol}
+    req_log = {"symbol": binding.symbol}
     try:
-        resp = client.cancel_all_orders(symbol=target_symbol)
-        _record_log(user, action="cancel_all", symbol=target_symbol, req=req_log, resp=resp, ok=True)
-        BitgetCfdPendingOrderMeta.objects.filter(user=user, symbol=target_symbol, is_active=True).update(is_active=False)
-        return {"symbol": target_symbol, "exchange": resp}
+        resp = client.cancel_all_orders(symbol=binding.symbol)
+        _record_log(user, action="cancel_all", symbol=binding.symbol, req=req_log, resp=resp, ok=True)
+        BitgetCfdPendingOrderMeta.objects.filter(user=user, symbol=binding.symbol, is_active=True).update(is_active=False)
+        return {"symbol": binding.symbol, "exchange": resp}
     except BitgetCfdError as exc:
-        _record_log(user, action="cancel_all", symbol=target_symbol, req=req_log, ok=False, err=exc.message)
+        _record_log(user, action="cancel_all", symbol=binding.symbol, req=req_log, ok=False, err=exc.message)
         raise
 
 
-def get_history_and_logs(user, *, limit: int = 30, symbol: str | None = None) -> dict:
+def get_history_and_logs(user, *, limit: int = 30) -> dict:
     binding = get_binding(user)
-    target_symbol = resolve_active_symbol(binding, symbol) if binding is not None else None
     exchange_orders = []
     if binding is not None:
         try:
-            exchange_orders = client_for_binding(binding).get_history_orders(symbol=target_symbol, limit=limit)
+            exchange_orders = client_for_binding(binding).get_history_orders(symbol=binding.symbol, limit=limit)
         except BitgetCfdError:
             exchange_orders = []
     logs = list(
