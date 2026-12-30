@@ -1,3 +1,8 @@
+## Web 多资产统一终端（全部/数字/美股/黄金统一侧边栏 + 右侧联动 + 内部子页签）上线（2026-12-30）
+
+北京时间 23:02，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `feebe7b`，纯前端架构重构与交易模式上下文隔离，后端保留 `integrated-quick-c3acae4`）：
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261230-multiasset-feebe7b`**（`index-CSgLMtNL.js`、`EquityPerpsPage-pO8DA2E3.js`、`BitgetGoldWorkspace-CSvrdMi7.js`、`index-Cmf8XeR1.css`），Nginx 配置检查与重载通过；本地 `staticAssets.test.mjs` 19 分包全过，8.216.45.0（东京服务器）本机 HTTPS 校验入口与核心分包均返回 `200`，`/integrated/v1/health` 全项 `true`。
+
 ## 添加自选搜索已加自选置顶 + 币安数字合约缩减至前 50 及存量清理上线（2026-12-30）
 
 北京时间 22:03–22:37，8.216.45.0（东京服务器）完成后端与 Web 完整同源发布（对应提交 `c3acae4`，无新增数据库迁移，保留原有 `MySQL` 与 `Redis` 容器零停机），并完成前 50 之外合约的存量清理：
