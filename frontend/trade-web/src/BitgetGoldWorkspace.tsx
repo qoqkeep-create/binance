@@ -604,6 +604,7 @@ function GoldRailAndChart({
   tradeDrawer,
   insightToggle,
   externalRail,
+  hideRail,
 }: {
   symbol: string;
   accountMode: string | undefined;
@@ -620,6 +621,7 @@ function GoldRailAndChart({
   tradeDrawer: ReactNode;
   insightToggle: ReactNode;
   externalRail?: ReactNode;
+  hideRail?: boolean;
 }) {
   const [railMode, setRailMode] = useState<RailMode>("markets");
   const [chartPref, setChartPref] = usePreference<{ interval: string }>("chart", { interval: "15m" });
@@ -674,7 +676,7 @@ function GoldRailAndChart({
   return (
     <>
       {signals.notice && <SignalLayerNotice added={signals.notice.added} />}
-      {externalRail ?? <aside className="market-rail bg-gold-rail" aria-label="Bitget 黄金标的与信号">
+      {!hideRail && (externalRail ?? <aside className="market-rail bg-gold-rail" aria-label="Bitget 黄金标的与信号">
         <MarketRailSwitch railMode={railMode} setRailMode={setRailMode} />
         {railMode === "markets" ? (
           <>
@@ -730,7 +732,7 @@ function GoldRailAndChart({
             scopeLabel={null}
           />
         )}
-      </aside>}
+      </aside>)}
 
       <main className="chart-workspace">
         <div className="chart-underlay">
@@ -803,33 +805,46 @@ function GoldRailAndChart({
 export default function BitgetGoldWorkspace({
   theme,
   activeView = "market",
+  active = true,
+  hideRail = false,
   onViewChange,
   onConnChange,
   externalRail,
   onTickerChange,
+  onSummaryChange,
   externalDockOpen,
   onDockOpenChange,
   dockTab,
   onDockTabChange,
   dockMarketSwitch,
+  externalTradeDrawer,
+  externalRefreshTick = 0,
 }: {
   theme: "dark" | "light";
   activeView?: "market" | "signal" | "orders" | "account";
+  active?: boolean;
+  hideRail?: boolean;
   onViewChange?: (view: "market" | "signal" | "orders" | "account") => void;
   onConnChange?: (conn: BitgetConnDiag) => void;
   externalRail?: ReactNode;
   onTickerChange?: (ticker: GoldTicker | null) => void;
+  onSummaryChange?: (summary: GoldSummary | null) => void;
   externalDockOpen?: boolean;
   onDockOpenChange?: (open: boolean) => void;
   dockTab?: "positions" | "orders" | "history";
   onDockTabChange?: (tab: "positions" | "orders" | "history") => void;
   dockMarketSwitch?: ReactNode;
+  externalTradeDrawer?: ReactNode;
+  externalRefreshTick?: number;
 }) {
   const [summary, setSummary] = useState<GoldSummary | null>(null);
   const [ticker, setTicker] = useState<GoldTicker | null>(null);
   useEffect(() => {
     onTickerChange?.(ticker);
   }, [ticker, onTickerChange]);
+  useEffect(() => {
+    onSummaryChange?.(summary);
+  }, [summary, onSummaryChange]);
   const [localDockOpen, setLocalDockOpen] = useState(false);
   const dockOpen = externalDockOpen ?? localDockOpen;
   const setDockOpen = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
@@ -926,8 +941,9 @@ export default function BitgetGoldWorkspace({
     });
   }, [pushConn]);
 
-  // Initial load & 10s account summary sync
+  // Initial load & 10s account summary sync (paused while hidden)
   useEffect(() => {
+    if (!active) return;
     void loadSummary(true);
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") {
@@ -935,18 +951,19 @@ export default function BitgetGoldWorkspace({
       }
     }, 10_000);
     return () => window.clearInterval(timer);
-  }, [loadSummary]);
+  }, [active, loadSummary, externalRefreshTick]);
 
-  // 2.5s high-frequency ticker poll -> latency + live chart update
+  // 2.5s high-frequency ticker poll -> latency + live chart update (paused while hidden)
   useEffect(() => {
-    let active = true;
+    if (!active) return;
+    let alive = true;
     let failCount = 0;
     const poll = async () => {
-      if (!active || document.visibilityState !== "visible") return;
+      if (!alive || document.visibilityState !== "visible") return;
       const started = performance.now();
       try {
         const next = await bitgetCfdApi.ticker(activeSymbol);
-        if (!active) return;
+        if (!alive) return;
         const ms = Math.round(performance.now() - started);
         failCount = 0;
         setTicker(next);
@@ -958,7 +975,7 @@ export default function BitgetGoldWorkspace({
           tickerDetail: next.marketClosed ? `休市中 · ${ms}ms` : `实时 ${fmt(next.bid, pricePrecision)} · ${ms}ms`,
         });
       } catch (err) {
-        if (!active) return;
+        if (!alive) return;
         failCount += 1;
         if (failCount >= 2) {
           goldRealtime.pushDisconnected();
@@ -974,10 +991,10 @@ export default function BitgetGoldWorkspace({
     void poll();
     const timer = window.setInterval(() => void poll(), 2500);
     return () => {
-      active = false;
+      alive = false;
       window.clearInterval(timer);
     };
-  }, [activeSymbol, pricePrecision, pushConn]);
+  }, [active, activeSymbol, pricePrecision, pushConn]);
 
   const dual = useMemo(
     () =>
@@ -1183,7 +1200,7 @@ export default function BitgetGoldWorkspace({
 
   return (
     <MarketData.Provider value={goldMarket}>
-      <IndicatorCandles symbol={activeSymbol} active={activeView === "market"}>
+      <IndicatorCandles symbol={activeSymbol} active={active && activeView === "market"}>
         <div className="bg-gold-workspace">
           {activeView === "signal" && (
             <MarketSignalPage
@@ -1220,7 +1237,7 @@ export default function BitgetGoldWorkspace({
           )}
 
           {/* Main 3-Column Workspace: Market/Signal Rail + Full Parity KlineChart + Right Order Ticket & Indicator Overview */}
-          <div className="workspace bg-gold-body" hidden={activeView !== "market"}>
+          <div className={`workspace bg-gold-body${hideRail ? " no-rail" : ""}`} hidden={activeView !== "market"}>
             <GoldRailAndChart
               symbol={activeSymbol}
               accountMode={summary?.binding.accountMode}
@@ -1234,8 +1251,9 @@ export default function BitgetGoldWorkspace({
               onStopPrice={handleChartStopPrice}
               onEditManualTakeProfit={handleChartEditManualTp}
               tradeToggle={tradeToggle}
-              tradeDrawer={tradeDrawer}
+              tradeDrawer={externalTradeDrawer ?? tradeDrawer}
               externalRail={externalRail}
+              hideRail={hideRail}
               insightToggle={
                 <button
                   className="insight-toggle"

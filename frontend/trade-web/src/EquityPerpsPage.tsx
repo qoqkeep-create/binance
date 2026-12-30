@@ -42,11 +42,15 @@ type Props = {
   onClearExternalHistoryOverlay?: () => void;
   openWatchlistRequest?: number;
   onQuotesChange?: (quotes: MarketRow[], saved: string[]) => void;
+  hideRail?: boolean;
   externalDockOpen?: boolean;
   onDockOpenChange?: (open: boolean) => void;
   dockTab?: "positions" | "orders" | "history";
   onDockTabChange?: (tab: "positions" | "orders" | "history") => void;
   dockMarketSwitch?: ReactNode;
+  externalTradeDrawer?: ReactNode;
+  externalTradeRevision?: number;
+  onTradeChanged?: () => void;
 };
 const amount = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 });
 const price = (value: number) => value > 0 ? priceScaleFormatter(value) : "—";
@@ -170,6 +174,7 @@ function EquityWorkspace({
   historyOverlay,
   onClearHistoryOverlay,
   externalRail,
+  hideRail,
 }: Omit<Props, "onStatus" | "onNavigateAccount" | "onSymbolsReady"> & {
   selected: MarketRow;
   markets: React.ReactNode;
@@ -208,13 +213,13 @@ function EquityWorkspace({
   };
   return <>
     {signals.notice && <SignalLayerNotice added={signals.notice.added} />}
-    {externalRail ?? <aside className="market-rail" aria-label="美股永续">
+    {!hideRail && (externalRail ?? <aside className="market-rail" aria-label="美股永续">
       <MarketRailSwitch railMode={mode} setRailMode={setMode} />
       {mode === "markets" ? markets : <SignalRailList recent={rows} watchRows={rows} watched={watched} now={now}
         loaded={!loading && !incomplete} refreshing={loading} scanActive selectedSymbol={symbol} selectedInterval={chart.interval}
         visibleSignals={signals.visible} signalControls={signals.controls} onOpenSignal={open} onCancelSignal={row => signals.setRowVisible(row, false)}
         toggleWatch={toggleWatch} onShowRules={() => onRule()} />}
-    </aside>}
+    </aside>)}
     <main className="chart-workspace">
       <div className="chart-underlay">
         <ErrorBoundary label="美股 K 线图表">
@@ -250,7 +255,7 @@ function EquityWorkspace({
   </>;
 }
 
-export default function EquityPerpsPage({ onStatus, onNavigateAccount, onSymbolsReady, active = true, externalRail, externalSymbol, externalHistoryOverlay, onClearExternalHistoryOverlay, openWatchlistRequest, onQuotesChange, externalDockOpen, onDockOpenChange, dockTab, onDockTabChange, dockMarketSwitch, ...props }: Props) {
+export default function EquityPerpsPage({ onStatus, onNavigateAccount, onSymbolsReady, active = true, externalRail, hideRail = false, externalSymbol, externalHistoryOverlay, onClearExternalHistoryOverlay, openWatchlistRequest, onQuotesChange, externalDockOpen, onDockOpenChange, dockTab, onDockTabChange, dockMarketSwitch, externalTradeDrawer, externalTradeRevision = 0, onTradeChanged, ...props }: Props) {
   const { user, flushPreferences } = useAccount();
   const { quotes, error, reload } = useEquityCatalog(onStatus);
   const [symbol, saveSymbol] = usePreference("equitySymbol", "TSLAUSDT", isUsdtMarketSymbol);
@@ -324,7 +329,10 @@ export default function EquityPerpsPage({ onStatus, onNavigateAccount, onSymbols
     return map;
   }, [quotes]);
 
-  const refreshChartTrading = useCallback(() => setTradeRevision(n => n + 1), []);
+  const refreshChartTrading = useCallback(() => {
+    setTradeRevision(n => n + 1);
+    onTradeChanged?.();
+  }, [onTradeChanged]);
   const handleToggleDock = useCallback(() => setDockOpen(open => !open), []);
   const handleCloseManualTpEdit = useCallback(() => setManualTpEdit(null), []);
   const handleStopPrice = useCallback((p: number) => setStopPriceRequest({ value: priceScaleFormatter(p), at: Date.now() }), []);
@@ -401,8 +409,9 @@ export default function EquityPerpsPage({ onStatus, onNavigateAccount, onSymbols
     setHistoryOverlay(null);
     onClearExternalHistoryOverlay?.();
   };
+  const effectiveTradeRevision = tradeRevision + externalTradeRevision;
   return <TradeModeContext.Provider value="equity"><MarketData.Provider value={equityMarket}>
-    <div className={`workspace equity-workspace${showPanel ? "" : " without-insight"}`}>
+    <div className={`workspace equity-workspace${hideRail ? " no-rail" : ""}${showPanel ? "" : " without-insight"}`}>
       {error && <button className="equity-error" onClick={reload}><RefreshCw size={14} /> 行情同步失败，点击重试</button>}
       {selected ? <IndicatorCandles symbol={selected.symbol} active={active}>
         <EquityWorkspace
@@ -410,10 +419,11 @@ export default function EquityPerpsPage({ onStatus, onNavigateAccount, onSymbols
           markets={markets}
           active={active}
           externalRail={externalRail}
+          hideRail={hideRail}
           overviewTarget={overviewContainer}
-          tradeRevision={tradeRevision}
+          tradeRevision={effectiveTradeRevision}
           tradeToggle={tradeToggle}
-          tradeDrawer={tradeDrawer}
+          tradeDrawer={externalTradeDrawer ?? tradeDrawer}
           markPrice={priceMap[selected.symbol]}
           onStopPrice={handleStopPrice}
           onEditManualTakeProfit={handleEditManualTakeProfit}
@@ -423,7 +433,7 @@ export default function EquityPerpsPage({ onStatus, onNavigateAccount, onSymbols
           onSelect={s => saved.includes(s) ? select(s) : setPreview(s)}
         />
       </IndicatorCandles> : quotes.length ? <>
-        {externalRail ?? <aside className="market-rail"><EmptyEquityRail markets={markets} /></aside>}
+        {!hideRail && (externalRail ?? <aside className="market-rail"><EmptyEquityRail markets={markets} /></aside>)}
         <button className="equity-empty" onClick={() => setDialog(true)}>从美股永续池添加自选</button>
       </> : loading && <div className="equity-empty" role="status">正在加载美股永续行情…</div>}
       {showPanel && <aside className="insight-panel equity-insight" aria-label="合约速览">

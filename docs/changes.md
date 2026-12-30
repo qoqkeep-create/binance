@@ -1,3 +1,12 @@
+## 2026-12-31 Web 多资产工作区常驻保活 + 交易抽屉独立切换（无刷新闪烁）
+
+- **常驻左侧边栏与三工作区 `hidden` 保活**（[App.tsx](frontend/trade-web/src/App.tsx)、[EquityPerpsPage.tsx](frontend/trade-web/src/EquityPerpsPage.tsx)、[BitgetGoldWorkspace.tsx](frontend/trade-web/src/BitgetGoldWorkspace.tsx)、[styles.css](frontend/trade-web/src/styles.css)、[klineChart.test.mjs](frontend/trade-web/tests/klineChart.test.mjs)）：
+  - 将 `unifiedMarketRail` 抽离至外层 `.market-stage` 固定挂载，切换数字 / 美股 / 黄金时左侧列表不再卸载重建，滚动位置完整保留；
+  - 美股（`EquityPerpsPage`）与黄金（`BitgetGoldWorkspace`）首次访问懒加载后通过 `hidden` 常驻保活，隐藏态自动暂停高频轮询，切回瞬间展示并后台刷新；
+- **交易抽屉独立 `dockMarket`（方案 B）**：
+  - 交易抽屉内点击 `数字 | 美股 | 黄金` 仅切换抽屉内的持仓 / 委托 / 历史数据，不刷新或切换当前主 K 线与右侧下单面板；点击抽屉内具体持仓或历史记录时再联动跳转对应标的。
+  - 验证：前端 `npm run build`、`npm test`（38 项单测）、`staticAssets.test.mjs`（20 分包）与 `git diff --check` 全绿。
+
 ## 2026-12-31 Web 交易抽屉同行左侧新增资产类型切换（数字 / 美股 / 黄金）
 
 - **交易抽屉单行双组切换**（[App.tsx](frontend/trade-web/src/App.tsx)、[PositionsDock.tsx](frontend/trade-web/src/PositionsDock.tsx)、[BitgetPositionsDock.tsx](frontend/trade-web/src/BitgetPositionsDock.tsx)、[EquityPerpsPage.tsx](frontend/trade-web/src/EquityPerpsPage.tsx)、[BitgetGoldWorkspace.tsx](frontend/trade-web/src/BitgetGoldWorkspace.tsx)、[styles.css](frontend/trade-web/src/styles.css)）：
