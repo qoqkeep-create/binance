@@ -28,6 +28,7 @@ export interface PriceAlert {
   price: number;
   frequency: PriceAlertFrequency;
   direction: "above" | "below";
+  note?: string;
   active: boolean;
   triggeredCount: number;
   lastTriggeredAt?: number;
@@ -42,6 +43,7 @@ export interface PriceAlertDraft {
   price: number;
   currentPrice: number;
   frequency: PriceAlertFrequency;
+  note: string;
   anchor?: AnchorPoint;
 }
 
@@ -53,6 +55,7 @@ export interface TriggeredAlertNotice {
   price: number;
   livePrice: number;
   frequency: PriceAlertFrequency;
+  note?: string;
   at: number;
 }
 
@@ -69,6 +72,7 @@ interface PriceAlertContextValue {
   openEditModal: (alert: PriceAlert, currentPrice?: number, anchor?: AnchorPoint) => void;
   updateDraftPrice: (price: number) => void;
   updateDraftFrequency: (frequency: PriceAlertFrequency) => void;
+  updateDraftNote: (note: string) => void;
   updateAlertPrice: (id: string, price: number, currentPrice?: number) => void;
   deleteAlert: (id: string) => void;
   evaluatePrices: (prices: {
@@ -85,6 +89,7 @@ const NOOP_CONTEXT: PriceAlertContextValue = {
   openEditModal: () => undefined,
   updateDraftPrice: () => undefined,
   updateDraftFrequency: () => undefined,
+  updateDraftNote: () => undefined,
   updateAlertPrice: () => undefined,
   deleteAlert: () => undefined,
   evaluatePrices: () => undefined,
@@ -246,6 +251,7 @@ export function PriceAlertProvider({
         price,
         currentPrice,
         frequency: "once",
+        note: "",
         anchor,
       });
     },
@@ -261,6 +267,7 @@ export function PriceAlertProvider({
       price: alert.price,
       currentPrice,
       frequency: alert.frequency,
+      note: alert.note ?? "",
       anchor,
     });
   }, []);
@@ -272,6 +279,10 @@ export function PriceAlertProvider({
 
   const updateDraftFrequency = useCallback((frequency: PriceAlertFrequency) => {
     setDraft((prev) => (prev ? { ...prev, frequency } : prev));
+  }, []);
+
+  const updateDraftNote = useCallback((note: string) => {
+    setDraft((prev) => (prev ? { ...prev, note } : prev));
   }, []);
 
   const updateAlertPrice = useCallback(
@@ -301,10 +312,11 @@ export function PriceAlertProvider({
   );
 
   const handleSaveDraft = useCallback(
-    (price: number, frequency: PriceAlertFrequency) => {
+    (price: number, frequency: PriceAlertFrequency, note: string) => {
       if (!draft || !Number.isFinite(price) || price <= 0) return;
       const refPrice = draft.currentPrice > 0 ? draft.currentPrice : price;
       const direction: "above" | "below" = price >= refPrice ? "above" : "below";
+      const cleanNote = note.trim().slice(0, 120);
 
       if (draft.mode === "edit" && draft.alertId) {
         commitAlerts((prev) =>
@@ -314,6 +326,7 @@ export function PriceAlertProvider({
                   ...item,
                   price,
                   frequency,
+                  note: cleanNote,
                   direction: draft.currentPrice > 0 ? direction : item.direction,
                   active: true,
                 }
@@ -328,6 +341,7 @@ export function PriceAlertProvider({
           price,
           frequency,
           direction,
+          note: cleanNote,
           active: true,
           triggeredCount: 0,
           createdAt: Date.now(),
@@ -380,6 +394,7 @@ export function PriceAlertProvider({
             price: alert.price,
             livePrice,
             frequency: alert.frequency,
+            note: alert.note,
             at: now,
           });
           return {
@@ -396,7 +411,8 @@ export function PriceAlertProvider({
           for (const item of triggered) {
             const sym = formatSymbolLabel(item.symbol, item.market);
             const title = `价格提醒 · ${sym}`;
-            const body = `已触及 ${priceScaleFormatter(item.price)}（现价 ${priceScaleFormatter(item.livePrice)} · ${frequencyText(item.frequency)}）`;
+            const noteSuffix = item.note ? ` · ${item.note}` : "";
+            const body = `已触及 ${priceScaleFormatter(item.price)}（现价 ${priceScaleFormatter(item.livePrice)} · ${frequencyText(item.frequency)}）${noteSuffix}`;
             notifyDesktop(title, body);
           }
           setToasts((cur) => [...triggered, ...cur].slice(0, 4));
@@ -424,11 +440,12 @@ export function PriceAlertProvider({
       openEditModal,
       updateDraftPrice,
       updateDraftFrequency,
+      updateDraftNote,
       updateAlertPrice,
       deleteAlert,
       evaluatePrices,
     }),
-    [alerts, draft, openCreateModal, openEditModal, updateDraftPrice, updateDraftFrequency, updateAlertPrice, deleteAlert, evaluatePrices],
+    [alerts, draft, openCreateModal, openEditModal, updateDraftPrice, updateDraftFrequency, updateDraftNote, updateAlertPrice, deleteAlert, evaluatePrices],
   );
 
   return (
@@ -439,6 +456,7 @@ export function PriceAlertProvider({
           draft={draft}
           onPricePreview={updateDraftPrice}
           onFrequencyPreview={updateDraftFrequency}
+          onNotePreview={updateDraftNote}
           onClose={() => setDraft(null)}
           onConfirm={handleSaveDraft}
           onDelete={
@@ -469,7 +487,7 @@ export function PriceAlertProvider({
                   {formatSymbolLabel(item.symbol, item.market)} 触及 {priceScaleFormatter(item.price)}
                 </strong>
                 <span>
-                  现价 {priceScaleFormatter(item.livePrice)} · {frequencyText(item.frequency)}
+                  现价 {priceScaleFormatter(item.livePrice)} · {frequencyText(item.frequency)}{item.note ? ` · ${item.note}` : ""}
                 </span>
               </button>
               <button
@@ -497,6 +515,7 @@ function PriceAlertPopover({
   draft,
   onPricePreview,
   onFrequencyPreview,
+  onNotePreview,
   onClose,
   onConfirm,
   onDelete,
@@ -504,12 +523,14 @@ function PriceAlertPopover({
   draft: PriceAlertDraft;
   onPricePreview: (price: number) => void;
   onFrequencyPreview: (frequency: PriceAlertFrequency) => void;
+  onNotePreview: (note: string) => void;
   onClose: () => void;
-  onConfirm: (price: number, frequency: PriceAlertFrequency) => void;
+  onConfirm: (price: number, frequency: PriceAlertFrequency, note: string) => void;
   onDelete?: () => void;
 }) {
   const [priceText, setPriceText] = useState(() => priceScaleFormatter(draft.price).replace(/,/g, ""));
   const [frequency, setFrequency] = useState<PriceAlertFrequency>(draft.frequency);
+  const [noteText, setNoteText] = useState(() => draft.note ?? "");
   const popoverRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number }>(() => {
     const ax = draft.anchor?.x ?? Math.round(window.innerWidth / 2);
@@ -522,6 +543,10 @@ function PriceAlertPopover({
     setPriceText((prev) => (Number(prev) === draft.price ? prev : formatted));
     setFrequency(draft.frequency);
   }, [draft.price, draft.frequency, draft.mode, draft.alertId, draft.symbol]);
+
+  useEffect(() => {
+    setNoteText(draft.note ?? "");
+  }, [draft.mode, draft.alertId, draft.symbol]);
 
   useLayoutEffect(() => {
     const el = popoverRef.current;
@@ -605,7 +630,7 @@ function PriceAlertPopover({
         className="price-alert-form"
         onSubmit={(event) => {
           event.preventDefault();
-          if (valid) onConfirm(parsedPrice, frequency);
+          if (valid) onConfirm(parsedPrice, frequency, noteText);
         }}
       >
         <div className="price-alert-row">
@@ -650,6 +675,21 @@ function PriceAlertPopover({
             </div>
           </div>
         </div>
+
+        <label className="price-alert-field">
+          <span>备注（可选）</span>
+          <input
+            type="text"
+            className="price-alert-note-input"
+            value={noteText}
+            maxLength={120}
+            placeholder="输入备注，鼠标移到 K 线提醒标签时浮动显示"
+            onChange={(event) => {
+              setNoteText(event.target.value);
+              onNotePreview(event.target.value);
+            }}
+          />
+        </label>
 
         <footer className="price-alert-footer">
           {isEdit && onDelete ? (
@@ -836,6 +876,7 @@ export function TopbarMonitorBell({
                           <div className="manual-monitor-item-left">
                             <strong>{formatSymbolLabel(item.symbol, item.market)}</strong>
                             <em className={`asset-tag ${marketTagClass(item.market)}`}>{marketTagText(item.market)}</em>
+                            {item.note && <span className="manual-monitor-note-pill" title={item.note}>{item.note}</span>}
                           </div>
                           <div className="manual-monitor-item-price">
                             <span>提醒价</span>

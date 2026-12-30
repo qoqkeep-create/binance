@@ -1,3 +1,10 @@
+## 2026-12-31 Web 价格提醒新增备注悬停浮窗并将提醒弹窗统一为绿色系
+
+- **备注功能与绿色主题统一**（[PriceAlerts.tsx](frontend/trade-web/src/PriceAlerts.tsx)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[styles.css](frontend/trade-web/src/styles.css)、[kline-chart.css](frontend/trade-web/src/kline-chart.css)）：
+  - 价格提醒新增可选「备注」字段，鼠标悬停到 K 线图提醒标签时立即在上方浮动展示备注内容，「手动提醒」列表与触发通知也同步展示备注；
+  - 「手动提醒」管理弹窗、价格提醒浮动设置框与触发提示横幅的图标、页签高亮、选中行边框底色、频次徽章与确定按钮全部统一为品牌绿色系。
+  - 验证：前端 `npm run build`、`npm test`、`staticAssets.test.mjs` 与 `git diff --check` 全绿。
+
 ## 2026-12-31 Web 顶栏提醒铃铛按钮略微缩小并调整为绿色系
 
 - **样式微调**（[PriceAlerts.tsx](frontend/trade-web/src/PriceAlerts.tsx)、[styles.css](frontend/trade-web/src/styles.css)）：
@@ -29,6 +36,13 @@
 
 - **文案调整**（[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)）：
   - K 线右键菜单「自动」改为「自动布局」，「刷新」改为「刷新界面」。
+  - 验证：前端 `npm run build`、`npm test`、`staticAssets.test.mjs` 与 `git diff --check` 全绿。
+
+## 2026-12-31 Web 价格提醒新增备注悬停浮窗并将提醒弹窗统一为绿色系
+
+- **备注功能与绿色主题统一**（[PriceAlerts.tsx](frontend/trade-web/src/PriceAlerts.tsx)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[styles.css](frontend/trade-web/src/styles.css)、[kline-chart.css](frontend/trade-web/src/kline-chart.css)）：
+  - 价格提醒新增可选「备注」字段，鼠标悬停到 K 线图提醒标签时立即在上方浮动展示备注内容，「手动提醒」列表与触发通知也同步展示备注；
+  - 「手动提醒」管理弹窗、价格提醒浮动设置框与触发提示横幅的图标、页签高亮、选中行边框底色、频次徽章与确定按钮全部统一为品牌绿色系。
   - 验证：前端 `npm run build`、`npm test`、`staticAssets.test.mjs` 与 `git diff --check` 全绿。
 
 ## 2026-12-31 Web 顶栏提醒铃铛按钮略微缩小并调整为绿色系

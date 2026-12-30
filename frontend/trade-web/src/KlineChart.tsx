@@ -205,7 +205,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
       .filter((item) => matchesCurrent(item.market, item.symbol))
       .map((item) =>
         priceAlertDraft?.mode === "edit" && priceAlertDraft.alertId === item.id
-          ? { ...item, price: priceAlertDraft.price, frequency: priceAlertDraft.frequency, active: true, _isDraft: true }
+          ? { ...item, price: priceAlertDraft.price, frequency: priceAlertDraft.frequency, note: priceAlertDraft.note, active: true, _isDraft: true }
           : { ...item, _isDraft: false },
       );
     if (priceAlertDraft?.mode === "create" && matchesCurrent(priceAlertDraft.market, priceAlertDraft.symbol)) {
@@ -215,6 +215,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
         market: priceAlertDraft.market,
         price: priceAlertDraft.price,
         frequency: priceAlertDraft.frequency,
+        note: priceAlertDraft.note,
         direction: priceAlertDraft.price >= priceAlertDraft.currentPrice ? "above" : "below",
         active: true,
         triggeredCount: 0,
@@ -2600,13 +2601,13 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
               <div className="chart-alert-line" />
               <button
                 type="button"
-                className={`chart-alert-tag${alert._isDraft ? " is-draft" : ""}`}
-                title="点击编辑，上下拖动调整提醒价"
+                className={`chart-alert-tag${alert._isDraft ? " is-draft" : ""}${alert.note ? " has-note" : ""}`}
                 onMouseDown={(event) => event.stopPropagation()}
                 onPointerDown={(event) => beginAlertTagDrag(event, alert)}
                 onClick={(event) => event.stopPropagation()}
               >
-                价格提醒，{frequencyText(alert.frequency)}{onceDone ? " · 已提醒" : ""}
+                <span>价格提醒，{frequencyText(alert.frequency)}{onceDone ? " · 已提醒" : ""}</span>
+                {alert.note && <span className="chart-alert-tooltip" role="tooltip">{alert.note}</span>}
               </button>
               <div className="chart-alert-axis-tag">{priceScaleFormatter(alert.price)}</div>
             </div>

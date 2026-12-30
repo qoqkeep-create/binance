@@ -898,6 +898,9 @@
 .chart-alert-tag:hover { filter: brightness(1.08); }
 .chart-alert-tag.is-dragging { filter: brightness(1.12); box-shadow: 0 4px 12px rgba(245, 158, 11, 0.45); }
 .chart-alert-tag.is-draft { border-style: dashed; }
+.chart-alert-tooltip { position: absolute; right: calc(100% + 8px); top: 50%; transform: translateY(-50%); width: max-content; max-width: 260px; padding: 5px 9px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--panel); color: var(--text); font: 500 12px/1.4 var(--font-ui); white-space: normal; word-break: break-word; text-align: left; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42); pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .12s ease, visibility .12s ease; z-index: 30; }
+.chart-alert-tag:hover .chart-alert-tooltip, .chart-alert-tag:focus-visible .chart-alert-tooltip { opacity: 1; visibility: visible; }
+.chart-alert-tag.is-dragging .chart-alert-tooltip { opacity: 0; visibility: hidden; }
 .chart-alert-item.is-triggered .chart-alert-tag { border-color: rgba(148, 163, 184, 0.55); background: rgba(71, 85, 105, 0.9); color: #e2e8f0; }
 .chart-alert-axis-tag { position: absolute; right: 0; transform: translateY(-50%); height: 19px; padding: 0 6px; background: #f59e0b; color: #111827; font: 600 11px/19px var(--font-ui); font-variant-numeric: tabular-nums; text-align: left; pointer-events: none; }
 .chart-alert-item.is-triggered .chart-alert-axis-tag { background: #64748b; color: #f8fafc; }
