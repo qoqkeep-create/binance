@@ -5,7 +5,8 @@ import { AccountSwitcherCard } from "./AccountDialog";
 import { ApiBindingCard } from "./ApiBindingCard";
 import { AccountRow, StopLossDialog, StrategyDialog, type StrategyRow } from "./AccountDialogs";
 import { CapitalSweepDialog } from "./CapitalSweepDialog";
-import { tradeApi, isLongSide, type PositionRow, type PositionStrategyLevel, type HistoryRow, type OrderRow, type AccountInfo, type Profile, type ApiInfo } from "./lib/tradeApi";
+import { isLongSide, type PositionRow, type PositionStrategyLevel, type HistoryRow, type OrderRow, type AccountInfo, type Profile, type ApiInfo } from "./lib/tradeApi";
+import { useTradeApi } from "./TradeModeContext";
 
 const num = (value: number | string | null | undefined) => {
   const parsed = typeof value === "number" ? value : Number(value);
@@ -36,6 +37,7 @@ function orderKindLabel(value: string) {
 }
 
 export function HistoryPage({ onOpenSymbol, onSelectHistory, mode = "ordinary" }: { onOpenSymbol?: (symbol: string) => void; onSelectHistory?: (row: HistoryRow) => void; mode?: "ordinary" | "equity" } = {}) {
+  const tradeApi = useTradeApi();
   const isEquity = mode === "equity";
   const scopeTitle = isEquity ? "币安美股订单" : "币安数字订单";
   const scopeBadge = isEquity ? "币安美股 · 独立子账户" : "币安数字 · 独立视图";
@@ -195,6 +197,7 @@ export function AccountPage({ focus, mode = "ordinary" }: {
   focus?: { kind: "stop-loss" | "strategy"; at: number } | null;
   mode?: "ordinary" | "equity";
 }) {
+  const tradeApi = useTradeApi();
   const isEquity = mode === "equity";
   const { user } = useAccount();
   const [info, setInfo] = useState<AccountInfo | null>(null);

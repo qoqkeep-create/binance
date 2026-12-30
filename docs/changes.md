@@ -1,3 +1,13 @@
+## 2026-12-30 Web 升级为多资产统一终端（全部/数字/美股/黄金统一侧边栏 + 右侧交易联动 + 内部子页签）
+
+- **Phase 1 交易安全隔离底座**（[tradeApi.ts](frontend/trade-web/src/lib/tradeApi.ts)、[TradeModeContext.ts](frontend/trade-web/src/TradeModeContext.ts)、[TradePanel.tsx](frontend/trade-web/src/TradePanel.tsx)、[PositionsDock.tsx](frontend/trade-web/src/PositionsDock.tsx)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[Pages.tsx](frontend/trade-web/src/Pages.tsx)、[AccountDialogs.tsx](frontend/trade-web/src/AccountDialogs.tsx)、[ApiBindingCard.tsx](frontend/trade-web/src/ApiBindingCard.tsx)、[CapitalSweepDialog.tsx](frontend/trade-web/src/CapitalSweepDialog.tsx)、[CapitalTransferHistory.tsx](frontend/trade-web/src/CapitalTransferHistory.tsx)、[CapitalAccountEditor.tsx](frontend/trade-web/src/CapitalAccountEditor.tsx)）：
+  - 新增 `createTradeApi(mode)`、`ordinaryTradeApi`、`equityTradeApi` 与 `TradeModeContext` / `useTradeApi()`，消除模块级全局 `activeTradeMode` 竞态，确保数字货币与美股在同一终端共存时所有请求显式绑定对应 `X-Trading-Mode`。
+- **Phase 2 & 3 多资产统一终端与右侧联动**（[App.tsx](frontend/trade-web/src/App.tsx)、[EquityPerpsPage.tsx](frontend/trade-web/src/EquityPerpsPage.tsx)、[BitgetGoldWorkspace.tsx](frontend/trade-web/src/BitgetGoldWorkspace.tsx)、[styles.css](frontend/trade-web/src/styles.css)、[klineChart.test.mjs](frontend/trade-web/tests/klineChart.test.mjs)）：
+  - 合并原三套独立顶层壳为单一终端；顶部板块切换新增「全部」按钮（`全部 | 币安数字 | 币安美股 | Bitget黄金`），并与左侧统一标的边栏实时联动；
+  - 左侧统一标的边栏在「全部」视图同时展示数字货币、美股永续、Bitget 黄金（附绿/蓝/金资产徽章与实时价格/涨跌幅），点击任意标的自动切换中间 K 线、底部持仓抽屉与最右侧交易模块，并在右侧交易面板顶部展示醒目的彩色账户安全条（`币安数字 · 永续合约账户` / `币安美股 · 独立子账户` / `Bitget 黄金 · TradFi CFD 账户`）；
+  - 顶部「信号」「订单」「账户」收口为统一入口，页面内部通过 `币安数字 | 币安美股 | Bitget 黄金` 子页签切换。
+  - 验证：前端 `npm run build`、`npm test`（37 项单测）、`staticAssets.test.mjs`（19 分包）与 `git diff --check` 全绿。
+
 ## 2026-12-30 添加自选搜索已加自选置顶 + 币安数字合约缩减至前 50（美股与黄金不变）
 
 - **添加自选弹窗排序优化**（[MarketWatchlistDialog.tsx](frontend/trade-web/src/MarketWatchlistDialog.tsx)）：

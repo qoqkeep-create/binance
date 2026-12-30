@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { LoaderCircle, X } from "lucide-react";
 import { usePreference } from "./AccountProvider";
-import { tradeApi, isLongSide, type HistoryRow, type OrderRow, type PositionRow, type PositionStrategyLevel } from "./lib/tradeApi";
+import { isLongSide, type HistoryRow, type OrderRow, type PositionRow, type PositionStrategyLevel } from "./lib/tradeApi";
+import { useTradeApi } from "./TradeModeContext";
 import { projectedPositionPnl } from "./lib/positionPnl";
 import { TpLevels } from "./Pages";
 
@@ -94,6 +95,7 @@ export function PositionsDock({ active, tradeRevision, rows, prices, open, onTog
   manualTpEdit?: { row: PositionRow; price: number; at: number } | null;
   onManualTpEditClose?: () => void;
 }) {
+  const tradeApi = useTradeApi();
   const [tab, setTab] = useState<DockTab>("positions");
   const [orderSnapshot, setOrderSnapshot] = useState<{ items: OrderRow[]; active_count: number } | null>(null);
   const [orderError, setOrderError] = useState("");
@@ -630,6 +632,7 @@ export function PositionsDock({ active, tradeRevision, rows, prices, open, onTog
 }
 
 function TpPriceDialog({ row, initialPrice = null, markPrice, onClose, onDone }: { row: PositionRow; initialPrice?: number | null; markPrice: number; onClose: () => void; onDone: (message: string) => void }) {
+  const tradeApi = useTradeApi();
   const long = isLongSide(row.side);
   const [orderType, setOrderType] = useState<"market" | "limit">(row.manual_take_profit_order_type === "limit" ? "limit" : "market");
   const [priceText, setPriceText] = useState(() => {
@@ -702,6 +705,7 @@ function TpPriceDialog({ row, initialPrice = null, markPrice, onClose, onDone }:
 }
 
 function BreakEvenDialog({ row, markPrice, onClose, onDone }: { row: PositionRow; markPrice: number; onClose: () => void; onDone: (message: string) => void }) {
+  const tradeApi = useTradeApi();
   const long = isLongSide(row.side);
   const pnl = projectedPositionPnl(row, markPrice) ?? num(row.pnl);
   const fee = Math.abs(num(row.estimated_total_fee));
@@ -783,6 +787,7 @@ function BreakEvenDialog({ row, markPrice, onClose, onDone }: { row: PositionRow
 }
 
 function SwitchStrategyDialog({ row, onClose, onDone }: { row: PositionRow; onClose: () => void; onDone: (message: string) => void }) {
+  const tradeApi = useTradeApi();
   const [strategies, setStrategies] = useState<Array<{ id: string; name: string; levels?: PositionStrategyLevel[] }>>([]);
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState("");

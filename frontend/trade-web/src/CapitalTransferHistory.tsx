@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
-import { tradeApi } from "./lib/tradeApi";
+import { useTradeApi } from "./TradeModeContext";
 import { formatCapitalAmount, type TransferHistoryPage } from "./lib/capitalSweep";
 import "./capital-details.css";
 
@@ -12,6 +12,7 @@ const capitalDate = (value: string | null | undefined, dateOnly = false) => {
 };
 
 export function CapitalTransferHistory({ scope = "ordinary" }: { scope?: string }) {
+  const tradeApi = useTradeApi();
   const [data, setData] = useState<TransferHistoryPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);

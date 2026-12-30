@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowRightLeft, CheckCircle2, Plus, RefreshCw, Wallet, X } from "lucide-react";
-import { tradeApi } from "./lib/tradeApi";
+import { useTradeApi } from "./TradeModeContext";
 import { canExecuteCapital, capitalExecutionInput, capitalRequestID, clearCapitalRequest, formatCapitalAmount as money, isCapitalAction, maskCapitalAddress, pendingCapitalCollection, sumCapitalAmounts, type CapitalAction, type CapitalPreview } from "./lib/capitalSweep";
 import { CapitalAccountEditor } from "./CapitalAccountEditor";
 import { CapitalTransferHistory } from "./CapitalTransferHistory";
@@ -18,6 +18,7 @@ function requestStorage(): Pick<Storage, "getItem" | "setItem" | "removeItem"> {
 }
 
 export function CapitalSweepDialog({ scope, onClose, onUpdated }: { scope: string; onClose: () => void; onUpdated: () => void }) {
+  const tradeApi = useTradeApi();
   const [tab, setTab] = useState<Tab>("move");
   const [direction, setDirection] = useState<CapitalAction>("to_spot");
   const [preview, setPreview] = useState<CapitalPreview | null>(null);
@@ -164,6 +165,7 @@ function MoneyRow({ label, value, emphasis = false }: { label: string; value?: s
 
 /** Compatibility view: follow only the frozen legacy journal, never a new wallet action. */
 function LegacyCollection({ onBack, onBusy, onUpdated }: { onBack: () => void; onBusy: (busy: boolean) => void; onUpdated: () => void }) {
+  const tradeApi = useTradeApi();
   const [preview, setPreview] = useState<CapitalPreview | null>(null);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);

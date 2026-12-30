@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Check, Copy, Info, KeyRound, Link2, RefreshCw, Unlink, X } from "lucide-react";
 import { isBitgetSite } from "./lib/siteBrand";
-import { tradeApi, type ApiInfo } from "./lib/tradeApi";
+import type { ApiInfo } from "./lib/tradeApi";
+import { useTradeApi } from "./TradeModeContext";
 import "./api-binding.css";
 
 const whitelistIp = "8.216.45.0";
@@ -44,6 +45,7 @@ interface Props {
 }
 
 export function ApiBindingCard({ api, login, lead, mode = "ordinary", onRefresh }: Props) {
+  const tradeApi = useTradeApi();
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

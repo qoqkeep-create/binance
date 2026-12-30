@@ -15,10 +15,13 @@ import {
   X,
 } from "lucide-react";
 import {
+  getEquityQuotes,
   getMarketGroups,
   type MarketRow,
   type StreamEvent,
 } from "./lib/binance";
+import { bitgetCfdApi, type GoldTicker } from "./lib/bitgetCfdApi";
+import type { BitgetConnDiag } from "./BitgetGoldWorkspace";
 import { marketRealtime } from "./lib/realtime";
 import KlineChart from "./KlineChart";
 import ChartSignalAlerts, { SignalAlertProvider } from "./ChartSignalAlerts";
@@ -26,7 +29,8 @@ import ContractQuote from "./ContractQuote";
 import ChartNote from "./ChartNote";
 import TradePanel from "./TradePanel";
 import { IndicatorCandles } from "./IndicatorCandles";
-import { tradeApi, setTradeApiMode, isLongSide, type HistoryRow, type PositionRow } from "./lib/tradeApi";
+import { ordinaryTradeApi, isLongSide, type HistoryRow, type PositionRow } from "./lib/tradeApi";
+import { TradeModeContext } from "./TradeModeContext";
 import { historyOverlayFocusTime, historyRowToOverlay, type HistoryTradeOverlay } from "./lib/tradeHistoryOverlay";
 import { HistoryPage, AccountPage } from "./Pages";
 import { PositionsDock } from "./PositionsDock";
@@ -62,13 +66,25 @@ import { SIGNAL_TYPES, signalRule, signalRowToMarker, type SignalRow } from "./l
 import { isBitgetSite } from "./lib/siteBrand";
 
 type NavItem = "行情" | "历史" | "账户" | "信号";
-type MarketWorkspace = "binance_crypto" | "binance_equity" | "bitget_gold";
-const isMarketWorkspace = (value: unknown): value is MarketWorkspace =>
+type AssetMarket = "binance_crypto" | "binance_equity" | "bitget_gold";
+type MarketFilter = "all" | AssetMarket;
+const isAssetMarket = (value: unknown): value is AssetMarket =>
   value === "binance_crypto" || value === "binance_equity" || value === "bitget_gold";
+const isMarketFilter = (value: unknown): value is MarketFilter =>
+  value === "all" || isAssetMarket(value);
 
-function WorkspaceSwitcher({ value, onChange }: { value: MarketWorkspace; onChange: (next: MarketWorkspace) => void }) {
+function WorkspaceSwitcher({ value, onChange }: { value: MarketFilter; onChange: (next: MarketFilter) => void }) {
   return (
     <div className="exchange-switcher" role="tablist" aria-label="交易板块切换">
+      <button
+        type="button"
+        role="tab"
+        aria-selected={value === "all"}
+        className={`exchange-tab ${value === "all" ? "active" : ""}`}
+        onClick={() => onChange("all")}
+      >
+        全部
+      </button>
       <button
         type="button"
         role="tab"
@@ -102,6 +118,24 @@ function WorkspaceSwitcher({ value, onChange }: { value: MarketWorkspace; onChan
   );
 }
 
+function AssetSubTabs({ value, onChange, label }: { value: AssetMarket; onChange: (next: AssetMarket) => void; label: string }) {
+  return (
+    <div className="asset-subtabs" role="tablist" aria-label={label}>
+      <button type="button" role="tab" aria-selected={value === "binance_crypto"} className={`asset-subtab is-crypto ${value === "binance_crypto" ? "active" : ""}`} onClick={() => onChange("binance_crypto")}>
+        币安数字
+      </button>
+      {!isBitgetSite() && (
+        <button type="button" role="tab" aria-selected={value === "binance_equity"} className={`asset-subtab is-equity ${value === "binance_equity" ? "active" : ""}`} onClick={() => onChange("binance_equity")}>
+          币安美股
+        </button>
+      )}
+      <button type="button" role="tab" aria-selected={value === "bitget_gold"} className={`asset-subtab is-gold ${value === "bitget_gold" ? "active" : ""}`} onClick={() => onChange("bitget_gold")}>
+        Bitget 黄金
+      </button>
+    </div>
+  );
+}
+
 const money = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 });
 
@@ -128,10 +162,38 @@ function practicePageHref(): string {
 const EMPTY_EXCLUSIONS: string[] = [];
 const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
 
-function TerminalApp({ onSwitchWorkspace }: { onSwitchWorkspace: (next: MarketWorkspace) => void }) {
+function TerminalApp({ initialFilter, onFilterPersist }: { initialFilter: MarketFilter; onFilterPersist: (next: MarketFilter) => void }) {
   const { hydrating, user } = useAccount();
   const [theme, setTheme] = usePreference<"dark" | "light">("theme", document.documentElement.dataset.theme === "light" ? "light" : "dark", isTheme);
   const [activeNav, setActiveNav] = usePreference<NavItem>("activeNav", "行情", isNav);
+  const [marketFilter, setMarketFilterState] = useState<MarketFilter>(initialFilter);
+  const [activeMarket, setActiveMarket] = useState<AssetMarket>(initialFilter === "all" ? "binance_crypto" : initialFilter);
+  const [subTab, setSubTab] = useState<AssetMarket>(initialFilter === "all" ? "binance_crypto" : initialFilter);
+  const [equitySymbol, setEquitySymbol] = usePreference("equitySymbol", "TSLAUSDT");
+  const [, setEquityChart] = usePreference<{ interval: string }>("equityChart", { interval: "15m" });
+  const [equityQuotes, setEquityQuotes] = useState<MarketRow[]>([]);
+  const [equitySaved, setEquitySaved] = useState<string[]>([]);
+  const [equityStatus, setEquityStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [equityWatchlistTick, setEquityWatchlistTick] = useState(0);
+  const [equityAccountFocus, setEquityAccountFocus] = useState<{ kind: "stop-loss" | "strategy"; at: number } | null>(null);
+  const [equityHistoryOverlay, setEquityHistoryOverlay] = useState<HistoryTradeOverlay | null>(null);
+  const [goldTicker, setGoldTicker] = useState<GoldTicker | null>(null);
+  const [goldConn, setGoldConn] = useState<BitgetConnDiag>({
+    status: "connecting", latencyMs: null, tickerOk: null, tickerDetail: "连接中",
+    klineOk: null, klineDetail: "同步中", accountOk: null, accountDetail: "同步中",
+  });
+  const setMarketFilter = useCallback((next: MarketFilter) => {
+    setMarketFilterState(next);
+    onFilterPersist(next);
+    if (next !== "all") {
+      setActiveMarket(next);
+      setSubTab(next);
+    }
+  }, [onFilterPersist]);
+  const handleEquityQuotesChange = useCallback((quotes: MarketRow[], saved: string[]) => {
+    setEquityQuotes(quotes);
+    setEquitySaved(saved);
+  }, []);
   const notifyEnabled = useSyncExternalStore(subscribeNotifyEnabled, readNotifyEnabled);
   const watchlist = useMarketWatchlist(user?.id ?? null);
   const [watchlistDialogOpen, setWatchlistDialogOpen] = useState(false);
@@ -338,7 +400,7 @@ function TerminalApp({ onSwitchWorkspace }: { onSwitchWorkspace: (next: MarketWo
     const ms = Math.min(999, Math.max(0, Math.round(latency)));
     return { text: `${ms} ms`, tone: ms < 200 ? "good" : ms < 500 ? "fair" : "bad" };
   })();
-  const refreshPositions = useCallback(() => tradeApi.positions().then((rows) => { setDockPositions(rows); }).catch(() => undefined), []);
+  const refreshPositions = useCallback(() => ordinaryTradeApi.positions().then((rows) => { setDockPositions(rows); }).catch(() => undefined), []);
   const refreshChartTrading = useCallback(() => {
     setTradeRevision((revision) => revision + 1);
     void refreshPositions();
@@ -473,15 +535,186 @@ function TerminalApp({ onSwitchWorkspace }: { onSwitchWorkspace: (next: MarketWo
   }, [setActiveNav, setSelectedSymbol]);
   const handleClearHistoryOverlay = useCallback(() => setHistoryOverlay(null), []);
 
+  useEffect(() => {
+    if (!user || isBitgetSite()) return;
+    let cancelled = false;
+    const controller = new AbortController();
+    void getEquityQuotes(controller.signal)
+      .then((rows) => {
+        if (cancelled) return;
+        setEquityQuotes(rows);
+        setEquityStatus("ready");
+      })
+      .catch(() => {
+        if (!cancelled) setEquityStatus("error");
+      });
+    const unsubscribe = equityMarket.marketRealtime.subscribe({
+      symbol: "*",
+      interval: "1m",
+      handler(event) {
+        if (event.type !== "ticker") return;
+        setEquityQuotes((current) => current.map((row) => row.symbol === event.symbol
+          ? { ...row, lastPrice: event.price, priceChangePercent: event.changePercent, highPrice: event.highPrice ?? row.highPrice, lowPrice: event.lowPrice ?? row.lowPrice, quoteVolume: event.quoteVolume ?? row.quoteVolume }
+          : row));
+      },
+    });
+    return () => { cancelled = true; controller.abort(); unsubscribe(); };
+  }, [user]);
+
+  useEffect(() => {
+    if (!user || activeMarket === "bitget_gold") return;
+    let cancelled = false;
+    const loadGold = () => {
+      void bitgetCfdApi.ticker()
+        .then((t) => { if (!cancelled) setGoldTicker(t); })
+        .catch(() => undefined);
+    };
+    loadGold();
+    const timer = window.setInterval(loadGold, 5000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [user, activeMarket]);
+
+  const activeEquityMarkets = useMemo(() => {
+    if (isBitgetSite()) return [];
+    const savedSet = equitySaved.length ? new Set(equitySaved) : null;
+    if (savedSet) return equityQuotes.filter((row) => savedSet.has(row.symbol));
+    return equityQuotes.filter((row) => row.rank && row.rank <= 20);
+  }, [equityQuotes, equitySaved]);
+
+  const equitySignalSymbols = useMemo(
+    () => (activeEquityMarkets.length ? activeEquityMarkets.map((row) => row.symbol) : ["TSLAUSDT", "NVDAUSDT", "AAPLUSDT", "MSFTUSDT", "AMZNUSDT", "METAUSDT", "GOOGLUSDT", "QQQUSDT"]),
+    [activeEquityMarkets],
+  );
+
+  const handleSelectEquityHistory = useCallback((row: HistoryRow) => {
+    setEquitySymbol(row.symbol);
+    setEquityHistoryOverlay(historyRowToOverlay(row));
+    setActiveMarket("binance_equity");
+    setActiveNav("行情");
+  }, [setActiveNav, setEquitySymbol]);
+
+  const handleSelectCryptoHistory = useCallback((row: HistoryRow) => {
+    setActiveMarket("binance_crypto");
+    handleSelectHistory(row);
+  }, [handleSelectHistory]);
+
   if (hydrating || !user) return <AccountGate loading={hydrating} />;
 
   const tradeToggle = <button type="button" className={`chart-trade-toggle ${dockOpen ? "active" : ""}`} aria-label={dockOpen ? "收起交易抽屉" : "打开交易抽屉"} aria-expanded={dockOpen} title={dockOpen ? "收起交易抽屉" : "打开交易抽屉"} onClick={handleToggleDock}><ArrowLeftRight size={12} aria-hidden="true" />交易 {dockOpen ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}</button>;
-  const tradeDrawer = <PositionsDock key={user?.id} active={activeNav === "行情" && !showAssistant} tradeRevision={tradeRevision} rows={dockPositions} prices={priceMap} open={dockOpen} onToggle={handleToggleDock} onOpenSymbol={setSelectedSymbol} onSelectHistory={handleSelectHistory} onChanged={refreshChartTrading} selectedSymbol={selectedSymbol} manualTpEdit={manualTpEdit} onManualTpEditClose={handleCloseManualTpEdit} />;
+  const tradeDrawer = <PositionsDock key={user?.id} active={activeNav === "行情" && activeMarket === "binance_crypto" && !showAssistant} tradeRevision={tradeRevision} rows={dockPositions} prices={priceMap} open={dockOpen} onToggle={handleToggleDock} onOpenSymbol={(sym) => { setActiveMarket("binance_crypto"); setSelectedSymbol(sym); }} onSelectHistory={handleSelectCryptoHistory} onChanged={refreshChartTrading} selectedSymbol={selectedSymbol} manualTpEdit={manualTpEdit} onManualTpEditClose={handleCloseManualTpEdit} />;
+  const showCryptoInRail = marketFilter === "all" || marketFilter === "binance_crypto";
+  const showEquityInRail = !isBitgetSite() && (marketFilter === "all" || marketFilter === "binance_equity");
+  const showGoldInRail = marketFilter === "all" || marketFilter === "bitget_gold";
+  const visibleRailCount = (showCryptoInRail ? activeMarkets.length : 0)
+    + (showEquityInRail ? activeEquityMarkets.length : 0)
+    + (showGoldInRail ? 1 : 0);
+  const goldPrice = goldTicker?.mid ?? goldTicker?.bid ?? goldTicker?.ask;
+  const goldDelta = goldTicker?.changePercent ?? null;
+
+  const unifiedMarketRail = (
+    <aside className="market-rail" aria-label="多资产行情与信号">
+      <MarketRailSwitch railMode={railMode} setRailMode={setRailMode} />
+      {railMode === "signals" ? <SignalMarketRail notificationActions={notificationActions} markets={markets} watchlistSymbols={watchlist.symbols} active={activeNav === "行情"} selectedSymbol={selectedSymbol} selectedInterval={chartPreference.interval} chartRows={chartSignals.recent} visibleSignals={chartSignals.visible} signalControls={chartSignals.controls}
+        onOpenSignal={(row) => { setActiveMarket("binance_crypto"); openSignal(row); }} onCancelSignal={row => chartSignals.setRowVisible(row, false)} onOpenArchive={(kind) => { setSignalKind(signalRule(kind).id); setSignalView("archive"); setSubTab("binance_crypto"); setActiveNav("信号"); }} /> : <>
+      <div className="rail-asset-filter" role="tablist" aria-label="标的分类筛选">
+        <button type="button" role="tab" aria-selected={marketFilter === "all"} className={marketFilter === "all" ? "active" : ""} onClick={() => setMarketFilter("all")}>全部</button>
+        <button type="button" role="tab" aria-selected={marketFilter === "binance_crypto"} className={marketFilter === "binance_crypto" ? "active" : ""} onClick={() => setMarketFilter("binance_crypto")}>数字</button>
+        {!isBitgetSite() && <button type="button" role="tab" aria-selected={marketFilter === "binance_equity"} className={marketFilter === "binance_equity" ? "active" : ""} onClick={() => setMarketFilter("binance_equity")}>美股</button>}
+        <button type="button" role="tab" aria-selected={marketFilter === "bitget_gold"} className={marketFilter === "bitget_gold" ? "active" : ""} onClick={() => setMarketFilter("bitget_gold")}>黄金</button>
+      </div>
+      {marketFilter !== "bitget_gold" && (
+        <button
+          type="button"
+          className="search-box search-trigger"
+          aria-haspopup="dialog"
+          onClick={() => {
+            if (marketFilter === "binance_equity") {
+              setActiveMarket("binance_equity");
+              setEquityWatchlistTick((t) => t + 1);
+            } else {
+              setWatchlistDialogOpen(true);
+            }
+          }}
+        >
+          <Search size={15} aria-hidden="true" />
+          <span>添加自选</span>
+        </button>
+      )}
+      <div className="rail-label-row"><span>标的</span><span>最新价 / 24H</span></div>
+      {showCryptoInRail && watchlist.error && <div className="watchlist-error" role="alert"><span>{watchlist.error}</span><button type="button" onClick={watchlist.retry} disabled={watchlist.loading || watchlist.saving}>重试</button><button type="button" onClick={reloadWatchlist} disabled={watchlist.loading || watchlist.saving}>重新读取</button></div>}
+      <div className="market-list">
+        {showCryptoInRail && marketStatus === "loading" && <div className="loading-row" role="status"><RefreshCw size={14} className="spin" /> {isBitgetSite() ? "正在同步 Bitget 合约…" : "正在同步币安合约…"}</div>}
+        {showCryptoInRail && marketStatus === "error" && (
+          <div className="loading-row">
+            <span role="status">{isBitgetSite() ? "Bitget 行情同步失败" : "币安行情同步失败"}</span>
+            <button className="market-retry" type="button" onClick={() => {
+              setMarketStatus("loading");
+              setMarketAttempt((previous) => previous + 1);
+            }}>重试</button>
+          </div>
+        )}
+        {showCryptoInRail && marketStatus === "ready" && watchlist.loading && <div className="loading-row" role="status"><RefreshCw size={14} className="spin" />正在读取自选…</div>}
+        {showCryptoInRail && marketStatus === "ready" && !watchlist.loading && !watchlist.error && activeMarkets.length === 0 && marketFilter === "binance_crypto" && <div className="watchlist-empty" role="status">暂无自选</div>}
+        {showCryptoInRail && activeMarkets.map((row) => (
+          <button
+            key={`crypto:${row.symbol}`}
+            className={`market-row ${activeMarket === "binance_crypto" && selectedSymbol === row.symbol ? "selected" : ""}`}
+            onClick={() => { setActiveMarket("binance_crypto"); setSelectedSymbol(row.symbol); }}
+            onMouseEnter={() => prefetchKlines(row.symbol, chartPreference.interval)}
+          >
+            <div className="market-name">
+              <strong>{row.baseAsset}<span>/USDT</span>{marketFilter === "all" && <em className="asset-tag is-crypto">数字</em>}</strong>
+              <small>{row.marketCap !== undefined && row.marketCap > 0 ? `市值 ${compact.format(row.marketCap)} · ` : ""}{compact.format(row.quoteVolume)} vol</small>
+            </div>
+            <div className="market-quote">
+              <strong>{formatPrice(row.lastPrice || undefined)}</strong>
+              <small className={row.lastPrice ? (row.priceChangePercent >= 0 ? "positive" : "negative") : undefined}>{row.lastPrice ? formatDelta(row.priceChangePercent) : "—"}</small>
+            </div>
+          </button>
+        ))}
+        {showEquityInRail && activeEquityMarkets.map((row) => (
+          <button
+            key={`equity:${row.symbol}`}
+            className={`market-row ${activeMarket === "binance_equity" && equitySymbol === row.symbol ? "selected" : ""}`}
+            onClick={() => { setActiveMarket("binance_equity"); setEquitySymbol(row.symbol); }}
+          >
+            <div className="market-name">
+              <strong>{row.baseAsset}<span>/USDT</span>{marketFilter === "all" && <em className="asset-tag is-equity">美股</em>}</strong>
+              <small>{row.profile?.name ?? "币安美股永续"}</small>
+            </div>
+            <div className="market-quote">
+              <strong>{formatPrice(row.lastPrice || undefined)}</strong>
+              <small className={row.lastPrice ? (row.priceChangePercent >= 0 ? "positive" : "negative") : undefined}>{row.lastPrice ? formatDelta(row.priceChangePercent) : "—"}</small>
+            </div>
+          </button>
+        ))}
+        {showGoldInRail && (
+          <button
+            key="gold:XAUUSD"
+            className={`market-row ${activeMarket === "bitget_gold" ? "selected" : ""}`}
+            onClick={() => setActiveMarket("bitget_gold")}
+          >
+            <div className="market-name">
+              <strong>XAU<span>/USD</span>{marketFilter === "all" && <em className="asset-tag is-gold">黄金</em>}</strong>
+              <small>{goldTicker?.marketClosed ? "休市中 · Bitget TradFi" : "Bitget 黄金 CFD"}</small>
+            </div>
+            <div className="market-quote">
+              <strong>{goldPrice != null && goldPrice > 0 ? priceScaleFormatter(goldPrice) : "—"}</strong>
+              <small className={goldDelta !== null ? (goldDelta >= 0 ? "positive" : "negative") : undefined}>{goldDelta !== null ? formatDelta(goldDelta) : "—"}</small>
+            </div>
+          </button>
+        )}
+      </div>
+      <div className="rail-footer"><div><span className={`status-light ${marketStatus === "ready" ? "is-live" : ""}`} /> {marketFilter === "all" ? "多资产统一终端" : marketFilter === "binance_equity" ? "Binance Equities" : marketFilter === "bitget_gold" ? "Bitget TradFi" : isBitgetSite() ? "Bitget Futures" : "Binance Futures"}</div><span>{visibleRailCount} 个标的</span></div>
+      </>}
+    </aside>
+  );
+
   return (
-    <div className="terminal-shell">
+    <div className={`terminal-shell${activeMarket === "binance_equity" ? " is-equity-shell" : activeMarket === "bitget_gold" ? " is-gold-shell" : ""}`}>
       <header className="topbar">
-        <div className="brand-lockup"><img className="brand-logo" src={`${import.meta.env.BASE_URL}favicon.png`} alt={isBitgetSite() ? "Bitget" : "ORBITAL"} /><div><div className="brand-name">ORBITAL</div><div className="brand-sub">{isBitgetSite() ? "BITGET FUTURES" : "BINANCE DIGITAL"}</div></div></div>
-        <nav className="main-nav" aria-label="币安数字导航">
+        <div className="brand-lockup"><img className="brand-logo" src={`${import.meta.env.BASE_URL}favicon.png`} alt={isBitgetSite() ? "Bitget" : "ORBITAL"} /><div><div className="brand-name">ORBITAL</div><div className="brand-sub">{activeMarket === "binance_equity" ? "BINANCE EQUITIES" : activeMarket === "bitget_gold" ? "BITGET GOLD CFD" : isBitgetSite() ? "BITGET FUTURES" : "MULTI-ASSET TERMINAL"}</div></div></div>
+        <nav className="main-nav" aria-label="主导航">
           {(["行情", "信号", "历史", "账户"] as NavItem[]).map((item) => (
             <button key={item} className={`nav-item ${activeNav === item ? "active" : ""}`} onClick={() => setActiveNav(item)}>
               {item === "历史" ? "订单" : item}
@@ -508,7 +741,7 @@ function TerminalApp({ onSwitchWorkspace }: { onSwitchWorkspace: (next: MarketWo
           >
             {theme === "dark" ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
           </button>
-          <WorkspaceSwitcher value="binance_crypto" onChange={onSwitchWorkspace} />
+          <WorkspaceSwitcher value={marketFilter} onChange={setMarketFilter} />
           <AccountControl />
         </div>
       </header>
@@ -547,43 +780,13 @@ function TerminalApp({ onSwitchWorkspace }: { onSwitchWorkspace: (next: MarketWo
         </div>
       )}
 
-      <IndicatorCandles symbol={selectedSymbol} active={activeNav === "行情"}>
-      <div className={`workspace${panelVisible ? "" : " without-insight"}`} hidden={activeNav !== "行情"}>
-        <aside className="market-rail">
-          <MarketRailSwitch railMode={railMode} setRailMode={setRailMode} />
-          {railMode === "signals" ? <SignalMarketRail notificationActions={notificationActions} markets={markets} watchlistSymbols={watchlist.symbols} active={activeNav === "行情"} selectedSymbol={selectedSymbol} selectedInterval={chartPreference.interval} chartRows={chartSignals.recent} visibleSignals={chartSignals.visible} signalControls={chartSignals.controls}
-            onOpenSignal={openSignal} onCancelSignal={row => chartSignals.setRowVisible(row, false)} onOpenArchive={(kind) => { setSignalKind(signalRule(kind).id); setSignalView("archive"); setActiveNav("信号"); }} /> : <>
-          <button type="button" className="search-box search-trigger" aria-haspopup="dialog" onClick={() => setWatchlistDialogOpen(true)}><Search size={15} aria-hidden="true" /><span>添加自选</span></button>
-          <div className="rail-label-row"><span>交易对</span><span>最新价 / 24H</span></div>
-          {watchlist.error && <div className="watchlist-error" role="alert"><span>{watchlist.error}</span><button type="button" onClick={watchlist.retry} disabled={watchlist.loading || watchlist.saving}>重试</button><button type="button" onClick={reloadWatchlist} disabled={watchlist.loading || watchlist.saving}>重新读取</button></div>}
-          <div className="market-list">
-            {marketStatus === "loading" && <div className="loading-row" role="status"><RefreshCw size={14} className="spin" /> {isBitgetSite() ? "正在同步 Bitget 合约…" : "正在同步币安合约…"}</div>}
-            {marketStatus === "error" && (
-              <div className="loading-row">
-                <span role="status">{isBitgetSite() ? "Bitget 行情同步失败" : "币安行情同步失败"}</span>
-                <button className="market-retry" type="button" onClick={() => {
-                  setMarketStatus("loading");
-                  setMarketAttempt((previous) => previous + 1);
-                }}>重试</button>
-              </div>
-            )}
-            {marketStatus === "ready" && watchlist.loading && <div className="loading-row" role="status"><RefreshCw size={14} className="spin" />正在读取自选…</div>}
-            {marketStatus === "ready" && !watchlist.loading && !watchlist.error && activeMarkets.length === 0 && <div className="watchlist-empty" role="status">暂无自选</div>}
-            {activeMarkets.map((row) => (
-              <button key={row.symbol} className={`market-row ${selectedSymbol === row.symbol ? "selected" : ""}`} onClick={() => setSelectedSymbol(row.symbol)} onMouseEnter={() => prefetchKlines(row.symbol, chartPreference.interval)}>
-                <div className="market-name"><strong>{row.baseAsset}<span>/USDT</span></strong><small>{row.marketCap !== undefined && row.marketCap > 0 ? `市值 ${compact.format(row.marketCap)} · ` : ""}{compact.format(row.quoteVolume)} vol</small></div>
-                <div className="market-quote"><strong>{formatPrice(row.lastPrice || undefined)}</strong>
-                  <small className={row.lastPrice ? (row.priceChangePercent >= 0 ? "positive" : "negative") : undefined}>{row.lastPrice ? formatDelta(row.priceChangePercent) : "—"}</small>
-                </div>
-              </button>
-            ))}
-          </div>
-          <div className="rail-footer"><div><span className={`status-light ${marketStatus === "ready" ? "is-live" : ""}`} /> {isBitgetSite() ? "Bitget Futures" : "Binance Futures"}</div><span>{activeMarkets.length} 个合约</span></div>
-          </>}
-        </aside>
+      <TradeModeContext.Provider value="ordinary">
+      <IndicatorCandles symbol={selectedSymbol} active={activeNav === "行情" && activeMarket === "binance_crypto"}>
+      <div className={`workspace${panelVisible ? "" : " without-insight"}`} hidden={activeNav !== "行情" || activeMarket !== "binance_crypto"}>
+        {unifiedMarketRail}
         <main className="chart-workspace" ref={wsRef}>
-          <div className="chart-underlay" inert={showAssistant || undefined}><ErrorBoundary label="K 线图表"><KlineChart symbol={selectedSymbol} symbolQuote={symbolQuote} toolbarNote={<ChartNote />} showStochOverview overviewTarget={overviewContainer} tradeContextVisible={activeNav === "行情"} tradeRevision={tradeRevision}
-            signalAlerts={chartActive && <ChartSignalAlerts source={selectedSymbol + "/" + chartPreference.interval}
+          <div className="chart-underlay" inert={showAssistant || undefined}><ErrorBoundary label="K 线图表"><KlineChart symbol={selectedSymbol} symbolQuote={symbolQuote} toolbarNote={<ChartNote />} showStochOverview overviewTarget={overviewContainer} tradeContextVisible={activeNav === "行情" && activeMarket === "binance_crypto"} tradeRevision={tradeRevision}
+            signalAlerts={chartActive && activeMarket === "binance_crypto" && <ChartSignalAlerts source={selectedSymbol + "/" + chartPreference.interval}
               onOpen={openSignal} detected={chartSignals.detected} monitored={monitored} excluded={excluded} />}
             signalControls={{ ...chartSignals.controls, onShowRule: id => setExplainedRules([signalRule(id)]) }}
             markers={chartSignals.markers}
@@ -597,6 +800,7 @@ function TerminalApp({ onSwitchWorkspace }: { onSwitchWorkspace: (next: MarketWo
         </main>
         {panelVisible && <aside className="insight-panel digital-insight" ref={setStructuresContainer} aria-label={showAssistant ? undefined : "盘面面板"} aria-labelledby={showAssistant ? "assistant-structures-title" : undefined}>
           <div hidden={showAssistant}>
+            <div className="trade-account-banner is-crypto">币安数字 · 永续合约账户</div>
             <ContractQuote symbol={selectedSymbol} ticker={selected} />
             <div className="trade-controls">
               <div className="insight-card trade-card"><ErrorBoundary label="下单面板"><TradePanel symbol={selectedSymbol} price={selectedPrice} visible={activeNav === "行情"} stopPriceRequest={stopPriceRequest} onOpenSuccess={handleOpenSuccess} onViewPosition={handleViewPosition} onLimitSubmitted={refreshChartTrading} onNavigate={handleTradeNavigate} /></ErrorBoundary></div>
@@ -609,400 +813,105 @@ function TerminalApp({ onSwitchWorkspace }: { onSwitchWorkspace: (next: MarketWo
         </aside>}
       </div>
       </IndicatorCandles>
-      {activeNav === "历史" && <div className="pg-scroll"><ErrorBoundary label="币安数字订单"><HistoryPage onOpenSymbol={(symbol) => { setSelectedSymbol(symbol); setActiveNav("行情"); }} onSelectHistory={handleSelectHistory} /></ErrorBoundary></div>}
-      {activeNav === "账户" && <div className="pg-scroll"><ErrorBoundary label="账户设置"><AccountPage focus={accountFocus} /></ErrorBoundary></div>}
-      {activeNav === "信号" && <ErrorBoundary label="信号"><Suspense fallback={<div className="loading-row" role="status">正在加载信号中心…</div>}><SignalPage initialType={signalKind} theme={theme} view={signalView} onViewChange={setSignalView} onOpenSymbol={(symbol, interval) => { setSelectedSymbol(symbol); setChartPreference((previous) => ({ ...previous, interval })); setActiveNav("行情"); }} /></Suspense></ErrorBoundary>}
-      {watchlistDialogOpen && <MarketWatchlistDialog markets={markets.all} symbols={watchlist.symbols} loading={watchlist.loading || marketStatus === "loading"} saving={watchlist.saving} error={watchlist.error} onToggle={(symbol) => { void watchlist.toggle(symbol); }} onSelect={(symbol) => { setSelectedSymbol(symbol); setWatchlistDialogOpen(false); }} onRetry={watchlist.retry} onReload={reloadWatchlist} onClose={() => setWatchlistDialogOpen(false)} />}
-      <footer className="statusbar"><span><Wifi size={13} /> {isBitgetSite() ? "Bitget API" : "币安数字 API"} <strong>{catalogStatus === "ready" ? "已同步" : catalogStatus === "loading" ? "同步中" : "同步失败"}</strong></span><span><Activity size={13} /> WebSocket <strong className={connection === "live" ? "positive" : ""}>{connectionLabel}</strong></span><span className="statusbar-right">ORBITAL TERMINAL <b>v0.1.0</b></span></footer>
-    </div>
-  );
-}
-
-type EquityNavItem = "行情" | "信号" | "订单" | "账户";
-
-function BinanceEquityShell({ onSwitchWorkspace }: { onSwitchWorkspace: (next: MarketWorkspace) => void }) {
-  const { user } = useAccount();
-  const [theme, setTheme] = usePreference<"dark" | "light">("theme", document.documentElement.dataset.theme === "light" ? "light" : "dark", isTheme);
-  const [showInsightPanel, setShowInsightPanel] = usePreference("showInsightPanel", true, isBoolean);
-  const [, setEquitySymbol] = usePreference("equitySymbol", "TSLAUSDT");
-  const [, setEquityChart] = usePreference<{ interval: string }>("equityChart", { interval: "15m" });
-  const [equityNav, setEquityNav] = useState<EquityNavItem>("行情");
-  const [equityAccountFocus, setEquityAccountFocus] = useState<{ kind: "stop-loss" | "strategy"; at: number } | null>(null);
-  const [equitySignalSymbols, setEquitySignalSymbols] = useState<string[]>(["TSLAUSDT", "NVDAUSDT", "AAPLUSDT", "MSFTUSDT", "AMZNUSDT", "METAUSDT", "GOOGLUSDT", "QQQUSDT"]);
-  const [equityStatus, setEquityStatus] = useState<"loading" | "ready" | "error">("loading");
-  const [connection, setConnection] = useState<"connecting" | "live" | "disconnected">("connecting");
-  const [disconnectReason, setDisconnectReason] = useState<"auth" | "network" | "timeout" | null>(null);
-  const [restFallback, setRestFallback] = useState(false);
-  const [latency, setLatency] = useState<number | null>(null);
-  const [tickerOk, setTickerOk] = useState(false);
-  const [klineOk, setKlineOk] = useState(false);
-  const [diagOpen, setDiagOpen] = useState(false);
-  const [tlsProbe, setTlsProbe] = useState<{ ok: boolean; ms: number } | null>(null);
-  const signalRuleDialog = useRef<HTMLDialogElement>(null);
-  const [explainedRules, setExplainedRules] = useState<typeof SIGNAL_TYPES | null>(null);
-
-  useEffect(() => {
-    if (explainedRules) signalRuleDialog.current?.showModal();
-  }, [explainedRules]);
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "light" ? "#ffffff" : "#111214");
-    try { localStorage.setItem("market-theme", theme); } catch { /* ignore */ }
-  }, [theme]);
-
-  const toggleTheme = () => setTheme((current) => current === "dark" ? "light" : "dark");
-
-  const probeTls = useCallback(async () => {
-    const started = performance.now();
-    try {
-      const response = await fetch(v1Path("/health"), { cache: "no-store", signal: AbortSignal.timeout(8000) });
-      setTlsProbe({ ok: response.ok, ms: Math.round(performance.now() - started) });
-    } catch {
-      setTlsProbe({ ok: false, ms: Math.round(performance.now() - started) });
-    }
-  }, []);
-  useEffect(() => { if (diagOpen) void probeTls(); }, [diagOpen, probeTls]);
-
-  useEffect(() => {
-    if (!user) {
-      setConnection("connecting");
-      setDisconnectReason(null);
-      setRestFallback(false);
-      return;
-    }
-    setConnection("connecting");
-    setDisconnectReason(null);
-    setRestFallback(false);
-    setLatency(null);
-    setTickerOk(false);
-    setKlineOk(false);
-    return equityMarket.marketRealtime.subscribe({ symbol: "*", interval: "1m", handler(event) {
-      if (event.type === "disconnected") {
-        setConnection("disconnected");
-        setDisconnectReason(event.reason ?? "network");
-        if (event.fallbackActive) setRestFallback(true);
-        setLatency(null);
-        setTickerOk(false);
-        setKlineOk(false);
-      }
-      if (event.type === "error") {
-        setConnection("disconnected");
-        setDisconnectReason("network");
-        setLatency(null);
-        setTickerOk(false);
-        setKlineOk(false);
-      }
-      if (event.type === "latency") {
-        setLatency(event.ms);
-        setConnection("live");
-        setDisconnectReason(null);
-        setRestFallback(false);
-      }
-      if (event.type === "kline") {
-        if (event.source === "rest") setRestFallback(true);
-        else setKlineOk(true);
-      }
-      if (event.type === "ticker") {
-        if (event.source === "rest") {
-          setRestFallback(true);
-        } else {
-          setTickerOk(true);
-          setConnection("live");
-          setDisconnectReason(null);
-          setRestFallback(false);
-        }
-      }
-    } });
-  }, [user]);
-
-  const connectionLabel = connection === "disconnected" && restFallback
-    ? "REST 兜底"
-    : { connecting: "连接中", live: "实时连接", disconnected: "连接中断" }[connection];
-  const latencyInfo = (() => {
-    if (connection === "disconnected") return { text: "-- ms", tone: "bad" };
-    if (latency === null) return { text: "-- ms", tone: "fair" };
-    const ms = Math.min(999, Math.max(0, Math.round(latency)));
-    return { text: `${ms} ms`, tone: ms < 200 ? "good" : ms < 500 ? "fair" : "bad" };
-  })();
-
-  const wsDisconnectDetail = disconnectReason === "auth"
-    ? "鉴权刷新重连中"
-    : disconnectReason === "timeout"
-      ? "心跳超时重连中"
-      : "线路断开重连中";
-  const connStages = [
-    { name: "域名 / TLS / 证书", ok: tlsProbe?.ok ?? null, detail: tlsProbe ? (tlsProbe.ok ? `握手 ${tlsProbe.ms}ms` : "握手失败/超时") : "待检测" },
-    { name: "REST 美股目录", ok: equityStatus === "ready" ? true : equityStatus === "error" ? false : null, detail: equityStatus === "ready" ? "已同步" : equityStatus === "error" ? "同步失败" : "同步中" },
-    { name: "WS 握手 / 鉴权", ok: connection === "live" ? true : connection === "disconnected" ? false : null, detail: connection === "live" ? "已连接" : connection === "disconnected" ? wsDisconnectDetail : "连接中" },
-    { name: "WS ticker 推送", ok: tickerOk ? true : restFallback ? null : connection === "disconnected" ? false : null, detail: tickerOk ? "收到报价" : restFallback ? "REST 兜底更新中" : "未收到" },
-    { name: "WS kline 推送", ok: klineOk ? true : restFallback ? null : connection === "disconnected" ? false : null, detail: klineOk ? "收到K线" : restFallback ? "REST 兜底更新中" : "未收到" },
-  ];
-
-  return (
-    <div className="terminal-shell is-equity-shell">
-      <header className="topbar">
-        <div className="brand-lockup">
-          <img className="brand-logo" src={`${import.meta.env.BASE_URL}favicon.png`} alt="Binance Equities" />
-          <div>
-            <div className="brand-name">ORBITAL</div>
-            <div className="brand-sub">BINANCE EQUITIES</div>
-          </div>
-        </div>
-        <nav className="main-nav" aria-label="币安美股导航">
-          {(["行情", "信号", "订单", "账户"] as EquityNavItem[]).map((item) => (
-            <button key={item} className={`nav-item ${equityNav === item ? "active" : ""}`} onClick={() => setEquityNav(item)}>
-              {item}
-            </button>
-          ))}
-        </nav>
-        <div className="top-actions">
-          <div className={`connection-status is-${latencyInfo.tone}`} role="button" tabIndex={0} title="点击查看美股连接分层诊断" onClick={() => setDiagOpen((open) => !open)} onKeyDown={(event) => { if (event.key === "Enter") setDiagOpen((open) => !open); }}>
-            <span className={`status-light ${connection === "live" ? "is-live" : ""}`} /> {connectionLabel}
-            <span className="conn-latency">{latencyInfo.text}</span>
-          </div>
-          {diagOpen && <div className="conn-diag" role="dialog" aria-label="美股连接分层诊断">
-            <header><strong>币安美股连接诊断</strong><button type="button" onClick={() => void probeTls()}>重新检测</button><button type="button" aria-label="关闭" onClick={() => setDiagOpen(false)}><X size={13} /></button></header>
-            {connStages.map((stage) => <div key={stage.name} className="conn-diag-row">
-              <span className={`conn-dot ${stage.ok === true ? "ok" : stage.ok === false ? "bad" : "idle"}`} />
-              <span className="conn-diag-name">{stage.name}</span>
-              <span className={`conn-diag-detail ${stage.ok === false ? "bad" : ""}`}>{stage.detail}</span>
-            </div>)}
-          </div>}
-          <button
-            className="theme-toggle"
-            type="button"
-            aria-label={theme === "dark" ? "切换为白色主题" : "切换为黑色主题"}
-            title={theme === "dark" ? "切换为白色主题" : "切换为黑色主题"}
-            onClick={toggleTheme}
-          >
-            {theme === "dark" ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
-          </button>
-          <WorkspaceSwitcher value="binance_equity" onChange={onSwitchWorkspace} />
-          <AccountControl />
-        </div>
-      </header>
-
-      <dialog ref={signalRuleDialog} className="signal-grade-dialog" aria-labelledby="equity-signal-rule-title" onClose={() => setExplainedRules(null)} onClick={(event) => {
-        if (event.target === signalRuleDialog.current) signalRuleDialog.current?.close();
-      }}>
-        <section>
-          <header><h2 id="equity-signal-rule-title">信号规则说明</h2><form method="dialog"><button type="submit" className="icon-btn" aria-label="关闭规则说明"><X size={16} /></button></form></header>
-          {explainedRules?.map((rule) => <div key={rule.id} className="signal-rule-summary">
-            <strong><span aria-hidden="true" style={{ color: rule.color }}>▲</span> {rule.name}</strong>
-            <p>{rule.trigger}</p>
-            <dl>
-              <dt className="is-long">做多</dt><dd>{rule.long}</dd>
-              <dt className="is-short">做空</dt><dd>{rule.short}</dd>
-            </dl>
-            <p>{rule.note}</p>
-          </div>)}
-        </section>
-      </dialog>
-
-      <div hidden={equityNav !== "行情"} style={{ flex: 1, minHeight: 0, display: equityNav === "行情" ? "flex" : "none", flexDirection: "column" }}>
-        <ErrorBoundary label="币安美股">
+      </TradeModeContext.Provider>
+      {activeNav === "行情" && activeMarket === "binance_equity" && !isBitgetSite() && (
+        <ErrorBoundary label="币安美股永续">
           <Suspense fallback={<div className="loading-row" role="status">正在加载币安美股…</div>}>
             <EquityPerpsPage
               theme={theme}
-              expanded={true}
-              active={equityNav === "行情"}
+              expanded={showInsightPanel}
+              active
+              externalRail={unifiedMarketRail}
+              externalSymbol={equitySymbol}
+              externalHistoryOverlay={equityHistoryOverlay}
+              onClearExternalHistoryOverlay={() => setEquityHistoryOverlay(null)}
+              openWatchlistRequest={equityWatchlistTick}
+              onQuotesChange={handleEquityQuotesChange}
               onToggle={() => setShowInsightPanel((show) => !show)}
               onStatus={setEquityStatus}
               onRule={(id) => setExplainedRules(id ? [signalRule(id)] : SIGNAL_TYPES)}
-              onNavigateAccount={(kind) => {
-                setEquityAccountFocus({ kind, at: Date.now() });
-                setEquityNav("账户");
-              }}
-              onSymbolsReady={setEquitySignalSymbols}
+              onNavigateAccount={(kind) => { setEquityAccountFocus({ kind, at: Date.now() }); setSubTab("binance_equity"); setActiveNav("账户"); }}
             />
           </Suspense>
         </ErrorBoundary>
-      </div>
-      {equityNav === "信号" && (
-        <ErrorBoundary label="币安美股信号">
-          <Suspense fallback={<div className="loading-row" role="status">正在加载币安美股信号…</div>}>
-            <MarketSignalPage
-              title="币安美股信号"
-              badge="币安美股 · 独立信号"
-              badgeClassName="is-equity"
-              source={equityMarket}
-              symbols={equitySignalSymbols}
-              intervals={["5m", "15m", "1h", "4h", "1d"]}
+      )}
+      {activeNav === "行情" && activeMarket === "bitget_gold" && (
+        <ErrorBoundary label="Bitget 黄金 TradFi">
+          <Suspense fallback={<div className="loading-row" role="status">正在加载 Bitget 黄金工作区…</div>}>
+            <BitgetGoldWorkspace
               theme={theme}
-              onOpenSymbol={(sym, interval) => {
-                setEquitySymbol(sym);
-                setEquityChart((prev) => ({ ...prev, interval }));
-                setEquityNav("行情");
+              activeView="market"
+              externalRail={unifiedMarketRail}
+              onTickerChange={setGoldTicker}
+              onConnChange={setGoldConn}
+              onViewChange={(view) => {
+                setSubTab("bitget_gold");
+                setActiveNav(view === "signal" ? "信号" : view === "orders" ? "历史" : view === "account" ? "账户" : "行情");
               }}
             />
           </Suspense>
         </ErrorBoundary>
       )}
-      {equityNav === "订单" && (
+      {activeNav === "历史" && (
         <div className="pg-scroll">
-          <ErrorBoundary label="币安美股订单">
-            <HistoryPage
-              mode="equity"
-              onOpenSymbol={(sym) => {
-                setEquitySymbol(sym);
-                setEquityNav("行情");
-              }}
-            />
-          </ErrorBoundary>
-        </div>
-      )}
-      {equityNav === "账户" && (
-        <div className="pg-scroll">
-          <ErrorBoundary label="币安美股账户">
-            <AccountPage mode="equity" focus={equityAccountFocus} />
-          </ErrorBoundary>
-        </div>
-      )}
-      <footer className="statusbar">
-        <span><Wifi size={13} /> 币安美股 API <strong>{equityStatus === "ready" ? "已同步" : equityStatus === "loading" ? "同步中" : "同步失败"}</strong></span>
-        <span><Activity size={13} /> WebSocket <strong className={connection === "live" ? "positive" : ""}>{connectionLabel}</strong></span>
-        <span className="statusbar-right">ORBITAL TERMINAL <b>v0.1.0</b></span>
-      </footer>
-    </div>
-  );
-}
-
-interface BitgetConnDiag {
-  status: "connecting" | "live" | "disconnected";
-  latencyMs: number | null;
-  tickerOk: boolean | null;
-  tickerDetail: string;
-  klineOk: boolean | null;
-  klineDetail: string;
-  accountOk: boolean | null;
-  accountDetail: string;
-}
-
-type GoldNavItem = "行情" | "信号" | "订单" | "账户";
-
-function BitgetGoldShell({ onSwitchWorkspace }: { onSwitchWorkspace: (next: MarketWorkspace) => void }) {
-  const [theme, setTheme] = usePreference<"dark" | "light">("theme", document.documentElement.dataset.theme === "light" ? "light" : "dark", isTheme);
-  const [goldNav, setGoldNav] = useState<GoldNavItem>("行情");
-  const [diagOpen, setDiagOpen] = useState(false);
-  const [tlsProbe, setTlsProbe] = useState<{ ok: boolean; ms: number } | null>(null);
-  const [conn, setConn] = useState<BitgetConnDiag>({
-    status: "connecting",
-    latencyMs: null,
-    tickerOk: null,
-    tickerDetail: "连接中",
-    klineOk: null,
-    klineDetail: "同步中",
-    accountOk: null,
-    accountDetail: "同步中",
-  });
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "light" ? "#ffffff" : "#111214");
-    try { localStorage.setItem("market-theme", theme); } catch { /* ignore */ }
-  }, [theme]);
-  const toggleTheme = () => setTheme((prev) => (prev === "dark" ? "light" : "dark"));
-
-  const probeTls = useCallback(async () => {
-    const started = performance.now();
-    try {
-      const response = await fetch(v1Path("/health"), { cache: "no-store", signal: AbortSignal.timeout(8000) });
-      setTlsProbe({ ok: response.ok, ms: Math.round(performance.now() - started) });
-    } catch {
-      setTlsProbe({ ok: false, ms: Math.round(performance.now() - started) });
-    }
-  }, []);
-  useEffect(() => { if (diagOpen) void probeTls(); }, [diagOpen, probeTls]);
-
-  const connectionLabel = { connecting: "连接中", live: "实时连接", disconnected: "连接中断" }[conn.status];
-  const latencyInfo = (() => {
-    if (conn.status === "disconnected") return { text: "-- ms", tone: "bad" };
-    if (conn.latencyMs === null) return { text: "-- ms", tone: "fair" };
-    const ms = Math.min(999, Math.max(0, Math.round(conn.latencyMs)));
-    return { text: `${ms} ms`, tone: ms < 250 ? "good" : ms < 600 ? "fair" : "bad" };
-  })();
-
-  const connStages = [
-    { name: "域名 / TLS / 证书", ok: tlsProbe?.ok ?? null, detail: tlsProbe ? (tlsProbe.ok ? `握手 ${tlsProbe.ms}ms` : "握手失败/超时") : "待检测" },
-    { name: "Bitget 黄金报价", ok: conn.tickerOk, detail: conn.tickerDetail },
-    { name: "本地 K 线缓存库", ok: conn.klineOk, detail: conn.klineDetail },
-    { name: "Bitget 账户同步", ok: conn.accountOk, detail: conn.accountDetail },
-  ];
-
-  return (
-    <div className="terminal-shell is-gold-shell">
-      <header className="topbar">
-        <div className="brand-lockup">
-          <img className="brand-logo" src={`${import.meta.env.BASE_URL}favicon.png`} alt="Bitget TradFi" />
-          <div>
-            <div className="brand-name">BITGET TRADFI</div>
-            <div className="brand-sub">GOLD CFD · XAUUSD</div>
-          </div>
-        </div>
-        <nav className="main-nav" aria-label="Bitget黄金导航">
-          {(["行情", "信号", "订单", "账户"] as GoldNavItem[]).map((item) => (
-            <button key={item} className={`nav-item ${goldNav === item ? "active" : ""}`} onClick={() => setGoldNav(item)}>
-              {item}
-            </button>
-          ))}
-        </nav>
-        <div className="top-actions">
-          <div
-            className={`connection-status is-${latencyInfo.tone}`}
-            role="button"
-            tabIndex={0}
-            title="点击查看 Bitget 连接分层诊断"
-            onClick={() => setDiagOpen((open) => !open)}
-            onKeyDown={(event) => { if (event.key === "Enter") setDiagOpen((open) => !open); }}
-          >
-            <span className={`status-light ${conn.status === "live" ? "is-live" : ""}`} /> {connectionLabel}
-            <span className="conn-latency">{latencyInfo.text}</span>
-          </div>
-          {diagOpen && (
-            <div className="conn-diag" role="dialog" aria-label="Bitget 连接分层诊断">
-              <header>
-                <strong>Bitget 连接诊断</strong>
-                <button type="button" onClick={() => void probeTls()}>重新检测</button>
-                <button type="button" aria-label="关闭" onClick={() => setDiagOpen(false)}><X size={13} /></button>
-              </header>
-              {connStages.map((stage) => (
-                <div key={stage.name} className="conn-diag-row">
-                  <span className={`conn-dot ${stage.ok === true ? "ok" : stage.ok === false ? "bad" : "idle"}`} />
-                  <span className="conn-diag-name">{stage.name}</span>
-                  <span className={`conn-diag-detail ${stage.ok === false ? "bad" : ""}`}>{stage.detail}</span>
-                </div>
-              ))}
-            </div>
+          <AssetSubTabs value={subTab} onChange={setSubTab} label="订单板块切换" />
+          {subTab === "binance_crypto" && (
+            <TradeModeContext.Provider value="ordinary">
+              <ErrorBoundary label="币安数字订单"><HistoryPage onOpenSymbol={(symbol) => { setActiveMarket("binance_crypto"); setSelectedSymbol(symbol); setActiveNav("行情"); }} onSelectHistory={handleSelectCryptoHistory} /></ErrorBoundary>
+            </TradeModeContext.Provider>
           )}
-          <button
-            className="theme-toggle"
-            type="button"
-            aria-label={theme === "dark" ? "切换为白色主题" : "切换为黑色主题"}
-            title={theme === "dark" ? "切换为白色主题" : "切换为黑色主题"}
-            onClick={toggleTheme}
-          >
-            {theme === "dark" ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
-          </button>
-          <WorkspaceSwitcher value="bitget_gold" onChange={onSwitchWorkspace} />
-          <AccountControl />
+          {subTab === "binance_equity" && !isBitgetSite() && (
+            <TradeModeContext.Provider value="equity">
+              <ErrorBoundary label="币安美股订单"><HistoryPage mode="equity" onOpenSymbol={(symbol) => { setActiveMarket("binance_equity"); setEquitySymbol(symbol); setActiveNav("行情"); }} onSelectHistory={handleSelectEquityHistory} /></ErrorBoundary>
+            </TradeModeContext.Provider>
+          )}
+          {subTab === "bitget_gold" && (
+            <ErrorBoundary label="Bitget 黄金订单">
+              <Suspense fallback={<div className="loading-row" role="status">正在加载黄金订单…</div>}>
+                <BitgetGoldWorkspace theme={theme} activeView="orders" onTickerChange={setGoldTicker} onConnChange={setGoldConn} onViewChange={(view) => { setActiveMarket("bitget_gold"); setActiveNav(view === "account" ? "账户" : view === "signal" ? "信号" : "行情"); }} />
+              </Suspense>
+            </ErrorBoundary>
+          )}
         </div>
-      </header>
-      <ErrorBoundary label="Bitget 黄金 TradFi">
-        <Suspense fallback={<div className="loading-row" role="status">正在加载 Bitget 黄金工作区…</div>}>
-          <BitgetGoldWorkspace
-            theme={theme}
-            activeView={goldNav === "信号" ? "signal" : goldNav === "订单" ? "orders" : goldNav === "账户" ? "account" : "market"}
-            onViewChange={(view) => setGoldNav(view === "signal" ? "信号" : view === "orders" ? "订单" : view === "account" ? "账户" : "行情")}
-            onConnChange={setConn}
-          />
-        </Suspense>
-      </ErrorBoundary>
-      <footer className="statusbar">
-        <span><Wifi size={13} /> Bitget 黄金 API <strong>{conn.tickerOk === true ? "已同步" : conn.tickerOk === false ? "同步失败" : "同步中"}</strong></span>
-        <span><Activity size={13} /> 行情通道 <strong className={conn.status === "live" ? "positive" : ""}>{connectionLabel}</strong></span>
-        <span className="statusbar-right">BITGET TRADFI <b>XAUUSD</b></span>
-      </footer>
+      )}
+      {activeNav === "账户" && (
+        <div className="pg-scroll">
+          <AssetSubTabs value={subTab} onChange={setSubTab} label="账户板块切换" />
+          {subTab === "binance_crypto" && (
+            <TradeModeContext.Provider value="ordinary">
+              <ErrorBoundary label="币安数字账户"><AccountPage focus={accountFocus} /></ErrorBoundary>
+            </TradeModeContext.Provider>
+          )}
+          {subTab === "binance_equity" && !isBitgetSite() && (
+            <TradeModeContext.Provider value="equity">
+              <ErrorBoundary label="币安美股账户"><AccountPage mode="equity" focus={equityAccountFocus} /></ErrorBoundary>
+            </TradeModeContext.Provider>
+          )}
+          {subTab === "bitget_gold" && (
+            <ErrorBoundary label="Bitget 黄金账户">
+              <Suspense fallback={<div className="loading-row" role="status">正在加载黄金账户…</div>}>
+                <BitgetGoldWorkspace theme={theme} activeView="account" onTickerChange={setGoldTicker} onConnChange={setGoldConn} onViewChange={(view) => { setActiveMarket("bitget_gold"); setActiveNav(view === "orders" ? "历史" : view === "signal" ? "信号" : "行情"); }} />
+              </Suspense>
+            </ErrorBoundary>
+          )}
+        </div>
+      )}
+      {activeNav === "信号" && (
+        <div className="unified-signal-page">
+          <AssetSubTabs value={subTab} onChange={setSubTab} label="信号板块切换" />
+          {subTab === "binance_crypto" && (
+            <ErrorBoundary label="币安数字信号"><Suspense fallback={<div className="loading-row" role="status">正在加载信号中心…</div>}><SignalPage initialType={signalKind} theme={theme} view={signalView} onViewChange={setSignalView} onOpenSymbol={(symbol, interval) => { setActiveMarket("binance_crypto"); setSelectedSymbol(symbol); setChartPreference((previous) => ({ ...previous, interval })); setActiveNav("行情"); }} /></Suspense></ErrorBoundary>
+          )}
+          {subTab === "binance_equity" && !isBitgetSite() && (
+            <ErrorBoundary label="币安美股信号"><Suspense fallback={<div className="loading-row" role="status">正在加载美股信号…</div>}><MarketSignalPage title="币安美股信号" badge="币安美股 · 独立信号" source={equityMarket} symbols={equitySignalSymbols} intervals={["5m", "15m", "1h", "4h", "1d"]} theme={theme} onOpenSymbol={(symbol, interval) => { setActiveMarket("binance_equity"); setEquitySymbol(symbol); setEquityChart((prev) => ({ ...prev, interval })); setActiveNav("行情"); }} /></Suspense></ErrorBoundary>
+          )}
+          {subTab === "bitget_gold" && (
+            <ErrorBoundary label="Bitget 黄金信号"><Suspense fallback={<div className="loading-row" role="status">正在加载黄金信号…</div>}><BitgetGoldWorkspace theme={theme} activeView="signal" onTickerChange={setGoldTicker} onConnChange={setGoldConn} onViewChange={() => { setActiveMarket("bitget_gold"); setActiveNav("行情"); }} /></Suspense></ErrorBoundary>
+          )}
+        </div>
+      )}
+      {watchlistDialogOpen && <MarketWatchlistDialog markets={markets.all} symbols={watchlist.symbols} loading={watchlist.loading || marketStatus === "loading"} saving={watchlist.saving} error={watchlist.error} onToggle={(symbol) => { void watchlist.toggle(symbol); }} onSelect={(symbol) => { setActiveMarket("binance_crypto"); setSelectedSymbol(symbol); setWatchlistDialogOpen(false); }} onRetry={watchlist.retry} onReload={reloadWatchlist} onClose={() => setWatchlistDialogOpen(false)} />}
+      <footer className="statusbar"><span><Wifi size={13} /> {activeMarket === "binance_equity" ? "币安美股 API" : activeMarket === "bitget_gold" ? "Bitget 黄金 API" : isBitgetSite() ? "Bitget API" : "币安数字 API"} <strong>{activeMarket === "binance_equity" ? (equityStatus === "ready" ? "已同步" : equityStatus === "loading" ? "同步中" : "同步失败") : activeMarket === "bitget_gold" ? (goldConn.tickerOk === true ? "已同步" : goldConn.tickerOk === false ? "同步失败" : "同步中") : (catalogStatus === "ready" ? "已同步" : catalogStatus === "loading" ? "同步中" : "同步失败")}</strong></span><span><Activity size={13} /> WebSocket <strong className={connection === "live" ? "positive" : ""}>{connectionLabel}</strong></span><span className="statusbar-right">ORBITAL TERMINAL <b>v0.1.0</b></span></footer>
     </div>
   );
 }
@@ -1014,15 +923,15 @@ export default function App() {
 const WORKSPACE_STORAGE_KEY = "integrated.marketWorkspace";
 const LEGACY_EXCHANGE_STORAGE_KEY = "integrated.exchangeWorkspace";
 
-function normalizeWorkspace(raw: string | null): MarketWorkspace | null {
+function normalizeWorkspace(raw: string | null): MarketFilter | null {
   if (!raw) return null;
-  if (isMarketWorkspace(raw)) return raw === "binance_equity" && isBitgetSite() ? "binance_crypto" : raw;
+  if (isMarketFilter(raw)) return raw === "binance_equity" && isBitgetSite() ? "binance_crypto" : raw;
   if (raw === "binance") return "binance_crypto";
   if (raw === "equity") return isBitgetSite() ? "binance_crypto" : "binance_equity";
   return null;
 }
 
-function readInitialWorkspace(): MarketWorkspace {
+function readInitialWorkspace(): MarketFilter {
   try {
     const params = new URLSearchParams(window.location.search);
     const fromUrl = normalizeWorkspace(params.get("workspace") ?? params.get("exchange"));
@@ -1034,14 +943,13 @@ function readInitialWorkspace(): MarketWorkspace {
   } catch {
     /* ignore storage errors */
   }
-  return "binance_crypto";
+  return "all";
 }
 
 function AuthenticatedApp() {
   const { user, hydrating } = useAccount();
-  const [workspace, setWorkspaceState] = useState<MarketWorkspace>(readInitialWorkspace);
-  const setWorkspace = useCallback((next: MarketWorkspace) => {
-    setWorkspaceState(next);
+  const [initialFilter] = useState<MarketFilter>(readInitialWorkspace);
+  const persistFilter = useCallback((next: MarketFilter) => {
     try {
       window.localStorage.setItem(WORKSPACE_STORAGE_KEY, next);
       window.localStorage.removeItem(LEGACY_EXCHANGE_STORAGE_KEY);
@@ -1053,14 +961,5 @@ function AuthenticatedApp() {
   if (isPracticeSession()) {
     return <ErrorBoundary label="模拟合约交易"><Suspense fallback={<div className="loading-row" role="status">正在加载练习模式…</div>}><PracticePage /></Suspense></ErrorBoundary>;
   }
-  if (workspace === "bitget_gold") {
-    setTradeApiMode("ordinary");
-    return <SignalAlertProvider key={`${user.id}:gold`}><BitgetGoldShell onSwitchWorkspace={setWorkspace} /></SignalAlertProvider>;
-  }
-  if (workspace === "binance_equity") {
-    setTradeApiMode("equity");
-    return <SignalAlertProvider key={`${user.id}:equity`}><BinanceEquityShell onSwitchWorkspace={setWorkspace} /></SignalAlertProvider>;
-  }
-  setTradeApiMode("ordinary");
-  return <SignalAlertProvider key={user.id}><TerminalApp onSwitchWorkspace={setWorkspace} /></SignalAlertProvider>;
+  return <SignalAlertProvider key={user.id}><TerminalApp initialFilter={initialFilter} onFilterPersist={persistFilter} /></SignalAlertProvider>;
 }

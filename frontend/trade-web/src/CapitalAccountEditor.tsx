@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { X } from "lucide-react";
 import { isBitgetSite } from "./lib/siteBrand";
-import { tradeApi } from "./lib/tradeApi";
+import { useTradeApi } from "./TradeModeContext";
 import type { CapitalPreview } from "./lib/capitalSweep";
 import "./capital-details.css";
 
@@ -10,6 +10,7 @@ export function CapitalAccountEditor({ data, onClose, onSaved }: {
   onClose: () => void;
   onSaved: () => void | Promise<void>;
 }) {
+  const tradeApi = useTradeApi();
   const [address, setAddress] = useState(data.destination_address ?? "");
   const [network, setNetwork] = useState(data.destination_network ?? "");
   const [busy, setBusy] = useState(false);

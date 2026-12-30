@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { ChevronRight, Pencil, Plus, Trash2, X } from "lucide-react";
-import { tradeApi } from "./lib/tradeApi";
+import { useTradeApi } from "./TradeModeContext";
 
 export interface StopLossState {
   current_amount: string;
@@ -38,6 +38,7 @@ function formatCooldownDuration(seconds: number): string {
 }
 
 export function StopLossDialog({ open, onClose, onSaved }: { open: boolean; onClose: () => void; onSaved?: () => void }) {
+  const tradeApi = useTradeApi();
   const [state, setState] = useState<StopLossState | null>(null);
   const [amount, setAmount] = useState(30);
   const [saving, setSaving] = useState(false);
@@ -226,6 +227,7 @@ export function StrategyEditorDialog({ open, row, onClose, onSaved }: {
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const tradeApi = useTradeApi();
   const [name, setName] = useState("新策略");
   const [levels, setLevels] = useState<StrategyDraftLevel[]>([newStrategyLevel("1")]);
   const [editingName, setEditingName] = useState(false);
@@ -375,6 +377,7 @@ export function StrategyEditorDialog({ open, row, onClose, onSaved }: {
 }
 
 export function StrategyDialog({ open, onClose, onChanged }: { open: boolean; onClose: () => void; onChanged?: () => void }) {
+  const tradeApi = useTradeApi();
   const [rows, setRows] = useState<StrategyRow[]>([]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");

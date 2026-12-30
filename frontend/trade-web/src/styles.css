@@ -970,3 +970,32 @@ html[data-theme="light"] .pg-close-btn { color: var(--green); }
 .acct-strategy-card-levels { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font: 13px var(--font-ui); line-height: 1.45; }
 .acct-strategy-edit:hover { color: var(--text); }
 .strategy-use-backdrop { z-index: 75; }
+
+/* 统一多资产侧边栏筛选、资产徽章、账户安全条与内部子页签 */
+.rail-asset-filter { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 3px; margin: 8px 10px 6px; padding: 3px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg-elevated); }
+.rail-asset-filter button { height: 24px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); font: 500 11px var(--font-ui); cursor: pointer; transition: background .12s ease, color .12s ease; }
+.rail-asset-filter button:hover { color: var(--text); }
+.rail-asset-filter button.active { background: color-mix(in srgb, var(--green) 18%, var(--panel)); color: var(--text); font-weight: 600; }
+.asset-tag { display: inline-flex; align-items: center; margin-left: 5px; padding: 0 4px; border-radius: 3px; font: 600 9px/1.45 var(--font-ui); font-style: normal; vertical-align: middle; }
+.asset-tag.is-crypto { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+.asset-tag.is-equity { background: rgba(59, 130, 246, 0.18); color: #60a5fa; }
+.asset-tag.is-gold { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
+:root[data-theme="light"] .asset-tag.is-equity { color: #2563eb; }
+:root[data-theme="light"] .asset-tag.is-gold { color: #b45309; }
+
+.trade-account-banner { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0 0 8px; padding: 5px 10px; border-radius: 6px; font: 600 11px/1.2 var(--font-ui); letter-spacing: 0.02em; }
+.trade-account-banner.is-crypto { background: color-mix(in srgb, var(--green) 14%, transparent); border: 1px solid color-mix(in srgb, var(--green) 42%, transparent); color: var(--green); }
+.trade-account-banner.is-equity { background: rgba(59, 130, 246, 0.14); border: 1px solid rgba(59, 130, 246, 0.42); color: #60a5fa; }
+.trade-account-banner.is-gold { background: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.45); color: #fbbf24; }
+:root[data-theme="light"] .trade-account-banner.is-equity { color: #1d4ed8; }
+:root[data-theme="light"] .trade-account-banner.is-gold { color: #b45309; }
+
+.asset-subtabs { display: flex; align-items: center; gap: 6px; padding: 10px 16px 0; border-bottom: 1px solid var(--line); background: var(--bg); flex: none; }
+.asset-subtab { position: relative; padding: 7px 14px 9px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font: 600 12.5px var(--font-ui); cursor: pointer; transition: color .14s ease, border-color .14s ease; }
+.asset-subtab:hover { color: var(--text); }
+.asset-subtab.is-crypto.active { color: var(--green); border-bottom-color: var(--green); }
+.asset-subtab.is-equity.active { color: #60a5fa; border-bottom-color: #3b82f6; }
+.asset-subtab.is-gold.active { color: #fbbf24; border-bottom-color: #f59e0b; }
+:root[data-theme="light"] .asset-subtab.is-equity.active { color: #1d4ed8; }
+:root[data-theme="light"] .asset-subtab.is-gold.active { color: #b45309; }
+.unified-signal-page { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; }

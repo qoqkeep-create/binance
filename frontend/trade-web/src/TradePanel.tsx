@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, ClipboardPaste, Settings2, X } from "lucide-react";
 import { orderPreferenceKey } from "./lib/savedAccounts";
-import { tradeApi, type AccountInfo } from "./lib/tradeApi";
+import type { AccountInfo } from "./lib/tradeApi";
+import { useTradeApi } from "./TradeModeContext";
 import { getCopiedPrice } from "./lib/priceClipboard";
 import { priceScaleFormatter } from "./lib/priceFormat";
 import EntryScore from "./EntryScore";
@@ -63,6 +64,7 @@ export default function TradePanel({ symbol, price, visible, onOpenSuccess, onVi
   stopPriceRequest?: { value: string; at: number } | null;
 }) {
   const { user } = useAccount();
+  const tradeApi = useTradeApi();
   const [account, setAccount] = useState<AccountInfo | null>(null);
   const [strategy, setStrategy] = useState<StrategyRow | null>(null);
   const [strategyState, setStrategyState] = useState<"loading" | "ready" | "error">("loading");

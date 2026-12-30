@@ -603,6 +603,7 @@ function GoldRailAndChart({
   tradeToggle,
   tradeDrawer,
   insightToggle,
+  externalRail,
 }: {
   symbol: string;
   accountMode: string | undefined;
@@ -618,6 +619,7 @@ function GoldRailAndChart({
   tradeToggle: ReactNode;
   tradeDrawer: ReactNode;
   insightToggle: ReactNode;
+  externalRail?: ReactNode;
 }) {
   const [railMode, setRailMode] = useState<RailMode>("markets");
   const [chartPref, setChartPref] = usePreference<{ interval: string }>("chart", { interval: "15m" });
@@ -672,7 +674,7 @@ function GoldRailAndChart({
   return (
     <>
       {signals.notice && <SignalLayerNotice added={signals.notice.added} />}
-      <aside className="market-rail bg-gold-rail" aria-label="Bitget 黄金标的与信号">
+      {externalRail ?? <aside className="market-rail bg-gold-rail" aria-label="Bitget 黄金标的与信号">
         <MarketRailSwitch railMode={railMode} setRailMode={setRailMode} />
         {railMode === "markets" ? (
           <>
@@ -728,7 +730,7 @@ function GoldRailAndChart({
             scopeLabel={null}
           />
         )}
-      </aside>
+      </aside>}
 
       <main className="chart-workspace">
         <div className="chart-underlay">
@@ -803,14 +805,21 @@ export default function BitgetGoldWorkspace({
   activeView = "market",
   onViewChange,
   onConnChange,
+  externalRail,
+  onTickerChange,
 }: {
   theme: "dark" | "light";
   activeView?: "market" | "signal" | "orders" | "account";
   onViewChange?: (view: "market" | "signal" | "orders" | "account") => void;
   onConnChange?: (conn: BitgetConnDiag) => void;
+  externalRail?: ReactNode;
+  onTickerChange?: (ticker: GoldTicker | null) => void;
 }) {
   const [summary, setSummary] = useState<GoldSummary | null>(null);
   const [ticker, setTicker] = useState<GoldTicker | null>(null);
+  useEffect(() => {
+    onTickerChange?.(ticker);
+  }, [ticker, onTickerChange]);
   const [dockOpen, setDockOpen] = useState(false);
   const [showInsightPanel, setShowInsightPanel] = usePreference(
     "showInsightPanel",
@@ -1207,6 +1216,7 @@ export default function BitgetGoldWorkspace({
               onEditManualTakeProfit={handleChartEditManualTp}
               tradeToggle={tradeToggle}
               tradeDrawer={tradeDrawer}
+              externalRail={externalRail}
               insightToggle={
                 <button
                   className="insight-toggle"
@@ -1222,6 +1232,7 @@ export default function BitgetGoldWorkspace({
             />
 
             <aside className="insight-panel digital-insight bg-gold-insight" aria-label="黄金下单与指标面板">
+                <div className="trade-account-banner is-gold">Bitget 黄金 · TradFi CFD 账户</div>
                 <div className="trade-controls">
                   <div className="insight-card trade-card">
                     <div className="trade-panel">

@@ -12,7 +12,8 @@ import { useAccount, usePreference } from "./AccountProvider";
 import { listenChartPointer } from "./lib/chartPointer";
 import type { Candle } from "./lib/binance";
 import { useMarketData } from "./MarketData";
-import { tradeApi, isLongSide, type OrderRow, type PositionRow } from "./lib/tradeApi";
+import { isLongSide, type OrderRow, type PositionRow } from "./lib/tradeApi";
+import { useTradeApi } from "./TradeModeContext";
 import { chartPnlLabel, projectedPositionPnl } from "./lib/positionPnl";
 import { ENTRY_SIZE, entryCandle, entryTop, positionEntries, type EntryObstacle, type PositionEntry } from "./lib/positionEntryMarkers";
 import { findOverlayCandleIndex, historyOverlayVisibleRange, type HistoryTradeOverlay } from "./lib/tradeHistoryOverlay";
@@ -185,6 +186,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
   const isReplayRef = useRef(isReplay);
   isReplayRef.current = isReplay;
   const { hydrating, user } = useAccount();
+  const tradeApi = useTradeApi();
   const { getKlines, marketRealtime, chartKey } = useMarketData();
   const cacheSymbol = chartKey === "chart" ? symbol : `${chartKey}:${symbol}`;
   const [preference, setPreference] = usePreference(chartKey, defaultChartPreference, validChartPreference);

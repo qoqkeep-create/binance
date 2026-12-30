@@ -16,23 +16,23 @@ export function getTradeApiMode(): TradeApiMode {
 
 interface Envelope<T> { code: number; message?: string; data: T }
 
-async function request<T>(url: string, init: RequestInit = {}, retry = true): Promise<T> {
+async function request<T>(url: string, init: RequestInit = {}, retry = true, mode?: TradeApiMode): Promise<T> {
   if (retry && init.method && init.method !== "GET") {
-    return accountWrite(() => send<T>(url, init, retry));
+    return accountWrite(() => send<T>(url, init, retry, mode));
   }
-  return send<T>(url, init, retry);
+  return send<T>(url, init, retry, mode);
 }
 
-async function send<T>(url: string, init: RequestInit, retry: boolean): Promise<T> {
+async function send<T>(url: string, init: RequestInit, retry: boolean, mode?: TradeApiMode): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set("accept", "application/json");
-  // 按当前工作区显式发送模式头（ordinary=数字货币，equity=美股子账户）。
-  headers.set("X-Trading-Mode", activeTradeMode);
+  // 按当前工作区或调用方显式作用域发送模式头（ordinary=数字货币，equity=美股子账户）。
+  headers.set("X-Trading-Mode", mode ?? activeTradeMode);
   const token = getAccessToken();
   if (token) headers.set("Authorization", `Bearer ${token}`);
   const response = await fetch(url, { ...init, headers, credentials: "include", signal: init.signal ?? AbortSignal.timeout(15_000) });
   if (response.status === 401 && retry) {
-    try { await accountApi.session(init.signal ?? undefined); return request<T>(url, init, false); } catch { /* fall through */ }
+    try { await accountApi.session(init.signal ?? undefined); return request<T>(url, init, false, mode); } catch { /* fall through */ }
   }
   let payload: unknown;
   try { payload = await response.json(); } catch { throw new Error(`服务 ${response.status}`); }
@@ -42,12 +42,6 @@ async function send<T>(url: string, init: RequestInit, retry: boolean): Promise<
   }
   return (payload as Envelope<T>).data;
 }
-
-const get = <T>(path: string, signal?: AbortSignal) => request<T>(v1Path(path), { signal });
-const post = <T>(path: string, body: unknown, headers?: Record<string, string>, signal?: AbortSignal) =>
-  request<T>(v1Path(path), { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body), signal });
-const del = <T>(path: string, body: unknown) =>
-  request<T>(v1Path(path), { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
 export interface PositionStrategyLevel { profitRR: number; reducePosition: number; stopLossType: string; stopLossRR: number | null; stopLossAbsoluteRR: number | null }
 export interface PositionRow {
@@ -101,79 +95,96 @@ export const isLongSide = (side: number | string) => ["0", "long", "buy"].includ
 
 export interface CommandResult { code?: number; message?: string; data?: unknown }
 
-export const tradeApi = {
-  positions: (signal?: AbortSignal) => get<PositionRow[]>("/position/list", signal),
-  margin: (signal?: AbortSignal) => get<MarginInfo>("/position/margin?fresh=1", signal),
-  history: (filter: string, page: number, signal?: AbortSignal, pageSize = 20, localSnapshot = false) =>
-    get<HistoryPage>(`/position/history?filter=${filter}&page=${page}&page_size=${pageSize}${localSnapshot ? "&snapshot=local" : ""}`, signal),
-  orders: (page: number, signal?: AbortSignal) =>
-    get<{ items: OrderRow[]; pagination: { page: number; page_size: number; total: number; has_next: boolean; has_previous: boolean } }>(`/trade/order/list?page=${page}&page_size=20`, signal),
-  dockOrders: (signal: AbortSignal) =>
-    get<{ items: OrderRow[]; active_count: number }>("/trade/order/list?dock=1", signal),
-  pendingLimits: (symbol: string, signal: AbortSignal) =>
-    get<{ items: OrderRow[] }>(`/trade/order/list?pending_limit_symbol=${encodeURIComponent(symbol)}`, signal),
-  activeSymbolOrders: (symbol: string, signal?: AbortSignal) =>
-    get<{ items: OrderRow[] }>(`/trade/order/list?active_symbol=${encodeURIComponent(symbol)}`, signal),
-  accountInfo: (fresh: boolean, signal?: AbortSignal) => get<AccountInfo>(`/account/info${fresh ? "?fresh=1" : ""}`, signal),
-  profile: (signal?: AbortSignal) => get<Profile>("/account/profile", signal),
-  apiInfo: (signal?: AbortSignal) => get<ApiInfo | null>("/api/info", signal),
-  setStopLoss: (amount: number) => post<unknown>("/account/stop-loss", { amount: String(amount) }),
-  getStopLoss: (signal?: AbortSignal) => get<{
-    current_amount: string;
-    initialized?: boolean;
-    can_update?: boolean;
-    status_message?: string | null;
-    futures_balance?: string | null;
-    balance?: string | null;
-    total_balance?: string | null;
-    minimum_amount: string;
-    maximum_amount: string | null;
-    equity_max_amount?: string | null;
-    single_raise_max_amount?: string | null;
-    cooldown_active?: boolean;
-    cooldown_until?: string | null;
-    cooldown_seconds?: number;
-    pending_amount: string | null;
-    pending_from_amount: string | null;
-    pending_effective_at: string | null;
-    countdown_seconds: number;
-  }>("/account/stop-loss", signal),
-  cancelStopLoss: () => post<unknown>("/account/stop-loss/cancel", {}),
-  capitalAccount: (signal?: AbortSignal) => get<CapitalAccount>("/account/capital-collect-account", signal),
-  saveCapitalAccount: (body: { capital_collect_address: string; capital_collect_network: string }) =>
-    post<CapitalAccount>("/account/capital-collect-account", body),
-  capitalWalletPrecheck: (action: CapitalAction, signal?: AbortSignal) =>
-    post<CapitalPreview>("/trade/capital/wallet/precheck", { action }, undefined, signal),
-  capitalWalletExecute: (body: CapitalWalletExecute) => post<CapitalPreview>("/trade/capital/wallet/execute", body),
-  capitalPrecheck: (signal?: AbortSignal) =>
-    post<CapitalPreview>("/trade/capital/precheck", { purpose: "manual_sweep" }, undefined, signal),
-  capitalNormalize: (body: CapitalNormalizeInput) => post<CapitalPreview>("/trade/capital/normalize", body),
-  transferHistory: (page: number, signal?: AbortSignal) =>
-    get<TransferHistoryPage>(`/account/transfer-history?page=${page}&page_size=20`, signal),
-  syncTransferHistory: () => post<TransferHistoryPage>("/account/transfer-history/sync", {}),
-  strategyList: (signal?: AbortSignal) => get<Array<{ id: string; name: string; is_active: boolean; levels: unknown[] }>>("/strategy/list", signal),
-  strategySave: (body: { strategy_id?: string; name: string; levels: unknown[] }) => post<unknown>("/strategy/save", body),
-  strategyDelete: (strategyId: string) => post<unknown>("/strategy/delete", { strategy_id: strategyId }),
-  strategySetActive: (strategyId: string) => post<unknown>("/strategy/set-active", { strategy_id: strategyId }),
-  cancelTakeProfit: (positionId: number) => del<unknown>("/position/take-profit", { position_id: positionId }),
-  apiBind: (body: { api_key: string; secret_key: string; alias: string }) => post<unknown>("/api/bind", body),
-  apiUnbind: () => post<unknown>("/api/unbind", {}),
-  async submitCommand(action: string, payload: Record<string, unknown>, idempotencyKey?: string) {
-    const key = idempotencyKey ?? `web-${action}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-    const data = await request<{ id: string; status: string }>(apiPath("/commands"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Idempotency-Key": key },
-      body: JSON.stringify({ action, payload }),
-    });
-    return data.id;
-  },
-  pollCommand: (id: string, timeoutMs = 20_000) => accountWrite(async () => {
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
-      const data = await request<{ status: string; result?: CommandResult }>(apiPath(`/commands/${id}`));
-      if (data.status === "SUCCEEDED" || data.status === "FAILED") return data;
-      await new Promise((resolve) => setTimeout(resolve, 700));
-    }
-    return { status: "UNKNOWN" as const };
-  }),
-};
+export function createTradeApi(mode?: TradeApiMode) {
+  const get = <T>(path: string, signal?: AbortSignal) => request<T>(v1Path(path), { signal }, true, mode);
+  const post = <T>(path: string, body: unknown, headers?: Record<string, string>, signal?: AbortSignal) =>
+    request<T>(v1Path(path), { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body), signal }, true, mode);
+  const del = <T>(path: string, body: unknown) =>
+    request<T>(v1Path(path), { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }, true, mode);
+
+  return {
+    positions: (signal?: AbortSignal) => get<PositionRow[]>("/position/list", signal),
+    margin: (signal?: AbortSignal) => get<MarginInfo>("/position/margin?fresh=1", signal),
+    history: (filter: string, page: number, signal?: AbortSignal, pageSize = 20, localSnapshot = false) =>
+      get<HistoryPage>(`/position/history?filter=${filter}&page=${page}&page_size=${pageSize}${localSnapshot ? "&snapshot=local" : ""}`, signal),
+    orders: (page: number, signal?: AbortSignal) =>
+      get<{ items: OrderRow[]; pagination: { page: number; page_size: number; total: number; has_next: boolean; has_previous: boolean } }>(`/trade/order/list?page=${page}&page_size=20`, signal),
+    dockOrders: (signal: AbortSignal) =>
+      get<{ items: OrderRow[]; active_count: number }>("/trade/order/list?dock=1", signal),
+    pendingLimits: (symbol: string, signal: AbortSignal) =>
+      get<{ items: OrderRow[] }>(`/trade/order/list?pending_limit_symbol=${encodeURIComponent(symbol)}`, signal),
+    activeSymbolOrders: (symbol: string, signal?: AbortSignal) =>
+      get<{ items: OrderRow[] }>(`/trade/order/list?active_symbol=${encodeURIComponent(symbol)}`, signal),
+    accountInfo: (fresh: boolean, signal?: AbortSignal) => get<AccountInfo>(`/account/info${fresh ? "?fresh=1" : ""}`, signal),
+    profile: (signal?: AbortSignal) => get<Profile>("/account/profile", signal),
+    apiInfo: (signal?: AbortSignal) => get<ApiInfo | null>("/api/info", signal),
+    setStopLoss: (amount: number) => post<unknown>("/account/stop-loss", { amount: String(amount) }),
+    getStopLoss: (signal?: AbortSignal) => get<{
+      current_amount: string;
+      initialized?: boolean;
+      can_update?: boolean;
+      status_message?: string | null;
+      futures_balance?: string | null;
+      balance?: string | null;
+      total_balance?: string | null;
+      minimum_amount: string;
+      maximum_amount: string | null;
+      equity_max_amount?: string | null;
+      single_raise_max_amount?: string | null;
+      cooldown_active?: boolean;
+      cooldown_until?: string | null;
+      cooldown_seconds?: number;
+      pending_amount: string | null;
+      pending_from_amount: string | null;
+      pending_effective_at: string | null;
+      countdown_seconds: number;
+    }>("/account/stop-loss", signal),
+    cancelStopLoss: () => post<unknown>("/account/stop-loss/cancel", {}),
+    capitalAccount: (signal?: AbortSignal) => get<CapitalAccount>("/account/capital-collect-account", signal),
+    saveCapitalAccount: (body: { capital_collect_address: string; capital_collect_network: string }) =>
+      post<CapitalAccount>("/account/capital-collect-account", body),
+    capitalWalletPrecheck: (action: CapitalAction, signal?: AbortSignal) =>
+      post<CapitalPreview>("/trade/capital/wallet/precheck", { action }, undefined, signal),
+    capitalWalletExecute: (body: CapitalWalletExecute) => post<CapitalPreview>("/trade/capital/wallet/execute", body),
+    capitalPrecheck: (signal?: AbortSignal) =>
+      post<CapitalPreview>("/trade/capital/precheck", { purpose: "manual_sweep" }, undefined, signal),
+    capitalNormalize: (body: CapitalNormalizeInput) => post<CapitalPreview>("/trade/capital/normalize", body),
+    transferHistory: (page: number, signal?: AbortSignal) =>
+      get<TransferHistoryPage>(`/account/transfer-history?page=${page}&page_size=20`, signal),
+    syncTransferHistory: () => post<TransferHistoryPage>("/account/transfer-history/sync", {}),
+    strategyList: (signal?: AbortSignal) => get<Array<{ id: string; name: string; is_active: boolean; levels: unknown[] }>>("/strategy/list", signal),
+    strategySave: (body: { strategy_id?: string; name: string; levels: unknown[] }) => post<unknown>("/strategy/save", body),
+    strategyDelete: (strategyId: string) => post<unknown>("/strategy/delete", { strategy_id: strategyId }),
+    strategySetActive: (strategyId: string) => post<unknown>("/strategy/set-active", { strategy_id: strategyId }),
+    cancelTakeProfit: (positionId: number) => del<unknown>("/position/take-profit", { position_id: positionId }),
+    apiBind: (body: { api_key: string; secret_key: string; alias: string }) => post<unknown>("/api/bind", body),
+    apiUnbind: () => post<unknown>("/api/unbind", {}),
+    async submitCommand(action: string, payload: Record<string, unknown>, idempotencyKey?: string) {
+      const key = idempotencyKey ?? `web-${action}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      const data = await request<{ id: string; status: string }>(apiPath("/commands"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Idempotency-Key": key },
+        body: JSON.stringify({ action, payload }),
+      }, true, mode);
+      return data.id;
+    },
+    pollCommand: (id: string, timeoutMs = 20_000) => accountWrite(async () => {
+      const deadline = Date.now() + timeoutMs;
+      while (Date.now() < deadline) {
+        const data = await request<{ status: string; result?: CommandResult }>(apiPath(`/commands/${id}`), {}, true, mode);
+        if (data.status === "SUCCEEDED" || data.status === "FAILED") return data;
+        await new Promise((resolve) => setTimeout(resolve, 700));
+      }
+      return { status: "UNKNOWN" as const };
+    }),
+  };
+}
+
+export type TradeApiClient = ReturnType<typeof createTradeApi>;
+export const ordinaryTradeApi = createTradeApi("ordinary");
+export const equityTradeApi = createTradeApi("equity");
+export function tradeApiFor(mode: TradeApiMode): TradeApiClient {
+  return mode === "equity" ? equityTradeApi : ordinaryTradeApi;
+}
+
+export const tradeApi = createTradeApi();
