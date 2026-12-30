@@ -73,51 +73,6 @@ const isAssetMarket = (value: unknown): value is AssetMarket =>
 const isMarketFilter = (value: unknown): value is MarketFilter =>
   value === "all" || isAssetMarket(value);
 
-function WorkspaceSwitcher({ value, onChange }: { value: MarketFilter; onChange: (next: MarketFilter) => void }) {
-  return (
-    <div className="exchange-switcher" role="tablist" aria-label="交易板块切换">
-      <button
-        type="button"
-        role="tab"
-        aria-selected={value === "all"}
-        className={`exchange-tab ${value === "all" ? "active" : ""}`}
-        onClick={() => onChange("all")}
-      >
-        全部
-      </button>
-      <button
-        type="button"
-        role="tab"
-        aria-selected={value === "binance_crypto"}
-        className={`exchange-tab ${value === "binance_crypto" ? "active" : ""}`}
-        onClick={() => onChange("binance_crypto")}
-      >
-        币安数字
-      </button>
-      {!isBitgetSite() && (
-        <button
-          type="button"
-          role="tab"
-          aria-selected={value === "binance_equity"}
-          className={`exchange-tab is-equity ${value === "binance_equity" ? "active" : ""}`}
-          onClick={() => onChange("binance_equity")}
-        >
-          币安美股
-        </button>
-      )}
-      <button
-        type="button"
-        role="tab"
-        aria-selected={value === "bitget_gold"}
-        className={`exchange-tab is-gold ${value === "bitget_gold" ? "active" : ""}`}
-        onClick={() => onChange("bitget_gold")}
-      >
-        Bitget黄金
-      </button>
-    </div>
-  );
-}
-
 function AssetSubTabs({ value, onChange, label }: { value: AssetMarket; onChange: (next: AssetMarket) => void; label: string }) {
   return (
     <div className="asset-subtabs" role="tablist" aria-label={label}>
@@ -741,7 +696,6 @@ function TerminalApp({ initialFilter, onFilterPersist }: { initialFilter: Market
           >
             {theme === "dark" ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
           </button>
-          <WorkspaceSwitcher value={marketFilter} onChange={setMarketFilter} />
           <AccountControl />
         </div>
       </header>

@@ -1,3 +1,9 @@
+## 2026-12-30 Web 移除顶栏右上角冗余板块切换按钮
+
+- **顶栏精简**（[App.tsx](frontend/trade-web/src/App.tsx)、[klineChart.test.mjs](frontend/trade-web/tests/klineChart.test.mjs)）：
+  - 移除顶部右上角原 `WorkspaceSwitcher` 切换按钮组，统一由左侧标的边栏 `全部 | 数字 | 美股 | 黄金` 与「信号/订单/账户」内部子页签完成切换。
+  - 验证：前端 `npm run build`、`npm test`（37 项单测）、`staticAssets.test.mjs`（19 分包）与 `git diff --check` 全绿。
+
 ## 2026-12-30 Web 升级为多资产统一终端（全部/数字/美股/黄金统一侧边栏 + 右侧交易联动 + 内部子页签）
 
 - **Phase 1 交易安全隔离底座**（[tradeApi.ts](frontend/trade-web/src/lib/tradeApi.ts)、[TradeModeContext.ts](frontend/trade-web/src/TradeModeContext.ts)、[TradePanel.tsx](frontend/trade-web/src/TradePanel.tsx)、[PositionsDock.tsx](frontend/trade-web/src/PositionsDock.tsx)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[Pages.tsx](frontend/trade-web/src/Pages.tsx)、[AccountDialogs.tsx](frontend/trade-web/src/AccountDialogs.tsx)、[ApiBindingCard.tsx](frontend/trade-web/src/ApiBindingCard.tsx)、[CapitalSweepDialog.tsx](frontend/trade-web/src/CapitalSweepDialog.tsx)、[CapitalTransferHistory.tsx](frontend/trade-web/src/CapitalTransferHistory.tsx)、[CapitalAccountEditor.tsx](frontend/trade-web/src/CapitalAccountEditor.tsx)）：
