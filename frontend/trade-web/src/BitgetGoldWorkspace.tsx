@@ -74,6 +74,23 @@ const DEFAULT_INSTRUMENT: GoldInstrument = {
   priceCurrency: "USD",
 };
 
+const DEFAULT_SILVER_INSTRUMENT: GoldInstrument = {
+  symbol: "XAGUSD",
+  contractSize: "5000",
+  minQty: "0.01",
+  maxQty: "100",
+  qtyStep: "0.01",
+  tickSize: "0.001",
+  tickValue: "5",
+  pricePrecision: 3,
+  leverage: "500",
+  commissionType: "",
+  commissionRate: "0",
+  tradeTime: "",
+  currentTimezone: "",
+  priceCurrency: "USD",
+};
+
 function num(value: string | number | null | undefined, fallback = 0): number {
   if (value === null || value === undefined || value === "") return fallback;
   const parsed = Number(value);
@@ -803,6 +820,8 @@ function GoldRailAndChart({
 export default function BitgetGoldWorkspace({
   theme,
   activeView = "market",
+  externalSymbol = "XAUUSD",
+  onSelectSymbol,
   onViewChange,
   onConnChange,
   externalRail,
@@ -810,6 +829,8 @@ export default function BitgetGoldWorkspace({
 }: {
   theme: "dark" | "light";
   activeView?: "market" | "signal" | "orders" | "account";
+  externalSymbol?: "XAUUSD" | "XAGUSD";
+  onSelectSymbol?: (symbol: "XAUUSD" | "XAGUSD") => void;
   onViewChange?: (view: "market" | "signal" | "orders" | "account") => void;
   onConnChange?: (conn: BitgetConnDiag) => void;
   externalRail?: ReactNode;
@@ -862,14 +883,34 @@ export default function BitgetGoldWorkspace({
     [onConnChange],
   );
 
-  const activeSymbol = summary?.binding.symbol || ticker?.symbol || "XAUUSD";
-  const instrument = summary?.binding.instrument || DEFAULT_INSTRUMENT;
-  const pricePrecision = instrument.pricePrecision || 2;
-  const contractSize = Math.max(1, num(instrument.contractSize, 100));
+  const isSilver = externalSymbol === "XAGUSD";
+  const summaryMatchesSymbol = summary?.binding.symbol
+    ? summary.binding.symbol.toUpperCase().startsWith(externalSymbol)
+    : false;
+  const tickerMatchesSymbol = ticker?.symbol
+    ? ticker.symbol.toUpperCase().startsWith(externalSymbol)
+    : false;
+  const activeSymbol =
+    (summaryMatchesSymbol ? summary?.binding.symbol : undefined) ||
+    (tickerMatchesSymbol ? ticker?.symbol : undefined) ||
+    externalSymbol;
+  const activeTicker = tickerMatchesSymbol ? ticker : null;
+  const instrument =
+    (summaryMatchesSymbol ? summary?.binding.instrument : undefined) ||
+    (isSilver ? DEFAULT_SILVER_INSTRUMENT : DEFAULT_INSTRUMENT);
+  const pricePrecision = instrument.pricePrecision || (isSilver ? 3 : 2);
+  const contractSize = Math.max(1, num(instrument.contractSize, isSilver ? 5000 : 100));
   const minQty = Math.max(0.001, num(instrument.minQty, 0.01));
   const qtyStep = Math.max(0.001, num(instrument.qtyStep, 0.01));
   const maxLeverage = Math.max(1, num(instrument.leverage, 500));
   const presetRisk = Math.max(30, num(summary?.binding.stopLossAmount, 50));
+
+  useEffect(() => {
+    setLimitInput("");
+    setStopInput("");
+    setTpInput("");
+    setNotice(null);
+  }, [externalSymbol]);
 
   const strategies = summary?.strategies?.items ?? [];
   const activeStrategyId = summary?.strategies?.activeStrategyId ?? summary?.binding.activeStrategyId ?? null;
@@ -882,7 +923,7 @@ export default function BitgetGoldWorkspace({
     async (fresh = false) => {
       const started = performance.now();
       try {
-        const data = await bitgetCfdApi.summary(fresh);
+        const data = await bitgetCfdApi.summary(fresh, externalSymbol);
         const ms = Math.round(performance.now() - started);
         setSummary(data);
         if (data.ticker) {
@@ -900,7 +941,7 @@ export default function BitgetGoldWorkspace({
         });
       }
     },
-    [pushConn],
+    [externalSymbol, pushConn],
   );
 
   // Subscribe to kline fetch diagnostics
@@ -970,10 +1011,10 @@ export default function BitgetGoldWorkspace({
         limitInput,
         stopInput,
         riskAmount: presetRisk,
-        ticker,
+        ticker: activeTicker,
         instrument,
       }),
-    [orderType, limitInput, stopInput, presetRisk, ticker, instrument],
+    [orderType, limitInput, stopInput, presetRisk, activeTicker, instrument],
   );
 
   // Map Bitget positions/orders to KlineChart lines
@@ -1041,6 +1082,7 @@ export default function BitgetGoldWorkspace({
     const hasManualTp = tpInput.trim() !== "" && Number(tpInput) > 0;
     try {
       await bitgetCfdApi.open({
+        symbol: activeSymbol,
         side: dual.side,
         orderType,
         sizingVariant: variant,
@@ -1072,23 +1114,23 @@ export default function BitgetGoldWorkspace({
   const orders = summary?.orders ?? [];
   const tradeBadgeCount = positions.length + orders.length;
 
-  const changePct = ticker?.changePercent ?? null;
+  const changePct = activeTicker?.changePercent ?? null;
   const changeTone = changePct === null ? "" : changePct >= 0 ? "positive" : "negative";
   const symbolQuote = (
     <span className="bg-chart-quote-strip">
       <span className="bg-chart-mode-pill">{shortModeLabel(summary?.binding.accountMode)}</span>
       <span className="bg-chart-bid-ask">
         <small>卖</small>
-        <b className="is-down">{ticker?.bid ? fmt(ticker.bid, pricePrecision) : "—"}</b>
+        <b className="is-down">{activeTicker?.bid ? fmt(activeTicker.bid, pricePrecision) : "—"}</b>
       </span>
       <span className="bg-chart-bid-ask">
         <small>买</small>
-        <b className="is-up">{ticker?.ask ? fmt(ticker.ask, pricePrecision) : "—"}</b>
+        <b className="is-up">{activeTicker?.ask ? fmt(activeTicker.ask, pricePrecision) : "—"}</b>
       </span>
-      {ticker?.spread !== null && ticker?.spread !== undefined && (
+      {activeTicker?.spread !== null && activeTicker?.spread !== undefined && (
         <span className="bg-chart-spread">
           <small>点差</small>
-          <b>{fmt(ticker.spread, 2)}</b>
+          <b>{fmt(activeTicker.spread, pricePrecision)}</b>
         </span>
       )}
       <span className="kline-change">
@@ -1097,7 +1139,7 @@ export default function BitgetGoldWorkspace({
           {changePct === null ? "—" : `${changePct >= 0 ? "+" : ""}${changePct.toFixed(2)}%`}
         </span>
       </span>
-      {ticker?.marketClosed && (
+      {activeTicker?.marketClosed && (
         <span className="bg-gold-closed-pill" title={instrument.tradeTime || "当前处于休市时段"}>
           休市中
         </span>
@@ -1168,13 +1210,16 @@ export default function BitgetGoldWorkspace({
         <div className="bg-gold-workspace">
           {activeView === "signal" && (
             <MarketSignalPage
-              title="Bitget 黄金信号"
-              badge="Bitget 黄金 · 独立信号"
+              title="Bitget 金银信号"
+              badge="Bitget 金银 · 独立信号"
               source={goldMarket}
-              symbols={[activeSymbol]}
+              symbols={["XAUUSD", "XAGUSD"]}
               intervals={["5m", "15m", "1h", "4h", "1d"]}
               theme={theme}
-              onOpenSymbol={() => onViewChange?.("market")}
+              onOpenSymbol={(sym) => {
+                onSelectSymbol?.(sym.toUpperCase().startsWith("XAG") ? "XAGUSD" : "XAUUSD");
+                onViewChange?.("market");
+              }}
             />
           )}
           {activeView === "orders" && (
@@ -1231,8 +1276,10 @@ export default function BitgetGoldWorkspace({
               }
             />
 
-            <aside className="insight-panel digital-insight bg-gold-insight" aria-label="黄金下单与指标面板">
-                <div className="trade-account-banner is-gold">Bitget 黄金 · TradFi CFD 账户</div>
+            <aside className="insight-panel digital-insight bg-gold-insight" aria-label={isSilver ? "白银下单与指标面板" : "黄金下单与指标面板"}>
+                <div className={`trade-account-banner ${isSilver ? "is-silver" : "is-gold"}`}>
+                  {isSilver ? "Bitget 白银 · TradFi CFD 账户" : "Bitget 黄金 · TradFi CFD 账户"}
+                </div>
                 <div className="trade-controls">
                   <div className="insight-card trade-card">
                     <div className="trade-panel">

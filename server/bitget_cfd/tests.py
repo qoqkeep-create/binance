@@ -337,3 +337,27 @@ class BitgetCfdApiTests(TestCase):
         self.assertEqual(plan.current_stop_price, Decimal("3635.00"))
         self.assertEqual(plan.remaining_qty, Decimal("0.05"))
         self.assertEqual(plan.triggered_levels, [0])
+
+    @patch("bitget_cfd.client._public_get")
+    def test_silver_symbol_normalization_and_three_decimal_ticker(self, mock_get):
+        self.assertEqual(cfd_client.normalize_gold_symbol("XAGUSD"), "XAGUSD")
+        self.assertEqual(cfd_client.normalize_gold_symbol("xagusd.s"), "XAGUSD.s")
+        self.assertEqual(cfd_client.normalize_gold_symbol("XAGUSD.PRO"), "XAGUSD.pro")
+        self.assertEqual(cfd_client.symbol_for_mode("XAGUSD", "zero_fee"), "XAGUSD.s")
+        self.assertEqual(cfd_client.symbol_for_mode("XAGUSD", "pro"), "XAGUSD.pro")
+
+        mock_get.return_value = [
+            {
+                "symbol": "XAGUSD",
+                "bid1": "40.852",
+                "ask1": "40.876",
+                "highPrice": "41.703",
+                "lowPrice": "40.58",
+                "bidOpenPriceChange": "-0.00849",
+                "quoteTime": "1798500000000",
+            }
+        ]
+        ticker = cfd_client.fetch_gold_ticker("XAGUSD")
+        self.assertEqual(ticker["symbol"], "XAGUSD")
+        self.assertAlmostEqual(ticker["mid"], 40.864, places=3)
+        self.assertAlmostEqual(ticker["spread"], 0.024, places=3)

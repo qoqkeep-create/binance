@@ -15,7 +15,9 @@ from bitget_cfd.client import (
     BitgetCfdError,
     _public_get,
     aggregate_candles,
+    infer_account_mode,
     normalize_gold_symbol,
+    symbol_for_mode,
 )
 from bitget_cfd.models import BitgetCfdBinding, BitgetGoldCandle
 
@@ -298,13 +300,15 @@ def backfill_symbol_history(symbol: str = "XAUUSD", *, side: str = "buy", interv
 
 
 def sync_active_gold_tails() -> None:
-    """Lightweight periodic job (every 60s) to keep cached XAUUSD bars fresh in MySQL."""
+    """Lightweight periodic job (every 60s) to keep cached XAUUSD & XAGUSD bars fresh in MySQL."""
     close_old_connections()
     try:
-        symbols = {"XAUUSD"}
+        symbols = {"XAUUSD", "XAGUSD"}
         for sym in BitgetCfdBinding.objects.filter(status=1).values_list("symbol", flat=True).distinct():
             if sym:
-                symbols.add(sym)
+                mode = infer_account_mode(sym)
+                symbols.add(symbol_for_mode("XAUUSD", mode))
+                symbols.add(symbol_for_mode("XAGUSD", mode))
         for sym in sorted(symbols):
             for iv in NATIVE_INTERVALS:
                 _sync_tail_if_stale(sym, iv, "buy", force=False)

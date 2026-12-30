@@ -277,9 +277,15 @@ export const bitgetCfdApi = {
       positionId,
       strategyId,
     }),
-  summary: (fresh = false, signal?: AbortSignal) =>
-    get<GoldSummary>(`/bitget-cfd/account/summary${fresh ? "?fresh=1" : ""}`, signal),
+  summary: (fresh = false, symbol?: string, signal?: AbortSignal) => {
+    const qs = new URLSearchParams();
+    if (fresh) qs.set("fresh", "1");
+    if (symbol) qs.set("symbol", symbol);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return get<GoldSummary>(`/bitget-cfd/account/summary${suffix}`, signal);
+  },
   open: (body: {
+    symbol?: string;
     side?: "buy" | "sell";
     orderType: "market" | "limit";
     sizingVariant?: "conservative" | "aggressive";
@@ -291,15 +297,18 @@ export const bitgetCfdApi = {
     useStrategy?: boolean;
     strategyId?: number | null;
   }) => post<{ preview: Record<string, unknown>; exchange: unknown }>("/bitget-cfd/trade/open", body),
-  modify: (body: { positionId?: string; orderId?: string; stopLoss?: string; takeProfit?: string; price?: string; qty?: string }) =>
+  modify: (body: { symbol?: string; positionId?: string; orderId?: string; stopLoss?: string; takeProfit?: string; price?: string; qty?: string }) =>
     post<{ orderId: string; price: string | null; stopLoss: string | null; takeProfit: string | null }>("/bitget-cfd/trade/modify", body),
   breakEven: (positionId: string, offsetUsd = "0") =>
     post<{ positionId: string; stopLoss: string }>("/bitget-cfd/trade/break-even", { positionId, offsetUsd }),
   closePosition: (positionId: string, qty?: string) =>
     post<{ positionId: string; qty: string }>("/bitget-cfd/trade/close", { positionId, ...(qty ? { qty } : {}) }),
-  closeAll: () => post<{ symbol: string }>("/bitget-cfd/trade/close-all", {}),
+  closeAll: (symbol?: string) => post<{ symbol: string }>("/bitget-cfd/trade/close-all", symbol ? { symbol } : {}),
   cancelOrder: (orderId: string) => post<{ orderId: string }>("/bitget-cfd/trade/cancel", { orderId }),
-  cancelAll: () => post<{ symbol: string }>("/bitget-cfd/trade/cancel-all", {}),
-  history: (limit = 30, signal?: AbortSignal) =>
-    get<{ orders: GoldHistoryOrder[]; logs: GoldActionLog[] }>(`/bitget-cfd/trade/history?limit=${limit}`, signal),
+  cancelAll: (symbol?: string) => post<{ symbol: string }>("/bitget-cfd/trade/cancel-all", symbol ? { symbol } : {}),
+  history: (limit = 30, symbol?: string, signal?: AbortSignal) => {
+    const qs = new URLSearchParams({ limit: String(limit) });
+    if (symbol) qs.set("symbol", symbol);
+    return get<{ orders: GoldHistoryOrder[]; logs: GoldActionLog[] }>(`/bitget-cfd/trade/history?${qs.toString()}`, signal);
+  },
 };

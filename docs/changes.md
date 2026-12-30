@@ -1,3 +1,14 @@
+## 2026-12-30 新增 Bitget 白银（XAG/USD）CFD 并调整分类为「金银」
+
+- **后端 Bitget TradFi CFD 扩展支持白银**（[client.py](server/bitget_cfd/client.py)、[candles.py](server/bitget_cfd/candles.py)、[services.py](server/bitget_cfd/services.py)、[views.py](server/bitget_cfd/views.py)、[tests.py](server/bitget_cfd/tests.py)）：
+  - 新增 `SILVER_SYMBOLS = ("XAGUSD", "XAGUSD.s", "XAGUSD.pro")` 与 `symbol_for_mode()`，支持按账户模式自动匹配 `.s` / `.pro` 后缀；
+  - `fetch_gold_ticker` 按品种精度处理（黄金 `0.01`，白银 `0.001`），避免白银报价/点差被截断；
+  - `sync_active_gold_tails` 同步保活 `XAUUSD` 与 `XAGUSD` 持久化 K 线缓存；`account/summary`、`market/ticker`、`market/klines`、下单及历史接口均支持显式 `symbol` 参数与白银合约规格自动解析。
+- **Web 端加入 XAG/USD 并将分类改为「金银」**（[App.tsx](frontend/trade-web/src/App.tsx)、[BitgetGoldWorkspace.tsx](frontend/trade-web/src/BitgetGoldWorkspace.tsx)、[bitgetCfdApi.ts](frontend/trade-web/src/lib/bitgetCfdApi.ts)、[styles.css](frontend/trade-web/src/styles.css)、[klineChart.test.mjs](frontend/trade-web/tests/klineChart.test.mjs)）：
+  - 左侧统一标的边栏末尾（`XAU/USD` 之后）新增 `XAG/USD` 行，展示 3 位小数实时价、24H 涨跌幅与固定银灰色「白银」徽章；
+  - 左侧分类筛选由 `黄金` 改为 `金银`，内部子页签由 `Bitget 黄金` 改为 `Bitget 金银`，右侧下单面板随选中品种动态切换「Bitget 黄金 / Bitget 白银 · TradFi CFD 账户」安全条及 3 位小数价格/点差精度。
+  - 验证：后端 `bitget_cfd.tests` 12 项全绿、`makemigrations --check --dry-run` 无待迁移、前端 `npm run build`、`npm test`（38 项单测）、`staticAssets.test.mjs`（19 分包）与 `git diff --check` 全绿。
+
 ## 2026-12-30 Web 移除顶栏右上角冗余板块切换按钮
 
 - **顶栏精简**（[App.tsx](frontend/trade-web/src/App.tsx)、[klineChart.test.mjs](frontend/trade-web/tests/klineChart.test.mjs)）：

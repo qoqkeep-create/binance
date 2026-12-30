@@ -20,7 +20,7 @@ def _handle(fn):
 def market_ticker(request):
     def run():
         binding = services.get_binding(request.user)
-        symbol = request.query_params.get("symbol") or (binding.symbol if binding else "XAUUSD")
+        symbol = services.resolve_active_symbol(binding, request.query_params.get("symbol"))
         return cfd_client.fetch_gold_ticker(symbol)
 
     return _handle(run)
@@ -31,7 +31,7 @@ def market_ticker(request):
 def market_klines(request):
     def run():
         binding = services.get_binding(request.user)
-        symbol = request.query_params.get("symbol") or (binding.symbol if binding else "XAUUSD")
+        symbol = services.resolve_active_symbol(binding, request.query_params.get("symbol"))
         interval = request.query_params.get("interval") or "15m"
         side = request.query_params.get("side") or "buy"
         limit = int(request.query_params.get("limit") or 500)
@@ -119,7 +119,8 @@ def position_strategy_rebind_view(request):
 @permission_classes([IsAuthenticated])
 def account_summary_view(request):
     fresh = request.query_params.get("fresh") in {"1", "true", "True"}
-    return _handle(lambda: services.get_account_summary(request.user, fresh=fresh))
+    symbol = request.query_params.get("symbol")
+    return _handle(lambda: services.get_account_summary(request.user, fresh=fresh, symbol=symbol))
 
 
 @api_view(["POST"])
@@ -155,7 +156,8 @@ def trade_close_view(request):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def trade_close_all_view(request):
-    return _handle(lambda: services.close_all_positions(request.user))
+    body = request.data or {}
+    return _handle(lambda: services.close_all_positions(request.user, symbol=body.get("symbol")))
 
 
 @api_view(["POST"])
@@ -167,11 +169,13 @@ def trade_cancel_view(request):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def trade_cancel_all_view(request):
-    return _handle(lambda: services.cancel_all_orders(request.user))
+    body = request.data or {}
+    return _handle(lambda: services.cancel_all_orders(request.user, symbol=body.get("symbol")))
 
 
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def trade_history_view(request):
     limit = int(request.query_params.get("limit") or 30)
-    return _handle(lambda: services.get_history_and_logs(request.user, limit=limit))
+    symbol = request.query_params.get("symbol")
+    return _handle(lambda: services.get_history_and_logs(request.user, limit=limit, symbol=symbol))

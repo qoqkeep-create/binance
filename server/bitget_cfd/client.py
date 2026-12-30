@@ -1,4 +1,4 @@
-"""Isolated Bitget TradFi (CFD v3) REST client focused on Gold (XAUUSD)."""
+"""Isolated Bitget TradFi (CFD v3) REST client focused on Gold (XAUUSD) and Silver (XAGUSD)."""
 from __future__ import annotations
 
 import base64
@@ -15,6 +15,8 @@ from django.core.cache import cache
 
 BASE_URL = "https://api.bitget.com"
 GOLD_SYMBOLS = ("XAUUSD", "XAUUSD.s", "XAUUSD.pro")
+SILVER_SYMBOLS = ("XAGUSD", "XAGUSD.s", "XAGUSD.pro")
+CFD_SYMBOLS = GOLD_SYMBOLS + SILVER_SYMBOLS
 NATIVE_INTERVALS = ("1m", "15m", "1h", "4h", "1d")
 SUPPORTED_INTERVALS = ("1m", "5m", "15m", "30m", "1h", "2h", "4h", "8h", "12h", "16h", "1d", "3d", "1w")
 INTERVAL_MS = {
@@ -92,18 +94,35 @@ def precision_from_tick(tick_size: Decimal | None, fallback: int = 2) -> int:
     return max(0, min(6, -exp if isinstance(exp, int) and exp < 0 else 0))
 
 
+def is_silver_symbol(symbol: str | None) -> bool:
+    return bool(symbol and symbol.strip().upper().startswith("XAGUSD"))
+
+
+def symbol_for_mode(symbol: str | None, account_mode: str = "ecn") -> str:
+    base = "XAGUSD" if is_silver_symbol(symbol) else "XAUUSD"
+    if account_mode == "zero_fee":
+        return f"{base}.s"
+    if account_mode == "pro":
+        return f"{base}.pro"
+    return base
+
+
 def normalize_gold_symbol(symbol: str | None) -> str:
     raw = (symbol or "XAUUSD").strip()
-    if raw in GOLD_SYMBOLS:
+    if raw in CFD_SYMBOLS:
         return raw
     upper = raw.upper()
-    if upper == "XAUUSD":
-        return "XAUUSD"
-    if upper == "XAUUSD.S":
-        return "XAUUSD.s"
-    if upper == "XAUUSD.PRO":
-        return "XAUUSD.pro"
-    raise BitgetCfdError(f"当前仅支持 Bitget 黄金 TradFi 品种（XAUUSD / XAUUSD.s / XAUUSD.pro），收到：{raw}")
+    mapping = {
+        "XAUUSD": "XAUUSD",
+        "XAUUSD.S": "XAUUSD.s",
+        "XAUUSD.PRO": "XAUUSD.pro",
+        "XAGUSD": "XAGUSD",
+        "XAGUSD.S": "XAGUSD.s",
+        "XAGUSD.PRO": "XAGUSD.pro",
+    }
+    if upper in mapping:
+        return mapping[upper]
+    raise BitgetCfdError(f"当前仅支持 Bitget 金银 TradFi 品种（XAUUSD / XAGUSD 及 .s / .pro），收到：{raw}")
 
 
 def infer_account_mode(symbol: str) -> str:
@@ -158,13 +177,14 @@ def fetch_gold_ticker(symbol: str = "XAUUSD") -> dict:
     change_ratio = to_decimal(first_present(row, "bidOpenPriceChange", "askOpenPriceChange"))
     change_pct = float(change_ratio * Decimal("100")) if change_ratio is not None else None
 
+    step = Decimal("0.001") if is_silver_symbol(sym) else Decimal("0.01")
     payload = {
         "symbol": sym,
         "accountMode": infer_account_mode(sym),
         "bid": float(bid) if bid is not None else None,
         "ask": float(ask) if ask is not None else None,
-        "mid": float(mid.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)) if mid is not None else None,
-        "spread": float(spread.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)) if spread is not None else None,
+        "mid": float(mid.quantize(step, rounding=ROUND_HALF_UP)) if mid is not None else None,
+        "spread": float(spread.quantize(step, rounding=ROUND_HALF_UP)) if spread is not None else None,
         "highPrice": float(high) if high is not None else None,
         "lowPrice": float(low) if low is not None else None,
         "changePercent": round(change_pct, 3) if change_pct is not None else None,
@@ -343,32 +363,40 @@ class BitgetCfdClient:
         data = self.call("/api/v3/cfd/account/instruments", {"symbol": symbol} if symbol else None, write=False)
         return data if isinstance(data, list) else ([data] if isinstance(data, dict) else [])
 
-    def detect_gold_instrument(self) -> dict:
-        """Query CFD instruments and auto-detect the account's XAUUSD / .s / .pro contract."""
+    def detect_instrument(self, base_symbol: str = "XAUUSD") -> dict:
+        """Query CFD instruments and auto-detect the account's Gold (XAUUSD*) or Silver (XAGUSD*) contract."""
+        silver = is_silver_symbol(base_symbol)
+        candidates = SILVER_SYMBOLS if silver else GOLD_SYMBOLS
+        prefix = "XAGUSD" if silver else "XAUUSD"
         rows = self.get_instruments()
-        gold_row = None
-        for candidate in GOLD_SYMBOLS:
+        matched_row = None
+        for candidate in candidates:
             for item in rows:
                 if isinstance(item, dict) and str(item.get("symbol", "")).strip() == candidate:
-                    gold_row = item
+                    matched_row = item
                     break
-            if gold_row is not None:
+            if matched_row is not None:
                 break
-        if gold_row is None:
+        if matched_row is None:
             for item in rows:
                 sym = str(item.get("symbol", "")).strip()
                 cat = str(item.get("symbolCategory", "")).strip().upper()
-                if sym.upper().startswith("XAUUSD") or cat == "XAUUSD":
-                    gold_row = item
+                if sym.upper().startswith(prefix) or cat == prefix:
+                    matched_row = item
                     break
-        if gold_row is None:
-            raise BitgetCfdError("当前 Bitget 账号下未找到黄金（XAUUSD）CFD 品种，请确认已在 Bitget 开通 TradFi 账户")
+        if matched_row is None:
+            label = "白银（XAGUSD）" if silver else "黄金（XAUUSD）"
+            raise BitgetCfdError(f"当前 Bitget 账号下未找到{label} CFD 品种，请确认已在 Bitget 开通 TradFi 账户")
 
-        sym = str(gold_row.get("symbol", "XAUUSD")).strip()
-        tick_size = to_decimal(first_present(gold_row, "tickSize", "priceStep"), default=Decimal("0.01"))
-        tick_value = to_decimal(first_present(gold_row, "tickValue"), default=None)
+        default_tick = Decimal("0.001") if silver else Decimal("0.01")
+        default_contract = Decimal("5000") if silver else Decimal("100")
+        default_precision = 3 if silver else 2
+
+        sym = str(matched_row.get("symbol", prefix)).strip()
+        tick_size = to_decimal(first_present(matched_row, "tickSize", "priceStep"), default=default_tick)
+        tick_value = to_decimal(first_present(matched_row, "tickValue"), default=None)
         explicit_contract = to_decimal(
-            first_present(gold_row, "contractSize", "sizeMultiplier", "lotSize", "unitSize"),
+            first_present(matched_row, "contractSize", "sizeMultiplier", "lotSize", "unitSize"),
             default=None,
         )
         if explicit_contract is not None and explicit_contract > 0:
@@ -377,29 +405,29 @@ class BitgetCfdClient:
             # Standard MT5/CFD relation: tickValue = contractSize * tickSize (e.g., 1 / 0.01 = 100 oz/lot)
             contract_size = (tick_value / tick_size).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         else:
-            contract_size = Decimal("100")
+            contract_size = default_contract
 
         min_qty = to_decimal(
-            first_present(gold_row, "minVolume", "minOrderQty", "minTradeNum", "minQty", "minLot"),
+            first_present(matched_row, "minVolume", "minOrderQty", "minTradeNum", "minQty", "minLot"),
             default=Decimal("0.01"),
         )
         max_qty = to_decimal(
-            first_present(gold_row, "maxVolume", "maxOrderQty", "maxTradeNum", "maxQty", "maxLot"),
+            first_present(matched_row, "maxVolume", "maxOrderQty", "maxTradeNum", "maxQty", "maxLot"),
             default=Decimal("100"),
         )
         qty_step = to_decimal(
-            first_present(gold_row, "stepVolume", "qtyStep", "sizeStep", "lotStep", "volumeStep", "minVolume"),
+            first_present(matched_row, "stepVolume", "qtyStep", "sizeStep", "lotStep", "volumeStep", "minVolume"),
             default=Decimal("0.01"),
         )
-        price_precision_raw = first_present(gold_row, "pricePlace", "pricePrecision", "digits")
+        price_precision_raw = first_present(matched_row, "pricePlace", "pricePrecision", "digits")
         try:
             price_precision = (
                 int(price_precision_raw)
                 if price_precision_raw is not None
-                else precision_from_tick(tick_size, fallback=2)
+                else precision_from_tick(tick_size, fallback=default_precision)
             )
         except (TypeError, ValueError):
-            price_precision = precision_from_tick(tick_size, fallback=2)
+            price_precision = precision_from_tick(tick_size, fallback=default_precision)
 
         return {
             "symbol": sym,
@@ -411,14 +439,18 @@ class BitgetCfdClient:
             "tickSize": str(tick_size),
             "tickValue": str(tick_value) if tick_value is not None else str((contract_size * tick_size).quantize(Decimal("0.01"))),
             "pricePrecision": max(0, min(6, price_precision)),
-            "leverage": str(first_present(gold_row, "leverage", "maxLeverage", default="")),
-            "commissionType": str(first_present(gold_row, "commissionType", default="")),
-            "commissionRate": str(first_present(gold_row, "commissionRate", default="")),
-            "tradeTime": str(first_present(gold_row, "tradeTime", default="")),
-            "currentTimezone": str(first_present(gold_row, "currentTimezone", default="")),
-            "priceCurrency": str(first_present(gold_row, "priceCurrency", default="USD")),
-            "raw": gold_row,
+            "leverage": str(first_present(matched_row, "leverage", "maxLeverage", default="")),
+            "commissionType": str(first_present(matched_row, "commissionType", default="")),
+            "commissionRate": str(first_present(matched_row, "commissionRate", default="")),
+            "tradeTime": str(first_present(matched_row, "tradeTime", default="")),
+            "currentTimezone": str(first_present(matched_row, "currentTimezone", default="")),
+            "priceCurrency": str(first_present(matched_row, "priceCurrency", default="USD")),
+            "raw": matched_row,
         }
+
+    def detect_gold_instrument(self) -> dict:
+        """Query CFD instruments and auto-detect the account's XAUUSD / .s / .pro contract."""
+        return self.detect_instrument("XAUUSD")
 
     def get_fund_detail(self, *, use_cache: bool = True) -> dict:
         cache_key = f"bitget_cfd:fund:{self.creds.user_id}"
