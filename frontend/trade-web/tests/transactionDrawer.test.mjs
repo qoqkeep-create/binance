@@ -25,7 +25,10 @@ assert(styles.includes(".positions-dock-history-filters") && styles.includes(".p
 assert(source.includes('className="positions-dock-history-footer"') && source.includes('已加载 ${history.length}/${historyTotal} 条') && source.includes('"加载更多"'), "History drawer must pin an already-loaded/total footer with a manual load-more button");
 assert(styles.includes(".positions-dock-history-footer { display: flex; align-items: center; justify-content: center") && styles.includes(".positions-dock-history-footer button { padding: 0; border: 0; background: transparent") && !styles.includes(".positions-dock-history-footer { flex: none"), "The already-loaded/load-more line must sit at the end of the scrolling list as plain text without a pinned box");
 assert(source.includes("onScroll"), "History drawer must load additional pages while scrolling");
-assert(source.includes("positions-dock-card-head is-order") && source.includes("positions-dock-card-head\""), "Orders and history need column headings");
+assert(source.includes("positions-dock-card-head is-order") && source.includes("positions-dock-card-head is-history"), "Orders and history need column headings");
+assert(source.includes("<span>开仓时间</span><span>平仓时间</span><span>持仓时间</span>"), "History header must expose open time, close time, and holding duration columns");
+assert(source.includes("formatEast8ShortTime(row.opened_at") && source.includes("formatEast8ShortTime(row.closed_at") && source.includes("formatHoldingDuration(row.opened_at, row.closed_at"), "History rows must render East-8 simplified open/close times and holding duration");
+assert(styles.includes(".positions-dock-card-head.is-history") && styles.includes(".positions-dock-card.is-history"), "History heading and cards must share the compressed 10-column grid");
 assert(source.includes("<small>/usdt</small>"), "Transaction drawer symbols must use the compact /usdt quote label");
 assert(source.includes('className="pd-symbol"><em className={`pd-side') && source.includes('className="pd-card-symbol"><span className={`pd-side'), "Side badges must precede symbols in all transaction tabs");
 assert(styles.includes(".pd-side.long") && styles.includes(".pd-side.short") && styles.includes("width: 18px; height: 18px"), "Long and short badges must be green/red rounded squares");

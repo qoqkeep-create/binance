@@ -6,6 +6,7 @@ import { ApiBindingCard } from "./ApiBindingCard";
 import { AccountRow, StopLossDialog, StrategyDialog, type StrategyRow } from "./AccountDialogs";
 import { CapitalSweepDialog } from "./CapitalSweepDialog";
 import { isLongSide, type PositionRow, type PositionStrategyLevel, type HistoryRow, type OrderRow, type AccountInfo, type Profile, type ApiInfo } from "./lib/tradeApi";
+import { formatEast8FullTime, formatEast8ShortTime, formatHoldingDuration } from "./lib/historyTime";
 import { useTradeApi } from "./TradeModeContext";
 
 const num = (value: number | string | null | undefined) => {
@@ -164,7 +165,11 @@ export function HistoryPage({ onOpenSymbol, onSelectHistory, mode = "ordinary" }
           <div><span>持仓额</span><strong>{fmt(row.position_amount)} U</strong></div>
           <div><span>手续费</span><strong>{fmt(num(row.fee) + num(row.funding_fee))} U</strong></div>
         </div>
-        <footer className="pg-times"><span>开 {row.opened_at}</span><span>平 {row.closed_at}</span></footer>
+        <footer className="pg-times">
+          <span title={formatEast8FullTime(row.opened_at)}>开 {formatEast8ShortTime(row.opened_at)}</span>
+          <span title={formatEast8FullTime(row.closed_at)}>平 {formatEast8ShortTime(row.closed_at)}</span>
+          <span>持仓 {formatHoldingDuration(row.opened_at, row.closed_at)}</span>
+        </footer>
       </article>;
     })}
     {tab === "orders" && state === "ready" && orders.length === 0 && <div className="pg-empty"><span>暂无委托</span></div>}

@@ -755,28 +755,34 @@ html[data-theme="light"] .pg-close-btn { color: var(--green); }
 .order-action:hover { border-color: var(--green); background: color-mix(in srgb, var(--green) 10%, transparent); }
 .order-action.is-danger { color: var(--red); }
 .order-action:disabled { opacity: .55; }
-@media (max-width: 1100px) { .positions-dock-card { grid-template-columns: minmax(140px, 1.2fr) repeat(6, minmax(70px, 1fr)) minmax(96px, .8fr); gap: 7px; }.positions-dock-card.is-order { grid-template-columns: minmax(140px, 1.2fr) minmax(68px, .75fr) repeat(6, minmax(70px, 1fr)) minmax(122px, .8fr); } }
-@media (max-width: 900px) { .positions-dock-card { grid-template-columns: minmax(140px, 1.2fr) repeat(3, minmax(80px, 1fr)) minmax(96px, .8fr); }.positions-dock-card.is-order { grid-template-columns: minmax(140px, 1.2fr) minmax(68px, .75fr) repeat(3, minmax(80px, 1fr)) minmax(122px, .8fr); }.positions-dock-card-grid span:nth-child(n+4) { display: none; } }
-@media (max-width: 700px) { .positions-dock { height: min(182px, 58vh); max-height: none; }.positions-dock-body { flex: 1 1 auto; min-height: 0; height: auto; max-height: none; }.positions-dock-cards { height: auto; }.positions-dock-card { grid-template-columns: minmax(130px, 1.2fr) repeat(2, minmax(90px, 1fr)) minmax(84px, .8fr); gap: 6px; }.positions-dock-card.is-order { grid-template-columns: minmax(130px, 1.2fr) minmax(62px, .72fr) repeat(2, minmax(90px, 1fr)) minmax(112px, .8fr); }.positions-dock-card-grid span:nth-child(n+3) { display: none; }.positions-dock-head, .positions-dock-row { font-size: 10px; }.chart-trade-toggle { min-width: 50px; padding-inline: 7px; } }
+@media (max-width: 1100px) { .positions-dock-card { grid-template-columns: minmax(140px, 1.2fr) repeat(6, minmax(70px, 1fr)) minmax(96px, .8fr); gap: 7px; }.positions-dock-card.is-order { grid-template-columns: minmax(140px, 1.2fr) minmax(68px, .75fr) repeat(6, minmax(70px, 1fr)) minmax(122px, .8fr); }.positions-dock-card.is-history { grid-template-columns: minmax(96px, 1.05fr) minmax(66px, .8fr) minmax(50px, .6fr) minmax(66px, .8fr) minmax(66px, .8fr) minmax(66px, .8fr) minmax(54px, .68fr) minmax(74px, .86fr) minmax(74px, .86fr) minmax(66px, .8fr); gap: 5px; } }
+@media (max-width: 900px) { .positions-dock-card { grid-template-columns: minmax(140px, 1.2fr) repeat(3, minmax(80px, 1fr)) minmax(96px, .8fr); }.positions-dock-card.is-order { grid-template-columns: minmax(140px, 1.2fr) minmax(68px, .75fr) repeat(3, minmax(80px, 1fr)) minmax(122px, .8fr); }.positions-dock-card:not(.is-history) .positions-dock-card-grid span:nth-child(n+4) { display: none; }.positions-dock-card.is-history { grid-template-columns: minmax(96px, 1.1fr) minmax(66px, .85fr) minmax(52px, .65fr) minmax(74px, .9fr) minmax(74px, .9fr) minmax(66px, .85fr); }.positions-dock-card.is-history .positions-dock-card-grid span:nth-child(n+2):nth-child(-n+5) { display: none; } }
+@media (max-width: 700px) { .positions-dock { height: min(182px, 58vh); max-height: none; }.positions-dock-body { flex: 1 1 auto; min-height: 0; height: auto; max-height: none; }.positions-dock-cards { height: auto; }.positions-dock-card { grid-template-columns: minmax(130px, 1.2fr) repeat(2, minmax(90px, 1fr)) minmax(84px, .8fr); gap: 6px; }.positions-dock-card.is-order { grid-template-columns: minmax(130px, 1.2fr) minmax(62px, .72fr) repeat(2, minmax(90px, 1fr)) minmax(112px, .8fr); }.positions-dock-card:not(.is-history) .positions-dock-card-grid span:nth-child(n+3) { display: none; }.positions-dock-card.is-history { grid-template-columns: minmax(92px, 1.1fr) minmax(62px, .85fr) minmax(72px, .9fr) minmax(72px, .9fr) minmax(62px, .85fr); gap: 4px; }.positions-dock-card.is-history .positions-dock-card-grid span:nth-child(n+1):nth-child(-n+5) { display: none; }.positions-dock-head, .positions-dock-row { font-size: 10px; }.chart-trade-toggle { min-width: 50px; padding-inline: 7px; } }
 
 .positions-dock-card-head { padding: 3px 24px; }
-.positions-dock-card-head:not(.is-order) { grid-template-columns: minmax(150px, 1.15fr) repeat(6, minmax(80px, 1fr)) minmax(104px, .8fr); }
+.positions-dock-card-head:not(.is-order):not(.is-history) { grid-template-columns: minmax(150px, 1.15fr) repeat(6, minmax(80px, 1fr)) minmax(104px, .8fr); }
 .positions-dock-card-head.is-order { grid-template-columns: minmax(150px, 1.15fr) minmax(72px, .75fr) repeat(6, minmax(80px, 1fr)) minmax(128px, .8fr); }
+.positions-dock-card-head.is-history { grid-template-columns: minmax(108px, 1.12fr) minmax(70px, .82fr) minmax(54px, .62fr) minmax(72px, .85fr) minmax(72px, .85fr) minmax(72px, .85fr) minmax(58px, .7fr) minmax(78px, .86fr) minmax(78px, .86fr) minmax(70px, .82fr); gap: 6px; padding: 3px 22px; }
 @media (max-width: 1100px) {
-  .positions-dock-card-head:not(.is-order) { grid-template-columns: minmax(140px, 1.2fr) repeat(6, minmax(70px, 1fr)) minmax(96px, .8fr); }
+  .positions-dock-card-head:not(.is-order):not(.is-history) { grid-template-columns: minmax(140px, 1.2fr) repeat(6, minmax(70px, 1fr)) minmax(96px, .8fr); }
   .positions-dock-card-head.is-order { grid-template-columns: minmax(140px, 1.2fr) minmax(68px, .75fr) repeat(6, minmax(70px, 1fr)) minmax(122px, .8fr); }
+  .positions-dock-card-head.is-history { grid-template-columns: minmax(96px, 1.05fr) minmax(66px, .8fr) minmax(50px, .6fr) minmax(66px, .8fr) minmax(66px, .8fr) minmax(66px, .8fr) minmax(54px, .68fr) minmax(74px, .86fr) minmax(74px, .86fr) minmax(66px, .8fr); gap: 5px; }
 }
 @media (max-width: 900px) {
-  .positions-dock-card-head:not(.is-order) { grid-template-columns: minmax(140px, 1.2fr) repeat(3, minmax(80px, 1fr)) minmax(96px, .8fr); }
+  .positions-dock-card-head:not(.is-order):not(.is-history) { grid-template-columns: minmax(140px, 1.2fr) repeat(3, minmax(80px, 1fr)) minmax(96px, .8fr); }
   .positions-dock-card-head.is-order { grid-template-columns: minmax(140px, 1.2fr) minmax(68px, .75fr) repeat(3, minmax(80px, 1fr)) minmax(122px, .8fr); }
-  .positions-dock-card-head:not(.is-order) > span:nth-child(n+6) { display: none; }
+  .positions-dock-card-head.is-history { grid-template-columns: minmax(96px, 1.1fr) minmax(66px, .85fr) minmax(52px, .65fr) minmax(74px, .9fr) minmax(74px, .9fr) minmax(66px, .85fr); }
+  .positions-dock-card-head:not(.is-order):not(.is-history) > span:nth-child(n+6) { display: none; }
   .positions-dock-card-head.is-order > span:nth-child(n+7):not(:last-child) { display: none; }
+  .positions-dock-card-head.is-history > span:nth-child(n+4):nth-child(-n+7) { display: none; }
 }
 @media (max-width: 700px) {
-  .positions-dock-card-head:not(.is-order) { grid-template-columns: minmax(130px, 1.2fr) repeat(2, minmax(90px, 1fr)) minmax(84px, .8fr); }
+  .positions-dock-card-head:not(.is-order):not(.is-history) { grid-template-columns: minmax(130px, 1.2fr) repeat(2, minmax(90px, 1fr)) minmax(84px, .8fr); }
   .positions-dock-card-head.is-order { grid-template-columns: minmax(130px, 1.2fr) minmax(62px, .72fr) repeat(2, minmax(90px, 1fr)) minmax(112px, .8fr); }
-  .positions-dock-card-head:not(.is-order) > span:nth-child(n+5) { display: none; }
+  .positions-dock-card-head.is-history { grid-template-columns: minmax(92px, 1.1fr) minmax(62px, .85fr) minmax(72px, .9fr) minmax(72px, .9fr) minmax(62px, .85fr); gap: 4px; }
+  .positions-dock-card-head:not(.is-order):not(.is-history) > span:nth-child(n+5) { display: none; }
   .positions-dock-card-head.is-order > span:nth-child(n+6):not(:last-child) { display: none; }
+  .positions-dock-card-head.is-history > span:nth-child(n+3):nth-child(-n+7) { display: none; }
 }
 
 .trade-static { flex-direction: row; align-items: center; justify-content: space-between; }.trade-static strong { color: var(--text); font: 600 14px var(--font-ui); font-variant-numeric: tabular-nums; }.trade-fee-row { padding: 2px 0; }.trade-info { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }.trade-info > div { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }.trade-info span { color: var(--muted-dark); font: 10px var(--font-ui); }.trade-info strong { color: var(--text); font: 500 12px var(--font-ui); font-variant-numeric: tabular-nums; }
