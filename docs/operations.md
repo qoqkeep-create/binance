@@ -1,3 +1,9 @@
+## 外部信号 Webhook 接入与结构化 Echobell 推送上线（2026-12-31）
+
+北京时间 01:02，8.216.45.0（东京服务器）完成后端部署（对应提交 `a555c30`，新增 `web.0002_external_signal_event` 迁移，保留原有 `MySQL` 与 `Redis` 容器零停机，Web 保留 `trade-web-20261231-keepalive-d4346f5`）：
+- **后端**：执行 `migrate web` 创建 `web_external_signal_event` 表，并在 `/opt/trade-tools-integrated/server.env`（`600` 权限，不入库）配置 `EXTERNAL_SIGNAL_WEBHOOK_TOKEN` 与 `EXTERNAL_SIGNAL_ECHOBELL_URL`；通过 `deploy/integrated/quick_deploy.py` 切换至 **`integrated-quick-a555c30`**，`/integrated/v1/health` 全项 `true`。
+- **线上验收**：非法 Token 返回 `403`；有效 Token 的 `GET` 探测返回 `200`；实测 `POST` 自检信号先落库（`id=1`）并在后台读取库记录结构化推送至 Echobell，数据库投递状态更新为 `sent`。
+
 ## Web 多资产工作区常驻保活与交易抽屉独立切换上线（2026-12-31）
 
 北京时间 00:47，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `d4346f5`，仅前端工作区常驻保活与交易抽屉独立 `dockMarket` 切换更新，后端保留 `integrated-quick-10db2e8`）：
@@ -24,6 +30,12 @@
 
 北京时间 23:25，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `63e6b15`，仅前端 `App.tsx` 直接读取账号 `equityWatchlist` 偏好而非在美股页挂载前退回默认前 20，后端保留 `integrated-quick-c3acae4`）：
 - **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261230-equitywatch-63e6b15`**（`index-CM6XoJ_F.js`），Nginx 配置检查与重载通过；本地 `npm test` 及 `staticAssets.test.mjs` 19 分包全过，8.216.45.0（东京服务器）本机 HTTPS 校验入口与核心分包均返回 `200`，`/integrated/v1/health` 全项 `true`。
+
+## 外部信号 Webhook 接入与结构化 Echobell 推送上线（2026-12-31）
+
+北京时间 01:02，8.216.45.0（东京服务器）完成后端部署（对应提交 `a555c30`，新增 `web.0002_external_signal_event` 迁移，保留原有 `MySQL` 与 `Redis` 容器零停机，Web 保留 `trade-web-20261231-keepalive-d4346f5`）：
+- **后端**：执行 `migrate web` 创建 `web_external_signal_event` 表，并在 `/opt/trade-tools-integrated/server.env`（`600` 权限，不入库）配置 `EXTERNAL_SIGNAL_WEBHOOK_TOKEN` 与 `EXTERNAL_SIGNAL_ECHOBELL_URL`；通过 `deploy/integrated/quick_deploy.py` 切换至 **`integrated-quick-a555c30`**，`/integrated/v1/health` 全项 `true`。
+- **线上验收**：非法 Token 返回 `403`；有效 Token 的 `GET` 探测返回 `200`；实测 `POST` 自检信号先落库（`id=1`）并在后台读取库记录结构化推送至 Echobell，数据库投递状态更新为 `sent`。
 
 ## Web 多资产工作区常驻保活与交易抽屉独立切换上线（2026-12-31）
 
