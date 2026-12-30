@@ -1,3 +1,8 @@
+## Web 多资产工作区常驻保活与交易抽屉独立切换上线（2026-12-31）
+
+北京时间 00:47，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `d4346f5`，仅前端工作区常驻保活与交易抽屉独立 `dockMarket` 切换更新，后端保留 `integrated-quick-10db2e8`）：
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261231-keepalive-d4346f5`**（`index-fWOD_9VT.js`、`index-DyPl8WVW.css`、`EquityPerpsPage-uxgoAfWe.js`、`BitgetGoldWorkspace-DeHbw3Sb.js`、`BitgetPositionsDock-BIvXaBIB.js`），Nginx 配置检查与重载通过；本地 `npm test`（38 项）及 `staticAssets.test.mjs` 全过，8.216.45.0（东京服务器）本机 HTTPS 校验入口与核心分包均返回 `200`，`/integrated/v1/health` 全项 `true`。
+
 ## Web 交易抽屉同行左侧新增资产类型切换（数字 / 美股 / 黄金）上线（2026-12-31）
 
 北京时间 00:34，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `c95682a`，仅前端交易抽屉单行顶部工具栏更新，后端保留 `integrated-quick-10db2e8`）：
@@ -19,6 +24,11 @@
 
 北京时间 23:25，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `63e6b15`，仅前端 `App.tsx` 直接读取账号 `equityWatchlist` 偏好而非在美股页挂载前退回默认前 20，后端保留 `integrated-quick-c3acae4`）：
 - **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261230-equitywatch-63e6b15`**（`index-CM6XoJ_F.js`），Nginx 配置检查与重载通过；本地 `npm test` 及 `staticAssets.test.mjs` 19 分包全过，8.216.45.0（东京服务器）本机 HTTPS 校验入口与核心分包均返回 `200`，`/integrated/v1/health` 全项 `true`。
+
+## Web 多资产工作区常驻保活与交易抽屉独立切换上线（2026-12-31）
+
+北京时间 00:47，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `d4346f5`，仅前端工作区常驻保活与交易抽屉独立 `dockMarket` 切换更新，后端保留 `integrated-quick-10db2e8`）：
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261231-keepalive-d4346f5`**（`index-fWOD_9VT.js`、`index-DyPl8WVW.css`、`EquityPerpsPage-uxgoAfWe.js`、`BitgetGoldWorkspace-DeHbw3Sb.js`、`BitgetPositionsDock-BIvXaBIB.js`），Nginx 配置检查与重载通过；本地 `npm test`（38 项）及 `staticAssets.test.mjs` 全过，8.216.45.0（东京服务器）本机 HTTPS 校验入口与核心分包均返回 `200`，`/integrated/v1/health` 全项 `true`。
 
 ## Web 交易抽屉同行左侧新增资产类型切换（数字 / 美股 / 黄金）上线（2026-12-31）
 
