@@ -116,6 +116,8 @@ function practicePageHref(): string {
 }
 const EMPTY_EXCLUSIONS: string[] = [];
 const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
+const validEquityWatchlist = (value: unknown): value is string[] | null =>
+  value === null || (Array.isArray(value) && value.every((item) => typeof item === "string" && isUsdtMarketSymbol(item)));
 
 function TerminalApp({ initialFilter, onFilterPersist }: { initialFilter: MarketFilter; onFilterPersist: (next: MarketFilter) => void }) {
   const { hydrating, user } = useAccount();
@@ -126,8 +128,8 @@ function TerminalApp({ initialFilter, onFilterPersist }: { initialFilter: Market
   const [subTab, setSubTab] = useState<AssetMarket>(initialFilter === "all" ? "binance_crypto" : initialFilter);
   const [equitySymbol, setEquitySymbol] = usePreference("equitySymbol", "TSLAUSDT");
   const [, setEquityChart] = usePreference<{ interval: string }>("equityChart", { interval: "15m" });
+  const [equityWatchlist] = usePreference<string[] | null>("equityWatchlist", null, validEquityWatchlist);
   const [equityQuotes, setEquityQuotes] = useState<MarketRow[]>([]);
-  const [equitySaved, setEquitySaved] = useState<string[]>([]);
   const [equityStatus, setEquityStatus] = useState<"loading" | "ready" | "error">("loading");
   const [equityWatchlistTick, setEquityWatchlistTick] = useState(0);
   const [equityAccountFocus, setEquityAccountFocus] = useState<{ kind: "stop-loss" | "strategy"; at: number } | null>(null);
@@ -145,9 +147,8 @@ function TerminalApp({ initialFilter, onFilterPersist }: { initialFilter: Market
       setSubTab(next);
     }
   }, [onFilterPersist]);
-  const handleEquityQuotesChange = useCallback((quotes: MarketRow[], saved: string[]) => {
+  const handleEquityQuotesChange = useCallback((quotes: MarketRow[], _saved: string[]) => {
     setEquityQuotes(quotes);
-    setEquitySaved(saved);
   }, []);
   const notifyEnabled = useSyncExternalStore(subscribeNotifyEnabled, readNotifyEnabled);
   const watchlist = useMarketWatchlist(user?.id ?? null);
@@ -531,10 +532,12 @@ function TerminalApp({ initialFilter, onFilterPersist }: { initialFilter: Market
 
   const activeEquityMarkets = useMemo(() => {
     if (isBitgetSite()) return [];
-    const savedSet = equitySaved.length ? new Set(equitySaved) : null;
-    if (savedSet) return equityQuotes.filter((row) => savedSet.has(row.symbol));
+    if (equityWatchlist !== null) {
+      const savedSet = new Set(equityWatchlist);
+      return equityQuotes.filter((row) => savedSet.has(row.symbol));
+    }
     return equityQuotes.filter((row) => row.rank && row.rank <= 20);
-  }, [equityQuotes, equitySaved]);
+  }, [equityQuotes, equityWatchlist]);
 
   const equitySignalSymbols = useMemo(
     () => (activeEquityMarkets.length ? activeEquityMarkets.map((row) => row.symbol) : ["TSLAUSDT", "NVDAUSDT", "AAPLUSDT", "MSFTUSDT", "AMZNUSDT", "METAUSDT", "GOOGLUSDT", "QQQUSDT"]),
@@ -610,6 +613,7 @@ function TerminalApp({ initialFilter, onFilterPersist }: { initialFilter: Market
         )}
         {showCryptoInRail && marketStatus === "ready" && watchlist.loading && <div className="loading-row" role="status"><RefreshCw size={14} className="spin" />正在读取自选…</div>}
         {showCryptoInRail && marketStatus === "ready" && !watchlist.loading && !watchlist.error && activeMarkets.length === 0 && marketFilter === "binance_crypto" && <div className="watchlist-empty" role="status">暂无自选</div>}
+        {showEquityInRail && equityStatus === "ready" && activeEquityMarkets.length === 0 && marketFilter === "binance_equity" && <div className="watchlist-empty" role="status">暂无自选</div>}
         {showCryptoInRail && activeMarkets.map((row) => (
           <button
             key={`crypto:${row.symbol}`}
