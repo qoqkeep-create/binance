@@ -756,7 +756,7 @@ export function TopbarMonitorBell({
         title="手动提醒"
         onClick={() => setOpen((prev) => !prev)}
       >
-        <Bell size={20} strokeWidth={2} aria-hidden="true" />
+        <Bell size={18} strokeWidth={2} aria-hidden="true" />
         {activeCount > 0 && <span className="topbar-monitor-badge">{activeCount > 99 ? "99+" : activeCount}</span>}
       </button>
 

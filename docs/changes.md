@@ -1,3 +1,9 @@
+## 2026-12-31 Web 顶栏提醒铃铛按钮略微缩小并调整为绿色系
+
+- **样式微调**（[PriceAlerts.tsx](frontend/trade-web/src/PriceAlerts.tsx)、[styles.css](frontend/trade-web/src/styles.css)）：
+  - 顶栏铃铛按钮由 `38×38` 略微缩小为 `34×34`（图标 `18px`），悬停/激活态与数量角标改为品牌绿色系。
+  - 验证：前端 `npm run build`、`npm test`、`staticAssets.test.mjs` 与 `git diff --check` 全绿。
+
 ## 2026-12-31 Web 「手动提醒」管理弹窗改为无遮罩、标题栏可拖动且点击切换币种高亮不关闭
 
 - **浮动可拖动管理弹窗**（[PriceAlerts.tsx](frontend/trade-web/src/PriceAlerts.tsx)、[styles.css](frontend/trade-web/src/styles.css)）：
@@ -23,6 +29,12 @@
 
 - **文案调整**（[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)）：
   - K 线右键菜单「自动」改为「自动布局」，「刷新」改为「刷新界面」。
+  - 验证：前端 `npm run build`、`npm test`、`staticAssets.test.mjs` 与 `git diff --check` 全绿。
+
+## 2026-12-31 Web 顶栏提醒铃铛按钮略微缩小并调整为绿色系
+
+- **样式微调**（[PriceAlerts.tsx](frontend/trade-web/src/PriceAlerts.tsx)、[styles.css](frontend/trade-web/src/styles.css)）：
+  - 顶栏铃铛按钮由 `38×38` 略微缩小为 `34×34`（图标 `18px`），悬停/激活态与数量角标改为品牌绿色系。
   - 验证：前端 `npm run build`、`npm test`、`staticAssets.test.mjs` 与 `git diff --check` 全绿。
 
 ## 2026-12-31 Web 「手动提醒」管理弹窗改为无遮罩、标题栏可拖动且点击切换币种高亮不关闭
