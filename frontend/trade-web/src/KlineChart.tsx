@@ -2437,7 +2437,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
             <button type="button" onClick={() => { setClickMenu(null); void refreshChart(); }}>刷新</button>
             <button
               type="button"
-              onClick={() => {
+              onClick={(event) => {
                 const currentPrice = markPriceRef.current ?? candlesRef.current[candlesRef.current.length - 1]?.close ?? 0;
                 const targetPrice = clickMenu.price ?? currentPrice;
                 if (targetPrice > 0) {
@@ -2446,12 +2446,13 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
                     market: resolvedAlertMarket,
                     price: targetPrice,
                     currentPrice,
+                    anchor: { x: event.clientX, y: event.clientY },
                   });
                 }
                 setClickMenu(null);
               }}
             >
-              设置提醒
+              设置价格提醒
             </button>
             {onStopPrice && <button type="button" onClick={() => { if (clickMenu.price !== null) onStopPrice(clickMenu.price); setClickMenu(null); }}>设为止损价</button>}
             <button type="button" onClick={() => { void copyCurrentPrice(); setClickMenu(null); }}>复制当前价格</button>
@@ -2510,7 +2511,7 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
                 onClick={(event) => {
                   event.stopPropagation();
                   const cur = markPriceRef.current ?? candlesRef.current[candlesRef.current.length - 1]?.close ?? 0;
-                  openPriceAlertEdit(alert, cur);
+                  openPriceAlertEdit(alert, cur, { x: event.clientX, y: event.clientY });
                 }}
               >
                 价格提醒，{frequencyText(alert.frequency)}{!alert.active ? "（已触发）" : ""}

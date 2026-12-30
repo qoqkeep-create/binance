@@ -821,6 +821,7 @@ function TerminalApp({ initialFilter, onFilterPersist }: { initialFilter: Market
           <a className="nav-item" href={practicePageHref()} target="_blank" rel="noopener noreferrer">练习</a>
         </nav>
         <div className="top-actions">
+          <TopbarMonitorBell onJumpToAlert={handleJumpToAlert} />
           <div className={`connection-status is-${latencyInfo.tone}`} role="button" tabIndex={0} title="点击查看连接分层诊断" onClick={() => setDiagOpen((open) => !open)} onKeyDown={(event) => { if (event.key === "Enter") setDiagOpen((open) => !open); }}><span className={`status-light ${connection === "live" ? "is-live" : ""}`} /> {connectionLabel}<span className="conn-latency">{latencyInfo.text}</span></div>
           {diagOpen && <div className="conn-diag" role="dialog" aria-label="连接分层诊断">
             <header><strong>连接分层诊断</strong><button type="button" onClick={() => void probeTls()}>重新检测</button><button type="button" aria-label="关闭" onClick={() => setDiagOpen(false)}><X size={13} /></button></header>
@@ -830,7 +831,6 @@ function TerminalApp({ initialFilter, onFilterPersist }: { initialFilter: Market
               <span className={`conn-diag-detail ${stage.ok === false ? "bad" : ""}`}>{stage.detail}</span>
             </div>)}
           </div>}
-          <TopbarMonitorBell onJumpToAlert={handleJumpToAlert} />
           <button
             className="theme-toggle"
             type="button"

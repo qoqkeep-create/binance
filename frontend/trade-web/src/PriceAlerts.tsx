@@ -1,10 +1,25 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Bell, Pencil, Trash2, X } from "lucide-react";
 import { priceScaleFormatter } from "./lib/priceFormat";
 import chimeUrl from "./assets/sms-tritone.m4a";
 
 export type PriceAlertFrequency = "once" | "every";
 export type PriceAlertMarket = "binance_crypto" | "binance_equity" | "bitget_gold";
+
+export interface AnchorPoint {
+  x: number;
+  y: number;
+}
 
 export interface PriceAlert {
   id: string;
@@ -27,6 +42,7 @@ export interface PriceAlertDraft {
   price: number;
   currentPrice: number;
   frequency: PriceAlertFrequency;
+  anchor?: AnchorPoint;
 }
 
 export interface TriggeredAlertNotice {
@@ -42,8 +58,14 @@ export interface TriggeredAlertNotice {
 
 interface PriceAlertContextValue {
   alerts: PriceAlert[];
-  openCreateModal: (params: { symbol: string; market: PriceAlertMarket; price: number; currentPrice: number }) => void;
-  openEditModal: (alert: PriceAlert, currentPrice?: number) => void;
+  openCreateModal: (params: {
+    symbol: string;
+    market: PriceAlertMarket;
+    price: number;
+    currentPrice: number;
+    anchor?: AnchorPoint;
+  }) => void;
+  openEditModal: (alert: PriceAlert, currentPrice?: number, anchor?: AnchorPoint) => void;
   deleteAlert: (id: string) => void;
   evaluatePrices: (prices: {
     crypto: Record<string, number>;
@@ -171,7 +193,19 @@ export function PriceAlertProvider({
   );
 
   const openCreateModal = useCallback(
-    ({ symbol, market, price, currentPrice }: { symbol: string; market: PriceAlertMarket; price: number; currentPrice: number }) => {
+    ({
+      symbol,
+      market,
+      price,
+      currentPrice,
+      anchor,
+    }: {
+      symbol: string;
+      market: PriceAlertMarket;
+      price: number;
+      currentPrice: number;
+      anchor?: AnchorPoint;
+    }) => {
       setDraft({
         mode: "create",
         symbol,
@@ -179,12 +213,13 @@ export function PriceAlertProvider({
         price,
         currentPrice,
         frequency: "once",
+        anchor,
       });
     },
     [],
   );
 
-  const openEditModal = useCallback((alert: PriceAlert, currentPrice = 0) => {
+  const openEditModal = useCallback((alert: PriceAlert, currentPrice = 0, anchor?: AnchorPoint) => {
     setDraft({
       mode: "edit",
       alertId: alert.id,
@@ -193,6 +228,7 @@ export function PriceAlertProvider({
       price: alert.price,
       currentPrice,
       frequency: alert.frequency,
+      anchor,
     });
   }, []);
 
@@ -328,7 +364,7 @@ export function PriceAlertProvider({
     <PriceAlertContext.Provider value={value}>
       {children}
       {draft && (
-        <PriceAlertModal
+        <PriceAlertPopover
           draft={draft}
           onClose={() => setDraft(null)}
           onConfirm={handleSaveDraft}
@@ -383,7 +419,8 @@ export function usePriceAlerts() {
   return useContext(PriceAlertContext);
 }
 
-function PriceAlertModal({
+/** 无遮罩浮动价格提醒设置框：按点击坐标自动适配上下左右位置。 */
+function PriceAlertPopover({
   draft,
   onClose,
   onConfirm,
@@ -396,19 +433,65 @@ function PriceAlertModal({
 }) {
   const [priceText, setPriceText] = useState(() => priceScaleFormatter(draft.price).replace(/,/g, ""));
   const [frequency, setFrequency] = useState<PriceAlertFrequency>(draft.frequency);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number }>(() => {
+    const ax = draft.anchor?.x ?? Math.round(window.innerWidth / 2);
+    const ay = draft.anchor?.y ?? Math.round(window.innerHeight / 2);
+    return { left: ax, top: ay };
+  });
 
   useEffect(() => {
     setPriceText(priceScaleFormatter(draft.price).replace(/,/g, ""));
     setFrequency(draft.frequency);
   }, [draft]);
 
+  useLayoutEffect(() => {
+    const el = popoverRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const w = rect.width || 376;
+    const h = rect.height || 200;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const margin = 12;
+    const gap = 10;
+    const ax = draft.anchor?.x ?? Math.round(vw / 2);
+    const ay = draft.anchor?.y ?? Math.round(vh / 2);
+
+    // 水平：优先鼠标右侧，放不下则翻到鼠标左侧，再夹紧到视口内
+    let left = ax + gap;
+    if (left + w + margin > vw) {
+      left = ax - w - gap;
+    }
+    left = Math.max(margin, Math.min(left, vw - w - margin));
+
+    // 垂直：优先鼠标下方，放不下则翻到鼠标上方，再夹紧到视口内
+    let top = ay + gap;
+    if (top + h + margin > vh) {
+      top = ay - h - gap;
+    }
+    top = Math.max(margin, Math.min(top, vh - h - margin));
+
+    setPos({ left: Math.round(left), top: Math.round(top) });
+  }, [draft]);
+
   useEffect(() => {
+    const onPointerDown = (event: MouseEvent) => {
+      if (!popoverRef.current?.contains(event.target as Node)) onClose();
+    };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
+    // 延后一帧绑定，避免触发打开的那次点击立刻关闭弹窗
+    const timer = window.setTimeout(() => {
+      document.addEventListener("mousedown", onPointerDown);
+    }, 0);
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
   }, [onClose]);
 
   const parsedPrice = Number(priceText.trim());
@@ -417,90 +500,91 @@ function PriceAlertModal({
 
   return (
     <div
-      className="price-alert-backdrop"
-      role="presentation"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+      ref={popoverRef}
+      className="price-alert-popover"
+      role="dialog"
+      aria-label={isEdit ? "编辑价格提醒" : "设置价格提醒"}
+      style={{ left: `${pos.left}px`, top: `${pos.top}px` }}
+      onMouseDown={(event) => event.stopPropagation()}
+      onPointerDown={(event) => event.stopPropagation()}
     >
-      <div className="price-alert-dialog" role="dialog" aria-modal="true" aria-labelledby="price-alert-modal-title">
-        <header className="price-alert-head">
-          <div className="price-alert-head-title">
-            <Bell size={16} aria-hidden="true" />
-            <h3 id="price-alert-modal-title">{isEdit ? "编辑价格提醒" : "设置价格提醒"}</h3>
-            <span className="price-alert-symbol-pill">{formatSymbolLabel(draft.symbol, draft.market)}</span>
-          </div>
-          <button type="button" className="price-alert-close" aria-label="关闭" title="关闭" onClick={onClose}>
-            <X size={16} aria-hidden="true" />
-          </button>
-        </header>
+      <header className="price-alert-head">
+        <div className="price-alert-head-title">
+          <Bell size={15} aria-hidden="true" />
+          <h3>{isEdit ? "编辑价格提醒" : "设置价格提醒"}</h3>
+          <span className="price-alert-symbol-pill">{formatSymbolLabel(draft.symbol, draft.market)}</span>
+        </div>
+        <button type="button" className="price-alert-close" aria-label="关闭" title="关闭" onClick={onClose}>
+          <X size={15} aria-hidden="true" />
+        </button>
+      </header>
 
-        <form
-          className="price-alert-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (valid) onConfirm(parsedPrice, frequency);
-          }}
-        >
-          <div className="price-alert-row">
-            <label className="price-alert-field">
-              <span>提醒价格</span>
-              <input
-                ref={inputRef}
-                type="text"
-                inputMode="decimal"
-                value={priceText}
-                autoFocus
-                placeholder="输入提醒价格"
-                onChange={(event) => setPriceText(event.target.value.replace(/[^\d.]/g, ""))}
-              />
-            </label>
+      <form
+        className="price-alert-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (valid) onConfirm(parsedPrice, frequency);
+        }}
+      >
+        <div className="price-alert-row">
+          <label className="price-alert-field">
+            <span>提醒价格</span>
+            <input
+              type="text"
+              inputMode="decimal"
+              value={priceText}
+              autoFocus
+              placeholder="输入提醒价格"
+              onChange={(event) => setPriceText(event.target.value.replace(/[^\d.]/g, ""))}
+            />
+          </label>
 
-            <div className="price-alert-field is-freq">
-              <span>提醒频次</span>
-              <div className="price-alert-freq-group" role="radiogroup" aria-label="提醒频次">
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={frequency === "once"}
-                  className={frequency === "once" ? "active" : ""}
-                  onClick={() => setFrequency("once")}
-                >
-                  1 次
-                </button>
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={frequency === "every"}
-                  className={frequency === "every" ? "active" : ""}
-                  onClick={() => setFrequency("every")}
-                >
-                  每次
-                </button>
-              </div>
+          <div className="price-alert-field is-freq">
+            <span>提醒频次</span>
+            <div className="price-alert-freq-group" role="radiogroup" aria-label="提醒频次">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={frequency === "once"}
+                className={frequency === "once" ? "active" : ""}
+                onClick={() => setFrequency("once")}
+              >
+                1 次
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={frequency === "every"}
+                className={frequency === "every" ? "active" : ""}
+                onClick={() => setFrequency("every")}
+              >
+                每次
+              </button>
             </div>
           </div>
+        </div>
 
-          <footer className="price-alert-footer">
-            {isEdit && onDelete ? (
-              <button type="button" className="price-alert-btn is-danger" onClick={onDelete}>
-                <Trash2 size={14} aria-hidden="true" />
-                删除
-              </button>
-            ) : (
-              <button type="button" className="price-alert-btn is-secondary" onClick={onClose}>
-                取消
-              </button>
-            )}
-            <button type="submit" className="price-alert-btn is-primary" disabled={!valid}>
-              确定
+        <footer className="price-alert-footer">
+          {isEdit && onDelete ? (
+            <button type="button" className="price-alert-btn is-danger" onClick={onDelete}>
+              <Trash2 size={14} aria-hidden="true" />
+              删除
             </button>
-          </footer>
-        </form>
-      </div>
+          ) : (
+            <button type="button" className="price-alert-btn is-secondary" onClick={onClose}>
+              取消
+            </button>
+          )}
+          <button type="submit" className="price-alert-btn is-primary" disabled={!valid}>
+            确定
+          </button>
+        </footer>
+      </form>
     </div>
   );
 }
+
+type ManualMonitorTab = "price" | "pattern";
 
 export function TopbarMonitorBell({
   onJumpToAlert,
@@ -509,34 +593,27 @@ export function TopbarMonitorBell({
 }) {
   const { alerts, openEditModal, deleteAlert } = usePriceAlerts();
   const [open, setOpen] = useState(false);
-  const wrapRef = useRef<HTMLDivElement>(null);
+  const [tab, setTab] = useState<ManualMonitorTab>("price");
 
   useEffect(() => {
     if (!open) return;
-    const onPointerDown = (event: MouseEvent) => {
-      if (!wrapRef.current?.contains(event.target as Node)) setOpen(false);
-    };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") setOpen(false);
     };
-    document.addEventListener("mousedown", onPointerDown);
     window.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      window.removeEventListener("keydown", onKeyDown);
-    };
+    return () => window.removeEventListener("keydown", onKeyDown);
   }, [open]);
 
   const activeCount = alerts.filter((item) => item.active).length;
 
   return (
-    <div ref={wrapRef} className="topbar-monitor-wrap">
+    <div className="topbar-monitor-wrap">
       <button
         type="button"
         className={`topbar-monitor-bell${open ? " is-open" : ""}${activeCount > 0 ? " has-alerts" : ""}`}
-        aria-label="手动监控与价格提醒"
+        aria-label="手动提醒"
         aria-expanded={open}
-        title="手动监控与价格提醒"
+        title="手动提醒"
         onClick={() => setOpen((prev) => !prev)}
       >
         <Bell size={20} strokeWidth={2} aria-hidden="true" />
@@ -544,73 +621,118 @@ export function TopbarMonitorBell({
       </button>
 
       {open && (
-        <div className="topbar-monitor-popover" role="dialog" aria-label="手动监控列表">
-          <header className="topbar-monitor-head">
-            <div>
-              <strong>手动监控</strong>
-              <small>价格提醒 {alerts.length} 条{activeCount > 0 ? ` · 运行中 ${activeCount}` : ""}</small>
-            </div>
-            <button type="button" className="topbar-monitor-close" aria-label="关闭" onClick={() => setOpen(false)}>
-              <X size={14} aria-hidden="true" />
-            </button>
-          </header>
+        <div
+          className="manual-monitor-backdrop"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setOpen(false);
+          }}
+        >
+          <div className="manual-monitor-dialog" role="dialog" aria-modal="true" aria-labelledby="manual-monitor-title">
+            <header className="manual-monitor-head">
+              <div className="manual-monitor-head-left">
+                <Bell size={18} aria-hidden="true" />
+                <h2 id="manual-monitor-title">手动提醒</h2>
+              </div>
+              <button type="button" className="manual-monitor-close" aria-label="关闭" onClick={() => setOpen(false)}>
+                <X size={16} aria-hidden="true" />
+              </button>
+            </header>
 
-          {alerts.length === 0 ? (
-            <div className="topbar-monitor-empty">
-              <Bell size={22} aria-hidden="true" />
-              <p>暂无手动监控</p>
-              <small>在 K 线图任意价位右键 →「设置提醒」即可添加</small>
+            <div className="manual-monitor-tabs" role="tablist" aria-label="手动提醒分类">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === "price"}
+                className={`manual-monitor-tab${tab === "price" ? " active" : ""}`}
+                onClick={() => setTab("price")}
+              >
+                价格提醒
+                <span className="manual-monitor-tab-count">{alerts.length}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === "pattern"}
+                className={`manual-monitor-tab${tab === "pattern" ? " active" : ""}`}
+                onClick={() => setTab("pattern")}
+              >
+                形态提醒
+                <span className="manual-monitor-tab-count">0</span>
+              </button>
             </div>
-          ) : (
-            <div className="topbar-monitor-list">
-              {alerts.map((item) => (
-                <div key={item.id} className={`topbar-monitor-item${item.active ? "" : " is-triggered"}`}>
-                  <button
-                    type="button"
-                    className="topbar-monitor-item-main"
-                    onClick={() => {
-                      onJumpToAlert(item);
-                      setOpen(false);
-                    }}
-                  >
-                    <div className="topbar-monitor-item-top">
-                      <strong>{formatSymbolLabel(item.symbol, item.market)}</strong>
-                      <em className={`asset-tag ${marketTagClass(item.market)}`}>{marketTagText(item.market)}</em>
-                      <span className={`topbar-monitor-freq${item.active ? "" : " is-done"}`}>
-                        {item.active ? frequencyText(item.frequency) : "已触发"}
-                      </span>
-                    </div>
-                    <div className="topbar-monitor-item-meta">
-                      <span>价格提醒：{priceScaleFormatter(item.price)}</span>
-                      {item.triggeredCount > 0 && <small>已触发 {item.triggeredCount} 次</small>}
-                    </div>
-                  </button>
-                  <div className="topbar-monitor-item-actions">
-                    <button
-                      type="button"
-                      title="编辑提醒"
-                      aria-label="编辑提醒"
-                      onClick={() => {
-                        setOpen(false);
-                        openEditModal(item);
-                      }}
-                    >
-                      <Pencil size={13} aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      className="is-danger"
-                      title="删除提醒"
-                      aria-label="删除提醒"
-                      onClick={() => deleteAlert(item.id)}
-                    >
-                      <Trash2 size={13} aria-hidden="true" />
-                    </button>
+
+            <div className="manual-monitor-body">
+              {tab === "price" ? (
+                alerts.length === 0 ? (
+                  <div className="manual-monitor-empty">
+                    <Bell size={28} aria-hidden="true" />
+                    <p>暂无价格提醒</p>
+                    <small>在 K 线图任意价位右键 →「设置价格提醒」即可添加</small>
                   </div>
+                ) : (
+                  <div className="manual-monitor-list">
+                    {alerts.map((item) => (
+                      <div key={item.id} className={`manual-monitor-item${item.active ? "" : " is-triggered"}`}>
+                        <button
+                          type="button"
+                          className="manual-monitor-item-main"
+                          onClick={() => {
+                            onJumpToAlert(item);
+                            setOpen(false);
+                          }}
+                        >
+                          <div className="manual-monitor-item-left">
+                            <strong>{formatSymbolLabel(item.symbol, item.market)}</strong>
+                            <em className={`asset-tag ${marketTagClass(item.market)}`}>{marketTagText(item.market)}</em>
+                          </div>
+                          <div className="manual-monitor-item-price">
+                            <span>提醒价</span>
+                            <strong>{priceScaleFormatter(item.price)}</strong>
+                          </div>
+                          <div className="manual-monitor-item-status">
+                            <span className={`topbar-monitor-freq${item.active ? "" : " is-done"}`}>
+                              {item.active ? frequencyText(item.frequency) : "已触发"}
+                            </span>
+                            {item.triggeredCount > 0 && <small>触发 {item.triggeredCount} 次</small>}
+                          </div>
+                        </button>
+                        <div className="manual-monitor-item-actions">
+                          <button
+                            type="button"
+                            title="编辑提醒"
+                            aria-label="编辑提醒"
+                            onClick={(event) => {
+                              const rect = event.currentTarget.getBoundingClientRect();
+                              setOpen(false);
+                              openEditModal(item, 0, { x: rect.left, y: rect.bottom });
+                            }}
+                          >
+                            <Pencil size={14} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            className="is-danger"
+                            title="删除提醒"
+                            aria-label="删除提醒"
+                            onClick={() => deleteAlert(item.id)}
+                          >
+                            <Trash2 size={14} aria-hidden="true" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )
+              ) : (
+                <div className="manual-monitor-empty">
+                  <Bell size={28} aria-hidden="true" />
+                  <p>暂无形态提醒</p>
+                  <small>后续支持在 K 线图上手动添加形态提醒，将集中汇总在此处</small>
                 </div>
-              ))}
+              )}
             </div>
-          )}
+          </div>
         </div>
       )}
     </div>

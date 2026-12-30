@@ -1038,7 +1038,7 @@ html[data-theme="light"] .pg-close-btn { color: var(--green); }
 :root[data-theme="light"] .positions-dock-market.is-gold.active { color: #b45309; }
 .positions-dock-sep { flex: none; width: 1px; height: 16px; margin: 0 8px; background: var(--line); }
 
-/* 顶部导航栏手动监控大铃铛按钮与弹窗 */
+/* 顶部导航栏手动提醒大铃铛按钮与集中管理大弹窗 */
 .topbar-monitor-wrap { position: relative; display: inline-flex; align-items: center; }
 .topbar-monitor-bell { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border: 1px solid var(--line-bright); border-radius: 10px; background: var(--bg-elevated); color: var(--text); cursor: pointer; transition: border-color .15s ease, background .15s ease, color .15s ease, transform .12s ease; }
 .topbar-monitor-bell:hover { border-color: #f59e0b; color: #fbbf24; background: rgba(245, 158, 11, 0.12); }
@@ -1047,55 +1047,70 @@ html[data-theme="light"] .pg-close-btn { color: var(--green); }
 :root[data-theme="light"] .topbar-monitor-bell.is-open,
 :root[data-theme="light"] .topbar-monitor-bell.has-alerts { color: #b45309; border-color: rgba(180, 83, 9, 0.5); background: rgba(245, 158, 11, 0.16); }
 .topbar-monitor-badge { position: absolute; top: -5px; right: -5px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px; background: #f59e0b; color: #111827; font: 700 10px/18px var(--font-ui); text-align: center; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); }
-.topbar-monitor-popover { position: absolute; top: calc(100% + 8px); right: 0; z-index: 90; width: 340px; max-width: calc(100vw - 24px); border: 1px solid var(--line-bright); border-radius: 12px; background: var(--panel); box-shadow: 0 16px 36px rgba(0, 0, 0, 0.42); overflow: hidden; }
-.topbar-monitor-head { display: flex; align-items: center; justify-content: space-between; padding: 11px 14px; border-bottom: 1px solid var(--line); background: var(--bg-elevated); }
-.topbar-monitor-head strong { display: block; color: var(--text); font: 600 13.5px var(--font-ui); }
-.topbar-monitor-head small { display: block; margin-top: 2px; color: var(--muted); font: 11px var(--font-ui); }
-.topbar-monitor-close { display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
-.topbar-monitor-close:hover { background: var(--panel-hover); color: var(--text); }
-.topbar-monitor-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 28px 18px; text-align: center; color: var(--muted); }
-.topbar-monitor-empty p { margin: 0; color: var(--text); font: 600 13px var(--font-ui); }
-.topbar-monitor-empty small { font: 11.5px var(--font-ui); color: var(--muted); line-height: 1.5; }
-.topbar-monitor-list { max-height: 360px; overflow-y: auto; display: flex; flex-direction: column; }
-.topbar-monitor-item { display: flex; align-items: center; gap: 8px; padding: 10px 12px 10px 14px; border-bottom: 1px solid color-mix(in srgb, var(--line) 65%, transparent); }
-.topbar-monitor-item:last-child { border-bottom: 0; }
-.topbar-monitor-item:hover { background: var(--panel-hover); }
-.topbar-monitor-item.is-triggered { opacity: 0.68; }
-.topbar-monitor-item-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; border: 0; padding: 0; background: transparent; text-align: left; cursor: pointer; }
-.topbar-monitor-item-top { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
-.topbar-monitor-item-top strong { color: var(--text); font: 600 12.5px var(--font-ui); }
-.topbar-monitor-freq { margin-left: auto; padding: 1px 6px; border-radius: 4px; background: rgba(245, 158, 11, 0.16); color: #fbbf24; font: 600 10.5px var(--font-ui); }
+
+.manual-monitor-backdrop { position: fixed; inset: 0; z-index: 115; display: grid; place-items: center; background: rgba(0, 0, 0, 0.52); backdrop-filter: blur(2px); padding: 20px; }
+.manual-monitor-dialog { width: min(680px, calc(100vw - 32px)); height: min(520px, calc(100vh - 88px)); display: flex; flex-direction: column; border: 1px solid var(--line-bright); border-radius: 14px; background: var(--panel); box-shadow: 0 24px 56px rgba(0, 0, 0, 0.5); overflow: hidden; }
+.manual-monitor-head { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--line); background: var(--bg-elevated); }
+.manual-monitor-head-left { display: flex; align-items: center; gap: 9px; color: #fbbf24; }
+:root[data-theme="light"] .manual-monitor-head-left { color: #b45309; }
+.manual-monitor-head-left h2 { margin: 0; color: var(--text); font: 600 15.5px var(--font-ui); }
+.manual-monitor-close { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); cursor: pointer; }
+.manual-monitor-close:hover { background: var(--panel-hover); color: var(--text); }
+.manual-monitor-tabs { flex: none; display: flex; align-items: center; gap: 6px; padding: 10px 18px 0; border-bottom: 1px solid var(--line); background: var(--bg); }
+.manual-monitor-tab { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px 10px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font: 600 13px var(--font-ui); cursor: pointer; transition: color .14s ease, border-color .14s ease; }
+.manual-monitor-tab:hover { color: var(--text); }
+.manual-monitor-tab.active { color: #fbbf24; border-bottom-color: #f59e0b; }
+:root[data-theme="light"] .manual-monitor-tab.active { color: #b45309; border-bottom-color: #b45309; }
+.manual-monitor-tab-count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--bg-elevated); color: var(--muted); font: 600 11px/18px var(--font-ui); text-align: center; }
+.manual-monitor-tab.active .manual-monitor-tab-count { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
+:root[data-theme="light"] .manual-monitor-tab.active .manual-monitor-tab-count { color: #b45309; }
+.manual-monitor-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.manual-monitor-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; color: var(--muted); }
+.manual-monitor-empty p { margin: 0; color: var(--text); font: 600 14px var(--font-ui); }
+.manual-monitor-empty small { font: 12px var(--font-ui); color: var(--muted); line-height: 1.5; }
+.manual-monitor-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
+.manual-monitor-item { display: flex; align-items: center; gap: 10px; padding: 12px 16px 12px 18px; border-bottom: 1px solid color-mix(in srgb, var(--line) 65%, transparent); }
+.manual-monitor-item:last-child { border-bottom: 0; }
+.manual-monitor-item:hover { background: var(--panel-hover); }
+.manual-monitor-item.is-triggered { opacity: 0.68; }
+.manual-monitor-item-main { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 12px; align-items: center; border: 0; padding: 0; background: transparent; text-align: left; cursor: pointer; }
+.manual-monitor-item-left { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.manual-monitor-item-left strong { color: var(--text); font: 600 13.5px var(--font-ui); }
+.manual-monitor-item-price { display: flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; }
+.manual-monitor-item-price span { color: var(--muted); font: 11.5px var(--font-ui); }
+.manual-monitor-item-price strong { color: var(--text); font: 600 13.5px var(--font-ui); }
+.manual-monitor-item-status { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
+.manual-monitor-item-status small { color: var(--muted); font: 11px var(--font-ui); }
+.topbar-monitor-freq { padding: 2px 8px; border-radius: 5px; background: rgba(245, 158, 11, 0.16); color: #fbbf24; font: 600 11px var(--font-ui); }
 :root[data-theme="light"] .topbar-monitor-freq { color: #b45309; }
 .topbar-monitor-freq.is-done { background: var(--bg-elevated); color: var(--muted); }
-.topbar-monitor-item-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font: 11.5px var(--font-ui); font-variant-numeric: tabular-nums; }
-.topbar-monitor-item-actions { display: flex; align-items: center; gap: 4px; flex: none; }
-.topbar-monitor-item-actions button { display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
-.topbar-monitor-item-actions button:hover { border-color: var(--line); background: var(--bg-elevated); color: var(--text); }
-.topbar-monitor-item-actions button.is-danger:hover { border-color: color-mix(in srgb, var(--red) 45%, transparent); color: var(--red); }
+.manual-monitor-item-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+.manual-monitor-item-actions button { display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+.manual-monitor-item-actions button:hover { border-color: var(--line); background: var(--bg-elevated); color: var(--text); }
+.manual-monitor-item-actions button.is-danger:hover { border-color: color-mix(in srgb, var(--red) 45%, transparent); color: var(--red); }
 
-/* 价格提醒新建/编辑弹窗 */
-.price-alert-backdrop { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; background: rgba(0, 0, 0, 0.52); backdrop-filter: blur(2px); padding: 16px; }
-.price-alert-dialog { width: min(440px, 100%); border: 1px solid var(--line-bright); border-radius: 12px; background: var(--panel); box-shadow: 0 20px 48px rgba(0, 0, 0, 0.48); overflow: hidden; }
-.price-alert-head { display: flex; align-items: center; justify-content: space-between; padding: 13px 16px; border-bottom: 1px solid var(--line); background: var(--bg-elevated); }
-.price-alert-head-title { display: flex; align-items: center; gap: 8px; color: #fbbf24; }
+/* 价格提醒无遮罩跟随鼠标浮动框 */
+.price-alert-popover { position: fixed; z-index: 125; width: 376px; max-width: calc(100vw - 24px); border: 1px solid var(--line-bright); border-radius: 12px; background: var(--panel); box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48); overflow: hidden; }
+.price-alert-head { display: flex; align-items: center; justify-content: space-between; padding: 11px 14px; border-bottom: 1px solid var(--line); background: var(--bg-elevated); }
+.price-alert-head-title { display: flex; align-items: center; gap: 7px; color: #fbbf24; }
 :root[data-theme="light"] .price-alert-head-title { color: #b45309; }
-.price-alert-head-title h3 { margin: 0; color: var(--text); font: 600 14.5px var(--font-ui); }
+.price-alert-head-title h3 { margin: 0; color: var(--text); font: 600 13.5px var(--font-ui); }
 .price-alert-symbol-pill { padding: 2px 7px; border-radius: 5px; background: var(--panel); border: 1px solid var(--line); color: var(--muted); font: 600 11px var(--font-ui); }
-.price-alert-close { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+.price-alert-close { display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
 .price-alert-close:hover { background: var(--panel-hover); color: var(--text); }
-.price-alert-form { display: flex; flex-direction: column; gap: 18px; padding: 18px 16px 16px; }
-.price-alert-row { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 12px; align-items: end; }
-.price-alert-field { display: flex; flex-direction: column; gap: 6px; }
-.price-alert-field > span { color: var(--muted); font: 600 12px var(--font-ui); }
-.price-alert-field input { height: 36px; padding: 0 10px; border: 1px solid var(--line-bright); border-radius: 8px; background: var(--bg-elevated); color: var(--text); font: 600 14px var(--font-ui); font-variant-numeric: tabular-nums; outline: none; }
+.price-alert-form { display: flex; flex-direction: column; gap: 14px; padding: 14px; }
+.price-alert-row { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 10px; align-items: end; }
+.price-alert-field { display: flex; flex-direction: column; gap: 5px; }
+.price-alert-field > span { color: var(--muted); font: 600 11.5px var(--font-ui); }
+.price-alert-field input { height: 34px; padding: 0 10px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--bg-elevated); color: var(--text); font: 600 13.5px var(--font-ui); font-variant-numeric: tabular-nums; outline: none; }
 .price-alert-field input:focus { border-color: #f59e0b; box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.18); }
-.price-alert-freq-group { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; height: 36px; padding: 3px; border: 1px solid var(--line-bright); border-radius: 8px; background: var(--bg-elevated); }
-.price-alert-freq-group button { border: 0; border-radius: 5px; background: transparent; color: var(--muted); font: 600 12.5px var(--font-ui); cursor: pointer; transition: background .12s ease, color .12s ease; }
+.price-alert-freq-group { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; height: 34px; padding: 3px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--bg-elevated); }
+.price-alert-freq-group button { border: 0; border-radius: 5px; background: transparent; color: var(--muted); font: 600 12px var(--font-ui); cursor: pointer; transition: background .12s ease, color .12s ease; }
 .price-alert-freq-group button:hover { color: var(--text); }
 .price-alert-freq-group button.active { background: rgba(245, 158, 11, 0.22); color: #fbbf24; }
 :root[data-theme="light"] .price-alert-freq-group button.active { color: #b45309; }
-.price-alert-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 4px; }
-.price-alert-btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 82px; height: 34px; padding: 0 14px; border-radius: 8px; font: 600 13px var(--font-ui); cursor: pointer; }
+.price-alert-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 2px; }
+.price-alert-btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 76px; height: 32px; padding: 0 14px; border-radius: 7px; font: 600 12.5px var(--font-ui); cursor: pointer; }
 .price-alert-btn.is-secondary { border: 1px solid var(--line-bright); background: transparent; color: var(--muted); }
 .price-alert-btn.is-secondary:hover { color: var(--text); background: var(--bg-elevated); }
 .price-alert-btn.is-danger { border: 1px solid color-mix(in srgb, var(--red) 45%, transparent); background: color-mix(in srgb, var(--red) 12%, transparent); color: var(--red); }

@@ -1,3 +1,10 @@
+## 2026-12-31 Web 优化价格提醒无遮罩跟随鼠标弹出与「手动提醒」集中管理大弹窗
+
+- **交互与布局优化**（[PriceAlerts.tsx](frontend/trade-web/src/PriceAlerts.tsx)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[App.tsx](frontend/trade-web/src/App.tsx)、[styles.css](frontend/trade-web/src/styles.css)）：
+  - K 线右键选项文案改为「设置价格提醒」，点击后在当前鼠标位置无遮罩弹出设置框，按视口边界自动适配上下左右方向；
+  - 顶栏铃铛按钮移至「实时连接延迟」左侧，点击弹出固定预置尺寸的较大「手动提醒」集中管理弹窗（空列表保持尺寸不塌缩），内部提供「价格提醒」「形态提醒」两个分类页签及条目管理。
+  - 验证：前端 `npm run build`、`npm test`（38 项单测）、`staticAssets.test.mjs` 与 `git diff --check` 全绿。
+
 ## 2026-12-31 Web 新增顶栏手动监控铃铛与 K 线右键价格提醒（画线 / 编辑 / 删除）
 
 - **手动监控与价格提醒**（[PriceAlerts.tsx](frontend/trade-web/src/PriceAlerts.tsx)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[App.tsx](frontend/trade-web/src/App.tsx)、[EquityPerpsPage.tsx](frontend/trade-web/src/EquityPerpsPage.tsx)、[BitgetGoldWorkspace.tsx](frontend/trade-web/src/BitgetGoldWorkspace.tsx)、[styles.css](frontend/trade-web/src/styles.css)、[kline-chart.css](frontend/trade-web/src/kline-chart.css)）：
