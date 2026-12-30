@@ -1,3 +1,8 @@
+## Web 顶栏手动监控铃铛与 K 线右键价格提醒上线（2026-12-31）
+
+北京时间 01:52，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `79f9801`，新增顶栏偏大铃铛按钮与手动监控弹窗、K 线右键「设置提醒」新建/二次编辑删除弹窗、图表水平虚线与可点击价签及实时触发提醒，后端保留 `integrated-quick-a555c30`）：
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261231-pricealerts-79f9801`**（`index-WRoYBXa_.js`、`index-xTvRbbko.css`、`EquityPerpsPage-CLhrcp7T.js`、`BitgetGoldWorkspace-Dp-zdpPN.js`），Nginx 配置检查与重载通过；本地 `npm test`（38 项）及 `staticAssets.test.mjs` 全过，8.216.45.0（东京服务器）本机 HTTPS 校验入口与核心分包均返回 `200`，`/integrated/v1/health` 全项 `true`。
+
 ## Web 修复黄金工作区 `no-rail` 网格列宽覆盖上线（2026-12-31）
 
 北京时间 01:08，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `a447d0e`，修复 `bitget-gold.css` 后置加载覆盖 `.workspace.no-rail` 导致黄金 K 线被挤压至 220px 的问题，后端保留 `integrated-quick-a555c30`）：
@@ -35,6 +40,11 @@
 
 北京时间 23:25，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `63e6b15`，仅前端 `App.tsx` 直接读取账号 `equityWatchlist` 偏好而非在美股页挂载前退回默认前 20，后端保留 `integrated-quick-c3acae4`）：
 - **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261230-equitywatch-63e6b15`**（`index-CM6XoJ_F.js`），Nginx 配置检查与重载通过；本地 `npm test` 及 `staticAssets.test.mjs` 19 分包全过，8.216.45.0（东京服务器）本机 HTTPS 校验入口与核心分包均返回 `200`，`/integrated/v1/health` 全项 `true`。
+
+## Web 顶栏手动监控铃铛与 K 线右键价格提醒上线（2026-12-31）
+
+北京时间 01:52，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `79f9801`，新增顶栏偏大铃铛按钮与手动监控弹窗、K 线右键「设置提醒」新建/二次编辑删除弹窗、图表水平虚线与可点击价签及实时触发提醒，后端保留 `integrated-quick-a555c30`）：
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261231-pricealerts-79f9801`**（`index-WRoYBXa_.js`、`index-xTvRbbko.css`、`EquityPerpsPage-CLhrcp7T.js`、`BitgetGoldWorkspace-Dp-zdpPN.js`），Nginx 配置检查与重载通过；本地 `npm test`（38 项）及 `staticAssets.test.mjs` 全过，8.216.45.0（东京服务器）本机 HTTPS 校验入口与核心分包均返回 `200`，`/integrated/v1/health` 全项 `true`。
 
 ## Web 修复黄金工作区 `no-rail` 网格列宽覆盖上线（2026-12-31）
 
