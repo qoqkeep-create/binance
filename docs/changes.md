@@ -1,3 +1,10 @@
+## 2026-12-31 Web 「手动提醒」管理弹窗改为无遮罩、标题栏可拖动且点击切换币种高亮不关闭
+
+- **浮动可拖动管理弹窗**（[PriceAlerts.tsx](frontend/trade-web/src/PriceAlerts.tsx)、[styles.css](frontend/trade-web/src/styles.css)）：
+  - 移除「手动提醒」弹窗后方遮罩，支持按住顶部标题栏自由拖动到浏览器窗口任意位置（自动夹紧边界防拖丢）；
+  - 点击条目切换对应币种 K 线时不再关闭弹窗，并为当前选中条目增加琥珀色左边框与高亮底色选中效果。
+  - 验证：前端 `npm run build`、`npm test`、`staticAssets.test.mjs` 与 `git diff --check` 全绿。
+
 ## 2026-12-31 Web 优化价格提醒已提醒状态展示与东八区设定时间格式
 
 - **状态与时间格式调整**（[PriceAlerts.tsx](frontend/trade-web/src/PriceAlerts.tsx)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[styles.css](frontend/trade-web/src/styles.css)）：
@@ -16,6 +23,13 @@
 
 - **文案调整**（[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)）：
   - K 线右键菜单「自动」改为「自动布局」，「刷新」改为「刷新界面」。
+  - 验证：前端 `npm run build`、`npm test`、`staticAssets.test.mjs` 与 `git diff --check` 全绿。
+
+## 2026-12-31 Web 「手动提醒」管理弹窗改为无遮罩、标题栏可拖动且点击切换币种高亮不关闭
+
+- **浮动可拖动管理弹窗**（[PriceAlerts.tsx](frontend/trade-web/src/PriceAlerts.tsx)、[styles.css](frontend/trade-web/src/styles.css)）：
+  - 移除「手动提醒」弹窗后方遮罩，支持按住顶部标题栏自由拖动到浏览器窗口任意位置（自动夹紧边界防拖丢）；
+  - 点击条目切换对应币种 K 线时不再关闭弹窗，并为当前选中条目增加琥珀色左边框与高亮底色选中效果。
   - 验证：前端 `npm run build`、`npm test`、`staticAssets.test.mjs` 与 `git diff --check` 全绿。
 
 ## 2026-12-31 Web 优化价格提醒已提醒状态展示与东八区设定时间格式

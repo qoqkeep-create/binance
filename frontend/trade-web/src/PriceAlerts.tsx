@@ -681,6 +681,10 @@ export function TopbarMonitorBell({
   const { alerts, openEditModal, deleteAlert } = usePriceAlerts();
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<ManualMonitorTab>("price");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [dialogPos, setDialogPos] = useState<{ left: number; top: number } | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -690,6 +694,55 @@ export function TopbarMonitorBell({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open]);
+
+  useLayoutEffect(() => {
+    if (!open || dialogPos !== null) return;
+    const el = dialogRef.current;
+    const w = el?.offsetWidth || Math.min(880, window.innerWidth - 32);
+    const h = el?.offsetHeight || Math.min(520, window.innerHeight - 88);
+    setDialogPos({
+      left: Math.max(12, Math.round((window.innerWidth - w) / 2)),
+      top: Math.max(64, Math.round((window.innerHeight - h) / 2)),
+    });
+  }, [open, dialogPos]);
+
+  const beginDialogDrag = useCallback((event: React.PointerEvent<HTMLElement>) => {
+    if (!event.isPrimary || event.button !== 0) return;
+    if ((event.target as HTMLElement | null)?.closest("button")) return;
+    const el = dialogRef.current;
+    if (!el) return;
+    event.preventDefault();
+    const rect = el.getBoundingClientRect();
+    const offsetX = event.clientX - rect.left;
+    const offsetY = event.clientY - rect.top;
+    setDragging(true);
+
+    const handleMove = (moveEv: PointerEvent) => {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const w = rect.width;
+      const h = rect.height;
+      // 保留至少 120px 宽与完整标题栏在视口内，防止拖出屏幕外
+      const minLeft = Math.min(12, -(w - 120));
+      const maxLeft = Math.max(12, vw - 120);
+      const minTop = 8;
+      const maxTop = Math.max(8, vh - 48);
+      const nextLeft = Math.max(minLeft, Math.min(maxLeft, moveEv.clientX - offsetX));
+      const nextTop = Math.max(minTop, Math.min(maxTop, moveEv.clientY - offsetY));
+      setDialogPos({ left: Math.round(nextLeft), top: Math.round(nextTop) });
+    };
+
+    const handleUp = () => {
+      window.removeEventListener("pointermove", handleMove);
+      window.removeEventListener("pointerup", handleUp);
+      window.removeEventListener("pointercancel", handleUp);
+      setDragging(false);
+    };
+
+    window.addEventListener("pointermove", handleMove);
+    window.addEventListener("pointerup", handleUp);
+    window.addEventListener("pointercancel", handleUp);
+  }, []);
 
   const activeCount = alerts.filter((item) => item.active).length;
 
@@ -709,67 +762,75 @@ export function TopbarMonitorBell({
 
       {open && (
         <div
-          className="manual-monitor-backdrop"
-          role="presentation"
-          onClick={(event) => {
-            if (event.target === event.currentTarget) setOpen(false);
-          }}
+          ref={dialogRef}
+          className={`manual-monitor-dialog${dragging ? " is-dragging" : ""}`}
+          role="dialog"
+          aria-labelledby="manual-monitor-title"
+          style={
+            dialogPos
+              ? { left: `${dialogPos.left}px`, top: `${dialogPos.top}px` }
+              : { left: "50%", top: "50%", transform: "translate(-50%, -50%)" }
+          }
         >
-          <div className="manual-monitor-dialog" role="dialog" aria-modal="true" aria-labelledby="manual-monitor-title">
-            <header className="manual-monitor-head">
-              <div className="manual-monitor-head-left">
-                <Bell size={18} aria-hidden="true" />
-                <h2 id="manual-monitor-title">手动提醒</h2>
-              </div>
-              <button type="button" className="manual-monitor-close" aria-label="关闭" onClick={() => setOpen(false)}>
-                <X size={16} aria-hidden="true" />
-              </button>
-            </header>
-
-            <div className="manual-monitor-tabs" role="tablist" aria-label="手动提醒分类">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === "price"}
-                className={`manual-monitor-tab${tab === "price" ? " active" : ""}`}
-                onClick={() => setTab("price")}
-              >
-                价格提醒
-                <span className="manual-monitor-tab-count">{alerts.length}</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === "pattern"}
-                className={`manual-monitor-tab${tab === "pattern" ? " active" : ""}`}
-                onClick={() => setTab("pattern")}
-              >
-                形态提醒
-                <span className="manual-monitor-tab-count">0</span>
-              </button>
+          <header className="manual-monitor-head" onPointerDown={beginDialogDrag} title="按住标题栏可拖动窗口">
+            <div className="manual-monitor-head-left">
+              <Bell size={18} aria-hidden="true" />
+              <h2 id="manual-monitor-title">手动提醒</h2>
             </div>
+            <button type="button" className="manual-monitor-close" aria-label="关闭" onClick={() => setOpen(false)}>
+              <X size={16} aria-hidden="true" />
+            </button>
+          </header>
 
-            <div className="manual-monitor-body">
-              {tab === "price" ? (
-                alerts.length === 0 ? (
-                  <div className="manual-monitor-empty">
-                    <Bell size={28} aria-hidden="true" />
-                    <p>暂无价格提醒</p>
-                    <small>在 K 线图任意价位右键 →「设置价格提醒」即可添加</small>
-                  </div>
-                ) : (
-                  <div className="manual-monitor-list">
-                    {alerts.map((item) => {
-                      const onceDone = item.frequency === "once" && !item.active;
-                      const created = formatAlertCreatedAt(item.createdAt);
-                      return (
-                      <div key={item.id} className={`manual-monitor-item${onceDone ? " is-triggered" : ""}`}>
+          <div className="manual-monitor-tabs" role="tablist" aria-label="手动提醒分类">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "price"}
+              className={`manual-monitor-tab${tab === "price" ? " active" : ""}`}
+              onClick={() => setTab("price")}
+            >
+              价格提醒
+              <span className="manual-monitor-tab-count">{alerts.length}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "pattern"}
+              className={`manual-monitor-tab${tab === "pattern" ? " active" : ""}`}
+              onClick={() => setTab("pattern")}
+            >
+              形态提醒
+              <span className="manual-monitor-tab-count">0</span>
+            </button>
+          </div>
+
+          <div className="manual-monitor-body">
+            {tab === "price" ? (
+              alerts.length === 0 ? (
+                <div className="manual-monitor-empty">
+                  <Bell size={28} aria-hidden="true" />
+                  <p>暂无价格提醒</p>
+                  <small>在 K 线图任意价位右键 →「设置价格提醒」即可添加</small>
+                </div>
+              ) : (
+                <div className="manual-monitor-list">
+                  {alerts.map((item) => {
+                    const onceDone = item.frequency === "once" && !item.active;
+                    const created = formatAlertCreatedAt(item.createdAt);
+                    const isSelected = selectedId === item.id;
+                    return (
+                      <div
+                        key={item.id}
+                        className={`manual-monitor-item${onceDone ? " is-triggered" : ""}${isSelected ? " is-selected" : ""}`}
+                      >
                         <button
                           type="button"
                           className="manual-monitor-item-main"
+                          aria-pressed={isSelected}
                           onClick={() => {
+                            setSelectedId(item.id);
                             onJumpToAlert(item);
-                            setOpen(false);
                           }}
                         >
                           <div className="manual-monitor-item-left">
@@ -798,7 +859,7 @@ export function TopbarMonitorBell({
                             aria-label="编辑提醒"
                             onClick={(event) => {
                               const rect = event.currentTarget.getBoundingClientRect();
-                              setOpen(false);
+                              setSelectedId(item.id);
                               openEditModal(item, 0, { x: rect.left, y: rect.bottom });
                             }}
                           >
@@ -809,24 +870,26 @@ export function TopbarMonitorBell({
                             className="is-danger"
                             title="删除提醒"
                             aria-label="删除提醒"
-                            onClick={() => deleteAlert(item.id)}
+                            onClick={() => {
+                              if (selectedId === item.id) setSelectedId(null);
+                              deleteAlert(item.id);
+                            }}
                           >
                             <Trash2 size={14} aria-hidden="true" />
                           </button>
                         </div>
                       </div>
-                      );
-                    })}
-                  </div>
-                )
-              ) : (
-                <div className="manual-monitor-empty">
-                  <Bell size={28} aria-hidden="true" />
-                  <p>暂无形态提醒</p>
-                  <small>后续支持在 K 线图上手动添加形态提醒，将集中汇总在此处</small>
+                    );
+                  })}
                 </div>
-              )}
-            </div>
+              )
+            ) : (
+              <div className="manual-monitor-empty">
+                <Bell size={28} aria-hidden="true" />
+                <p>暂无形态提醒</p>
+                <small>后续支持在 K 线图上手动添加形态提醒，将集中汇总在此处</small>
+              </div>
+            )}
           </div>
         </div>
       )}
