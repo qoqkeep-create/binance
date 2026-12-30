@@ -1,3 +1,8 @@
+## Web 固定左侧列表资产小标签（数字/美股/黄金）配色上线（2026-12-30）
+
+北京时间 23:18，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `9455f49`，仅前端 `.asset-tag` 固定独立色值不再随主题变量变化，后端保留 `integrated-quick-c3acae4`）：
+- **Web**：`/opt/trade-tools-integrated/web/integrated/market` 原子切换至 **`trade-web-20261230-assettag-9455f49`**（`index-DbpfJIiQ.js`、`index-mQa6Autn.css`），Nginx 配置检查与重载通过；本地 `staticAssets.test.mjs` 19 分包全过，8.216.45.0（东京服务器）本机 HTTPS 校验入口与样式分包均返回 `200`，`/integrated/v1/health` 全项 `true`。
+
 ## Web 移除顶栏右上角冗余板块切换按钮上线（2026-12-30）
 
 北京时间 23:17，8.216.45.0（东京服务器）完成 Web 原子更新（对应提交 `6c897e1`，仅前端顶栏精简，后端保留 `integrated-quick-c3acae4`）：
