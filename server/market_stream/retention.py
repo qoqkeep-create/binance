@@ -157,6 +157,12 @@ def purge_outside_universe(universe) -> int:
         if published_universe_for_write() != universe:
             return total
         MarketHistoryTask.objects.exclude(symbol__in=selected).delete()
+        from django.apps import apps
+        if apps.is_installed("signal_engine"):
+            from signal_engine.models import PatternHistorySeries, PatternHistorySignal, PatternScanState, PatternSignal
+
+            for model in (PatternHistorySignal, PatternHistorySeries, PatternScanState, PatternSignal):
+                model.objects.exclude(symbol__in=selected).delete()
     history_cache.purge_symbols(targets, INTERVAL_MS)
     cache.delete_many([f"market:{series}:{symbol}:{interval}{suffix}"
                        for symbol in targets for interval in INTERVAL_MS for series, suffix in (

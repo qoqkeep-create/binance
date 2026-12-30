@@ -119,7 +119,7 @@ class SavedCatalogTests(TestCase):
         self.assertNotIn("NEWUSDT", result["marketCaps"])
         self.assertIsNotNone(result["marketCapsUpdatedAt"])
 
-    def test_business_pool_freezes_the_cap_top_100(self):
+    def test_business_pool_freezes_the_cap_top_50(self):
         from django.utils import timezone
         from market_stream.catalog import business_universe, refresh_market_caps
         from market_stream.models import MarketCapitalization
@@ -129,11 +129,11 @@ class SavedCatalogTests(TestCase):
         MarketCapitalization.objects.update(coins=coins, refreshed_at=timezone.now(), universe=[])
         self.assertTrue(refresh_market_caps())
         pool = business_universe([s for s in symbols])
-        self.assertEqual(len(pool), 100)
+        self.assertEqual(len(pool), 50)
         self.assertEqual(pool[0], "COIN000USDT")
-        self.assertEqual(pool[-1], "COIN099USDT")
-        self.assertNotIn("COIN100USDT", pool)
-        self.assertNotIn("COIN100USDT", business_universe(symbols[1:]))
+        self.assertEqual(pool[-1], "COIN049USDT")
+        self.assertNotIn("COIN050USDT", pool)
+        self.assertNotIn("COIN050USDT", business_universe(symbols[1:]))
 
     def test_business_pool_stays_empty_without_cap_snapshot(self):
         from market_stream.catalog import business_universe

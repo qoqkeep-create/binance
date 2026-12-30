@@ -32,7 +32,7 @@ def _amount(value):
         return Decimal(0)
 
 
-BUSINESS_UNIVERSE_LIMIT = 100
+BUSINESS_UNIVERSE_LIMIT = 50
 BITGET_UNIVERSE_LIMIT = 30
 GOLD = "XAUUSDT"
 

@@ -1,3 +1,12 @@
+## 2026-12-30 添加自选搜索已加自选置顶 + 币安数字合约缩减至前 50（美股与黄金不变）
+
+- **添加自选弹窗排序优化**（[MarketWatchlistDialog.tsx](frontend/trade-web/src/MarketWatchlistDialog.tsx)）：
+  - 搜索/列表展示时将「已加自选」合约稳定排在前面、未加自选合约排在后方，内部保持原有市值/搜索顺序；增删自选后实时重排。
+- **币安数字合约池从前 100 缩减至前 50**（[catalog.py](server/market_stream/catalog.py)、[retention.py](server/market_stream/retention.py)、[test_symbol_catalog.py](server/market_stream/test_symbol_catalog.py)、[test_weekly_universe.py](server/market_stream/test_weekly_universe.py)）：
+  - `BUSINESS_UNIVERSE_LIMIT` 由 `100` 调整为 `50`，美股（`equity_perps`）与黄金（`BITGET_UNIVERSE_LIMIT` / `bitget_cfd`）保持不变；
+  - `purge_outside_universe` 同步清理池外币种的 `MarketCandle`、`MarketHistoryTask`、缓存及 `signal_engine` 4 张信号表（`PatternSignal`、`PatternScanState`、`PatternHistorySeries`、`PatternHistorySignal`），确保数据库仅保留前 50 数字合约数据。
+  - 验证：后端 `market_stream` 87 项回归与 `makemigrations --check --dry-run`、前端 `npm run build`、`npm test`（37 项）、`staticAssets.test.mjs`（19 分包）与 `git diff --check` 全绿。
+
 ## 2026-12-30 全链路移除 3 分钟（3m）信号判断与相关行情数据
 
 - **后端移除 3m 信号、行情采集/预热与缓存**（[constants.py](server/signal_engine/constants.py)、[ema.py](server/signal_engine/ema.py)、[multiframe_reversal.py](server/signal_engine/multiframe_reversal.py)、[core.py](server/market_stream/core.py)、[service.py](server/market_stream/service.py)、[equity_perps.py](server/market_stream/equity_perps.py)、[bitget.py](server/market_stream/bitget.py)、[client.py](server/bitget_cfd/client.py)、[candles.py](server/bitget_cfd/candles.py)、[snapshot_prewarm.py](server/trading/snapshot_prewarm.py)、[views.py](server/trading/views.py)、[validation.py](server/web/validation.py)）：

@@ -24,11 +24,20 @@ export default function MarketWatchlistDialog({ equity = false, markets, symbols
   const [query, setQuery] = useState("");
   const saved = useMemo(() => new Set(symbols), [symbols]);
   const normalized = query.trim().replace(/\//g, "").toUpperCase();
-  const results = useMemo(() => markets.filter(row =>
-    row.symbol.includes(normalized) || (equity && (
-      (row.symbol === "STXXUSDT" && normalized === "STXUSDT") ||
-      row.profile?.name.toUpperCase().includes(normalized) || row.profile?.category.toUpperCase().includes(normalized)
-    ))), [equity, markets, normalized]);
+  const results = useMemo(() => {
+    const filtered = markets.filter(row =>
+      row.symbol.includes(normalized) || (equity && (
+        (row.symbol === "STXXUSDT" && normalized === "STXUSDT") ||
+        row.profile?.name.toUpperCase().includes(normalized) || row.profile?.category.toUpperCase().includes(normalized)
+      )));
+    const added: Contract[] = [];
+    const others: Contract[] = [];
+    for (const row of filtered) {
+      if (saved.has(row.symbol)) added.push(row);
+      else others.push(row);
+    }
+    return [...added, ...others];
+  }, [equity, markets, normalized, saved]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
