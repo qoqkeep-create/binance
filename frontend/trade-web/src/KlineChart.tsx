@@ -2588,11 +2588,13 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
         )}
         {status === "ready" && <PositionToolOverlay currentPrice={candlesRef.current[candlesRef.current.length - 1]?.close ?? 0} readOnly={false} activeTool={activePositionTool} onActiveToolChange={setActivePositionTool} activeLineTool={activeLineTool} onActiveLineToolChange={setActiveLineTool} activeFibTool={activeFibTool} onActiveFibToolChange={setActiveFibTool} api={chartRef.current} clearSignal={clearToolsTick} tradeLayerRef={showTradeLevels ? tradeLayerRef : undefined} />}
         <div ref={alertLayerRef} className="chart-alert-layer" aria-label="价格提醒线">
-          {symbolPriceAlerts.map((alert) => (
+          {symbolPriceAlerts.map((alert) => {
+            const onceDone = alert.frequency === "once" && !alert.active;
+            return (
             <div
               key={alert.id}
               data-price-alert-id={alert.id}
-              className={`chart-alert-item${alert.active ? "" : " is-triggered"}`}
+              className={`chart-alert-item${onceDone ? " is-triggered" : ""}`}
               style={{ display: "none" }}
             >
               <div className="chart-alert-line" />
@@ -2604,11 +2606,12 @@ export default function KlineChart({ symbol, symbolQuote, toolbarNote, showStoch
                 onPointerDown={(event) => beginAlertTagDrag(event, alert)}
                 onClick={(event) => event.stopPropagation()}
               >
-                价格提醒，{frequencyText(alert.frequency)}{!alert.active ? "（已触发）" : ""}
+                价格提醒，{frequencyText(alert.frequency)}{onceDone ? " · 已提醒" : ""}
               </button>
               <div className="chart-alert-axis-tag">{priceScaleFormatter(alert.price)}</div>
             </div>
-          ))}
+            );
+          })}
         </div>
         <div ref={liveTagRef} className="kline-live-tag" aria-hidden="true">
           <span ref={liveTagPriceRef} />

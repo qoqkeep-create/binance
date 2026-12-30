@@ -1,3 +1,11 @@
+## 2026-12-31 Web 优化价格提醒已提醒状态展示与东八区设定时间格式
+
+- **状态与时间格式调整**（[PriceAlerts.tsx](frontend/trade-web/src/PriceAlerts.tsx)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[styles.css](frontend/trade-web/src/styles.css)）：
+  - K 线图提醒字条：仅「一次」且已触发时显示「价格提醒，一次 · 已提醒」并置灰；未提醒与「每次」类型均不显示已提醒状态；
+  - 「手动提醒」管理弹窗加宽至 `880px`，仅「一次」且已触发时在「一次」后方显示灰色「已提示」小标签并置灰，「每次」不显示是否已提醒；
+  - 设定时间格式统一为东八区 `MM/DD HH:mm:ss`（例如 `12/31 11:45:32`）。
+  - 验证：前端 `npm run build`、`npm test`、`staticAssets.test.mjs` 与 `git diff --check` 全绿。
+
 ## 2026-12-31 Web 「手动提醒」管理弹窗新增设定时间列并加宽窗口
 
 - **管理弹窗增强**（[PriceAlerts.tsx](frontend/trade-web/src/PriceAlerts.tsx)、[styles.css](frontend/trade-web/src/styles.css)）：
@@ -8,6 +16,14 @@
 
 - **文案调整**（[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)）：
   - K 线右键菜单「自动」改为「自动布局」，「刷新」改为「刷新界面」。
+  - 验证：前端 `npm run build`、`npm test`、`staticAssets.test.mjs` 与 `git diff --check` 全绿。
+
+## 2026-12-31 Web 优化价格提醒已提醒状态展示与东八区设定时间格式
+
+- **状态与时间格式调整**（[PriceAlerts.tsx](frontend/trade-web/src/PriceAlerts.tsx)、[KlineChart.tsx](frontend/trade-web/src/KlineChart.tsx)、[styles.css](frontend/trade-web/src/styles.css)）：
+  - K 线图提醒字条：仅「一次」且已触发时显示「价格提醒，一次 · 已提醒」并置灰；未提醒与「每次」类型均不显示已提醒状态；
+  - 「手动提醒」管理弹窗加宽至 `880px`，仅「一次」且已触发时在「一次」后方显示灰色「已提示」小标签并置灰，「每次」不显示是否已提醒；
+  - 设定时间格式统一为东八区 `MM/DD HH:mm:ss`（例如 `12/31 11:45:32`）。
   - 验证：前端 `npm run build`、`npm test`、`staticAssets.test.mjs` 与 `git diff --check` 全绿。
 
 ## 2026-12-31 Web 「手动提醒」管理弹窗新增设定时间列并加宽窗口

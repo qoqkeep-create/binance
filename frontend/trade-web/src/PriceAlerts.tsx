@@ -164,17 +164,14 @@ function formatAlertCreatedAt(createdAt: number): { text: string; full: string }
     hour12: false,
   }).formatToParts(date);
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
-  const yy = get("year").slice(-2);
   const mm = get("month");
   const dd = get("day");
-  const diffMs = Math.max(0, Date.now() - createdAt);
-  const mins = Math.floor(diffMs / 60_000);
-  const hours = Math.floor(diffMs / 3_600_000);
-  const days = Math.floor(diffMs / 86_400_000);
-  const ago = days >= 1 ? `${days}天前` : hours >= 1 ? `${hours}小时前` : mins >= 1 ? `${mins}分钟前` : "刚刚";
+  const hh = get("hour");
+  const mi = get("minute");
+  const ss = get("second");
   return {
-    text: `${yy}/${mm}/${dd}(${ago})`,
-    full: `${get("year")}-${mm}-${dd} ${get("hour")}:${get("minute")}:${get("second")} (东八区)`,
+    text: `${mm}/${dd} ${hh}:${mi}:${ss}`,
+    full: `${get("year")}-${mm}-${dd} ${hh}:${mi}:${ss} (东八区)`,
   };
 }
 
@@ -762,8 +759,11 @@ export function TopbarMonitorBell({
                   </div>
                 ) : (
                   <div className="manual-monitor-list">
-                    {alerts.map((item) => (
-                      <div key={item.id} className={`manual-monitor-item${item.active ? "" : " is-triggered"}`}>
+                    {alerts.map((item) => {
+                      const onceDone = item.frequency === "once" && !item.active;
+                      const created = formatAlertCreatedAt(item.createdAt);
+                      return (
+                      <div key={item.id} className={`manual-monitor-item${onceDone ? " is-triggered" : ""}`}>
                         <button
                           type="button"
                           className="manual-monitor-item-main"
@@ -780,20 +780,15 @@ export function TopbarMonitorBell({
                             <span>提醒价</span>
                             <strong>{priceScaleFormatter(item.price)}</strong>
                           </div>
-                          {(() => {
-                            const created = formatAlertCreatedAt(item.createdAt);
-                            return (
-                              <div className="manual-monitor-item-time" title={created.full}>
-                                <span>设定</span>
-                                <strong>{created.text}</strong>
-                              </div>
-                            );
-                          })()}
+                          <div className="manual-monitor-item-time" title={created.full}>
+                            <span>设定时间</span>
+                            <strong>{created.text}</strong>
+                          </div>
                           <div className="manual-monitor-item-status">
-                            <span className={`topbar-monitor-freq${item.active ? "" : " is-done"}`}>
-                              {item.active ? frequencyText(item.frequency) : "已触发"}
+                            <span className={`topbar-monitor-freq${onceDone ? " is-done" : ""}`}>
+                              {frequencyText(item.frequency)}
                             </span>
-                            {item.triggeredCount > 0 && <small>触发 {item.triggeredCount} 次</small>}
+                            {onceDone && <span className="topbar-monitor-notified-tag">已提示</span>}
                           </div>
                         </button>
                         <div className="manual-monitor-item-actions">
@@ -820,7 +815,8 @@ export function TopbarMonitorBell({
                           </button>
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )
               ) : (
